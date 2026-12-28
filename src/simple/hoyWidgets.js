@@ -47,6 +47,7 @@ export const HOY_CATALOGO = [
   { id: "metas", label: "Metas", hint: "Cuántas metas llevas y cuánto apartar por semana, de Capital", accent: "#46618c", icon: "/equity", catalog: true },
   { id: "en-que-se-va", label: "En qué se va el mes", hint: "Las 3 categorías en que más gastaste este mes y cuántas veces", accent: "#7a4a12", icon: "/categorias", catalog: true },
   { id: "hora-gasto", label: "A qué hora gastas", hint: "Tus gastos variables del mes por madrugada, mañana, tarde y noche", accent: "#3d4f7a", icon: "/proximos", catalog: true },
+  { id: "vistas-movimientos", label: "Vistas de movimientos", hint: "Los filtros que guardaste en Movimientos, para abrirlos de un toque", accent: "#1f6f6b", icon: "/detalle", catalog: true },
 ];
 
 export const TODOS_HOY_WIDGETS = [...HOY_WIDGETS, ...HOY_CATALOGO];

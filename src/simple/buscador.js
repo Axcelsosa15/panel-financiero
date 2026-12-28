@@ -12,6 +12,7 @@
  */
 import { exactTransferCents } from "../transferEvidence.js";
 import { FLUJOS, LIENZOS } from "../lienzos.js";
+import { leerLedgerViews, ledgerViewAnchor } from "../../server/ledgerViewsSettings.js";
 
 /**
  * Palabras extra por pantalla: cómo la buscarías aunque no sepas su nombre.
@@ -29,7 +30,7 @@ export const PALABRAS = {
   pendientes: ["sin categoria", "clasificar", "asignar"],
   presupuesto: ["presupuesto", "limite", "categoria", "por categoria"],
   mes: ["semana", "dia", "calendario de vencimientos", "csv", "exportar mes"],
-  movimientos: ["detalle", "ratios", "fondo de emergencia", "conciliacion", "duplicados", "semaforo"],
+  movimientos: ["detalle", "ratios", "fondo de emergencia", "conciliacion", "duplicados", "semaforo", "filtros", "vistas guardadas"],
   cheque: ["cobro", "paycheck", "quincena", "repartir", "liquidez 14 dias"],
   pasivos: ["deudas", "acreedores", "pagar deuda", "cobranza", "atraso"],
   "pagos-fijos": ["vence", "recibos", "fijos", "pagado"],
@@ -141,6 +142,7 @@ export const DATA_GROUPS = [
   { kind: "categoria", label: "Categorías" },
   { kind: "planeado", label: "Gastos planeados" },
   { kind: "meta", label: "Metas" },
+  { kind: "vista", label: "Vistas de movimientos" },
 ];
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -375,6 +377,18 @@ export function buildDataIndex(state) {
       // Un ingreso esperado sin fecha vive en Próximos (incoming), no en Ideas.
       path: dated || plan.paid || plan.section === "ingreso" ? `/metas#plan-${plan.id}` : `/metas/ideas#plan-${plan.id}`,
       classic: dated || plan.paid || plan.section === "ingreso" ? `/metas#plan-${plan.id}` : `/metas/ideas#plan-${plan.id}`,
+    }));
+  }
+
+  for (const view of leerLedgerViews(state.settings?.ledgerViews) || []) {
+    rows.push(entry({
+      kind: "vista",
+      recordId: view.id,
+      label: view.name,
+      where: "Movimientos",
+      extra: ["vista", "filtro", "movimientos", view.filter?.query, view.filter?.sectionId],
+      path: `/plan/movimientos#${ledgerViewAnchor(view.id)}`,
+      classic: `/detalle#${ledgerViewAnchor(view.id)}`,
     }));
   }
 

@@ -23,6 +23,7 @@ import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos } from "../server/retosSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../server/topesSettings.js";
 import { normalizeReglas } from "../server/reglasSettings.js";
+import { normalizeLedgerViews } from "../server/ledgerViewsSettings.js";
 import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
@@ -860,6 +861,11 @@ export const clientApi = {
         const reglas = normalizeReglas(body.reglas, fail);
         if (reglas) model.settings.reglas = reglas;
         else delete model.settings.reglas;
+      }
+      if ("ledgerViews" in body) {
+        const ledgerViews = normalizeLedgerViews(body.ledgerViews, fail);
+        if (ledgerViews) model.settings.ledgerViews = ledgerViews;
+        else delete model.settings.ledgerViews;
       }
       if ("cierrePorDia" in body) {
         if (body.cierrePorDia == null) delete model.settings.cierrePorDia;

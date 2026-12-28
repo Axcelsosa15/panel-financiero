@@ -1,14 +1,35 @@
 /**
- * Unit checks for ledger txn filter / selection helpers.
+ * Filtros combinables y vistas guardadas de movimientos.
+ *
+ * Lo que fija: el recorte no cambia el libro; una vista con nombre viaja en
+ * settings (Pages, SQLite, importación y unión); recargar o sincronizar la
+ * recupera; un JSON viejo sin vistas entra igual.
  */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
   clearSelection,
   filterTxns,
+  ledgerFilterTotals,
+  normalizeLedgerFilter,
   selectAllIds,
   toggleId,
   txnMatchesQuery,
   txnMatchesSection,
 } from "../src/ledgerFilter.js";
+import {
+  emptyLedgerFilter,
+  leerLedgerViews,
+  normalizeLedgerViews,
+  remapLedgerViews,
+} from "./ledgerViewsSettings.js";
+import { normalizeImportModel } from "./importModel.js";
+import { loadModel, openDb, replaceModel } from "./db.js";
+import { compute } from "./finance.js";
+import seed from "./seed-data.json" with { type: "json" };
+import { STORAGE_KEY } from "../src/storageSafety.js";
 
 const failures = [];
 function check(name, actual, expected) {
@@ -21,6 +42,16 @@ const rows = [
   { id: 1, name: "Nómina", section: "ingreso", amount: 1000, notes: "", method: "Banco" },
   { id: 2, name: "Renta", section: "fijo", amount: 400, notes: "casa", method: "Transfer" },
   { id: 3, name: "Café", section: "variable", amount: 5, notes: "mañana", method: "Efectivo" },
+];
+const ledgerRows = [
+  { ...rows[0], monthId: 1, accountId: 2, paid: 1, date: "2026-11-01" },
+  { ...rows[1], monthId: 1, accountId: 2, paid: 1, date: "2026-11-02" },
+  { ...rows[2], monthId: 2, accountId: null, paid: 0, date: null },
+  { id: 4, name: "Súper", section: "variable", amount: 45.2, notes: "", method: "Tarjeta", monthId: 2, accountId: 3, paid: 0, date: "2026-12-03" },
+];
+const months = [
+  { id: 1, year: 2026, month: 11, label: "Nov-2026" },
+  { id: 2, year: 2026, month: 12, label: "Dic-2026" },
 ];
 
 check("query matches name", txnMatchesQuery(rows[0], "nómi"), true);
@@ -36,6 +67,38 @@ check("filter café only", filtered.map((row) => row.id), [3]);
 const none = filterTxns(rows, { query: "zzz", sectionId: "all" });
 check("filter empty", none.length, 0);
 
+const snapshot = JSON.stringify(ledgerRows);
+const combined = filterTxns(ledgerRows, {
+  query: "",
+  sectionId: "variable",
+  fromMonthId: 2,
+  toMonthId: 2,
+  accountId: 3,
+  method: "Tarjeta",
+  minAmount: 40,
+  maxAmount: 50,
+  paid: "pending",
+  avisos: "all",
+}, { months, avisoIds: new Set([3]) });
+check("combined keeps súper", combined.map((row) => row.id), [4]);
+check("filters do not mutate rows", JSON.stringify(ledgerRows), snapshot);
+
+const pending = filterTxns(ledgerRows, { paid: "pending" }, { months });
+check("pending only", pending.map((row) => row.id), [3, 4]);
+const noAccount = filterTxns(ledgerRows, { accountId: "none" }, { months });
+check("without account", noAccount.map((row) => row.id), [3]);
+const withAvisos = filterTxns(ledgerRows, { avisos: "with" }, { months, avisoIds: new Set([3]) });
+check("with avisos", withAvisos.map((row) => row.id), [3]);
+const range = filterTxns(ledgerRows, { fromMonthId: 1, toMonthId: 1 }, { months });
+check("month range", range.map((row) => row.id), [1, 2]);
+
+const totals = ledgerFilterTotals(combined);
+check("filter totals count", totals.count, 1);
+check("filter totals outflow", totals.outflow, 45.2);
+check("filter totals do not mutate", JSON.stringify(ledgerRows), snapshot);
+
+check("incomplete amount keeps other filters", normalizeLedgerFilter({ query: "cafe", minAmount: "1." }).query, "cafe");
+
 let selected = clearSelection();
 check("clear empty", selected.size, 0);
 selected = toggleId(selected, 2);
@@ -45,6 +108,87 @@ check("toggle remove", selected.has(2), false);
 selected = selectAllIds([1, 3]);
 check("select all size", selected.size, 2);
 check("select all has 1", selected.has(1), true);
+
+const vista = {
+  id: 1,
+  name: "Tarjeta sin revisar",
+  filter: { ...emptyLedgerFilter(), method: "Tarjeta", paid: "pending" },
+};
+check("normalize views", normalizeLedgerViews([vista]).map((row) => row.name), ["Tarjeta sin revisar"]);
+assert.throws(() => normalizeLedgerViews([{ id: 1, name: "", filter: emptyLedgerFilter() }]), /no válida/);
+check("old json without views", leerLedgerViews(undefined), null);
+check("remap account id", remapLedgerViews([vista], { accounts: new Map([["3", 9]]) })[0].filter.accountId, "all");
+const withAccount = { ...vista, filter: { ...vista.filter, accountId: 3, fromMonthId: 2 } };
+check("remap saved account", remapLedgerViews([withAccount], { accounts: new Map([["3", 9]]) })[0].filter.accountId, 9);
+check("remap saved month", remapLedgerViews([withAccount], { months: new Map([["2", 8]]) })[0].filter.fromMonthId, 8);
+
+const almacen = () => {
+  const datos = new Map();
+  return { getItem: (k) => datos.get(k) ?? null, setItem: (k, v) => datos.set(k, String(v)), removeItem: (k) => datos.delete(k), key: (i) => [...datos.keys()][i] ?? null, get length() { return datos.size; } };
+};
+globalThis.localStorage = almacen();
+globalThis.sessionStorage = almacen();
+
+const { clientApi: api, seedToModel, isBlankHousehold, migrateModel } = await import("../src/clientStore.js");
+const { mergeModels } = await import("../src/sync/merge.js");
+const { buildDataIndex } = await import("../src/simple/buscador.js");
+const { vistaCatalogo } = await import("../src/simple/hoyCatalogo.js");
+
+const golden = compute(seedToModel(seed), new Date(2026, 11, 16));
+check("seed total paid", golden.debts.totalPaid, 745);
+check("seed debt-free", golden.simulator.freeLabel, "Jul-2029");
+
+await api.state();
+const before = api.exportModel();
+const txnsBefore = JSON.stringify(before.txns);
+const soloVista = migrateModel({ ...before, settings: { ...before.settings, ledgerViews: [vista] } });
+check("saved view is user data", isBlankHousehold(soloVista), false);
+let state = await api.patchSettings({ ledgerViews: [vista] });
+check("pages save view", state.settings.ledgerViews?.[0]?.name, "Tarjeta sin revisar");
+check("saving a view does not change txns", JSON.stringify(api.exportModel().txns), txnsBefore);
+const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+check("reload from storage", migrateModel(stored).settings.ledgerViews?.[0]?.name, "Tarjeta sin revisar");
+
+const local = api.exportModel();
+const remote = { ...before, settings: { ...before.settings } };
+const merged = mergeModels(before, local, remote);
+check("sync keeps saved view", merged.settings.ledgerViews?.[0]?.name, "Tarjeta sin revisar");
+check("sync does not change txns", JSON.stringify(merged.txns), txnsBefore);
+
+const index = buildDataIndex({ ...state, settings: state.settings });
+check("search finds saved view", index.some((item) => item.kind === "vista" && item.label === "Tarjeta sin revisar"), true);
+const catalogo = vistaCatalogo("vistas-movimientos", state);
+check("hoy catalog lists saved view", catalogo.lines.includes("Tarjeta sin revisar"), true);
+
+await api.patchSettings({ ledgerViews: null });
+check("clearing views removes them", api.exportModel().settings.ledgerViews, undefined);
+
+const dbFile = path.join(os.tmpdir(), `panel-ledger-views-verify-${process.pid}.db`);
+fs.rmSync(dbFile, { force: true });
+try {
+  let db = openDb(dbFile);
+  const exported = loadModel(db);
+  check("sqlite starts without views", exported.settings.ledgerViews, undefined);
+  const imported = normalizeImportModel({ ...exported, settings: { ...exported.settings, ledgerViews: [vista] } });
+  check("import keeps views", imported.settings.ledgerViews?.[0]?.name, "Tarjeta sin revisar");
+  assert.throws(() => normalizeImportModel({ ...exported, settings: { ...exported.settings, ledgerViews: [{ id: 1 }] } }), /no válida/);
+  check("old json import", normalizeImportModel({ ...exported, settings: { ...exported.settings } }).settings.ledgerViews, undefined);
+  replaceModel(db, imported);
+  check("sqlite returns views", loadModel(db).settings.ledgerViews?.[0]?.name, "Tarjeta sin revisar");
+  db.exec("UPDATE settings SET ledger_views_json = '[{\"id\":1}]'");
+  check("broken sqlite ignored", loadModel(db).settings.ledgerViews, undefined);
+  db.exec("ALTER TABLE settings DROP COLUMN ledger_views_json");
+  db.close();
+  db = openDb(dbFile);
+  assert.ok(db.prepare("PRAGMA table_info(settings)").all().some((row) => row.name === "ledger_views_json"), "la base local vieja recibe la columna");
+  db.close();
+} finally {
+  fs.rmSync(dbFile, { force: true });
+}
+
+const serverSrc = fs.readFileSync(new URL("./index.js", import.meta.url), "utf8");
+assert.ok(/normalizeLedgerViews\(body\.ledgerViews/.test(serverSrc), "PATCH /api/settings valida las vistas");
+console.log("ok  PATCH local valida las vistas");
 
 if (failures.length) {
   console.error("\nLedger filter checks failed:");

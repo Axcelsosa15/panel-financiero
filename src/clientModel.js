@@ -9,6 +9,7 @@ import { leerMood } from "../server/txnMood.js";
 import { leerRetos, renameRetoCategory } from "../server/retosSettings.js";
 import { leerTopes, renameTopes } from "../server/topesSettings.js";
 import { leerReglas, renameReglas } from "../server/reglasSettings.js";
+import { leerLedgerViews } from "../server/ledgerViewsSettings.js";
 import { leerPatrimonioMensual } from "./patrimonioMensual.js";
 import { normalizarHorarioCierre } from "../supabase/functions/ritmo-push/horarioCierre.js";
 import { MODEL_VERSION } from "./storageSafety.js";
@@ -28,6 +29,7 @@ export function seedToModel(data) {
     ...(leerRetos(data.settings.retos) ? { retos: leerRetos(data.settings.retos) } : {}),
     ...(leerTopes(data.settings.topes) ? { topes: leerTopes(data.settings.topes) } : {}),
     ...(leerReglas(data.settings.reglas) ? { reglas: leerReglas(data.settings.reglas) } : {}),
+    ...(leerLedgerViews(data.settings.ledgerViews) ? { ledgerViews: leerLedgerViews(data.settings.ledgerViews) } : {}),
     ...(data.settings.bankDirectory != null ? {bankDirectory:normalizeBankDirectory(data.settings.bankDirectory)} : {}),
   };
   const categories = data.categories.map((category, index) => ({
@@ -153,6 +155,11 @@ export function migrateModel(model) {
     if (reglas) model.settings.reglas = reglas;
     else delete model.settings.reglas;
   }
+  if (model.settings && "ledgerViews" in model.settings) {
+    const ledgerViews = leerLedgerViews(model.settings.ledgerViews);
+    if (ledgerViews) model.settings.ledgerViews = ledgerViews;
+    else delete model.settings.ledgerViews;
+  }
   if (model.settings && "patrimonioMensual" in model.settings) {
     const mensual = leerPatrimonioMensual(model.settings.patrimonioMensual);
     if (mensual) model.settings.patrimonioMensual = mensual;
@@ -257,6 +264,7 @@ function settingsAreDefault(model) {
     && !s.retos
     && !s.topes
     && !s.reglas
+    && !s.ledgerViews
     // A closing-hour preference is user data even if no transactions exist yet.
     && s.cierrePorDia == null
     && bankDirectoryEmpty

@@ -2,6 +2,7 @@ import { mergeReservation } from "../../server/planReservations.js";
 import { bankSyncReview } from "./bankSyncReview.js";
 import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
+import { remapLedgerViews } from "../../server/ledgerViewsSettings.js";
 import { guardarChoques } from "./choques.js";
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts,normalizePlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
 import {remapReconciliationReviews,normalizeReviewEvents} from "../../server/reconciliationReviews.js";
@@ -193,6 +194,9 @@ function remapRows(model, key, moves, foreignKey, collections) {
     result={...result,settings:{...result.settings,topes:result.settings.topes.map(row=>
       row?.cuentaId != null && moves.has(String(row.cuentaId))
         ? {...row,cuentaId:moves.get(String(row.cuentaId))} : row)}};
+  }
+  if ((key === "accounts" || key === "months") && result.settings?.ledgerViews) {
+    result={...result,settings:{...result.settings,ledgerViews:remapLedgerViews(result.settings.ledgerViews,{[key]:moves})}};
   }
   for (const collection of collections) {
     if (!Array.isArray(result[collection])) continue;

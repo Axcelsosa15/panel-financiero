@@ -1,0 +1,89 @@
+/* Filtros combinables y vistas guardadas en Movimientos. */
+.ledger-filter-panel {
+  margin: 12px 0 16px;
+  padding: 12px 0 4px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.ledger-filter-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+.ledger-filter-totals article {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary-subtle, #eef5ef) 55%, transparent);
+}
+.ledger-filter-totals .ops-label { margin: 0; }
+.ledger-filter-totals .ops-value { margin: 2px 0 0; font-size: 1.15rem; }
+.ledger-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 10px 12px;
+  margin: 8px 0 10px;
+}
+.ledger-filter-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+.ledger-filter-grid .edit,
+.ledger-filter-grid select,
+.ledger-filter-save .edit {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.ledger-filter-actions,
+.ledger-filter-save,
+.ledger-saved-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+.ledger-filter-save .edit { flex: 1 1 12rem; max-width: 18rem; }
+.ledger-saved-views .chip,
+.ledger-filter-save button,
+.ledger-saved-views .ghost,
+.ledger-filter-actions .ghost,
+.ledger-filter-panel > .ghost {
+  min-height: 44px;
+}
+.ledger-filter-list {
+  list-style: none;
+  margin: 8px 0 16px;
+  padding: 0;
+}
+.ledger-filter-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.ledger-filter-list a {
+  color: inherit;
+  text-decoration: none;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.ledger-filter-list small { color: var(--muted, #5b675f); }
+.ledger-filter-amount { font-variant-numeric: tabular-nums; font-weight: 700; align-self: center; }
+.ledger-filter-empty { margin: 8px 0 16px; }
+@media (max-width: 760px) {
+  .ledger-filter-grid { grid-template-columns: 1fr 1fr; }
+  .ledger-filter-totals { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 380px) {
+  .ledger-filter-grid { grid-template-columns: 1fr; }
+}

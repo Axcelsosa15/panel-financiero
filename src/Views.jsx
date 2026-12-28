@@ -1,6 +1,8 @@
 import {useState} from "react";
-import {capture,restore,readViewRecovery,recoverView,discardViewRecovery} from "./views";
+import {capture,restore,readViewRecovery,recoverView,discardViewRecovery,leerLedgerViews,ledgerViewAnchor,nextLedgerViewId} from "./views";
 import {useMaster} from "./master/Master.jsx";
+import {api} from "./api";
+import {normalizeLedgerFilter} from "./ledgerFilter";
 export default function Views(){
   const {powerhouse}=useMaster();
   const scope=powerhouse?"patrimonial":"actual";
@@ -58,4 +60,74 @@ function SavedViews({scope}){
     <button disabled={Boolean(recovery)} onClick={()=>apply({})}>Restablecer presentación actual</button>
     {error && <p role="alert">{error}</p>}
   </details>;
+}
+
+/** Guardar, aplicar y quitar filtros de movimientos. El dato vive en settings. */
+export function LedgerViews({ state, save, filter, onApply }) {
+  const views = leerLedgerViews(state?.settings?.ledgerViews) || [];
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  async function persist(next) {
+    try {
+      await save(() => api.patchSettings({ ledgerViews: next.length ? next : null }));
+      setError("");
+    } catch (err) {
+      setError(err?.message || "No se pudo guardar la vista.");
+    }
+  }
+  return (
+    <div className="ledger-saved-views" id="vistas-movimientos">
+      <div className="ledger-filter-save">
+        <input
+          className="edit"
+          aria-label="Nombre de la vista de movimientos"
+          maxLength={40}
+          placeholder="Tarjeta sin revisar"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <button
+          type="button"
+          disabled={!name.trim()}
+          onClick={() => {
+            const trimmed = name.trim();
+            const current = normalizeLedgerFilter(filter);
+            const existing = views.find((view) => view.name.toLowerCase() === trimmed.toLowerCase());
+            if (existing && !confirm("¿Reemplazar la vista guardada?")) return;
+            const next = existing
+              ? views.map((view) => (view.id === existing.id ? { ...view, name: trimmed, filter: current } : view))
+              : [...views, { id: nextLedgerViewId(views), name: trimmed, filter: current }];
+            persist(next).then(() => setName(""));
+          }}
+        >
+          Guardar vista
+        </button>
+      </div>
+      {views.length ? (
+        <div className="filter-chips" role="group" aria-label="Vistas guardadas de movimientos">
+          {views.map((view) => (
+            <span key={view.id} id={ledgerViewAnchor(view.id)}>
+              <button type="button" className="chip" onClick={() => onApply?.(view)}>
+                {view.name}
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                aria-label={`Quitar vista ${view.name}`}
+                onClick={() => {
+                  if (!confirm(`¿Quitar ${view.name}?`)) return;
+                  persist(views.filter((row) => row.id !== view.id));
+                }}
+              >
+                Quitar
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="hint">Guarda un filtro con nombre para abrirlo después desde aquí o el buscador.</p>
+      )}
+      {error ? <p role="alert">{error}</p> : null}
+    </div>
+  );
 }

@@ -1,7 +1,7 @@
 import { actualMonth, interestMonthDisplay } from "../debtPaymentDisplay.js";
 import {immersiveHref} from "../master/immersiveRoutes.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Review } from "../Review";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { api } from "../api";
@@ -9,6 +9,20 @@ import { fechaCorta, mesLegible, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
 import TableWorkspace from "../TableWorkspace";
 import { trendTotals, payoffLabel, partirTendencia, esMovimientosVacio } from "../movimientosStats.js";
+import LedgerTools from "../LedgerTools";
+import { LedgerViews } from "../Views.jsx";
+import {
+  emptyLedgerFilter,
+  filterTxns,
+  ledgerFilterIsActive,
+  ledgerFilterTotals,
+  ledgerMonths,
+  ledgerTxnRows,
+  normalizeLedgerFilter,
+} from "../ledgerFilter";
+import { leerLedgerFilter, leerLedgerViews, ledgerViewIdFromAnchor } from "../views";
+import { reconciliationIndex } from "../reconciliation.js";
+import "../ledgerFilter.css";
 
 const COL_TRENDS = [
   { id: 'month', label: 'Mes', width: 136, required: true, pin: 'start' },
@@ -19,6 +33,16 @@ const COL_TRENDS = [
   { id: 'debt', label: 'Deuda', width: 112 },
   { id: 'flow', label: 'Flujo neto', width: 132 },
 ];
+
+function avisoIdsOf(state) {
+  const findings = reconciliationIndex(state);
+  const ids = new Set([
+    ...(findings.withoutAccount || []).map((txn) => txn.id),
+    ...(findings.withoutDate || []).map((txn) => txn.id),
+    ...(findings.duplicateIds || []),
+  ]);
+  return ids;
+}
 
 export default function Detalle({ state, save, anchor }) {
   const {powerhouse}=useMaster();
@@ -36,6 +60,34 @@ export default function Detalle({ state, save, anchor }) {
   const collections = state.debts.collections;
   const vacio = esMovimientosVacio(dash, k, trend.months);
   const hasEditableMonth = state.ledger.find(row=>row.month.id===state.activeMonth?.id)?.transactions.some(row=>row.transferGroupId==null && row.section!=="transferencia" && row.amount!=null);
+  const [filter, setFilter] = useState(() => emptyLedgerFilter());
+  const [mostrarTodos, setMostrarTodos] = useState(false);
+  const rows = useMemo(() => ledgerTxnRows(state), [state]);
+  const months = useMemo(() => ledgerMonths(state), [state]);
+  const avisoIds = useMemo(() => avisoIdsOf(state), [state]);
+  const visible = useMemo(
+    () => filterTxns(rows, filter, { months, avisoIds }),
+    [rows, filter, months, avisoIds],
+  );
+  const totals = useMemo(() => ledgerFilterTotals(visible), [visible]);
+  const filtering = ledgerFilterIsActive(filter);
+  const savedViews = useMemo(
+    () => leerLedgerViews(state.settings?.ledgerViews) || [],
+    [state.settings?.ledgerViews],
+  );
+
+  useEffect(() => {
+    const id = ledgerViewIdFromAnchor(anchor);
+    if (id == null) return;
+    const view = savedViews.find((row) => row.id === id);
+    if (view) setFilter(normalizeLedgerFilter(view.filter));
+  }, [anchor, savedViews]);
+
+  function applyFilter(next) {
+    const merged = { ...filter, ...next, query: next.query ?? filter.query, sectionId: next.sectionId ?? filter.sectionId };
+    setFilter(leerLedgerFilter(merged) || merged);
+    setMostrarTodos(false);
+  }
 
   return (
     <main className="tower detalle-tower">
@@ -61,6 +113,69 @@ export default function Detalle({ state, save, anchor }) {
           </p>
         </section>
       ) : (<>
+      <section className="ledger-filter-panel" aria-label="Filtros de movimientos">
+        <div className="ledger-filter-totals" role="status" aria-live="polite">
+          <article>
+            <div className="ops-label">En este filtro</div>
+            <div className="ops-value">{totals.count}</div>
+            <div className="ops-meta">{filtering ? `${totals.count} de ${rows.length}` : `${rows.length} movimientos`}</div>
+          </article>
+          <article>
+            <div className="ops-label">Ingresos</div>
+            <div className="ops-value">{money(totals.income)}</div>
+          </article>
+          <article>
+            <div className="ops-label">Salidas</div>
+            <div className="ops-value">{money(totals.outflow)}</div>
+          </article>
+          <article>
+            <div className="ops-label">Neto del filtro</div>
+            <div className="ops-value">{money(totals.net)}</div>
+            {totals.unknown ? <div className="ops-meta">{totals.unknown} sin monto confirmado</div> : null}
+          </article>
+        </div>
+        <LedgerTools
+          query={filter.query}
+          onQueryChange={(query) => { setFilter((current) => ({ ...current, query })); setMostrarTodos(false); }}
+          sectionId={filter.sectionId}
+          onSectionChange={(sectionId) => { setFilter((current) => ({ ...current, sectionId })); setMostrarTodos(false); }}
+          advanced={{
+            state,
+            txns: rows,
+            filter,
+            onFilterChange: applyFilter,
+            onClear: () => { setFilter(emptyLedgerFilter()); setMostrarTodos(false); },
+          }}
+        />
+        <LedgerViews
+          state={state}
+          save={save}
+          filter={filter}
+          onApply={(view) => { setFilter(normalizeLedgerFilter(view.filter)); setMostrarTodos(false); }}
+        />
+        {visible.length ? (
+          <>
+            <ul className="ledger-filter-list" aria-label="Movimientos del filtro">
+              {(mostrarTodos ? visible : visible.slice(0, 40)).map((txn) => (
+                <li key={txn.id} id={`mov-${txn.id}`}>
+                  <a href={`#/mes/${txn.monthId}#mov-${txn.id}`}>
+                    <strong>{txn.notes || txn.name || (txn.section === "ingreso" ? "Ingreso" : "Movimiento")}</strong>
+                    <small>{[txn.monthLabel, txn.date ? fechaCorta(txn.date) : "Sin fecha", txn.method, txn.section].filter(Boolean).join(" · ")}</small>
+                  </a>
+                  <span className="ledger-filter-amount">{txn.amount == null ? "Sin monto" : money(txn.amount)}</span>
+                </li>
+              ))}
+            </ul>
+            {visible.length > 40 ? (
+              <button type="button" className="ghost" onClick={() => setMostrarTodos((open) => !open)}>
+                {mostrarTodos ? "Ver menos" : `Ver los ${visible.length} movimientos`}
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <p className="hint ledger-filter-empty">Ningún movimiento coincide con este filtro.</p>
+        )}
+      </section>
       <Review state={state} save={save} anchor={anchor} showClear />
 
       <PanelWorkspace page="movimientos" title="Distribución de paneles">
@@ -193,4 +308,3 @@ export default function Detalle({ state, save, anchor }) {
 function Metric({ label, value }) {
   return <div className="metric"><span>{label}</span><b>{value}</b></div>;
 }
-
