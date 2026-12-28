@@ -52,6 +52,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
   const scopeOf=t=>!validDate(t?.date)?"undated":t.date<from||t.date>to?"balance":t.date>today?"future":"actual";
   const periodOf=t=> validDate(t.date)&&t.date>=from&&t.date<=to ? (t.date>today?"future":"actual") : null;
 
+  const duplicateAccountCreation=duplicateCreationIdentity(list(state.accounts?.rows));
   const accountIdentityCounts=new Map();
   for(const a of list(state.accounts?.rows)){const key=transferIdentityKey(a.id);if(key!=null)accountIdentityCounts.set(key,(accountIdentityCounts.get(key)||0)+1);}
   for(const a of list(state.accounts?.rows)){
@@ -59,6 +60,10 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
     if(key==null||accounts.has(key)){duplicateAccountIds.add(key);issue("duplicate-account-id","directory",{accountId:a.id});continue;}
     accounts.set(key,{id:a.id,name:a.name||"Cuenta sin nombre",kind:a.kind||"otro",institutionId:null,cardIds:[],cards:[],openingBalanceCents:cents(a.openingBalance),balanceTodayCents:cents(a.balanceToday),balanceKnown:false,incomplete:false,flows:bucket(),transactions:[],futureTransactions:[],balanceTransactions:[],futureBalanceTransactions:[],todayDelta:0n,recordedFutureDelta:0n,undatedDelta:0n,periodUnclassifiedDelta:0n,balanceEvidence:true});
     if(accountIdentityCounts.get(transferIdentityKey(a.id))>1&&!duplicateAccountIds.has(key)){duplicateAccountIds.add(key);issue("duplicate-account-id","directory",{accountId:a.id});}
+    if((a.identityUncertain===true||duplicateAccountCreation(a))&&!duplicateAccountIds.has(key)){
+      duplicateAccountIds.add(key);issue("duplicate-account-id","directory",{accountId:a.id,detail:"Identidad de creación de cuenta repetida"});
+      accounts.get(key).balanceEvidence=false;
+    }
     if(!validId(a.id)){invalidAccountIds.add(key);issue("invalid-account-id","directory",{accountId:a.id});accounts.get(key).balanceEvidence=false;}
   }
   for(const id of ambiguousAccountLabels(state.accounts?.rows||[])){

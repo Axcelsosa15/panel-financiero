@@ -145,4 +145,34 @@ try{
    console.log("PASS immutable creation identity provisional $85.50, independent 2¢, ambiguous links withheld",width);
   }finally{await cx.close();}
  }
+ // Ambiguous account identity cannot save a bank or card alias to a
+ // different row, while a valid independent account remains editable.
+ for(const width of [320,390,430]){
+  const fixture=structuredClone(m);fixture.accounts=[{id:1,name:"Banco identidad QA",kind:"banco",openingBalance:100,sortOrder:1},{id:"01",name:"Banco alias QA",kind:"banco",openingBalance:10,sortOrder:2},{id:2,name:"Banco independiente QA",kind:"banco",openingBalance:25,sortOrder:3}];fixture.txns=[];
+  fixture.settings.bankDirectory={version:1,institutions:[{id:"inst-a",name:"Banco de prueba"}],assignments:[{accountId:1,institutionId:"inst-a"},{accountId:2,institutionId:"inst-a"}],cards:[]};
+  const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);
+   await p.addInitScript(({key,fixture})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));}},{key,fixture});
+   await p.goto(root+"#/mapa-bancario");await p.getByRole("button",{name:"Expandir todos",exact:true}).click();
+   const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   for(const name of ["Banco identidad QA","Banco alias QA"]){
+    const account=p.locator(".mb-account").filter({has:p.getByRole("heading",{name,exact:true})});await account.waitFor();
+    assert.match(await account.innerText(),/Identidad de cuenta por confirmar/);
+    assert.equal(await account.getByRole("button",{name:"Agregar tarjeta a "+name,exact:true}).isEnabled(),false);
+    assert.equal(await account.getByRole("button",{name:"Cambiar institución de "+name,exact:true}).isEnabled(),false);
+   }
+   const independent=p.locator(".mb-account").filter({has:p.getByRole("heading",{name:"Banco independiente QA",exact:true})});
+   assert.equal(await independent.getByRole("button",{name:"Agregar tarjeta a Banco independiente QA",exact:true}).isEnabled(),true);
+   assert.equal(await independent.getByRole("button",{name:"Cambiar institución de Banco independiente QA",exact:true}).isEnabled(),true);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await p.goto(root+"#/cuentas");const tree=p.locator(".ec-tree");await tree.waitFor();
+   const group=tree.getByText("Banco de prueba",{exact:true}).first();if(!await tree.getByLabel("Banco de Banco independiente QA").isVisible())await group.click();
+   for(const name of ["Banco identidad QA","Banco alias QA"]){const select=tree.getByLabel("Banco de "+name,{exact:true});await select.waitFor({state:"attached"});assert.equal(await select.isEnabled(),false);}
+   assert.equal(await tree.getByLabel("Banco de Banco independiente QA",{exact:true}).isEnabled(),true);
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS bank directory ambiguous account association and valid independent account",width);
+  }finally{await cx.close();}
+ }
 }finally{await b.close();}

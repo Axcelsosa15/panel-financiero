@@ -2,7 +2,7 @@
 import { isTransfer, isCardAccount } from "./ledgerRules.js";
 import { centsOf, num, isBlank, sumCents } from "./financePrimitives.js";
 import { propCashEvidence } from "../src/propFirmsStats.js";
-import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair } from "../src/transferEvidence.js";
+import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair, duplicateCreationIdentity } from "../src/transferEvidence.js";
 import { validDate } from "../src/financialMap.js";
 
 const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
@@ -33,6 +33,7 @@ export function accountEffect(txn, card) {
 
 export function buildAccounts(model, txns, todayIso) {
   const accounts = Array.isArray(model.accounts) ? model.accounts : [];
+  const repeatedAccountCreation=duplicateCreationIdentity(accounts);
   const txnsByAccount=new Map();
   for(const txn of txns){if(isBlank(txn.amount)||txn.accountId==null)continue;if(!txnsByAccount.has(txn.accountId))txnsByAccount.set(txn.accountId,[]);txnsByAccount.get(txn.accountId).push(txn);}
   const futureKeys = new Set();
@@ -53,6 +54,7 @@ export function buildAccounts(model, txns, todayIso) {
       }
       return {
         id: account.id,
+        ...(repeatedAccountCreation(account)?{identityUncertain:true}:{}),
         name: account.name,
         kind: account.kind || "otro",
         openingBalance: account.openingBalance ?? null,

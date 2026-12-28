@@ -3,6 +3,7 @@ import { api } from "../api";
 import { money, cuenta } from "../format";
 import { balanceHoy } from "../cuentasStats";
 import { calidadSaldos } from "../trazaCuentas.js";
+import { transferEvidenceLookups } from "../transferEvidence.js";
 import { markInlineError } from "../inlineError.js";
 import { normalizeBankDirectory, bankDirectorySignature } from "../../server/bankDirectory.js";
 import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, filtrarArbol, leerCerrados, guardarCerrados, BUSCAR_DESDE, SIN_BANCO, KIND_LABEL } from "./estructuraCuentas.js";
@@ -62,9 +63,13 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
   // función, para que «Deshacer» use el hogar de ese momento y no uno viejo.
   const [undo, setUndo] = useState(/** @type {null | {type:"move", account:{id:number,name:string}, institutionId:string} | {type:"link", item:{debtId:number,name:string}, accountId:number|null, cardName?:string}} */ (null));
   const lock = useRef(false);
+  const accountEvidence=useMemo(()=>transferEvidenceLookups(state.accounts?.rows||[],[]),[state.accounts?.rows]);
+  const identityAllowed=id=>Boolean(accountEvidence.accountFor({accountId:id}));
+
 
   const moveBank = async (account, institutionId, { deshacer = false } = {}) => {
     if (lock.current) return;
+    if(!identityAllowed(account.id)){setProblem("Confirma la identidad de la cuenta antes de cambiar su banco.");return;}
     lock.current = true; setBusy(true); setStatus(""); setProblem(""); setUndo(null);
     const before = account.institutionId || SIN_BANCO;
     try {
@@ -160,12 +165,12 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                               event.preventDefault();
                               if (!onJump(account.id)) { setUndo(null); setStatus("La tabla de Cuentas está quitada de la vista. Agrégala desde Distribución de paneles para ver esta cuenta."); }
                             }}>{account.name}</a>
-                          <small>{KIND_LABEL[account.kind || "otro"] || "Otra cuenta"}</small>{saldoCalidad.get(account.id)?.length?<small className="hint" data-saldo-provisional="">Saldo registrado provisional</small>:null}
+                          <small>{KIND_LABEL[account.kind || "otro"] || "Otra cuenta"}</small>{saldoCalidad.get(account.id)?.length?<small className="hint" data-saldo-provisional="">Saldo registrado provisional</small>:null}{!identityAllowed(account.id)?<small className="hint">Identidad por confirmar · banco bloqueado</small>:null}
                         </div>
                         <Monto value={balanceHoy(account)} card={(account.kind || "otro") === "tarjeta"} />
                         {tree.institutions.length ? (
                           <label className="ec-move">
-                            <select className="edit" data-ec-move={account.id} disabled={busy} aria-label={`Banco de ${account.name}`} value={account.institutionId || SIN_BANCO}
+                            <select className="edit" data-ec-move={account.id} disabled={busy||!identityAllowed(account.id)} aria-label={`Banco de ${account.name}`} value={account.institutionId || SIN_BANCO}
                               onChange={event => moveBank(account, event.target.value)}>
                               {tree.institutions.map(inst => <option key={inst.id} value={inst.id}>{inst.name}</option>)}
                               <option value={SIN_BANCO}>Sin banco</option>

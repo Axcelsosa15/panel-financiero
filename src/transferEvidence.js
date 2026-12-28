@@ -24,7 +24,7 @@ export function verifiedTransferPair(legs, { accountFor, duplicateTxn, validDate
     || legs.some(t=>t.transfer_group_id!=null&&t.transfer_group_id!==t.transferGroupId)
     || !validId(out.id) || !validId(inn.id) || out.id === inn.id || duplicateTxn(out) || duplicateTxn(inn)) return null;
   const a = accountFor(out), b = accountFor(inn), amount = exactTransferCents(out.amount);
-  if (!a || !b || !validId(a.id) || !validId(b.id) || a.id === b.id
+  if (!a || !b || a.identityUncertain===true || b.identityUncertain===true || !validId(a.id) || !validId(b.id) || a.id === b.id
     || amount == null || amount <= 0 || amount !== exactTransferCents(inn.amount)
     || !validDate(out.date) || out.date !== inn.date) return null;
   return { out, inn, a, b, amount };
@@ -45,6 +45,7 @@ export function duplicateCreationIdentity(txns) {
 export function transferEvidenceLookups(accounts, txns) {
   const keyOf = transferIdentityKey;
   const duplicateCreation=duplicateCreationIdentity(txns);
+  const duplicateAccountCreation=duplicateCreationIdentity(accounts);
   const accountIndex = new Map(), duplicateAccounts = new Set(), txnCounts = new Map();
   for (const account of accounts) {
     const key = keyOf(account?.id);
@@ -58,7 +59,7 @@ export function transferEvidenceLookups(accounts, txns) {
   return {
     accountFor(txn) {
       const key=keyOf(txn?.accountId), row=accountIndex.get(key);
-      return row && validId(row.id) && row.id===txn?.accountId && !duplicateAccounts.has(key) ? row : null;
+      return row && validId(row.id) && row.id===txn?.accountId && !duplicateAccounts.has(key) && row.identityUncertain!==true && !duplicateAccountCreation(row) ? row : null;
     },
     duplicateTxn(txn) {
       const key=keyOf(txn?.id);

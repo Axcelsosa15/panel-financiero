@@ -37,10 +37,9 @@ export function accountActivityDetails(state={}, {accountId=null,period="recent"
   const from=today?shiftDay(today,future?1:-6):null;
   const to=today?shiftDay(today,future?14:0):null;
   const rawAccounts=Array.isArray(state.accounts?.rows)?state.accounts.rows:[];
-  const accountCounts=new Map();
-  for(const a of rawAccounts){const key=transferIdentityKey(a?.id);if(key!=null)accountCounts.set(key,(accountCounts.get(key)||0)+1);}
-  const ambiguousAccountCount=[...accountCounts.values()].filter(n=>n>1).length;
-  const accounts=new Map(rawAccounts.filter(a=>Number.isSafeInteger(a?.id)&&a.id>0&&accountCounts.get(transferIdentityKey(a.id))===1).map(a=>[idOf(a.id),a]));
+  const accountLookup=transferEvidenceLookups(rawAccounts,[]);
+  const ambiguousAccountCount=new Set(rawAccounts.filter(a=>transferIdentityKey(a?.id)!=null&&!accountLookup.accountFor({accountId:a.id})).map(a=>transferIdentityKey(a.id))).size;
+  const accounts=new Map(rawAccounts.filter(a=>accountLookup.accountFor({accountId:a?.id})===a).map(a=>[idOf(a.id),a]));
   const selected=idOf(accountId);
   const invalidAccount=selected!=null&&selected!=="unassigned"&&!accounts.has(selected);
   const inPeriod=date=>Boolean(from&&validDate(date)&&date>=from&&date<=to);
