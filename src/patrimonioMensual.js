@@ -14,6 +14,9 @@
  */
 import { accountEffect, compute } from "../server/finance.js";
 import { patrimonialSummary } from "./master/patrimonialSummary.js";
+import { calidadSaldos } from "./trazaCuentas.js";
+import { FLOW_SECTIONS, isTransfer } from "../server/ledgerRules.js";
+import { validDate } from "./financialMap.js";
 
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** Los saldos que se guardan, y los únicos que la persona puede corregir. */
@@ -96,6 +99,23 @@ function efectivoAl(state, corte) {
   return total;
 }
 
+/** The historical cash is reconstructed, not stored with the point.
+ * Re-evaluate its evidence at each cutoff: a later edit can make an originally
+ * confirmed or manually corrected point provisional without changing its
+ * stored debt/investment/savings values or the recorded arithmetic. */
+function efectivoProvisionalAl(state, corte) {
+  const accounts = state.accounts?.rows || [];
+  const cash = accounts.filter(row => row.kind !== "tarjeta");
+  const quality = calidadSaldos({...state,today:corte});
+  if (cash.some(row => quality.get(row.id)?.length)
+    || new Set(cash.map(row => row.id)).size !== cash.length) return true;
+  const ids = new Set(accounts.map(row => row.id));
+  return (state.ledger || []).some(month => (month.transactions || []).some(txn =>
+    txn && (FLOW_SECTIONS.has(txn.section) || isTransfer(txn))
+    && (!validDate(txn.date) || txn.date <= corte)
+    && txn.amount != null && txn.amount !== "" && !ids.has(txn.accountId)));
+}
+
 /**
  * Los meses cerrados, del más viejo al más nuevo, con su patrimonio neto.
  * null si este hogar todavía no lleva la cuenta.
@@ -103,11 +123,24 @@ function efectivoAl(state, corte) {
 export function historialPatrimonio(state) {
   const guardado = leerPatrimonioMensual(state?.settings?.patrimonioMensual);
   if (!guardado) return null;
-  return Object.entries(guardado.meses).map(([clave, punto]) => {
-    const [year, month] = clave.split("-").map(Number);
-    const liquido = efectivoAl(state, `${clave}-${new Date(year, month, 0).getDate()}`);
+  const puntos=Object.entries(guardado.meses).map(([clave,punto])=>{
+    const [year,month]=clave.split("-").map(Number);
+    return {clave,year,month,punto,corte:`${clave}-${new Date(year,month,0).getDate()}`};
+  });
+  // For a fixed ledger, missing/invalid evidence is either unconditional or
+  // begins on the first relevant date; it never disappears at a later
+  // cutoff. Search this monotonic boundary rather than rebuilding the entire
+  // transfer/identity quality index for every historical point.
+  let lo=0,hi=puntos.length;
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2);
+    if(efectivoProvisionalAl(state,puntos[mid].corte))hi=mid;
+    else lo=mid+1;
+  }
+  return puntos.map(({clave,year,month,punto,corte},i)=>{
+    const liquido = efectivoAl(state, corte);
     const neto = liquido + centavos(punto.inversiones) + centavos(punto.ahorro) - centavos(punto.deudas);
-    return { clave, year, month, ...punto, corregido: punto.corregido === true, liquido: liquido / 100, neto: neto / 100 };
+    return { clave, year, month, ...punto, provisional: punto.provisional || i>=lo, corregido: punto.corregido === true, liquido: liquido / 100, neto: neto / 100 };
   });
 }
 
