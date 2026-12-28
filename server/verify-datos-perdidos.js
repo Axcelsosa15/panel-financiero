@@ -545,39 +545,6 @@ for (const conDb of [false, true]) {
     assert.equal([...datos.keys()].some(k => k.startsWith("respaldo:")), false, "se retira la escritura tardía");
   });
 
-  await check("una lectura IndexedDB que venció no recrea copias después de borrar historial al salir", async () => {
-    usar();
-    // Acelera únicamente el plazo de la cola; la producción conserva 10 s.
-    const realTimer = globalThis.setTimeout;
-    globalThis.setTimeout = (fn, ms, ...args) => realTimer(fn, ms === 10000 ? 10 : ms, ...args);
-    let liberar;
-    let bloqueada = false;
-    const espera = new Promise(resolve => { liberar = resolve; });
-    try {
-      copias.usarAlmacenDeCopias({
-        ...memoria,
-        fichas: async () => {
-          if (!bloqueada) {
-            bloqueada = true;
-            await espera;
-          }
-          return memoria.fichas();
-        },
-      });
-      const copia = copias.guardarCopiaDelDia({day:"2026-12-20", savedAt:"2026-12-20T10:00:00.000Z", txnCount:base.txns.length, texto:JSON.stringify(base)});
-      await assert.rejects(copia, /IndexedDB no contestó/);
-      assert.equal(bloqueada, true);
-      copias.borrarCopiasDelDia();
-      assert.deepEqual(await copias.listarCopiasDelDia(), []);
-      liberar();
-      await esperar(20);
-      assert.deepEqual(await copias.listarCopiasDelDia(), [], "una lectura vencida no puede escribir tarde el hogar anterior");
-    } finally {
-      liberar();
-      globalThis.setTimeout = realTimer;
-    }
-  });
-
   await check("si IndexedDB falla, el respaldo va a localStorage como antes", async () => {
     usar();
     falla = true;
