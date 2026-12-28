@@ -19,6 +19,7 @@ export const MODEL_VERSION = 1;
 
 /** Error de almacén con mensaje en español y una pista de qué pasó. */
 export class StorageError extends Error {
+  /** @param {string} message @param {{kind?:string,cause?:unknown}} [options] */
   constructor(message, { kind = "desconocido", cause } = {}) {
     super(message);
     this.name = "StorageError";
@@ -79,6 +80,17 @@ export function writeModel(model, { storage } = {}) {
     }
     throw new StorageError("El navegador rechazó la escritura. Lo último no se guardó.", { kind: "escritura", cause: error });
   }
+  // Un navegador puede ignorar setItem sin lanzar, o una pestaña puede
+  // cambiar el hogar antes de confirmar. No anunciar un éxito sin evidencia.
+  const noConfirmado = "No se confirmó el guardado. Recarga el panel y revisa si aparece el cambio antes de repetirlo.";
+  let actual;
+  try {
+    actual = store.getItem(STORAGE_KEY);
+  } catch (error) {
+    // La escritura pudo quedar en disco; no la rebobines ni invites a repetir.
+    throw new StorageError(noConfirmado, { kind: "lectura", cause: error });
+  }
+  if (actual !== text) throw new StorageError(noConfirmado, { kind: "escritura" });
   return model;
 }
 

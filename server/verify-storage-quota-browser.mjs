@@ -37,4 +37,38 @@ try{
   console.log("PASS",width,layout,"real quota chars",filled,"live+previous backup unchanged; after freeing space reset and 80-row recovery work");
   await ctx.close();
  }
+ // Una escritura ignorada silenciosamente no debe cerrar la hoja como guardada.
+ for (const [width, daily] of [[320,"actual"],[390,"v3"]]) {
+  const ctx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  const p=await ctx.newPage();const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await ctx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  await p.clock.setFixedTime(now);
+  await p.addInitScript(({key,model,daily})=>{
+   if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(model));
+   localStorage.setItem("panel-financiero-layout-version",daily);
+   localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));
+  },{key,model,daily});
+  await p.goto(root+"#/hoy");
+  await p.locator(".s-bottom-add").click();
+  const sheet=p.getByRole("dialog",{name:"Gasto rápido"}); await sheet.waitFor();
+  const amount=sheet.locator("#s-quick-amount");await amount.fill("7.25");
+  const before=await p.evaluate(key=>localStorage.getItem(key),key);
+  await p.evaluate(key=>{
+   const original=Storage.prototype.setItem;
+   Storage.prototype.setItem=function(k,v){if(k!==key)return original.call(this,k,v);};
+   window.__restoreQaWrite=()=>{Storage.prototype.setItem=original;};
+  },key);
+  const save=sheet.getByRole("button",{name:"Guardar gasto · $7.25",exact:true});
+  await save.click();
+  await p.getByText(/No se confirmó el guardado/).waitFor({state:"visible"});
+  assert.equal(await amount.inputValue(),"7.25","el borrador permanece tras el rechazo");
+  assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),before,"el hogar original no cambia");
+  await p.evaluate(()=>window.__restoreQaWrite());
+  await save.click();await sheet.waitFor({state:"detached"});
+  const after=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  assert.equal(after.txns.length,model.txns.length+1,"solo un movimiento tras reintentar");
+  assert.equal(after.txns.at(-1).amount,7.25);assert.deepEqual(errors,[]);
+  console.log("PASS",width,daily,"guardado ignorado avisa, conserva borrador y reintento exacto");
+  await ctx.close();
+ }
 }finally{await browser.close();}
