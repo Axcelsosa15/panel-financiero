@@ -5,6 +5,7 @@
 import { money } from "./format.js";
 import { sumCents as sumRegistro } from "../server/financePrimitives.js";
 import { exactTransferCents } from "./transferEvidence.js";
+import { isTransfer } from "../server/ledgerRules.js";
 
 const EXPENSE_GROUPS = ["fijo", "variable", "ahorro", "deuda"];
 
@@ -30,6 +31,26 @@ export function planPorConfirmar(line) {
 export function planesPorConfirmar(state, week = null) {
   return Object.values(state?.budget || {}).flatMap(group => group?.lines || [])
     .filter(line => (week == null || Number(line.week) === week) && planPorConfirmar(line)).length;
+}
+
+/** Known cents are retained; a meaningful row without exact cents
+ * cannot establish that the plan was met. Use the same month and stored
+ * week as the budget allocation, not a guessed transaction date. */
+export function movimientosPorConfirmar(state, week = null) {
+  const ledger = state?.ledger?.find(row => row.month.id === state.activeMonth?.id);
+  return (ledger?.transactions || []).filter(txn =>
+    !isTransfer(txn) && (txn.section === "ingreso" || EXPENSE_GROUPS.includes(txn.section))
+    && (week == null || Number(txn.week) === week)
+    && (txn.name || txn.notes || !blank(txn.amount))
+    && (exactTransferCents(txn.amount) == null || txn.amount < 0));
+}
+
+/** An unconfirmed named record can be allocated to a line of the same
+ * name in another expense group; never certify that line by inference. */
+export function lineaRealPorConfirmar(line, rows) {
+  return Boolean(line?.name && rows.some(txn => txn.name === line.name
+    && (txn.section === "ingreso") === (line.group === "ingreso")
+    && (blank(line.week) || Number(line.week) === Number(txn.week))));
 }
 
 /**
@@ -114,8 +135,10 @@ export function planShortNote(income, spend) {
 }
 
 /** "over" si la semana gastó más de lo planeado, "ok" si va dentro, null si no tiene plan. */
-export function weekStatus(meta) {
-  if (!meta || !(num(meta.amount) > 0)) return null;
+export function weekStatus(meta, actualProvisional = false) {
+  if (!meta) return null;
+  if (actualProvisional || Object.values(meta.groups || {}).some(group => (group?.lines || []).some(planPorConfirmar))) return "provisional";
+  if (!(num(meta.amount) > 0)) return null;
   return num(meta.spent) > num(meta.amount) ? "over" : "ok";
 }
 

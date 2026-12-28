@@ -45,4 +45,70 @@ try{for(const w of [320,390,430,1280]){
    assert.deepEqual(errors,[]);console.log("PASS tabla presupuesto evidencia legado",w,daily);
   }finally{await c.close();}
  }
+// A confirmed plan can still have unknown actual expenses. The known
+ // subtotal reconciles, but neither layout certifies the affected period or line.
+ for(const [w,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+  const model=structuredClone(m),key="panel-financiero-model-v1",month=model.months[0].id;
+  model.budgetLines=[
+    {id:61,group:"variable",name:"Comida QA",monthlyAmount:100.01,sortOrder:1,week:1},
+    {id:62,group:"variable",name:"Gas QA",monthlyAmount:50.01,sortOrder:2,week:2}
+  ];
+  model.txns=[
+    {id:91,monthId:month,week:1,name:"Comida QA",section:"variable",amount:5.03,date:"2026-12-02",sortOrder:1},
+    {id:92,monthId:month,week:1,name:"Comida QA",section:"variable",amount:null,date:"2026-12-02",sortOrder:2},
+    {id:93,monthId:month,week:2,name:"Gas QA",section:"variable",amount:1,date:"2026-12-09",sortOrder:3}
+  ];
+  const c=await b.newContext({viewport:{width:w,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());const p=await c.newPage();p.setDefaultTimeout(10000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+   await p.clock.setFixedTime(now);await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));}},{model,key,daily});
+   let before;
+   for(const path of ["#/plan/presupuesto/completo","#/presupuesto"]){
+    await p.goto(base+path);const indicators=p.getByRole("region",{name:"Indicadores de presupuesto"});await indicators.waitFor();before??=await p.evaluate(k=>localStorage.getItem(k),key);
+    assert.match(await indicators.innerText(),/Margen provisional · hay movimientos por confirmar/);
+    assert.match(await indicators.innerText(),/\$143\.99/);
+    await p.goto(base+path+"/1");const row=p.locator("#budget-line-61");await row.waitFor();
+    assert.match(await indicators.innerText(),/Margen provisional · hay movimientos por confirmar/);
+    assert.match(await indicators.innerText(),/\$94\.98/);
+    assert.match(await row.innerText(),/Movimiento por confirmar/);
+    assert.equal(await row.locator('td[data-label="Diferencia"],td[data-label="Δ"]').innerText(),"—");
+    assert.equal(await row.locator('td[data-label="% del plan"]').innerText(),"—");
+    const repair=p.getByRole("link",{name:"Revisar movimientos por confirmar →"});
+    assert.match(await repair.getAttribute("href"),new RegExp("/mes/"+month+"/semana/1"));
+    await p.goto(base+path+"/2");await p.locator("#budget-line-62").waitFor();
+    assert.doesNotMatch(await indicators.innerText(),/Margen provisional/);
+    assert.match(await indicators.innerText(),/\$49\.01/);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   }
+   assert.deepEqual(errors,[]);console.log("PASS presupuesto actual pendiente, margen conocido y semana aislada",w,daily);
+  }finally{await c.close();}
+ }
+ // A legacy negative limit must show the same provisional status in the
+ // card and its trace: valid cents are not proof of a valid budget input.
+ for(const [w,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+  const model=structuredClone(m),key="panel-financiero-model-v1";
+  model.budgetLines=[
+    {id:71,group:"variable",name:"Comida QA",monthlyAmount:100.01,sortOrder:1,week:1},
+    {id:72,group:"variable",name:"Límite negativo QA",monthlyAmount:-5.03,sortOrder:2,week:1},
+  ];model.txns=[];
+  const c=await b.newContext({viewport:{width:w,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());const p=await c.newPage();p.setDefaultTimeout(10000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+   await p.clock.setFixedTime(now);await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));}},{model,key,daily});
+   let before;
+   for(const path of ["#/plan/presupuesto/completo","#/presupuesto","#/plan/presupuesto/completo/1","#/presupuesto/1"]){
+    await p.goto(base+path);const indicators=p.getByRole("region",{name:"Indicadores de presupuesto"});await indicators.waitFor();before??=await p.evaluate(k=>localStorage.getItem(k),key);
+    assert.match(await indicators.innerText(),/Margen provisional/);assert.match(await indicators.innerText(),/\$94\.98/);
+    await indicators.locator(".cifra-traza").click();const hoja=p.getByRole("dialog");await hoja.waitFor();
+    assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");
+    assert.equal(await hoja.locator("[data-traza-registro]").getAttribute("data-traza-registro"),"provisional");
+    assert.match(await hoja.locator("[data-traza-provisional]").innerText(),/importe negativo/);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    await hoja.getByRole("button",{name:"Cerrar de dónde sale"}).click();await hoja.waitFor({state:"detached"});
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+   }
+   assert.deepEqual(errors,[]);console.log("PASS presupuesto negativo legado, tarjeta y traza coherentes",w,daily);
+  }finally{await c.close();}
+ }
 }finally{await b.close();}

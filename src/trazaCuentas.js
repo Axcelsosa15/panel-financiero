@@ -160,7 +160,7 @@ export function trazaPresupuesto(state) {
   if (!resumen.hasMonth) return null;
   const pendientes = new Set();
   const montoRegistrado = value => centavosRegistro(numeroRegistro(value)) / 100;
-  const notaLegado = value => centavosValidos(value) ? null
+  const notaLegado = value => blank(value) ? "Monto sin confirmar · no suma" : centavosValidos(value) ? (value < 0 ? "Importe negativo por revisar" : null)
     : typeof value !== "number" || !Number.isFinite(value)
       ? `Importe no numérico · no suma · original: ${String(value)}`
       : `Precisión no válida · original: ${String(value)}`;
@@ -168,6 +168,7 @@ export function trazaPresupuesto(state) {
     .filter(line => !blank(line.monthlyAmount) && (montoRegistrado(line.monthlyAmount) !== 0 || !centavosValidos(line.monthlyAmount)))
     .map(line => {
       if (!centavosValidos(line.monthlyAmount)) pendientes.add("Hay límites del mes con precisión no válida.");
+      else if (line.monthlyAmount < 0) pendientes.add("Hay límites del mes con importe negativo.");
       return parte(line.name || "Sin nombre", montoRegistrado(line.monthlyAmount), 1, {
         nota: [GRUPOS[grupo], line.week ? `Semana ${line.week}` : null, notaLegado(line.monthlyAmount)].filter(Boolean).join(" · "),
         href: `#/presupuesto${line.week ? `/${line.week}` : ""}#budget-line-${encodeURIComponent(line.id)}`,
@@ -177,14 +178,16 @@ export function trazaPresupuesto(state) {
   const cuentas = new Map((state.accounts?.rows || []).map((row) => [row.id, row.name]));
   const categorias = new Map();
   for (const txn of transactions || []) {
-    if (blank(txn.amount) || isTransfer(txn) || !GASTO.includes(txn.section)) continue;
+    if (isTransfer(txn) || !GASTO.includes(txn.section) || (blank(txn.amount) && !txn.name && !txn.notes)) continue;
     const clave = `${txn.section}|${txn.name || ""}`;
     if (!categorias.has(clave)) categorias.set(clave, []);
     categorias.get(clave).push(txn);
   }
   const gastado = [...categorias].map(([clave, txns]) => {
     const hijos = txns.sort(porFecha).map(txn => {
-      if (!centavosValidos(txn.amount)) pendientes.add("Hay movimientos del mes con precisión no válida.");
+      if (blank(txn.amount)) pendientes.add("Hay movimientos del mes sin importe confirmado.");
+      else if (!centavosValidos(txn.amount)) pendientes.add("Hay movimientos del mes con precisión no válida.");
+      else if (txn.amount < 0) pendientes.add("Hay movimientos del mes con importe negativo.");
       return parte(nombreDe(txn), montoRegistrado(txn.amount), -1, {
         nota: [cuentas.get(txn.accountId) || "Sin cuenta", notaLegado(txn.amount)].filter(Boolean).join(" · "),
         ...refTxn(txn, month.id),
@@ -220,8 +223,9 @@ export function trazaPresupuestoSemana(state, week) {
   const limites = seleccion.map(line => {
     if (blank(line.monthlyAmount)) pendientes.add("Hay límites sin monto confirmado.");
     else if (!centavosValidos(line.monthlyAmount)) pendientes.add("Hay límites con precisión no válida.");
+    else if (line.monthlyAmount < 0) pendientes.add("Hay límites con importe negativo.");
     return parte(line.name || "Sin nombre", centavosRegistro(numeroRegistro(line.monthlyAmount)) / 100, 1, {
-      nota: [GRUPOS[line.group], blank(line.monthlyAmount) ? "Monto sin confirmar · no suma" : !centavosValidos(line.monthlyAmount) ? `Original: ${String(line.monthlyAmount)}` : null].filter(Boolean).join(" · "),
+      nota: [GRUPOS[line.group], blank(line.monthlyAmount) ? "Monto sin confirmar · no suma" : !centavosValidos(line.monthlyAmount) ? `Original: ${String(line.monthlyAmount)}` : line.monthlyAmount < 0 ? "Importe negativo por revisar" : null].filter(Boolean).join(" · "),
       href: `#/presupuesto/${week}#budget-line-${encodeURIComponent(line.id)}`,
     });
   });
@@ -233,6 +237,10 @@ export function trazaPresupuestoSemana(state, week) {
     if (!possible.some(line => selectedIds.has(line.id))) continue;
     if (blank(txn.amount)) {
       pendientes.add("Hay movimientos de categorías semanales sin importe; no entran en el margen.");
+      gastos.push(parte(nombreDe(txn), 0, -1, {
+        nota: [cuentas.get(txn.accountId) || "Sin cuenta", "Monto sin confirmar · no suma"].join(" · "),
+        ...refTxn(txn, ledger.month.id),
+      }));
       continue;
     }
     const allocated = assignToBudget(possible, [txn]).spentByLine;
@@ -240,9 +248,10 @@ export function trazaPresupuestoSemana(state, week) {
     if (!weekly.length) continue;
     const centavos = weekly.reduce((total, [, value]) => total + value, 0);
     if (!centavosValidos(txn.amount)) pendientes.add("Hay movimientos con precisión no válida.");
+    else if (txn.amount < 0) pendientes.add("Hay movimientos con importe negativo.");
     if (!validDate(txn.date)) pendientes.add("Hay movimientos con fecha sin confirmar.");
     gastos.push(parte(nombreDe(txn), centavos / 100, -1, {
-      nota: [cuentas.get(txn.accountId) || "Sin cuenta", !centavosValidos(txn.amount) ? `Original: ${String(txn.amount)}` : null].filter(Boolean).join(" · "),
+      nota: [cuentas.get(txn.accountId) || "Sin cuenta", !centavosValidos(txn.amount) ? `Original: ${String(txn.amount)}` : txn.amount < 0 ? "Importe negativo por revisar" : null].filter(Boolean).join(" · "),
       ...refTxn(txn, ledger.month.id),
     }));
   }
