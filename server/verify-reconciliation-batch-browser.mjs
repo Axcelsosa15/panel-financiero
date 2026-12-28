@@ -185,4 +185,14 @@ try{
    console.log("PASS Semana clásica evidencia y protección de transferencia",width,full);
   }finally{await cx.close();}
  }
+ // En la vista diaria, una selección mixta conserva la transferencia y paga solo la factura real.
+for(const [width,daily] of [[320,'actual'],[390,'v3'],[430,'actual']]){
+ const model=seedToModel(initialData(today)),month=model.months.find(m=>m.kind==='plan'&&m.year===2026&&m.month===12);
+ const row=(id,section,name,amount,extra={})=>({id,monthId:month.id,week:3,section,name,amount,date:'2026-12-18',sortOrder:id,...extra});
+ model.txns=[row(901,'fijo','Transferencia legado QA',25.02,{transfer_group_id:123}),row(902,'fijo','Factura real QA',20.01)];
+ const c=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block',reducedMotion:'reduce'});try{
+ await c.route('**/*',r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem('panel-financiero-layout-prefs-v1',JSON.stringify({daily,full:'actual'}));}},{model,key,daily});
+ await p.goto(root+`#/plan/mes/${month.id}/semana/3`);const ledger=p.getByRole('region',{name:'Movimientos de la semana'}),tr=ledger.getByRole('checkbox',{name:'Seleccionar Transferencia legado QA',exact:true}),bill=ledger.getByRole('checkbox',{name:'Seleccionar Factura real QA',exact:true});await tr.waitFor();await tr.check();assert.equal(await ledger.getByRole('button',{name:'Marcar pagado',exact:true}).count(),0,'no se puede marcar como factura');await bill.check();const before=JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key));await ledger.getByRole('button',{name:'Marcar pagado',exact:true}).click();await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===902).paid===1,key);const after=JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key));assert.deepEqual(after.txns.find(t=>t.id===901),before.txns.find(t=>t.id===901),'transferencia intacta');assert.equal(after.txns.length,before.txns.length);assert.equal(after.txns.find(t=>t.id===902).paid,1);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));console.log('PASS Semana diaria no paga transferencia; factura real sí',width,daily);
+ }finally{await c.close();}
+}
 }finally{await browser.close();}

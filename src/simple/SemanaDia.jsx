@@ -58,11 +58,12 @@ function useLedger(state, items, allTxns) {
 function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfers, batchKey }) {
   const { query, setQuery, sectionId, setSectionId, selected, setSelected, openIds, setOpenIds, visible, selectedVisible, accounts, guard, filtering } = ledgerState;
   const methods = (state.categories || []).filter((category) => category.group === "metodo").map((category) => category.name);
-  const canMarkPaid = selectedVisible.some((id) => items.find((row) => row.id === id)?.section === "fijo");
   const toggle = (id) => setSelected((prev) => toggleId(prev, id));
   const toggleOpen = (id) => setOpenIds((prev) => toggleId(prev, id));
   const filters = showTransfers ? FILTERS : FILTERS.filter((item) => item.id !== "transferencia");
   const flow = visible.filter((txn) => !isTransfer(txn));
+  const payableIds = flow.filter(txn => selected.has(txn.id) && txn.section === "fijo").map(txn => txn.id);
+  const canMarkPaid = payableIds.length > 0;
   const transfers = showTransfers ? visible.filter(isTransfer) : [];
 
   async function bulkDelete() {
@@ -79,9 +80,8 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
   }
 
   async function bulkMarkPaid() {
-    const ids = selectedVisible.filter((id) => items.find((row) => row.id === id)?.section === "fijo");
-    if (!ids.length) return;
-    await save(async () => { for (const id of ids) await api.patchTxn(id, { paid: true }); });
+    if (!payableIds.length) return;
+    await save(async () => { for (const id of payableIds) await api.patchTxn(id, { paid: true }); });
     setSelected(clearSelection());
   }
 
