@@ -13,6 +13,8 @@ import { leerTopes, pruneTopesAccounts } from "../../server/topesSettings.js";
 import { categoryBars } from "./simpleModel.js";
 
 import { validDate } from "../financialMap.js";
+import { calidadSaldos } from "../trazaCuentas.js";
+import { transferEvidenceLookups } from "../transferEvidence.js";
 import { isTransfer } from "../../server/ledgerRules.js";
 import { centsOf, num as montoRegistro } from "../../server/financePrimitives.js";
 
@@ -219,7 +221,7 @@ export function topesConCambios(actuales, cambios) {
  * promete nada.
  */
 export function nivelBarra(bar) {
-  if (!bar || !(num(bar.limit) > 0)) return null;
+  if (!bar || bar.limitProvisional || !(num(bar.limit) > 0)) return null;
   if (bar.over) return "pasado";
   if (bar.group === "fijo") return "bien";
   return num(bar.pct) >= 80 ? "apretado" : "bien";
@@ -262,16 +264,27 @@ function saldoCuentaHoy(account) {
 
 export function presupuestoPorCuenta(state) {
   const accounts = state?.accounts?.rows || [];
-  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const byId = new Map();
+  for (const a of accounts) byId.set(a.id, byId.has(a.id) ? null : a);
+  const linked = new Map(topesGuardados(state).map(row => [`${row.seccion}:${key(row.categoria)}`, row.cuentaId]));
+  const lookup = transferEvidenceLookups(accounts, []);
+  const bars = categoryBars(state, "all");
+  const cuentaPara = bar => linked.get(`${bar.group}:${key(bar.name)}`) ?? null;
+  // No full-ledger confidence scan for an unassigned budget.
+  const quality = bars.some(bar => cuentaPara(bar) != null) ? calidadSaldos(state) : new Map();
   const groups = new Map();
-  for (const bar of categoryBars(state, "all")) {
-    const cuentaId = cuentaDeCategoria(state, bar.group, bar.name);
+  for (const bar of bars) {
+    const cuentaId = cuentaPara(bar);
     const account = cuentaId != null ? byId.get(cuentaId) : null;
-    const k = account ? `cuenta:${account.id}` : "sin-cuenta";
+    const k = cuentaId != null ? `cuenta:${cuentaId}` : "sin-cuenta";
+    const cash = account && ["banco", "efectivo"].includes(account.kind);
+    const uncertain = cuentaId != null && (!account || lookup.accountFor({accountId:cuentaId}) !== account ||
+      (cash && (quality.get(account.id)?.length || !validDate(state.today))));
     const row = groups.get(k) || {
-      cuentaId: account?.id ?? null,
-      nombre: account?.name || "Sin cuenta",
+      cuentaId: cuentaId ?? null,
+      nombre: account?.name || (cuentaId != null ? "Cuenta vinculada por confirmar" : "Sin cuenta"),
       saldo: saldoCuentaHoy(account),
+      ...(uncertain ? { saldoProvisional: true } : {}),
       limite: 0,
       gastado: 0,
       categorias: [],
@@ -286,7 +299,7 @@ export function presupuestoPorCuenta(state) {
     .map((row) => {
       const queda = cents(row.limite - row.gastado);
       // El límite ya pasado no implica que un saldo negativo sea suficiente.
-      return { ...row, queda, alcanza: row.saldo == null || row.limitProvisional ? null : row.saldo >= Math.max(0, queda) };
+      return { ...row, queda, alcanza: row.saldo == null || row.limitProvisional || row.saldoProvisional ? null : row.saldo >= Math.max(0, queda) };
     })
     .sort((a, b) => (a.cuentaId == null) - (b.cuentaId == null) || b.limite - a.limite);
 }

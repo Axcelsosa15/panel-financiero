@@ -293,4 +293,41 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
   console.log("PASS provisional-only category and direct repair week 2",width,daily);
  }finally{await cx.close();}
 }
+
+// A daily budget alias must not become an editable row; a separate undated
+// debit must withhold the account coverage verdict without altering cents.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+ const fixture=structuredClone(model),month=fixture.months[0].id;
+ fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1},{id:2,name:"Efectivo QA",kind:"efectivo",openingBalance:100,sortOrder:2}];
+ fixture.settings.topes=[{categoria:"Comida QA",seccion:"variable",cuentaId:1},{categoria:"Gas QA",seccion:"variable",cuentaId:2}];
+ fixture.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:100.01,sortOrder:1},{id:"01",group:"variable",name:"Ropa QA",monthlyAmount:20.02,sortOrder:2},{id:2,group:"variable",name:"Gas QA",monthlyAmount:30.03,sortOrder:3}];
+ fixture.txns=[{id:95,monthId:month,week:1,section:"variable",name:"Comida QA",amount:.01,date:null,accountId:1,sortOrder:1}];
+ const cx=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(7000);await p.clock.setFixedTime(today);
+  await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+  await p.goto(base+"/plan/presupuesto");const budget=p.locator(".s-budget-simple");await budget.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  const category=budget.getByRole("region",{name:"Presupuesto por categoría"});
+  const ambiguous=category.locator("[data-budget-category-identity]");
+  assert.equal(await ambiguous.count(),2);
+  assert.match(await ambiguous.first().innerText(),/Identidad del límite por confirmar/);
+  const accounts=budget.getByRole("region",{name:"Presupuesto por cuenta"});
+  const bank=accounts.locator("li").filter({hasText:"Banco QA"}),cash=accounts.locator("li").filter({hasText:"Efectivo QA"});
+  assert.match(await bank.innerText(),/\$99\.99[\s\S]*cobertura por confirmar/);
+  assert.doesNotMatch(await cash.innerText(),/provisional|por confirmar/);
+  await category.getByRole("button",{name:"Editar límites"}).click();
+  assert.equal(await ambiguous.locator("input,select,button").count(),0);
+  const clean=category.locator("li").filter({hasText:"Gas QA"});
+  assert.equal(await clean.getByRole("textbox",{name:/Límite de Gas QA/}).isEnabled(),true);
+  await category.getByRole("button",{name:"Cancelar"}).click();
+  await p.goto(base+"/hoy");const card=p.locator("section[aria-labelledby='s-topes-mes']");await card.waitFor();
+  assert.match(await card.innerText(),/Total provisional/);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  console.log("PASS daily category identity and provisional account coverage",width,daily);
+ }finally{await cx.close();}
+}
+
 }finally{await browser.close();}
