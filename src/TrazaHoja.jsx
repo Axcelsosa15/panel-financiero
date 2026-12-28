@@ -109,7 +109,12 @@ function Hoja({ traza, val, conSigno, onClose, oculto = false, origenRef = null 
       onCancel={(event) => { event.preventDefault(); salir(); }}
       // Tocar fuera de la hoja (el fondo) también la cierra.
       onClick={(event) => { if (event.target === event.currentTarget) salir(); }}
-      onAnimationEnd={(event) => { if (saliendo && event.target === event.currentTarget) terminar(); }}
+      onAnimationEnd={(event) => {
+        // El fin de la entrada o del fondo puede llegar tarde. Solo la
+        // animación de salida de la propia hoja completa su cierre.
+        if (saliendo && event.target === event.currentTarget && !event.nativeEvent.pseudoElement
+            && (event.animationName === "disp-traza-baja" || event.animationName === "disp-traza-encoge")) terminar();
+      }}
     >
       <div className="disp-traza-cuerpo">
         <header className="disp-traza-head s-card-head">
