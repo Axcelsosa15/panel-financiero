@@ -10,7 +10,7 @@ import { trazaPresupuesto, trazaPresupuestoSemana } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
-import { incomeOutsidePlanNote, planShortNote, unplannedNote, weekStatus, weeklySpendNote } from "../presupuestoStats";
+import { incomeOutsidePlanNote, planShortNote, unplannedNote, weekStatus, weeklySpendNote, planPorConfirmar, planesPorConfirmar } from "../presupuestoStats";
 import PresupuestoAvisos from "../PresupuestoAvisos";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -50,7 +50,8 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
   const over = remaining < 0;
   const unplanned = selectedWeek == null ? unplannedNote(state.budgetUnplanned) : null;
   const weeklySpend = weeklySpendNote(state, selectedWeek, actualSpend);
-  const planShort = planShortNote(plannedIncome, plannedSpend);
+  const planProvisional = planesPorConfirmar(state, selectedWeek);
+  const planShort = planProvisional ? null : planShortNote(plannedIncome, plannedSpend);
   const vista = selectedWeek == null ? "Mes" : `Semana ${selectedWeek}`;
 
   const realHref = active
@@ -65,7 +66,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
       <section className={`s-hero${over ? " is-over" : ""}`} aria-label="Indicadores de presupuesto">
         <p className="s-eyebrow">Margen del plan · {vista} · {active?.label ? mesLegible(active.label) : "Sin mes"}</p>
         <p className="s-hero-number">{active ? <CifraTraza traza={() => selectedWeek == null ? trazaPresupuesto(state) : trazaPresupuestoSemana(state, selectedWeek)} nombre={selectedWeek == null ? "tu presupuesto del mes" : `tu margen de la semana ${selectedWeek}`}>{money(remaining)}</CifraTraza> : money(remaining)}</p>
-        <p className="s-hero-foot">{over ? "Sobre presupuesto" : "Dentro del plan"}</p>
+        <p className="s-hero-foot">{planProvisional ? "Margen provisional · hay montos del plan por confirmar" : over ? "Sobre presupuesto" : "Dentro del plan"}</p>
         <dl className="s-cheque-lines">
           <div><dt>Ingreso plan</dt><dd>{money(plannedIncome)}</dd></div>
           <div><dt>Recibido</dt><dd>{money(actualIncome)}</dd></div>
@@ -73,7 +74,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
           <div><dt>{selectedWeek == null ? "Gastado" : "En límites semanales"}</dt><dd>{money(actualSpend)}</dd></div>
         </dl>
         <ul className="s-budget-chips" aria-label="Estado del presupuesto">
-          <li className={over ? "is-warn" : "is-ok"}>{over ? "Sobre plan" : "Dentro del plan"}</li>
+          <li className={planProvisional || over ? "is-warn" : "is-ok"}>{planProvisional ? "Plan provisional" : over ? "Sobre plan" : "Dentro del plan"}</li>
           <li>{selectedWeek == null ? "Mes completo" : `Semana ${selectedWeek}`}</li>
           <li>Ingreso real {money(actualIncome)}</li>
         </ul>
@@ -186,10 +187,10 @@ function Lines({ group, lines, week, state, save }) {
                   </td>
                 ) : null}
                 <td className="num" data-label={actualHeader}>{money(line.spent)}</td>
-                <td className="num" data-label="Diferencia">{line.difference == null ? "—" : money(line.difference)}</td>
-                <td className="num" data-label="% del plan">{line.used == null ? "—" : pct(line.used, 0)}</td>
-                <td data-label="Estado" className={statusIsWarn(line.status) ? "is-warn" : statusIsOk(line.status) ? "is-ok" : ""}>
-                  {statusText(line.status)}
+                <td className="num" data-label="Diferencia">{planPorConfirmar(line) || line.difference == null ? "—" : money(line.difference)}</td>
+                <td className="num" data-label="% del plan">{planPorConfirmar(line) || line.used == null ? "—" : pct(line.used, 0)}</td>
+                <td data-label="Estado" className={planPorConfirmar(line) ? "muted" : statusIsWarn(line.status) ? "is-warn" : statusIsOk(line.status) ? "is-ok" : ""}>
+                  {planPorConfirmar(line) ? "Monto por confirmar" : statusText(line.status)}
                 </td>
                 <td className="s-budget-remove">
                   <button className="s-ghost" type="button" aria-label={`Quitar ${line.name}`} onClick={({ currentTarget }) => {

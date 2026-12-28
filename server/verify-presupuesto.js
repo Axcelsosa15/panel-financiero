@@ -12,6 +12,18 @@ assert.deepEqual(t, { count: 3, plan: 100, spent: 50, difference: 50, used: 0.5,
 t = linesTotals(null);
 assert.equal(t.count, 0);
 assert.equal(t.used, null);
+const legacyLines=[
+  {id:51,name:"Real",monthlyAmount:100.01,spent:5.03,week:1,difference:94.98},
+  {id:52,name:"Texto",monthlyAmount:"80.01",spent:5.01,week:1,difference:75},
+  {id:53,name:"Subcentavo",monthlyAmount:.005,spent:0,week:1,difference:0.01},
+];
+const known=linesTotals(legacyLines);
+assert.equal(known.plan,100.02,"el pie coincide con el motor, no convierte texto");
+assert.equal(known.spent,10.04);assert.equal(known.difference,89.98);
+assert.equal(known.provisional,2);assert.equal(known.used,null,"no certificar porcentaje con montos no confirmados");
+assert.deepEqual(weeklyLinesOf(legacyLines),[{week:1,count:3,plan:100.02,provisional:2}]);
+assert.equal(biggestOverrun({variable:{lines:[{...legacyLines[1],difference:-80}]}}),null);
+
 
 assert.deepEqual(missingDueDay([{ id: 1, dueDay: 5 }, { id: 2, dueDay: "" }, { id: 3 }, { id: 4, dueDay: 0 }]).map((l) => l.id), [2, 3, 4]);
 
