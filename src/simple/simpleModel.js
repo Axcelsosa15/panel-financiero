@@ -80,7 +80,7 @@ export function simpleSummary(state) {
     budget,
     spent,
     left,
-    usedPct: budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0,
+    usedPct: budget > 0 ? Math.round((spent / budget) * 100) : null,
     over: left < 0,
     income: ledger ? num(ledger.ingreso) : 0,
   };

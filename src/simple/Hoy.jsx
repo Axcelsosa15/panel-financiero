@@ -278,7 +278,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(summary.left)}</CifraTraza> <span>de {money(summary.budget)}</span>
           </p>
           <div className="s-bar" role="img" aria-label={`Usaste ${summary.usedPct}% del presupuesto`}>
-            <span style={{ "--llena": `${summary.usedPct}%` }} />
+            <span style={{ "--llena": `${Math.max(0, Math.min(100, summary.usedPct ?? 0))}%` }} />
           </div>
           {contexto ? <p className="s-hero-meta">{contexto}</p> : null}
           {estadoHoy ? (
