@@ -556,3 +556,40 @@ assert.ok(/renameTopes\(/.test(serverSrc2), "el servidor no lleva el tope al ren
 ok("Pages y servidor llevan el tope al renombrar la categoría");
 
 console.log(checks.join("\n"));
+
+// The daily budget must not certify either an aliased line or an uncertain
+// cash source. Preserve registered cents and clean independent categories.
+{
+ const st={...conCuentas,today:"2026-12-18",activeMonth:{id:1},
+  budget:{variable:{lines:[
+   {id:1,name:"Comida",monthlyAmount:100.01,spent:5.03,group:"variable"},
+   {id:"01",name:"Ropa",monthlyAmount:20.02,spent:0,group:"variable"},
+   {id:2,name:"Gas",monthlyAmount:30.03,spent:1.01,group:"variable"}
+  ]},fijo:{lines:[]}},
+  settings:{topes:[
+   {categoria:"Comida",seccion:"variable",dia:null,semana:null,cuentaId:1},
+   {categoria:"Gas",seccion:"variable",dia:null,semana:null,cuentaId:2}
+  ]},
+  accounts:{rows:[
+   {id:1,name:"Banco QA",kind:"banco",openingBalance:100, balance:99.99,balanceToday:99.99},
+   {id:2,name:"Efectivo QA",kind:"efectivo",openingBalance:100,balance:100,balanceToday:100}
+  ]},
+  ledger:[{month:{id:1,kind:"plan"},transactions:[
+    {id:51,accountId:1,name:"Comida",section:"variable",amount:.01,date:null,week:1}
+  ]}]
+ };
+ const before=structuredClone(st),bars=categoryBars(st),comida=bars.find(b=>b.name==="Comida");
+ assert.equal(comida.identityProvisional,true);
+ assert.equal(comida.limitProvisional,true);assert.equal(comida.limit,100.01);
+ assert.equal(bars.find(b=>b.name==="Ropa").identityProvisional,true);
+ assert.equal(bars.find(b=>b.name==="Gas").limitProvisional,undefined);
+ const rows=presupuestoPorCuenta(st),affected=rows.find(r=>r.cuentaId===1),clean=rows.find(r=>r.cuentaId===2);
+ assert.equal(affected.saldo,99.99);assert.equal(affected.saldoProvisional,true);assert.equal(affected.alcanza,null);
+ assert.equal(affected.queda,94.98);assert.equal(clean.alcanza,true);
+ assert.equal(topesHoy(st).find(r=>r.categoria==="Comida").mes.limitProvisional,true);
+ assert.deepEqual(st,before);
+ const aliased={...st,accounts:{rows:[...st.accounts.rows,{id:"01",name:"Alias",kind:"banco",openingBalance:500,balance:500,balanceToday:500}]}};
+ assert.equal(presupuestoPorCuenta(aliased).find(r=>r.cuentaId===1).alcanza,null);
+ const noLineAlias={...st,budget:{variable:{lines:[st.budget.variable.lines[0],st.budget.variable.lines[2]]},fijo:{lines:[]}}};
+ assert.equal(presupuestoPorCuenta(noLineAlias).find(r=>r.cuentaId===1).alcanza,null,"saldo provisional alone blocks coverage");
+}
