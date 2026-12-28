@@ -141,7 +141,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // lo que queda. Va en el héroe, en la primera pantalla; los topes por
   // categoría de abajo son otra cosa y se quedan como están.
   const datosRitmo = ritmoDisponible(state);
-  const ritmo = presupuestoRitmo({ budget: datosRitmo.budget, left: datosRitmo.left }, contextoMesHoy.dias, datosRitmo.gastadoHoy);
+  const ritmoPorConfirmar = contextoMesHoy.dias != null && datosRitmo.porConfirmar > 0;
+  const ritmo = ritmoPorConfirmar ? null : presupuestoRitmo({ budget: datosRitmo.budget, left: datosRitmo.left }, contextoMesHoy.dias, datosRitmo.gastadoHoy);
   const [prefsControl, setPrefsControl] = useState(() => cargarPrefsControl());
   const cambiarPrefsControl = (cambio) => setPrefsControl(guardarPrefsControl({ ...prefsControl, ...cambio }));
   const sobrante = sobranteHoy(state, prefsControl);
@@ -269,18 +270,20 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             Todavía no tienes límites de presupuesto, así que no puedo decirte cuánto te queda.
             {summary.spent > 0 ? ` Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.` : ""}
           </p>
+          {ritmoPorConfirmar ? <p className="s-hint">Presupuesto por confirmar: revisa los importes antes de calcular tu ritmo.</p> : null}
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner mis límites →</a>
         </section>
       ) : summary.hasMonth ? (
-        <section className={`s-hero s-hoy-hero${summary.over ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title">
+        <section className={`s-hero s-hoy-hero${summary.over && !ritmoPorConfirmar ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title">
           <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p className="s-hero-number">
             <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(summary.left)}</CifraTraza> <span>de {money(summary.budget)}</span>
           </p>
-          <div className="s-bar" role="img" aria-label={`Usaste ${summary.usedPct}% del presupuesto`}>
+          {!ritmoPorConfirmar ? <div className="s-bar" role="img" aria-label={`Usaste ${summary.usedPct}% del presupuesto`}>
             <span style={{ "--llena": `${Math.max(0, Math.min(100, summary.usedPct ?? 0))}%` }} />
-          </div>
-          {contexto ? <p className="s-hero-meta">{contexto}</p> : null}
+          </div> : null}
+          {ritmoPorConfirmar ? <p className="s-hint" data-ritmo-por-confirmar>Presupuesto por confirmar: subtotal conocido. Revisa los importes antes de calcular tu ritmo.</p> : null}
+          {contexto && !ritmoPorConfirmar ? <p className="s-hero-meta">{contexto}</p> : null}
           {estadoHoy ? (
             <p className={`s-hero-estado is-${estadoHoy.nivel}`}>
               <span className="s-estado-dot" aria-hidden="true" />
@@ -333,7 +336,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             </div>
           ) : null}
           <p className="s-hero-foot">
-            {summary.over
+            {summary.over && !ritmoPorConfirmar
               ? `Te pasaste por ${money(-summary.left)}.${worst ? ` Donde más: ${worst.name}, ${money(worst.spent - worst.limit)} por encima.` : ""}`
               : `Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.`}
             {" "}<a className="s-hero-foot-link" href={hrefOf("/plan/presupuesto")}>Ver presupuesto →</a>

@@ -206,6 +206,22 @@ check("fase 2: meta, deuda próxima, gasto grande y racha desde el estado", () =
   assert.equal(s.rachaDias,7);
 });
 
+check("ritmo no confirmado conserva el subtotal de mes sin sugerencia diaria", () => {
+  const state={today:"2026-12-22",budgetTotal:100.02,
+    budget:{fijo:{amount:0,lines:[{name:"Renta",monthlyAmount:"80.01"}]},
+      variable:{amount:100.02,lines:[{name:"Comida",monthlyAmount:100.02}]}},
+    ledger:[{month:{kind:"plan",year:2026,month:12},variable:5.04,
+      transactions:[{name:"Comida",date:"2026-12-22",section:"variable",amount:5.04}]}]};
+  const snap=ritmoSnapshotDeEstado(state);
+  assert.equal(snap.mes.restante,94.98);
+  assert.equal(snap.hoy.presupuesto,null);
+  assert.equal(snap.semana.presupuesto,null);
+  assert.equal(snap.manana.presupuesto,null);
+  assert.equal(snap.rachaDias,null);
+  assert.equal(snap.estado,"sin-presupuesto");
+  state.budget.fijo.lines[0].monthlyAmount=0;
+  assert.ok(ritmoSnapshotDeEstado(state).hoy.presupuesto>0);
+});
 check("fase 2: sin datos, extras en null y racha no se inventa", () => {
   const s=ritmoSnapshotDeEstado({today:"2026-12-20",budgetTotal:0,ledger:[]},new Date());
   assert.equal(s.meta,null); assert.equal(s.deudaProxima,null);

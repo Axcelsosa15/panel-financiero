@@ -205,6 +205,37 @@ check("domingo: quedan exactamente los mismos centavos en día y semana", () => 
   assert.equal(v.despuesSemana, v.despuesHoy);
 });
 
+check("un importe sin confirmar no inventa una reserva ni autoriza gasto", () => {
+  const base = estado({today:"2026-12-22",budgetTotal:100.02,txns:[
+    {section:"variable",name:"Comida",amount:5.04,date:"2026-12-21"},
+  ],budget:{fijo:{amount:0,lines:[{name:"Renta",monthlyAmount:"80.01",week:null}]},
+    variable:{amount:100.02,lines:[{name:"Comida",monthlyAmount:100.02,week:null}]}}});
+  const data = ritmoDisponible(base);
+  assert.equal(data.reservado,0,"el motor no suma ese importe textual a su presupuesto");
+  assert.equal(data.left,94.98);
+  assert.equal(data.porConfirmar,1);
+  const verdict=veredictoGasto(base,.01,{tono:"directo"});
+  assert.equal(verdict.nivel,null);
+  assert.match(verdict.titulo,/por confirmar/i);
+  assert.equal(sobranteHoy(base),null);
+  base.budget.fijo.lines[0].monthlyAmount=0;
+  assert.equal(ritmoDisponible(base).porConfirmar,0,"cero explícito es conocido");
+  assert.equal(veredictoGasto(base,.01).nivel,"bien");
+  base.ledger[0].transactions.push({section:"variable",name:"Gasto por revisar",amount:"7.25",date:"2026-12-22"});
+  assert.equal(ritmoDisponible(base).porConfirmar,1);
+  assert.equal(veredictoGasto(base,.01).nivel,null);
+  base.ledger[0].transactions[1].amount=7.25;
+  base.ledger[0].variable=12.29;
+  assert.equal(ritmoDisponible(base).porConfirmar,0);
+  assert.equal(veredictoGasto(base,.01).nivel,"bien");
+  base.ledger[0].transactions.push(
+    {section:"variable",name:"",amount:"",date:"2026-12-22"},
+    {section:"variable",name:"Transferencia",amount:null,transferGroupId:99,date:"2026-12-22"},
+  );
+  assert.equal(ritmoDisponible(base).porConfirmar,0,"fila vacía y transferencias no son gastos pendientes");
+  base.ledger[0].transactions.push({section:"variable",name:"Pendiente",amount:null,date:"2026-12-22"});
+  assert.equal(ritmoDisponible(base).porConfirmar,1,"un gasto nombrado sin importe no es cero");
+});
 check("sobrante: repartir y meta", () => {
   const goals = [{ name: "Fondo", targetAmount: 1000, scopeValue: 680 }];
   const repartir = sobranteHoy(estado({ goals }), {});

@@ -86,7 +86,7 @@ function baseRitmo(state, prefs) {
   const dias = diasRestantesMes(state?.today);
   const diasSemana = diasVentanaSemana(state?.today, prefs.semana, dias);
   const ritmo = presupuestoRitmo({ budget: datos.budget, left: datos.left }, dias, datos.gastadoHoy, diasSemana);
-  if (!ritmo) return { datos, dias, ritmo: null };
+  if (!ritmo || datos.porConfirmar > 0) return { datos, dias, ritmo: null };
   const gastadoSemana = prefs.semana === "lunes-domingo"
     ? gastadoSemanaCalendario(state)
     : datos.gastadoHoy;
@@ -109,6 +109,10 @@ export function veredictoGasto(state, monto, prefsCrudas) {
   const gasto = cents(monto);
   const { datos, dias, ritmo, diasSemana, presupuestoSemana, gastadoSemana } = baseRitmo(state, prefs);
   if (!ritmo) {
+    if (datos.porConfirmar > 0) return {
+      sinLimites: true, nivel: null, titulo: "Presupuesto por confirmar",
+      texto: "Revisa los importes pendientes o imprecisos en Presupuesto y Movimientos antes de decidir cuánto puedes gastar.",
+    };
     return {
       sinLimites: true,
       nivel: null,

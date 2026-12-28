@@ -40,6 +40,7 @@ function cents(value) {
  * @param {number} input.budgetTotal    Suma de límites mensuales.
  * @param {number} input.gastadoMes     Fijo+variable+ahorro+deuda del mes en curso.
  * @param {number} input.gastadoHoy     Gasto variable de hoy.
+ * @param {boolean} [input.porConfirmar] Importes no confiables; el ritmo no se certifica.
  * @param {number} [input.reservado]     Fijo, deuda y ahorro pendientes del mes.
  * @param {number} input.diasRestantes  Días del mes contando hoy (>= 1).
  * @param {string} input.fecha          "YYYY-MM-DD" local.
@@ -69,7 +70,7 @@ export function ritmoSnapshot(input) {
     rachaDias: input?.rachaDias ?? null,
   };
 
-  if (budget <= 0 || dias < 1) {
+  if (budget <= 0 || dias < 1 || input?.porConfirmar) {
     return {
       ...base,
       mes: { presupuesto: budget, gastado: gastadoMes, restante, diasRestantes: dias >= 1 ? dias : null },
@@ -201,12 +202,13 @@ export function ritmoSnapshotDeEstado(state, ahora = new Date()) {
     gastadoMes: datos.gastadoMes,
     gastadoHoy: datos.gastadoHoy,
     reservado: datos.reservado,
+    porConfirmar: datos.porConfirmar > 0,
     diasRestantes,
     fecha,
     actualizadoEn: ahora.toISOString(),
     meta: metaPrincipal(state),
     deudaProxima: deudaProxima(state),
-    rachaDias: rachaDias(state),
+    rachaDias: datos.porConfirmar > 0 ? null : rachaDias(state),
     cierrePorDia: state?.settings?.cierrePorDia,
   });
   snap.gastoGrandeHoy=gastoGrandeHoy(state,snap.hoy.presupuesto);
