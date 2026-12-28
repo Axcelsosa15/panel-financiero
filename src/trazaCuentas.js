@@ -1,4 +1,4 @@
-import { ambiguousAccountLabels } from "../server/fieldParsers.js";
+import { ambiguousAccountLabels, AMOUNT_MAX } from "../server/fieldParsers.js";
 /**
  * «¿De dónde sale?» del saldo de una cuenta, del saldo sin tarjetas y del
  * presupuesto que queda en el mes.
@@ -12,7 +12,7 @@ import { centsOf as centavosRegistro, num as numeroRegistro } from "../server/fi
 import { FLOW_SECTIONS, isCardAccount, isTransfer } from "../server/ledgerRules.js";
 import { accountTotals, balanceHoy } from "./cuentasStats.js";
 import { validDate } from "./financialMap.js";
-import { transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
+import { transferEvidenceGroups, transferEvidenceLookups, transferIdentityKey, verifiedTransferPair } from "./transferEvidence.js";
 import { simpleSummary } from "./simple/simpleModel.js";
 import { centsOf, cerrar, conDiferencia, fila, hrefDe, parte } from "./trazabilidad.js";
 
@@ -30,22 +30,23 @@ const sumar = (hijos) => hijos.reduce((sum, hijo) => sum + (hijo.cents ?? 0), 0)
 // centavos exactos no se vuelve válido porque el motor redondeara su efecto.
 const centavosValidos = (value) => typeof value === "number" && Number.isFinite(value)
   && Number.isSafeInteger(Math.round(value * 100)) && Math.abs(value * 100 - Math.round(value * 100)) <= 1e-6;
+const inicialCuentaValido = value => centavosValidos(value) && Math.abs(value)<=AMOUNT_MAX;
+const importeCuentaValido = value => centavosValidos(value) && value>=0 && value<=AMOUNT_MAX;
 const cuentaHoy = (txn, hoy) => !(txn.date && txn.date > hoy);
 const idValido = id => Number.isSafeInteger(id)&&id>0;
 function identidades(cuentas, txns, lookup=transferEvidenceLookups(cuentas,txns)) {
-  const counts=new Map();
-  for(const cuenta of cuentas){const key=String(cuenta.id);counts.set(key,(counts.get(key)||0)+1);}
   return {
-    cuentaAmbigua:cuenta=>!idValido(cuenta.id)||counts.get(String(cuenta.id))!==1,
+    cuentaAmbigua:cuenta=>!idValido(cuenta.id)||lookup.accountFor({accountId:cuenta.id})!==cuenta,
     txnAmbigua:txn=>!idValido(txn.id)||lookup.duplicateTxn(txn),
   };
 }
 
 // Revisamos las mismas filas que entran en el saldo registrado de hoy. No
 // alteramos el motor, la cantidad original ni el efecto ya registrado.
-function motivosCuenta(cuenta, txns, hoy, repeatedLabels, transferenciasPendientes, identidad) {
+function motivosCuenta(cuenta, txns, hoy, repeatedLabels, transferenciasPendientes, identidad, referenciasPendientes) {
   const motivos = [];
   if(identidad.cuentaAmbigua(cuenta))motivos.push("Identidad de cuenta por confirmar");
+  if(referenciasPendientes)motivos.push(`${referenciasPendientes} movimiento(s) con referencia de cuenta por confirmar`);
   const deHoy=txns.filter(t=>!validDate(t.date)||cuentaHoy(t,hoy));
   const ambiguos=deHoy.filter(identidad.txnAmbigua).length;
   if(ambiguos)motivos.push(`${ambiguos} movimiento(s) con identidad por confirmar`);
@@ -53,8 +54,8 @@ function motivosCuenta(cuenta, txns, hoy, repeatedLabels, transferenciasPendient
   if(sinClasificar)motivos.push(`${sinClasificar} movimiento(s) con clasificación por confirmar`);
   if(repeatedLabels.has(cuenta.id))motivos.push("Nombre de cuenta repetido; confirma si es una cuenta distinta");
   if (blank(cuenta.openingBalance)) motivos.push("Falta confirmar el saldo inicial");
-  else if (!centavosValidos(cuenta.openingBalance)) motivos.push("Saldo inicial con precisión no válida");
-  const malos = txns.filter((txn) => cuentaHoy(txn, hoy) && !blank(txn.amount) && !centavosValidos(txn.amount));
+  else if (!inicialCuentaValido(cuenta.openingBalance)) motivos.push("Saldo inicial con precisión no válida");
+  const malos = txns.filter((txn) => cuentaHoy(txn, hoy) && !blank(txn.amount) && !importeCuentaValido(txn.amount));
   if (malos.length) motivos.push(`${malos.length} movimiento(s) con precisión no válida`);
   // The ledger includes undated amounts in the registered balance, and a
   // malformed date may be treated as past or future by its lexical cutoff.
@@ -74,10 +75,16 @@ function motivosCuenta(cuenta, txns, hoy, repeatedLabels, transferenciasPendient
 export function calidadSaldos(state) {
   const cuentas = state?.accounts?.rows || [];
   const txns = (state?.ledger || []).flatMap(bloque => bloque.transactions || []);
-  const porCuenta = new Map(), pendientes = new Map();
+  const porCuenta = new Map(), pendientes = new Map(), referencias=new Map();
   for (const txn of txns) {
     if (!porCuenta.has(txn.accountId)) porCuenta.set(txn.accountId, []);
     porCuenta.get(txn.accountId).push(txn);
+    // A legacy typed alias does not enter the canonical account's recorded
+    // arithmetic. It does, however, invalidate confidence in that balance.
+    if(!idValido(txn.accountId)&&(!validDate(txn.date)||cuentaHoy(txn,state?.today))) {
+      const key=transferIdentityKey(txn.accountId),id=Number(key);
+      if(idValido(id))referencias.set(key,(referencias.get(key)||0)+1);
+    }
   }
   const lookup = transferEvidenceLookups(cuentas, txns);
   for (const legs of transferEvidenceGroups(txns,isTransfer).values()) {
@@ -86,13 +93,13 @@ export function calidadSaldos(state) {
     // either affected account's current balance. Future-only legs do not
     // contaminate today's balance (the projection presents its own warnings).
     for (const leg of legs) if (!validDate(leg.date) || cuentaHoy(leg,state?.today)) {
-      const key=String(leg.accountId);
+      const key=transferIdentityKey(leg.accountId);
       pendientes.set(key,(pendientes.get(key)||0)+1);
     }
   }
   const repeatedLabels=ambiguousAccountLabels(cuentas),identidad=identidades(cuentas,txns,lookup);
   return new Map(cuentas.map(cuenta =>
-    [cuenta.id, motivosCuenta(cuenta, porCuenta.get(cuenta.id) || [], state?.today,repeatedLabels,pendientes.get(String(cuenta.id)) || 0,identidad)]));
+    [cuenta.id, motivosCuenta(cuenta, porCuenta.get(cuenta.id) || [], state?.today,repeatedLabels,pendientes.get(transferIdentityKey(cuenta.id)) || 0,identidad,referencias.get(transferIdentityKey(cuenta.id))||0)]));
 }
 
 function certeza(traza, motivos) {
@@ -118,7 +125,7 @@ export function trazaCuenta(state, id) {
   const identidad=identidades(state.accounts?.rows||[],(state.ledger||[]).flatMap(bloque=>bloque.transactions||[]));
   const tarjeta = isCardAccount(cuenta);
   const confirmado = !blank(cuenta.openingBalance);
-  const inicialValido = centavosValidos(cuenta.openingBalance);
+  const inicialValido = inicialCuentaValido(cuenta.openingBalance);
   const inicial = fila("inicial", "Saldo inicial", confirmado ? cuenta.openingBalance : 0, 1, "escrito", [], {
     origenLabel: `${!confirmado ? "Por confirmar: cuenta como $0 registrado" : !inicialValido ? "Precisión no válida: revisa el importe original " + String(cuenta.openingBalance) : "Escrito por ti en Cuentas"}${tarjeta ? " · lo que debías" : ""}`,
   });
@@ -132,7 +139,7 @@ export function trazaCuenta(state, id) {
         .map((txn) => parte(nombreDe(txn), accountEffect(txn, tarjeta) / 100, 1, {
           nota: [isTransfer(txn) ? "Transferencia" : GRUPOS[txn.section],
             blank(txn.date) ? "Sin fecha: efecto registrado, no confirmado a hoy" : !validDate(txn.date) ? `Fecha inválida: ${String(txn.date).slice(0,60)}` : null,
-            !centavosValidos(txn.amount) ? `Precisión no válida · original: ${String(txn.amount)}` : null,
+            !importeCuentaValido(txn.amount) ? `Precisión no válida · original: ${String(txn.amount)}` : null,
             identidad.txnAmbigua(txn)?"Identidad por confirmar":null].filter(Boolean).join(" · "),
           href:identidad.txnAmbigua(txn)?null:refTxn(txn,month.id).href, fecha: validDate(txn.date) ? txn.date : null,
         }));
