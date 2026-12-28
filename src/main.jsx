@@ -5,6 +5,7 @@ import ErrorBoundary from "./ErrorBoundary.jsx";
 import { applyPaletteFromPrefs } from "./colorPalettes";
 import { loadUiPrefs } from "./uiPrefs";
 import { vigilarErrores } from "./registroErrores.js";
+import { requestPersistentStorage } from "./persistentStorage.js";
 import "./fonts.css";
 import "./styles.css";
 import "./workspace.css";
@@ -19,6 +20,10 @@ import "./motionPolish.css";
 
 /* Antes que nada: un fallo al arrancar también queda anotado. */
 vigilarErrores();
+
+/* Pages y local: pedir que el navegador no borre el origen. Si no hay API o
+   rechaza, la app arranca igual. El hogar activo sigue en localStorage. */
+void requestPersistentStorage();
 
 /* Apply saved palette before first paint to avoid a flash of the stylesheet default. */
 applyPaletteFromPrefs(loadUiPrefs());
