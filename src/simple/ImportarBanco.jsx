@@ -156,6 +156,8 @@ export default function ImportarBanco({ state, save, onClose }) {
   const inputRef = useRef(null);
   const lectura = useRef(0);
   const lecturaPendiente = useRef(false);
+  const revisionEditada = useRef(false);
+  revisionEditada.current = Boolean(archivo && (Object.keys(elecciones).length || Object.keys(porComercio).length || desde || saldo.trim() || ajusteAprobado || identidadAprobada));
   useDraftGuard(Boolean(archivo) || leyendo);
 
   const cuentaRow = cuentas.find((row) => row.id === cuentaElegida) || null;
@@ -236,6 +238,12 @@ export default function ImportarBanco({ state, save, onClose }) {
       const hoja = reconocer(leerCsv(textoDeArchivo(await file.arrayBuffer())));
       if (turno !== lectura.current) return;
       if (!hoja.datos.length) throw new Error("El archivo no trae movimientos.");
+      if (revisionEditada.current && !window.confirm("¿Cambiar de archivo? Se descartarán las elecciones y el saldo de la revisión actual.")) {
+        lecturaPendiente.current = false;
+        setLeyendo(false);
+        vaciarSelector();
+        return;
+      }
       soltar();
       setProblem("");
       setDone("");
@@ -250,6 +258,19 @@ export default function ImportarBanco({ state, save, onClose }) {
       vaciarSelector();
       setProblemaArchivo(error.message || "No se pudo leer el archivo.");
     }
+  };
+
+  const cambiarCuenta = (event) => {
+    if (lecturaPendiente.current || busyRef.current) return;
+    const siguiente = Number(event.target.value) || null;
+    if (siguiente === cuentaId) return;
+    if (revisionEditada.current && !window.confirm("¿Cambiar de cuenta? Se descartarán las elecciones y el saldo de la revisión actual.")) return;
+    setCuentaElegida(siguiente);
+    setElecciones({});
+    setPorComercio({});
+    setSaldo("");
+    setAjusteAprobado(null);
+    setIdentidadAprobada(null);
   };
 
   const ajustarLectura = (cambio) => {
@@ -380,7 +401,7 @@ export default function ImportarBanco({ state, save, onClose }) {
           <div className="s-plan-form">
             <label className="s-field">
               <span>Cuenta</span>
-              <select disabled={busy} value={cuentaId ?? ""} onChange={(event) => { setCuentaElegida(Number(event.target.value) || null); setElecciones({}); setPorComercio({}); setSaldo(""); setAjusteAprobado(null); setIdentidadAprobada(null); }}>
+              <select disabled={busy || leyendo} value={cuentaId ?? ""} onChange={cambiarCuenta}>
                 <option value="">Elige la cuenta…</option>
                 {cuentas.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
               </select>

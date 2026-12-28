@@ -141,6 +141,23 @@ try {
     await saldo.getByLabel(/según el banco/).fill("1,000.00");
     await saldo.getByText(/\$231\.40 de diferencia/).waitFor();
     await saldo.getByLabel("Ajustar el saldo inicial para que cuadre").check();
+    // Switching source after explicit review must not silently lose approvals.
+    let prompted=false;
+    const decline=async dialog=>{prompted=true;await dialog.dismiss();};
+    p.on("dialog",decline);
+    await cuenta.selectOption({label:"Ahorros QA"});
+    assert.equal(prompted,true,"cambiar cuenta con revisión requiere confirmación");
+    assert.equal(await cuenta.locator("option:checked").innerText(),"Cheques QA");
+    assert.ok(await saldo.getByLabel("Ajustar el saldo inicial para que cuadre").isChecked());
+    prompted=false;
+    await input.setInputFiles(archivo("Date,Description,Amount\n12/24/2026,VACACIONES QA,-0.01\n","otro-valido.csv"));
+    await p.getByText("Revisando: movimientos.csv",{exact:true}).waitFor();
+    for(let i=0;i<30&&!prompted;i++)await p.waitForTimeout(50);
+    p.off("dialog",decline);
+    assert.equal(prompted,true,"cambiar CSV válido con revisión requiere confirmación");
+    assert.equal(await revisar.locator("li").count(),2);
+    assert.ok(await saldo.getByLabel("Ajustar el saldo inicial para que cuadre").isChecked());
+    assert.equal(await guardado(),antes);
     // A damaged replacement must not discard the previously reviewed file,
     // link decisions or the balance adjustment the user explicitly approved.
     // Hold the read completion to verify the old review is still visible,
@@ -269,6 +286,7 @@ try {
     assert.equal(await review.getByRole("combobox",{name:/MICRO QA.*línea 2$/}).count(),0);
     assert.deepEqual(await read(),before);
     if(width===390)await p.screenshot({path:"qa-screenshots/banco-pendientes-390.png",fullPage:false});
+    p.once("dialog",dialog=>dialog.accept());
     await input.setInputFiles(archivo(csv));await review.waitFor();
     const parking=review.getByRole("combobox",{name:/PARKING QA/}),coffee=review.getByRole("combobox",{name:/CAFETERIA QA/});
     assert.equal(await parking.inputValue(),"");assert.equal(await coffee.inputValue(),"");
@@ -413,12 +431,20 @@ try {
     await cuenta.selectOption("2");await input.setInputFiles(first);
     const trueZero=p.getByRole("region",{name:"Saldo de Cero real QA"});
     await trueZero.waitFor();assert.match(await trueZero.innerText(),/Ahora[\s\S]*\$0[\s\S]*Después de importar[\s\S]*−\$7\.26/);
+    const beforeSwitch=await read();
+    await trueZero.getByLabel(/según el banco/).fill("0.01");
+    let switchConfirmed=false;
+    p.once("dialog",async dialog=>{switchConfirmed=true;await dialog.accept();});
     await cuenta.selectOption("1");
+    assert.equal(switchConfirmed,true,"confirmar cambio permite descartar solo la revisión del origen anterior");
+    assert.deepEqual(await read(),beforeSwitch,"cambiar cuenta no escribe");
+
     const saldo=p.getByRole("region",{name:"Saldo de Sin apertura QA"}), save=p.getByRole("button",{name:/^Guardar \d/});
     await saldo.waitFor();
     assert.match(await saldo.innerText(),/Ahora[\s\S]*Por confirmar[\s\S]*Después de importar[\s\S]*Por confirmar/);
     assert.match(await saldo.innerText(),/No has confirmado el saldo inicial/);
     const typed=saldo.getByLabel(/según el banco/);
+    assert.equal(await typed.inputValue(),"","el saldo anterior no se aplica a otra cuenta");
     const before=await read();
     await typed.fill("1e3");assert.equal(await typed.inputValue(),"1e3");
     assert.ok(await save.isDisabled());assert.equal(await typed.getAttribute("aria-invalid"),"true");assert.deepEqual(await read(),before);
@@ -532,6 +558,7 @@ try {
     await p.getByLabel("Saldo de hoy según el banco (opcional)").fill("99.96");assert.match(await p.getByText(/Saldo provisional: comprueba las coincidencias/).innerText(),/Saldo provisional/);assert.equal(await p.getByRole("checkbox",{name:"Ajustar el saldo inicial para que cuadre"}).count(),0);
     assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
     await acknowledge.check();assert.ok(await save.isEnabled());
+    p.once("dialog",dialog=>dialog.accept());
     await file.setInputFiles(archivo(head+a+b+other,"extracto-completo.csv"));await acknowledge.waitFor();assert.equal(await acknowledge.isChecked(),false,"otro archivo no hereda confirmación");
     await p.getByRole("combobox",{name:/Qué hacer con MICRO QA/}).selectOption(`nuevo:variable:${categoria}`);await p.getByRole("combobox",{name:/Qué hacer con OTRO QA/}).selectOption(`nuevo:variable:${categoria}`);
     assert.ok(await save.isDisabled());await acknowledge.check();await p.getByLabel("Saldo de hoy según el banco (opcional)").fill("99.96");await p.getByText("Cuadra con el banco.",{exact:true}).waitFor();
