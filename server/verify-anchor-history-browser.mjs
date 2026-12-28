@@ -10,13 +10,18 @@ try {
   const cx=await b.newContext({viewport:{width,height},hasTouch:width<760,isMobile:width<760,serviceWorkers:"block",reducedMotion:"no-preference",timezoneId:"America/New_York"});
   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
   const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);
-  await p.addInitScript(({key,model,daily,full,fallback})=>{if(fallback)Object.defineProperty(window,"navigation",{value:undefined,configurable:true});localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));const orig=Element.prototype.scrollIntoView;window.__anchorCalls=[];Element.prototype.scrollIntoView=function(opts){if(this.closest(".ajustes-tower"))window.__anchorCalls.push({id:this.id,opts});return orig.call(this,opts);};},{key,model,daily,full,fallback:width===390});
+  await p.addInitScript(({key,model,daily,full,fallback,slowStorage})=>{if(fallback)Object.defineProperty(window,"navigation",{value:undefined,configurable:true});localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));// Force a slow storage check after navigating away, as happens on iPhone.
+if(slowStorage)Object.defineProperty(navigator,"storage",{configurable:true,value:{
+  persist:async()=>false,
+  persisted:async()=>false,
+  estimate:async()=>{if(window.__delayStorage){await new Promise(r=>setTimeout(r,350));window.__storageDelayedComplete=true;}return {usage:73728,quota:10737418240};}
+}});const orig=Element.prototype.scrollIntoView;window.__anchorCalls=[];Element.prototype.scrollIntoView=function(opts){if(this.closest(".ajustes-tower"))window.__anchorCalls.push({id:this.id,opts});return orig.call(this,opts);};},{key,model,daily,full,fallback:width===390,slowStorage:width===320});
   const scroll=()=>p.evaluate(()=>Math.round(scrollY));
   const hash=route=>p.evaluate(r=>{location.hash=r;},route);
   const wait=()=>p.waitForTimeout(180);
   const assertNear=(actual,expected,label)=>assert.ok(Math.abs(actual-expected)<=4,`${label}: ${actual} != ${expected}`);
   const jump=async id=>{await p.evaluate(id=>document.getElementById(id).scrollIntoView({behavior:"instant",block:"start"}),id);return scroll();};
-  await p.goto(root+"#"+path+"#ajustes-datos");await p.locator("#ajustes-datos:focus").waitFor();await wait();const origin=await scroll();
+  await p.goto(root+"#"+path+"#ajustes-datos");await p.locator("#ajustes-datos:focus").waitFor();if(width===320)await p.getByText("Espacio usado: 72 KB de 10 GB.",{exact:true}).waitFor();await wait();const origin=await scroll();
   const firstY=await jump("ajustes-apariencia");assert.ok(firstY-origin>80);
   await hash(path+"#zona-de-riesgo");await p.locator("#zona-de-riesgo:focus").waitFor();await wait();const secondAnchorY=await scroll();assert.ok(secondAnchorY>firstY+80);
   const secondY=await jump("conexiones");assert.ok(Math.abs(secondY-secondAnchorY)>80);
@@ -27,7 +32,9 @@ try {
   await p.goForward();await p.waitForURL("**/#"+path+"#zona-de-riesgo");await wait();assertNear(await scroll(),secondY,"Forward restores second entry");
   // Leave the anchored route and return through history, not a fresh link.
   await hash("/hoy");await p.getByRole("heading",{name:"Hoy",level:1}).waitFor();await wait();
+  if(width===320) await p.evaluate(()=>{window.__delayStorage=true;window.__storageDelayedComplete=false;});
   await p.goBack();await p.waitForURL("**/#"+path+"#zona-de-riesgo");await p.locator("#zona-de-riesgo").waitFor();await wait();assertNear(await scroll(),secondY,"Back across pages preserves anchored reading position");
+  if(width===320){await p.getByText("Espacio usado: 72 KB de 10 GB.",{exact:true}).waitFor();for(let attempt=0;attempt<40 && !await p.evaluate(()=>window.__storageDelayedComplete===true);attempt++)await p.waitForTimeout(50);assert.equal(await p.evaluate(()=>window.__storageDelayedComplete),true,"storage estimate resolved");await wait();assertNear(await scroll(),secondY,"Delayed storage measurement does not shift restored reading");await p.evaluate(()=>{window.__delayStorage=false;});}
   // A new explicit link to an earlier anchor must not reuse remembered scroll.
   const anchorCalls=await p.evaluate(()=>window.__anchorCalls.filter(x=>x.id==="ajustes-datos").length);
   await hash(path+"#ajustes-datos");await p.locator("#ajustes-datos:focus").waitFor();await wait();

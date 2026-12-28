@@ -62,6 +62,12 @@ function backupStamp(savedAt) {
   return amPm(date.toLocaleString("es", { dateStyle: "medium", timeStyle: "short", hour12: true }));
 }
 
+// Origin-level browser metadata, not household data. Keep the last reading
+// during a route remount so a slow storage query does not collapse the card
+// and move the reader after history restores their scroll. Still refresh on entry.
+let storageStatusSnapshot = null;
+let storageStatusRequest = 0;
+
 export default function TusDatos({ state, save, resetHref = "" }) {
   const fileRef = useRef(null);
   const sync = useSyncStatus();
@@ -71,7 +77,7 @@ export default function TusDatos({ state, save, resetHref = "" }) {
   const [copies, setCopies] = useState([]);
   const [inspection, setInspection] = useState(null);
   const [fileName, setFileName] = useState("");
-  const [storageStatus, setStorageStatus] = useState(null);
+  const [storageStatus, setStorageStatus] = useState(() => storageStatusSnapshot);
   const [storageNote, setStorageNote] = useState("");
   const [storageBusy, setStorageBusy] = useState(false);
   // These operations all replace or discard the same recovery copy. Lock
@@ -81,15 +87,14 @@ export default function TusDatos({ state, save, resetHref = "" }) {
 
   const refreshStorage = useCallback(() => {
     const empty = { supported: false, canPersist: false, canEstimate: false, persisted: null, usage: null, quota: null };
-    const pending = api.storageStatus?.();
-    if (!pending) {
-      setStorageStatus(empty);
-      return Promise.resolve();
-    }
-    return Promise.resolve(pending).then(
-      (status) => setStorageStatus(status && typeof status === "object" ? status : empty),
-      () => setStorageStatus(empty),
-    );
+    const request = ++storageStatusRequest;
+    const accept = (status) => {
+      // A previous mount or slower earlier query must not replace newer evidence.
+      if (request !== storageStatusRequest) return;
+      storageStatusSnapshot = status && typeof status === "object" ? status : empty;
+      setStorageStatus(storageStatusSnapshot);
+    };
+    return Promise.resolve().then(() => api.storageStatus?.()).then(accept, () => accept(empty));
   }, []);
 
   // Respaldo que dejan «Importar JSON» y «Empezar de cero» (solo en Pages/localStorage).
