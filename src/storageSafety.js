@@ -216,6 +216,19 @@ export function readDamagedText({ storage } = {}) {
   }
 }
 
+/** A distinct earlier quarantine can be the only recoverable version of
+ * older data. Read raw bytes without writing or interpreting either copy.
+ * @param {{storage?: Storage}} [options]
+ */
+export function readPriorDamagedText({ storage } = {}) {
+  const store=getStorage(storage);
+  if(!store)return null;
+  let prior;
+  try {prior=store.getItem(QUARANTINE_KEY);} catch {return null;}
+  if(typeof prior!=="string"||prior==="")return null;
+  try {return prior===store.getItem(STORAGE_KEY)?null:prior;} catch {return prior;}
+}
+
 /**
  * Reemplaza una copia solo si se puede confirmar. Una lectura inicial fallida
  * tampoco autoriza a pisar una copia que no alcanzamos a leer.

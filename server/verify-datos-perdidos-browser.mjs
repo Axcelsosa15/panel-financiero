@@ -247,9 +247,38 @@ try {
       assert.doesNotMatch(text,/apartó una copia igual/i);
       const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar copia dañada"}).click()]);
       assert.equal(fs.readFileSync(await download.path(),"utf8"),current);
+      const earlier=page.getByRole("button",{name:"Descargar copia anterior apartada",exact:true});
+      if(mode==="prior"){
+        await earlier.waitFor({timeout:3000});
+        const [old]=await Promise.all([page.waitForEvent("download"),earlier.click()]);
+        assert.equal(fs.readFileSync(await old.path(),"utf8"),prior);
+        assert.match(old.suggestedFilename(),/-danado-anterior\.json$/);
+      }else assert.equal(await earlier.count(),0);
+
       assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),current);
       assert.equal(await page.evaluate(k=>localStorage.getItem(k),qkey),mode==="prior"?prior:null);
       assert.ok(await cabe(page));console.log("PASS prior quarantine retained and readback honest",mode);
+    }finally{await context.close();}
+  }
+  // Both layouts and narrow displays offer both exact originals without
+  // ever restarting, replacing, or silently restoring either payload.
+  for(const [ancho,ruta] of [[320,"/hoy"],[390,"/panorama"],[430,"/hoy"]]){
+    const current=JSON.stringify(hogar(4,"Actual QA")).slice(0,-32),prior=JSON.stringify(hogar(7,"Anterior QA")).slice(0,-24);
+    const qkey=`${key}.cuarentena`,{context,page}=await abrir({ancho,datos:{[key]:current,[qkey]:prior}});
+    try{
+      await page.goto(base+ruta);await page.getByRole("heading",{name:"No se pudo cargar el panel"}).waitFor();
+      for(const [label,raw] of [["Descargar copia dañada",current],["Descargar copia anterior apartada",prior]]){
+        const [file]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:label,exact:true}).click()]);
+        assert.equal(fs.readFileSync(await file.path(),"utf8"),raw);
+      }
+      assert.deepEqual(await page.evaluate(({key,qkey})=>[localStorage.getItem(key),localStorage.getItem(qkey)],{key,qkey}),[current,prior]);
+      assert.ok(await cabe(page));
+      // Another tab may have removed the earlier copy since the error opened.
+      await page.evaluate(({key,qkey})=>localStorage.setItem(qkey,localStorage.getItem(key)),{key,qkey});
+      const dialog=page.waitForEvent("dialog");const click=page.getByRole("button",{name:"Descargar copia anterior apartada",exact:true}).click();
+      const alert=await dialog;assert.match(alert.message(),/ya no está disponible como archivo distinto/);await click; // abrir() handles the alert.
+      assert.deepEqual(await page.evaluate(({key,qkey})=>[localStorage.getItem(key),localStorage.getItem(qkey)],{key,qkey}),[current,current]);
+      console.log("PASS both quarantined originals downloadable and stale prior handled",ancho,ruta);
     }finally{await context.close();}
   }
 } finally {
