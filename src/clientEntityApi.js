@@ -48,6 +48,8 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
             balanceConfirmedAt: null,
             balanceConfirmedTxnId: null,
             balanceConfirmedPayId: null,
+            balanceConfirmedTxnKeys: null,
+            balanceConfirmedPayKeys: null,
             sourceRow,
             sortOrder,
           });

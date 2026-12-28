@@ -366,6 +366,8 @@ app.patch("/api/debts/:id", (req, res) => {
     balance_confirmed_at: debt.balance_confirmed_at ?? null,
     balance_confirmed_txn_id: debt.balance_confirmed_txn_id ?? null,
     balance_confirmed_pay_id: debt.balance_confirmed_pay_id ?? null,
+    balance_confirmed_txn_keys: debt.balance_confirmed_txn_keys ?? null,
+    balance_confirmed_pay_keys: debt.balance_confirmed_pay_keys ?? null,
   };
   let renameFrom = null;
   if ("name" in body) {
@@ -385,6 +387,8 @@ app.patch("/api/debts/:id", (req, res) => {
     next.balance_confirmed_at = stamped.balanceConfirmedAt;
     next.balance_confirmed_txn_id = stamped.balanceConfirmedTxnId;
     next.balance_confirmed_pay_id = stamped.balanceConfirmedPayId;
+    next.balance_confirmed_txn_keys = JSON.stringify(stamped.balanceConfirmedTxnKeys || []);
+    next.balance_confirmed_pay_keys = JSON.stringify(stamped.balanceConfirmedPayKeys || []);
   }
   if ("apr" in body) next.apr = assertApr(optionalNumber(body.apr), fail);
   if ("minPayment" in body) next.min_payment = optionalAmount(body.minPayment);
@@ -414,13 +418,15 @@ app.patch("/api/debts/:id", (req, res) => {
     db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
       status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
       overdue_override=?, overdue_months=?, account_id=?, plan=?,
-      balance_confirmed_at=?, balance_confirmed_txn_id=?, balance_confirmed_pay_id=?
+      balance_confirmed_at=?, balance_confirmed_txn_id=?, balance_confirmed_pay_id=?,
+      balance_confirmed_txn_keys=?, balance_confirmed_pay_keys=?
       WHERE id=?`).run(
       next.name, next.debt_type, next.original_balance, next.current_balance, next.apr, next.min_payment, next.due_day,
       next.status, next.notes, next.in_collection, next.collector, next.collection_date, next.settlement_offer,
       next.settlement_deadline, next.decision, next.overdue_override, next.overdue_months, next.account_id,
       JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(debt.plan), next.min_payment, fail)),
-      next.balance_confirmed_at, next.balance_confirmed_txn_id, next.balance_confirmed_pay_id, id,
+      next.balance_confirmed_at, next.balance_confirmed_txn_id, next.balance_confirmed_pay_id,
+      next.balance_confirmed_txn_keys, next.balance_confirmed_pay_keys, id,
     );
   });
   sendState(req, res);

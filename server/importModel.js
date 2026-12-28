@@ -190,6 +190,8 @@ export function normalizeImportModel(raw) {
       balanceConfirmedAt: item.balanceConfirmedAt ?? null,
       balanceConfirmedTxnId: item.balanceConfirmedTxnId == null ? null : Number(item.balanceConfirmedTxnId),
       balanceConfirmedPayId: item.balanceConfirmedPayId == null ? null : Number(item.balanceConfirmedPayId),
+      balanceConfirmedTxnKeys: Array.isArray(item.balanceConfirmedTxnKeys) ? item.balanceConfirmedTxnKeys.map(String) : null,
+      balanceConfirmedPayKeys: Array.isArray(item.balanceConfirmedPayKeys) ? item.balanceConfirmedPayKeys.map(String) : null,
       // Liga opcional con su tarjeta en Cuentas; se revisa cuando ya se leyeron las cuentas.
       ...(item.accountId != null ? { accountId: Number(item.accountId) } : {}),
       sourceRow: Number(item.sourceRow ?? index + 17),

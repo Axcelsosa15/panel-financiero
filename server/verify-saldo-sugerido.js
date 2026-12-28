@@ -40,7 +40,7 @@ const pago = (id, amount, date, extra = {}) => ({
 });
 
 function estado(model) {
-  return compute(model, today);
+  return { ...compute(model, today), manualPayments: model.manualPayments || [] };
 }
 
 // --- APR 0 y pago parcial ---------------------------------------------------
@@ -74,13 +74,59 @@ function estado(model) {
   const state = estado(model);
   const info = saldoSugerido(state.debts.rows[0], state);
   const fee1 = monthlyDebtInterest(1000, 0.24);
-  const fee2 = monthlyDebtInterest(1000 + fee1, 0.24);
+  const afterPay = Math.round((1000 + fee1 - 20) * 100) / 100;
+  const fee2 = monthlyDebtInterest(afterPay, 0.24);
   assert.equal(info.months, 2);
   assert.equal(info.interest, Math.round((fee1 + fee2) * 100) / 100);
   assert.equal(info.payments, 20);
-  assert.equal(info.suggested, Math.round((1000 + fee1 + fee2 - 20) * 100) / 100);
+  assert.equal(info.suggested, Math.round((afterPay + fee2) * 100) / 100);
   assert.equal(state.debts.rows[0].currentBalance, 1000);
   console.log("ok  dos meses de atraso suman interés y restan el pago parcial");
+}
+
+// --- confirmar ayer no cobra otro mes entero --------------------------------
+{
+  assert.equal(mesesDelPeriodo("2026-12-27", "2026-12-28"), 0);
+  const model = hogar(
+    [deuda({
+      apr: 0.24, currentBalance: 1000,
+      balanceConfirmedAt: "2026-12-27", balanceConfirmedTxnId: 0, balanceConfirmedPayId: 0,
+    })],
+  );
+  const info = saldoSugerido(estado(model).debts.rows[0], estado(model));
+  assert.equal(info.months, 0);
+  assert.equal(info.interest, 0);
+  assert.equal(info.suggested, 1000);
+  console.log("ok  un día después de confirmar no suma un mes de interés");
+}
+
+// --- un pago que liquida el mes corta el interés siguiente ------------------
+{
+  const model = hogar(
+    [deuda({
+      apr: 0.24, currentBalance: 1000,
+      balanceConfirmedAt: "2026-10-28", balanceConfirmedTxnId: 0, balanceConfirmedPayId: 0,
+    })],
+    [pago(1, 1020, "2026-11-28")],
+  );
+  const info = saldoSugerido(estado(model).debts.rows[0], estado(model));
+  assert.equal(info.suggested, 0);
+  assert.equal(info.interest, monthlyDebtInterest(1000, 0.24));
+  console.log("ok  el pago del primer mes evita interés sobre un saldo ya cubierto");
+}
+
+// --- el pago suelto cubre el interés del mes --------------------------------
+{
+  const model = hogar(
+    [deuda({ apr: 0.24, currentBalance: 1000, minPayment: 10 })],
+    [],
+    { manualPayments: [{ id: 1, debtName: "Tarjeta QA", date: "2026-12-12", amount: 100 }] },
+  );
+  const state = estado(model);
+  const cover = cubreInteres(state.debts.rows[0], state);
+  assert.equal(cover.ok, true);
+  assert.equal(cover.paid, 100);
+  console.log("ok  el pago suelto del mes cuenta para cubrir el interés");
 }
 
 // --- el pago no cubre el interés -------------------------------------------
@@ -90,7 +136,7 @@ function estado(model) {
     [pago(1, 20, "2026-12-12")],
   );
   const state = estado(model);
-  const cover = cubreInteres(state.debts.rows[0]);
+  const cover = cubreInteres(state.debts.rows[0], state);
   assert.equal(cover.ok, false);
   assert.ok(cover.shortfall > 0);
   const card = interesesDeudas(state);
@@ -128,6 +174,36 @@ function estado(model) {
   console.log("ok  el saldo guardado solo cambia al usar la sugerencia");
 }
 
+// --- reutilizar un id borrado no oculta el pago nuevo -----------------------
+{
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+  };
+  const { clientApi } = await import("../src/clientStore.js");
+  await clientApi.importModel(hogar(
+    [
+      deuda({ id: 1, name: "Tarjeta QA", apr: 0, currentBalance: 1000 }),
+      deuda({ id: 2, name: "Otra QA", apr: 0, currentBalance: 500, sortOrder: 2 }),
+    ],
+    [],
+    { manualPayments: [{ id: 1, debtName: "Otra QA", date: "2026-12-08", amount: 10 }] },
+  ), { replace: true });
+  const before = await clientApi.state();
+  const tarjeta = before.debts.rows.find((row) => row.name === "Tarjeta QA");
+  await clientApi.patchDebt(tarjeta.id, { currentBalance: 1000 });
+  await clientApi.deletePayment(1);
+  await clientApi.createPayment({ debtName: "Tarjeta QA", date: before.today, amount: 100 });
+  const after = await clientApi.state();
+  const row = after.debts.rows.find((item) => item.name === "Tarjeta QA");
+  const suggested = saldoSugerido(row, after);
+  assert.equal(suggested.payments, 100);
+  assert.equal(suggested.suggested, 900);
+  console.log("ok  un id reutilizado después de confirmar sí baja el saldo sugerido");
+}
+
 // --- SQLite conserva el ancla ----------------------------------------------
 {
   const dir = mkdtempSync(path.join(os.tmpdir(), "saldo-sugerido-"));
@@ -135,13 +211,18 @@ function estado(model) {
   try {
     const db = openDb(file);
     const model = hogar(
-      [deuda({ currentBalance: 640, balanceConfirmedAt: "2026-12-01", balanceConfirmedTxnId: 4, balanceConfirmedPayId: 2 })],
+      [deuda({
+        currentBalance: 640, balanceConfirmedAt: "2026-12-01", balanceConfirmedTxnId: 4, balanceConfirmedPayId: 2,
+        balanceConfirmedTxnKeys: ["4|2026-12-01|10|Tarjeta QA"], balanceConfirmedPayKeys: ["2|2026-12-01|5|Tarjeta QA"],
+      })],
     );
     replaceModel(db, model);
     const loaded = loadModel(db);
     assert.equal(loaded.debts[0].balanceConfirmedAt, "2026-12-01");
     assert.equal(loaded.debts[0].balanceConfirmedTxnId, 4);
     assert.equal(loaded.debts[0].balanceConfirmedPayId, 2);
+    assert.deepEqual(loaded.debts[0].balanceConfirmedTxnKeys, ["4|2026-12-01|10|Tarjeta QA"]);
+    assert.deepEqual(loaded.debts[0].balanceConfirmedPayKeys, ["2|2026-12-01|5|Tarjeta QA"]);
     db.close();
     console.log("ok  SQLite guarda y lee el ancla del saldo confirmado");
   } finally {

@@ -3,7 +3,7 @@ import { leerMonto } from "../server/fieldParsers.js";
 import { asDate, centsOf, isoDate } from "../server/financePrimitives.js";
 import { monthlyDebtInterest } from "../server/financeSimulator.js";
 import { countsTowardDebtPaid, isTransfer } from "../server/ledgerRules.js";
-import { leerAncla } from "./debtBalanceAnchor.js";
+import { clavePago, leerAncla } from "./debtBalanceAnchor.js";
 const num = v => Number(v) || 0;
 const round = n => Math.round(n * 100) / 100;
 const dayNumber = iso => {
@@ -82,13 +82,15 @@ function ultimoDiaMesAnterior(today) {
   return isoDate(new Date(date.getFullYear(), date.getMonth(), 0));
 }
 
-/** Meses enteros del periodo; si ya pasó algún día, al menos un mes de interés. */
+/** Meses de calendario entre el ancla y hoy. Confirmar ayer no suma un mes entero. */
 export function mesesDelPeriodo(from, to) {
   if (!fechaCivil(from) || !fechaCivil(to) || to <= from) return 0;
   const a = asDate(from), b = asDate(to);
-  let months = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
-  if (b.getDate() < a.getDate()) months -= 1;
-  return Math.max(1, months);
+  return (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+}
+
+function ultimoDiaDelMes(year, monthIndex) {
+  return isoDate(new Date(year, monthIndex + 1, 0));
 }
 
 function ledgerTxns(state) {
@@ -112,6 +114,8 @@ function pagoCuenta(pago, ancla, today, kind) {
   if (!Number.isFinite(amount) || amount <= 0) return false;
   if (pago.date > ancla.date) return true;
   if (pago.date < ancla.date) return false;
+  const keys = kind === "pay" ? ancla.payKeys : ancla.txnKeys;
+  if (keys) return !keys.has(clavePago(pago, kind));
   const seen = kind === "pay" ? ancla.payId : ancla.txnId;
   return Number(pago.id) > seen;
 }
@@ -126,7 +130,7 @@ function pagosDeDeuda(debt, state, today) {
   const stored = leerAncla(debt);
   const ancla = stored.date
     ? stored
-    : { date: ultimoDiaMesAnterior(today), txnId: 0, payId: 0 };
+    : { date: ultimoDiaMesAnterior(today), txnId: 0, payId: 0, txnKeys: null, payKeys: null };
   if (!fechaCivil(ancla.date)) return { pagos: [], ambiguo: false, ancla };
   const byId = cuentasPorId(state);
   const pagos = [];
@@ -157,21 +161,36 @@ export function saldoSugerido(debt, state) {
   if (ambiguo) {
     return { suggested: null, current: currentCents / 100, difference: null, payments: 0, interest: null, months: 0, reason: "ambiguo" };
   }
-  let paidCents = 0;
-  for (const pago of pagos) paidCents += Math.round(pago.amount * 100);
   const months = mesesDelPeriodo(ancla?.date, today);
   const aprKnown = typeof debt.apr === "number" && Number.isFinite(debt.apr) && debt.apr >= 0;
+  const ordered = [...pagos].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   let balance = Math.max(0, currentCents);
   let interestCents = 0;
-  if (aprKnown) {
-    for (let i = 0; i < months; i += 1) {
-      const fee = monthlyDebtInterest(balance / 100, debt.apr);
-      const feeCents = fee == null ? 0 : Math.round(fee * 100);
-      interestCents += feeCents;
-      balance += feeCents;
+  let paidCents = 0;
+  let nextPago = 0;
+  const aplicarHasta = (hasta) => {
+    while (nextPago < ordered.length && ordered[nextPago].date <= hasta) {
+      const cents = Math.round(ordered[nextPago].amount * 100);
+      paidCents += cents;
+      balance = Math.max(0, balance - cents);
+      nextPago += 1;
+    }
+  };
+  if (aprKnown && months > 0 && fechaCivil(ancla?.date)) {
+    const start = asDate(ancla.date);
+    for (let i = 1; i <= months; i += 1) {
+      if (balance > 0) {
+        const fee = monthlyDebtInterest(balance / 100, debt.apr);
+        const feeCents = fee == null ? 0 : Math.round(fee * 100);
+        interestCents += feeCents;
+        balance += feeCents;
+      }
+      const corte = i === months ? today : ultimoDiaDelMes(start.getFullYear(), start.getMonth() + i);
+      aplicarHasta(corte);
     }
   }
-  const suggestedCents = Math.max(0, balance - paidCents);
+  aplicarHasta(today);
+  const suggestedCents = Math.max(0, balance);
   const suggested = suggestedCents / 100;
   const current = currentCents / 100;
   return {
@@ -184,15 +203,28 @@ export function saldoSugerido(debt, state) {
     confirmedAt: ancla?.date || null,
     implicitAnchor: !leerAncla(debt).date,
     reason: aprKnown ? null : "sin-apr",
-    coversInterest: cubreInteres(debt),
+    coversInterest: cubreInteres(debt, state),
   };
 }
 
+function pagosSueltosDelMes(debt, state) {
+  const monthKey = fechaCivil(state?.today) ? state.today.slice(0, 7) : null;
+  if (!monthKey || !debt?.name) return 0;
+  let cents = 0;
+  for (const payment of state?.manualPayments || []) {
+    if (!payment || payment.debtName !== debt.name) continue;
+    if (typeof payment.date !== "string" || payment.date.slice(0, 7) !== monthKey) continue;
+    const amount = Number(payment.amount);
+    if (Number.isFinite(amount) && amount > 0) cents += Math.round(amount * 100);
+  }
+  return cents / 100;
+}
+
 /** El pago del mes (o el mínimo si aún no hay pago) no alcanza el interés. */
-export function cubreInteres(debt) {
+export function cubreInteres(debt, state) {
   const interest = debt?.monthlyInterest;
   if (interest == null || !(Number(interest) > 0)) return { ok: true, interest: interest ?? null, paid: 0, expected: 0 };
-  const paid = Number(debt.actualPaymentThisMonth ?? debt.paidInCycle ?? 0) || 0;
+  const paid = (Number(debt.actualPaymentThisMonth ?? debt.paidInCycle ?? 0) || 0) + pagosSueltosDelMes(debt, state);
   const expected = paid > 0 ? paid : (Number(debt.minPayment) || 0);
   return {
     ok: expected + 1e-9 >= Number(interest),
@@ -215,7 +247,7 @@ export function interesesDeudas(state) {
     if (!debt?.name) continue;
     const monthly = debt.monthlyInterest;
     const suggestion = saldoSugerido(debt, state);
-    const cover = cubreInteres(debt);
+    const cover = cubreInteres(debt, state);
     if (monthly == null && Number(debt.currentBalance) > 0) monthMissing += 1;
     if (monthly != null) monthTotal += centsOf(monthly);
     if (suggestion.interest != null) periodTotal += centsOf(suggestion.interest);

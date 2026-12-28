@@ -13,7 +13,7 @@ function diferenciaTexto(diff) {
 export function DeudaSaldoSugerido({ debt, state, save, simple = false }) {
   const [busy, setBusy] = useState(false);
   const info = saldoSugerido(debt, state);
-  const cover = cubreInteres(debt);
+  const cover = cubreInteres(debt, state);
   const box = simple ? "s-pas-sugerido" : "deuda-sugerido";
   const alert = simple ? "s-problem" : "credit-alert";
   const hint = simple ? "s-muted" : "hint";
