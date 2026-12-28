@@ -211,6 +211,32 @@ try {
       console.log("PASS resumen diario no convierte texto legado en dinero",width,daily);
     }finally{await cx.close();}
   }
+  // Topes are actionable only if every displayed cent uses the ledger's rules.
+  for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]){
+    const date=new Date("2026-12-24T12:00:00"),fixture=seedToModel(initialData(date));
+    const month=fixture.months[0].id;
+    fixture.settings.topes=[{categoria:"Comida QA",seccion:"variable",dia:10,semana:30}];
+    fixture.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:50,sortOrder:1}];
+    const row=(id,name,amount,extra={})=>({id,monthId:month,week:4,section:"variable",name,amount,date:"2026-12-24",sortOrder:id,...extra});
+    fixture.txns=[row(1,"Comida QA",5.03),row(2,"Comida QA",.005),row(3,"Comida QA",.005),
+      row(4,"Comida QA","80.01"),row(5,"Comida QA",25.02,{transfer_group_id:4}),
+      row(6,null,.005),row(7,null,.005),row(8,null,"9.99"),row(9,null,15.02,{transfer_group_id:2})];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith(url.split("#")[0])?r.continue():r.abort());
+      const p=await cx.newPage();await p.clock.setFixedTime(date);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+      await p.goto(url);
+      const day=p.locator("section[aria-labelledby='s-topes-dia']"),week=p.locator("section[aria-labelledby='s-topes-semana']");
+      await day.waitFor();assert.match(await day.innerText(),/Quedan \$4\.95/);
+      await week.waitFor();assert.match(await week.innerText(),/Quedan \$24\.95/);
+      for(const card of [day,week])assert.match(await card.locator(".s-topes-sin").innerText(),/\$0\.02 sin categoría/);
+      const stored=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+      assert.equal(stored.find(t=>t.id===4).amount,"80.01");
+      assert.equal(stored.length,9);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+      console.log("PASS topes día/semana y sin categoría exactos",width,daily);
+    }finally{await cx.close();}
+  }
 } finally {
   await browser.close();
 }
