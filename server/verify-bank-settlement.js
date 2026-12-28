@@ -77,4 +77,23 @@ assert.equal(cents(state,a),-725,'nominal amount is not observed balance');
 state=await api.importBank({accountId:a,rows:[{...rowNew,ref:'b1:ded:1',centavos:-1}],bankBalance:-7.26});
 assert.equal(api.exportModel().accounts.find(x=>x.id===a).openingBalance,0,'explicit matching bank balance confirms zero');
 assert.equal(cents(state,a),-726);count++;
+// UI concurrency validation must also cross the atomic save boundary. A
+// second edit can arrive after the checked preview but before the save.
+{
+ const old=await load([txn(1,{accountId:null}),txn(2,{accountId:a,date:"2026-12-01"})]);
+ const account=old.accounts.rows.find(x=>x.id===a),choice=review(old),target=8000;
+ const sig=(st,link,delta)=>JSON.stringify([a,st.openingBalance,st.balanceToday,date,target,delta,[[row.ref,"enlazar:1",[link.bank?.ref??null,link.accountId??null,link.date??null,link.amount,link.section,link.transferGroupId??null,link.transferLeg??null]]]]);
+ const approved=sig(account,choice.candidatos.find(x=>x.id===1),-1234);
+ const next=api.exportModel();next.txns.find(x=>x.id===1).accountId=a;next.txns.find(x=>x.id===2).accountId=null;
+ const changed=await api.importModel(next,{replace:true});
+ assert.equal(cents(changed,a),cents(old,a),"same balance can conceal changed selected link");
+ const snapshot=JSON.stringify(api.exportModel());
+ const request={...body(row,1,a),bankBalance:80,bankBalanceApproval:approved};
+ await assert.rejects(async()=>api.importBank(request),/revisa la lista|cambió/i,"stale approval must not alter opening balance");
+ assert.equal(JSON.stringify(api.exportModel()),snapshot,"stale approval must preserve every row");
+ const fresh=sig(changed.accounts.rows.find(x=>x.id===a),review(changed).candidatos.find(x=>x.id===1),0);
+ const saved=await api.importBank({...request,bankBalanceApproval:fresh});
+ assert.equal(cents(saved,a),8000);assert.equal(api.exportModel().accounts.find(x=>x.id===a).openingBalance,92.34);
+ assert.equal(api.exportModel().txns.length,2);count++;
+}
 console.log(`PASS bank settlement: ${count} targeted fixtures; future/orphan review + atomic reject; correction, double-sided link, credit payoff, exact observed balance, genuinely separate explicit movement`);

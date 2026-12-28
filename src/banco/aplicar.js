@@ -2,14 +2,15 @@
  * Escribe en el hogar lo que la persona aprobó. Todo o nada: si una fila ya no
  * cuadra con el hogar de ahora, `fail` corta antes de que se guarde.
  */
-import { asDate, monthLabel, weekOf } from "../../server/finance.js";
+import { asDate, monthLabel, weekOf, compute } from "../../server/finance.js";
 import { AMOUNT_MAX, SECTIONS, optionalDate } from "../../server/fieldParsers.js";
 import { leerBank } from "../../server/bankTxn.js";
 import { resolveExclusions } from "../../server/reconciliationReviews.js";
 import { nextIdAbove } from "../../server/plansJournal.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { MAX_FILAS } from "./csv.js";
-import { enlazable, mesDe, gruposTransferencias, bloqueoEnlace } from "./clasificar.js";
+import { enlazable, mesDe, gruposTransferencias, bloqueoEnlace, cambioDeSaldo } from "./clasificar.js";
+import { bankBalanceApprovalSignature, bankBalanceReview } from "./review.js";
 import { transferEvidenceLookups, transferIdentityKey } from "../transferEvidence.js";
 
 const CAMBIO = "Tu panel cambió mientras revisabas. No se guardó nada: revisa la lista y vuelve a guardar.";
@@ -21,7 +22,7 @@ function contador(rows) {
 
 /**
  * @param {object} model   hogar, se modifica
- * @param {{ accountId: number, requireCurrentCategory?: boolean, rows: { fecha, centavos, ref, texto, accion, antes? }[] }} body
+ * @param {{ accountId: number, requireCurrentCategory?: boolean, bankBalance?: number, bankBalanceApproval?: string, rows: { fecha, centavos, ref, texto, accion, antes? }[] }} body
  *   `antes`: la huella que ya tenía el movimiento que se enlaza, si tenía una.
  * @returns {{ nuevos: number, enlazados: number, transferencias: number, meses: string[] }}
  */
@@ -37,6 +38,21 @@ export function aplicarImportacion(model, body, { today, fail }) {
   const cuentas = new Set(model.accounts.map((row) => row.id));
   const refs = new Set(model.txns.filter((txn) => txn.bank && txn.accountId === cuenta.id).map((txn) => txn.bank.ref));
   const porId = new Map(model.txns.map((txn) => [txn.id, txn]));
+  // New clients supply the preview signature whenever an opening balance is
+  // being adjusted. Recheck inside the atomic mutation, before any row is
+  // altered. Legacy callers without this field keep their existing contract.
+  if (body.bankBalanceApproval != null) {
+    if (typeof body.bankBalanceApproval !== "string" || body.bankBalance == null) fail(CAMBIO);
+    const account = compute(model,asDate(today)).accounts.rows.find(row=>row.id===cuenta.id);
+    const guardables = rows.map(row=>({
+      accion:typeof row?.accion==="string"?row.accion:"",
+      fila:{ref:row?.ref,centavos:row?.centavos,candidatos:model.txns}
+    }));
+    const delta = cambioDeSaldo(guardables,{cuentaId:cuenta.id,today});
+    const review = bankBalanceReview(account,delta,body.bankBalance);
+    const current = bankBalanceApprovalSignature({cuentaId:cuenta.id,account,today,bank:review.banco,delta,guardables});
+    if (!review.puedeAjustar || current!==body.bankBalanceApproval) fail(CAMBIO);
+  }
   const { excludedIds } = resolveExclusions(model);
   const grupos = gruposTransferencias(model.txns);
   const enlazados = new Set();

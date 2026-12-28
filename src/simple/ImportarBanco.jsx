@@ -8,7 +8,7 @@ import { cambioDeSaldo, clasificar, claveComercio, mesDe } from "../banco/clasif
 import { agregarRegla, destinosRegla, reglasGuardadas, textoSugerido } from "./reglas.js";
 import "./reglas.css";
 import { reglaPara } from "../../server/reglasSettings.js";
-import { bankBalanceReview, reviewProgress, revisionIdentidad, propuestaReglaDeTanda } from "../banco/review.js";
+import { bankBalanceReview, bankBalanceApprovalSignature, reviewProgress, revisionIdentidad, propuestaReglaDeTanda } from "../banco/review.js";
 import { hrefOf } from "./routes.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import "./banco.css";
@@ -198,14 +198,14 @@ export default function ImportarBanco({ state, save, onClose }) {
   const identidad = revisionIdentidad(filas, cuentaId, identidadAprobada);
   const fuera = Object.entries(de("fuera").filter(fila=>!fila.identidadSinConfirmar).reduce((n, fila) => ({ ...n, [fila.motivo]: (n[fila.motivo] || 0) + 1 }), {}));
   const mesesNuevos = [...new Set(guardables.filter(({ fila, accion }) => !accion.startsWith("enlazar:") && !mesDe(state.ledger.map((row) => row.month), fila.fecha)).map(({ fila }) => fila.fecha.slice(0, 7)))];
+  const deltaImportado = cambioDeSaldo(guardables, { cuentaId, today: state.today });
   const { antes, despues, banco, diferencia, aperturaAusente, puedeAjustar, error: errorSaldo } = bankBalanceReview(
-    cuentaRow, cambioDeSaldo(guardables, { cuentaId, today: state.today }), saldo,
+    cuentaRow, deltaImportado, saldo,
   );
   // A background sync may change the account or the selected link without an
   // event in this form. An approval belongs to this exact preview, not to a
   // boolean that remains checked when a different set of rows is saved.
-  const firmaAjuste = JSON.stringify([cuentaId, cuentaRow?.openingBalance, cuentaRow?.balanceToday, state.today, banco,
-    guardables.map(({ fila, accion }) => [fila.ref, accion, accion.startsWith("enlazar:") ? fila.candidatos.find(t => t.id === Number(accion.slice(8)))?.bank?.ref ?? null : null])]);
+  const firmaAjuste = bankBalanceApprovalSignature({ cuentaId, account:cuentaRow, today:state.today, bank:banco, delta:deltaImportado, guardables });
   const ajustar = puedeAjustar && !identidad.pendiente && ajusteAprobado === firmaAjuste;
   const saldoAjustado = ajustar ? banco : null;
 
@@ -337,6 +337,7 @@ export default function ImportarBanco({ state, save, onClose }) {
           antes: accion.startsWith("enlazar:") ? fila.candidatos.find((txn) => txn.id === Number(accion.slice(8)))?.bank?.ref ?? null : null,
         })),
         bankBalance: saldoAjustado == null ? null : saldoAjustado / 100,
+        bankBalanceApproval: saldoAjustado == null ? null : firmaAjuste,
       }));
       soltar();
       vaciarSelector();

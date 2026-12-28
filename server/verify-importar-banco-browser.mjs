@@ -625,6 +625,48 @@ try {
     }
   }
 
+  // The recorded balance can remain numerically unchanged while a concurrent
+  // edit assigns the selected manual expense to this bank account. Its import
+  // delta changes from -$7.25 to $0; reapprove the resulting opening adjustment.
+  for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+    const fixture=seedToModel(initialData(today));
+    const mon=fixture.months.find(m=>m.year===2026&&m.month===12).id;
+    fixture.accounts=[{id:1,name:"Banco QA firma",kind:"banco",openingBalance:100,sortOrder:1}];
+    fixture.txns=[
+      {id:70,monthId:mon,week:3,section:"variable",name:categoria,notes:"CAFE QA",amount:7.25,date:"2026-12-20",accountId:null,sortOrder:1},
+      {id:71,monthId:mon,week:1,section:"variable",name:categoria,notes:"OTRO QA",amount:7.25,date:"2026-12-01",accountId:1,sortOrder:2},
+    ];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);
+    const errors=[];p.on("pageerror",e=>errors.push(e.message));
+    await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,fixture,daily});
+    await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+    const file=p.getByLabel("Archivo CSV");
+    await file.setInputFiles(archivo("Date,Description,Amount\n12/20/2026,CAFE QA,-7.25"));
+    const choose=p.getByRole("combobox",{name:/Qué hacer con CAFE QA/});
+    await choose.selectOption("enlazar:70");
+    const saldo=p.getByRole("region",{name:"Saldo de Banco QA firma"});
+    await saldo.waitFor();
+    assert.match(await saldo.innerText(),/Ahora[\s\S]*\$92\.75[\s\S]*Después de importar[\s\S]*\$85\.50/);
+    await saldo.getByLabel(/según el banco/).fill("90");
+    const adjust=saldo.getByLabel("Ajustar el saldo inicial para que cuadre");await adjust.check();
+    const another=await cx.newPage();await another.clock.setFixedTime(today);await another.goto(BASE_URL+"/panel-financiero/#/hoy");
+    const updated=await another.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.txns.find(t=>t.id===70).accountId=1;m.txns.find(t=>t.id===71).accountId=null;const raw=JSON.stringify(m);localStorage.setItem(k,raw);return raw;},key);
+    await saldo.getByText(/Hay \$2\.75 de diferencia/).waitFor();
+    assert.equal(await choose.inputValue(),"enlazar:70","el movimiento elegido sigue disponible");
+    assert.equal(await adjust.isChecked(),false,"cambio de efecto de ajuste exige nueva aprobación");
+    assert.match(await saldo.innerText(),/Ahora[\s\S]*\$92\.75[\s\S]*Después de importar[\s\S]*\$92\.75/);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),updated,"la revisión no escribe");
+    await adjust.check();await p.getByRole("button",{name:"Guardar 1 movimiento",exact:true}).click();await p.getByText(/Listo:/).waitFor();
+    const saved=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.equal(saved.accounts[0].openingBalance,97.25);assert.equal(saved.txns.length,2);
+    assert.ok(saved.txns.find(t=>t.id===70).bank?.ref);assert.equal(saved.txns.find(t=>t.id===71).accountId,null);
+    assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await cx.close();console.log("PASS import balance approval invalidated by change in selected link effect",width,daily);
+  }
+
+
   console.log("ok  importar del banco en el navegador");
 } finally {
   await browser.close();
