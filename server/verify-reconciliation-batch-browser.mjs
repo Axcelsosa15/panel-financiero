@@ -159,4 +159,30 @@ try{
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));
   assert.deepEqual(errors,[]);await cx.close();console.log("PASS asignación selección",width,route,"same duplicate preview, scope change, concurrency, double tap, empty selection undo, reload");
  }
+ // Una transferencia legada no puede entrar en acciones de facturas, ni ocultarse del filtro de transferencias.
+ for(const [width,full] of [[320,"actual"],[390,"patrimonial"],[430,"actual"],[1280,"actual"]]){
+  const model=seedToModel(initialData(today));const month=model.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
+  const txn=(id,section,name,amount,extra={})=>({id,monthId:month.id,week:3,section,name,amount,date:"2026-12-18",sortOrder:id,...extra});
+  model.txns=[txn(701,"ingreso","Sueldo QA",100.01),txn(702,"variable","Gasto QA",5.03),txn(703,"variable","Importe texto QA","80.01"),txn(704,"fijo","Transferencia legado QA",25.02,{transfer_group_id:123}),txn(705,"variable","Subcentavo A QA",.005),txn(706,"variable","Subcentavo B QA",.005),txn(707,"variable","Antes QA",2.01,{week:2,date:"2026-12-10"})];
+  const cx=await browser.newContext({viewport:{width,height:844},hasTouch:width<760,isMobile:width<760,serviceWorkers:"block",reducedMotion:"reduce"});
+  try{
+   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+   await p.addInitScript(({model,key,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full}));}},{model,key,full});
+   await p.goto(root+`#/mes/${month.id}/semana/3`);const totals=p.locator('.ops-strip[aria-label="Totales de la semana"]');await totals.waitFor();
+   assert.deepEqual(await totals.locator(".ops-value").allTextContents(),["$100.01","$5.05","$0","$94.96"]);
+   const buttons=p.getByRole("group",{name:"Filtrar por sección"});
+   const transfer=p.getByRole("checkbox",{name:"Seleccionar Transferencia legado QA",exact:true});await transfer.waitFor();
+   const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   await transfer.check();assert.equal(await p.getByRole("button",{name:"Marcar pagado",exact:true}).count(),0,"una transferencia jamás se puede marcar como factura");
+   assert.equal(await p.getByRole("textbox",{name:"Fijo",exact:true}).count(),0);
+   await buttons.getByRole("button",{name:"Transferencias",exact:true}).click();await transfer.waitFor();
+   assert.equal(await p.getByRole("checkbox",{name:"Seleccionar Sueldo QA",exact:true}).count(),0);
+   await buttons.getByRole("button",{name:"Todas",exact:true}).click();
+   assert.match(await totals.innerText(),/Comparación provisional/);
+   const status=p.locator('.traffic-board[aria-label="Estado de la semana"]');assert.match(await status.innerText(),/Provisional/i);assert.doesNotMatch(await status.innerText(),/Sobra dinero/);
+   assert.match(await p.locator('[data-panel="metrics"]').innerText(),/1 importe no numérico o sin monto no incluido/);assert.match(await p.locator('[data-panel="metrics"]').innerText(),/2 importes legados requieren revisión/);
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS Semana clásica evidencia y protección de transferencia",width,full);
+  }finally{await cx.close();}
+ }
 }finally{await browser.close();}
