@@ -393,6 +393,41 @@ try {
     await cx.close();
   }
   console.log("ok transferencia histórica sin conciliar: saldo registrado provisional en tres anchos móviles");
+  // Monthly plan and spend evidence: text never becomes financial cents,
+  // subcent legacy uses engine rounding, and the sheet says provisional.
+  for(const [ruta,prefs,width,sel] of [
+    ["/plan/presupuesto/completo",{daily:"actual"},320,".s-hero"],
+    ["/hoy",{daily:"v3"},390,".s-hoy-hero"],
+    ["/presupuesto",{full:"patrimonial"},430,".ops-strip"],
+  ]){
+    const model=hogar();
+    model.budgetLines=[
+      {...model.budgetLines[2],monthlyAmount:100.01},
+      {...model.budgetLines[2],id:4,name:"Plan texto QA",monthlyAmount:"80.01"},
+      {...model.budgetLines[2],id:5,name:"Plan subcentavo QA",monthlyAmount:.005}
+    ];
+    model.txns=[
+      {...model.txns[0],amount:5.03},
+      {...model.txns[0],id:2,amount:.005},
+      {...model.txns[0],id:3,name:"Gasto texto QA",amount:"60.03"},
+      {...model.txns[0],id:4,amount:99,transfer_group_id:7}
+    ];
+    const {cx,p,hoja,errores,modelo}=await abrir(ruta,{...prefs,width,model});
+    try{
+      const boton=p.locator(sel).first().locator(".cifra-traza");await boton.waitFor();const antes=await modelo();
+      await boton.click();await hoja.waitFor();
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$94.98");
+      assert.match(await hoja.locator("[data-traza-provisional]").innerText(),/límites.*precisión/i);
+      assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");
+      await desplegar(hoja);
+      assert.deepEqual(await sumas(hoja),[]);assert.deepEqual(await rotos(hoja),[]);
+      assert.match(await hoja.innerText(),/Importe no numérico · no suma/);
+      assert.doesNotMatch(await hoja.innerText(),/Diferencia sin explicar/);
+      await p.keyboard.press("Escape");await hoja.waitFor({state:"detached"});
+      assert.equal(await modelo(),antes);assert.deepEqual(errores,[]);
+      console.log("PASS traza presupuesto mensual legacy",width,ruta);
+    }finally{await cx.close();}
+  }
   console.log("PASS saldos y presupuesto dicen de dónde salen");
 } finally {
   await browser.close();
