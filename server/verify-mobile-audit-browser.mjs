@@ -33,7 +33,7 @@ model.accounts.push({ id: 101, name: "Banco QA", kind: "banco", openingBalance: 
 const monthId = model.months[0].id;
 
 const ROUTES = [
-  "/panorama", "/detalle", "/mes", `/mes/${monthId}`, `/mes/${monthId}/semana/1`, `/mes/${monthId}/dia/${date}`,
+  "/panorama", "/detalle", "/mes", `/mes/${monthId}`, `/mes/${monthId}/reporte`, `/mes/${monthId}/semana/1`, `/mes/${monthId}/dia/${date}`,
   "/presupuesto", "/presupuesto/2", "/proximos", "/mapa-financiero", "/mapa-bancario", "/anual", "/cheque", "/cuentas", "/deudas",
   "/balance", "/equity", "/prop-firms", "/etapas", "/simulador", "/categorias", "/ajustes", "/avisos", "/ayuda",
   "/hoy", "/hoy/anotar", "/hoy/cierre", "/rutina", "/plan", "/plan/pendientes", "/plan/presupuesto",

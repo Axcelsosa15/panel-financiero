@@ -1,0 +1,160 @@
+/**
+ * Reporte del mes en navegador: cifras iguales a Mes, Presupuesto y Pasivos,
+ * y en impresión no quedan menús ni botones.
+ */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+import { compute } from "./finance.js";
+import { money } from "../src/format.js";
+
+const base = process.env.BASE_URL ? process.env.BASE_URL.replace(/#?$/, "#") : "http://127.0.0.1:4173/panel-financiero/#";
+const key = "panel-financiero-model-v1";
+const raw = initialData();
+const first = raw.months[0];
+const today = `${first.year}-${String(first.month).padStart(2, "0")}-16`;
+raw.debts.push({ name: "Deuda QA", currentBalance: 1500, originalBalance: 2000, apr: 0.16, minPayment: 80, dueDay: 16, sortOrder: 1 });
+raw.transactions.push(
+  { monthLabel: first.label, week: 1, section: "ingreso", name: "Salario QA", date: today, amount: 540, sortOrder: 1 },
+  { monthLabel: first.label, week: 1, section: "variable", name: "Comida QA", date: today, amount: 25.5, notes: "Nota QA del mes", sortOrder: 2 },
+  { monthLabel: first.label, week: 2, section: "deuda", name: "Deuda QA", date: today, amount: 80, sortOrder: 3 },
+);
+raw.budget.push({ group: "ingreso", name: "Salario QA", monthlyAmount: 2000, sortOrder: 1 });
+raw.budget.push({ group: "fijo", name: "Renta QA", monthlyAmount: 600, dueDay: 5, sortOrder: 2 });
+raw.budget.push({ group: "variable", name: "Comida QA", monthlyAmount: 200, sortOrder: 3 });
+raw.budget.push({ group: "deuda", name: "Deuda QA", monthlyAmount: 80, sortOrder: 4 });
+const model = seedToModel(raw);
+const state = compute(model, today);
+const monthId = state.activeMonth.id;
+const ledger = state.ledger.find((row) => row.month.id === monthId);
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+
+async function open(width, height) {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    deviceScaleFactor: 1,
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.addInitScript(({ key, model }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+  }, { key, model });
+  return { context, page, errors };
+}
+
+async function textOf(page, selector) {
+  return (await page.locator(selector).innerText()).replace(/\s+/g, " ").trim();
+}
+
+try {
+  for (const [width, height] of [[390, 844], [1280, 800]]) {
+    const { context, page, errors } = await open(width, height);
+    try {
+      await page.goto(`${base}/mes/${monthId}`);
+      await page.getByRole("heading", { name: state.activeMonth.label, exact: true }).waitFor();
+      await page.getByRole("link", { name: "Reporte del mes" }).waitFor();
+      const mesIngreso = await textOf(page, '[aria-label="Totales del mes"] .ops-cell:nth-child(1) .ops-value');
+      const mesFijo = await textOf(page, '[aria-label="Totales del mes"] .ops-cell:nth-child(2) .ops-value');
+      const mesVariable = await textOf(page, '[aria-label="Totales del mes"] .ops-cell:nth-child(3) .ops-value');
+      const mesAhorro = await textOf(page, '[aria-label="Totales del mes"] .ops-cell:nth-child(4) .ops-value');
+      const mesDeuda = await textOf(page, '[aria-label="Totales del mes"] .ops-cell:nth-child(5) .ops-value');
+      const mesFlow = await textOf(page, '[aria-label="Totales del mes"] .ops-cell:nth-child(6) .ops-value');
+      assert.equal(mesIngreso, money(ledger.ingreso));
+      assert.equal(mesDeuda, money(ledger.deuda));
+
+      await page.goto(`${base}/presupuesto`);
+      await page.getByRole("heading", { name: "Presupuesto", exact: true }).waitFor();
+      const budgetPlanned = await textOf(page, '[aria-label="Indicadores de presupuesto"] .ops-cell:nth-child(2) .ops-value');
+      const budgetMeta = await textOf(page, '[aria-label="Indicadores de presupuesto"] .ops-cell:nth-child(2) .ops-meta');
+      const budgetSpentMatch = budgetMeta.match(/Gastado\s+(\$[0-9,.]+)/);
+      assert.ok(budgetSpentMatch, `Presupuesto muestra el gastado: ${budgetMeta}`);
+      const budgetSpent = budgetSpentMatch[1];
+      const budgetLeftLabel = await textOf(page, '[aria-label="Indicadores de presupuesto"] .ops-cell:nth-child(3) .ops-label');
+      const budgetLeft = await textOf(page, '[aria-label="Indicadores de presupuesto"] .ops-cell:nth-child(3) .ops-value');
+
+      await page.goto(`${base}/deudas`);
+      await page.getByRole("heading", { name: "Pasivos", exact: true }).waitFor();
+      const debt = state.debts.rows.find((row) => row.name === "Deuda QA");
+      assert.ok(debt, "la deuda QA está en Pasivos");
+      const deudasPaidMonth = await page.locator(".liability-stats div").filter({ hasText: "Pagado este mes" }).locator("dd").innerText();
+      const deudasMonth = (await page.locator(`tr:has-text("Deuda QA") td[data-col="month"]`).innerText()).replace(/\s+/g, " ").trim();
+      const deudasStatus = (await page.locator(`tr:has-text("Deuda QA") td[data-col="status"]`).innerText()).replace(/\s+/g, " ").trim();
+
+      await page.goto(`${base}/anual`);
+      await page.getByRole("heading", { name: "Resumen anual", exact: true }).waitFor();
+      await page.locator(`a.anual-report[href="#/mes/${monthId}/reporte"]`).first().click();
+      await page.locator("main.month-report").waitFor();
+      await page.getByRole("heading", { name: `Reporte de ${state.activeMonth.label}` }).waitFor();
+      const reportText = await page.locator("main.month-report").innerText();
+      assert.match(reportText, new RegExp(mesIngreso.replace("$", "\\$")));
+      assert.equal(await textOf(page, '[data-report-section="ingreso"]'), mesIngreso);
+      assert.equal(await textOf(page, '[data-report-section="fijo"]'), mesFijo);
+      assert.equal(await textOf(page, '[data-report-section="variable"]'), mesVariable);
+      assert.equal(await textOf(page, '[data-report-section="ahorro"]'), mesAhorro);
+      assert.equal(await textOf(page, '[data-report-section="deuda"]'), mesDeuda);
+      assert.match(reportText, new RegExp(mesFlow.replace("$", "\\$")));
+      assert.match(reportText, new RegExp(`Planeado ${budgetPlanned.replace("$", "\\$")}`));
+      assert.match(reportText, new RegExp(`Gastado ${budgetSpent.replace("$", "\\$")}`));
+      if (budgetLeftLabel.includes("pasaste")) {
+        assert.match(reportText, new RegExp(`te pasaste ${budgetLeft.replace("$", "\\$")}`));
+      } else {
+        assert.match(reportText, new RegExp(`quedan ${budgetLeft.replace("$", "\\$")}`));
+      }
+      assert.match(reportText, new RegExp(`Pagado este mes ${deudasPaidMonth.replace("$", "\\$")}`));
+      assert.equal(await textOf(page, `[data-report-debt="${debt.id}"]`), deudasMonth);
+      assert.equal(await textOf(page, `[data-report-debt-status="${debt.id}"]`), deudasStatus);
+      assert.match(reportText, /Nota QA del mes/);
+      await page.getByRole("button", { name: "Imprimir / Guardar PDF" }).waitFor();
+
+      await page.emulateMedia({ media: "print" });
+      const printed = await page.evaluate(() => {
+        const hidden = (selector) => {
+          const nodes = [...document.querySelectorAll(selector)];
+          return nodes.every((node) => {
+            const style = getComputedStyle(node);
+            return style.display === "none" || style.visibility === "hidden" || node.getClientRects().length === 0;
+          });
+        };
+        const visibleButtons = [...document.querySelectorAll("button")].filter((node) => {
+          const style = getComputedStyle(node);
+          return style.display !== "none" && style.visibility !== "hidden" && node.getClientRects().length > 0;
+        });
+        const visibleNav = [...document.querySelectorAll("nav, .side-panel, .nav-toggle, .shell-top, .s-top, .s-flows")].filter((node) => {
+          const style = getComputedStyle(node);
+          return style.display !== "none" && style.visibility !== "hidden" && node.getClientRects().length > 0;
+        });
+        return {
+          buttons: visibleButtons.map((node) => node.innerText.trim()).filter(Boolean),
+          nav: visibleNav.map((node) => node.className || node.tagName),
+          menusHidden: hidden(".shell-top") && hidden(".side-panel") && hidden(".nav-toggle") && hidden("nav"),
+          reportVisible: Boolean(document.querySelector("main.month-report")?.getClientRects().length),
+          ingreso: document.querySelector('[data-report-section="ingreso"]')?.textContent?.trim(),
+        };
+      });
+      assert.equal(printed.reportVisible, true, "el reporte sigue visible al imprimir");
+      assert.equal(printed.ingreso, money(ledger.ingreso));
+      assert.deepEqual(printed.buttons, [], `botones visibles al imprimir: ${printed.buttons.join(", ")}`);
+      assert.deepEqual(printed.nav, [], `menús visibles al imprimir: ${printed.nav.join(", ")}`);
+      assert.equal(printed.menusHidden, true);
+      await page.emulateMedia({ media: "screen" });
+
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), true);
+      const tableFit = await page.evaluate(() => [...document.querySelectorAll("main.month-report table")].every((table) => table.scrollWidth <= table.clientWidth + 2));
+      assert.equal(tableFit, true, "las tablas del reporte caben sin recortar columnas");
+      assert.deepEqual(errors, []);
+      console.log("PASS month-report browser", width);
+    } finally {
+      await context.close();
+    }
+  }
+} finally {
+  await browser.close();
+}

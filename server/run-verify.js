@@ -171,6 +171,7 @@ const SUITES = [
   "server/verify-widgets-iphone.js",
   "server/verify-avisos-reglas.js",
   "server/verify-anual-mes.js",
+  "server/verify-month-report.js",
   "server/verify-proyeccion-anual.js",
   "server/verify-categorias.js",
   "server/verify-categorias-centavos.js",

@@ -12,6 +12,7 @@ main.mes-tower .tw-table tbody td::before { font-size: .8rem; }
 
 main.mes-tower .ledger-week-link,
 main.mes-tower .ledger-export,
+main.mes-tower .ledger-report,
 main.mes-tower .chip,
 main.mes-tower .pw-jump,
 main.mes-tower .pw-actions .pw-jump,
@@ -36,6 +37,7 @@ main.mes-tower .week-empty-actions > * {
   min-height: 44px;
 }
 main.mes-tower .ledger-week-link,
+main.mes-tower .ledger-report,
 main.mes-tower .week h3 a,
 main.mes-tower .tw-table td a,
 main.mes-tower .pay-box a {
