@@ -254,6 +254,9 @@ function migrateSchema(db) {
   if (!debtCols.has("overdue_override")) db.exec("ALTER TABLE debt ADD COLUMN overdue_override REAL");
   if (!debtCols.has("overdue_months")) db.exec("ALTER TABLE debt ADD COLUMN overdue_months INTEGER");
   if (!debtCols.has("account_id")) db.exec("ALTER TABLE debt ADD COLUMN account_id INTEGER");
+  if (!debtCols.has("balance_confirmed_at")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_at TEXT");
+  if (!debtCols.has("balance_confirmed_txn_id")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_txn_id INTEGER");
+  if (!debtCols.has("balance_confirmed_pay_id")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_pay_id INTEGER");
 }
 
 function seedIfEmpty(db) {
@@ -352,7 +355,9 @@ export function loadModel(db, householdId = 1) {
       current_balance AS currentBalance, apr, min_payment AS minPayment, due_day AS dueDay, status, notes,
       in_collection AS inCollection, collector, collection_date AS collectionDate, settlement_offer AS settlementOffer,
       settlement_deadline AS settlementDeadline, decision, overdue_override AS overdueOverride,
-      overdue_months AS overdueMonths, account_id AS accountId, source_row AS sourceRow, sort_order AS sortOrder
+      overdue_months AS overdueMonths, account_id AS accountId, source_row AS sourceRow, sort_order AS sortOrder,
+      balance_confirmed_at AS balanceConfirmedAt, balance_confirmed_txn_id AS balanceConfirmedTxnId,
+      balance_confirmed_pay_id AS balanceConfirmedPayId
       FROM debt WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row, plan: JSON.parse(row.plan) })),
     budgetLines: db.prepare(`SELECT id, plan, grp AS grp, name, monthly_amount AS monthlyAmount, due_day AS dueDay, week, sort_order AS sortOrder
       FROM budget_line WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({
@@ -464,14 +469,16 @@ export function replaceModel(db, model, householdId = 1) {
     const insertDebt = db.prepare(`INSERT INTO debt (
       id, household_id, name, debt_type, original_balance, current_balance, apr, min_payment, due_day,
       status, notes, in_collection, collector, collection_date, settlement_offer, settlement_deadline,
-      decision, overdue_override, overdue_months, account_id, source_row, sort_order
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      decision, overdue_override, overdue_months, account_id, source_row, sort_order,
+      balance_confirmed_at, balance_confirmed_txn_id, balance_confirmed_pay_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const debt of model.debts) {
       insertDebt.run(
         debt.id, hid, debt.name, debt.debtType, debt.originalBalance, debt.currentBalance, debt.apr, debt.minPayment,
         debt.dueDay, debt.status, debt.notes, debt.inCollection, debt.collector, debt.collectionDate,
         debt.settlementOffer, debt.settlementDeadline, debt.decision, debt.overdueOverride ?? null,
         debt.overdueMonths ?? null, debt.accountId ?? null, debt.sourceRow, debt.sortOrder,
+        debt.balanceConfirmedAt ?? null, debt.balanceConfirmedTxnId ?? null, debt.balanceConfirmedPayId ?? null,
       );
     }
 

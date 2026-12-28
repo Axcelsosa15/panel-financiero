@@ -9,6 +9,7 @@ import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
 import { leerTopes, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
+import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
 
 export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId }) {
   const optionalNumber = value => parseOptionalNumber(value, fail);
@@ -44,6 +45,9 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
             decision: null,
             overdueOverride: null,
             overdueMonths: null,
+            balanceConfirmedAt: null,
+            balanceConfirmedTxnId: null,
+            balanceConfirmedPayId: null,
             sourceRow,
             sortOrder,
           });
@@ -63,7 +67,10 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           }
           if ("debtType" in body) debt.debtType = optionalText(body.debtType);
           if ("originalBalance" in body) debt.originalBalance = optionalAmount(body.originalBalance);
-          if ("currentBalance" in body) debt.currentBalance = optionalAmount(body.currentBalance);
+          if ("currentBalance" in body) {
+            debt.currentBalance = optionalAmount(body.currentBalance);
+            stampBalanceAnchor(debt, model);
+          }
           if ("apr" in body) debt.apr = assertApr(optionalNumber(body.apr), fail);
           if ("minPayment" in body) debt.minPayment = optionalAmount(body.minPayment);
           debt.plan = validatePlan("plan" in body ? body.plan : debt.plan, debt.minPayment, fail);

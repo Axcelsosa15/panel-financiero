@@ -1,5 +1,9 @@
 // Read-only helpers for Pasivos (Deudas).
 import { leerMonto } from "../server/fieldParsers.js";
+import { asDate, centsOf, isoDate } from "../server/financePrimitives.js";
+import { monthlyDebtInterest } from "../server/financeSimulator.js";
+import { countsTowardDebtPaid, isTransfer } from "../server/ledgerRules.js";
+import { leerAncla } from "./debtBalanceAnchor.js";
 const num = v => Number(v) || 0;
 const round = n => Math.round(n * 100) / 100;
 const dayNumber = iso => {
@@ -63,3 +67,175 @@ export function deadlineNote(deadline, today) {
 }
 
 export const paymentsTotal = payments => round((payments || []).reduce((s, p) => s + num(p.amount), 0));
+
+const fechaCivil = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+  && isoDate(asDate(value)) === value;
+
+const centsOrNull = (value) => {
+  const parsed = leerMonto(value).value;
+  return parsed == null ? null : Math.round(parsed * 100);
+};
+
+function ultimoDiaMesAnterior(today) {
+  const date = asDate(today);
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
+  return isoDate(new Date(date.getFullYear(), date.getMonth(), 0));
+}
+
+/** Meses enteros del periodo; si ya pasó algún día, al menos un mes de interés. */
+export function mesesDelPeriodo(from, to) {
+  if (!fechaCivil(from) || !fechaCivil(to) || to <= from) return 0;
+  const a = asDate(from), b = asDate(to);
+  let months = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+  if (b.getDate() < a.getDate()) months -= 1;
+  return Math.max(1, months);
+}
+
+function ledgerTxns(state) {
+  const out = [];
+  for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
+    if (Array.isArray(month?.transactions)) out.push(...month.transactions);
+    else for (const week of month?.weeks || []) out.push(...(week?.items || []));
+  }
+  if (!out.length && Array.isArray(state?.txns)) out.push(...state.txns);
+  return out;
+}
+
+function cuentasPorId(state) {
+  const rows = state?.accounts?.rows || state?.accounts || [];
+  return new Map((Array.isArray(rows) ? rows : []).map((row) => [row.id, row]));
+}
+
+function pagoCuenta(pago, ancla, today, kind) {
+  if (!pago || !fechaCivil(pago.date) || pago.date > today) return false;
+  const amount = Number(pago.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return false;
+  if (pago.date > ancla.date) return true;
+  if (pago.date < ancla.date) return false;
+  const seen = kind === "pay" ? ancla.payId : ancla.txnId;
+  return Number(pago.id) > seen;
+}
+
+function pagosDeDeuda(debt, state, today) {
+  const name = String(debt?.name || "");
+  if (!name) return { pagos: [], ambiguo: false };
+  const mismas = (state?.debts?.rows || []).filter((row) => row?.name === name);
+  if (mismas.length > 1 || debt.paymentAllocationAmbiguous || debt.recordedAllocationAmbiguous) {
+    return { pagos: [], ambiguo: true };
+  }
+  const stored = leerAncla(debt);
+  const ancla = stored.date
+    ? stored
+    : { date: ultimoDiaMesAnterior(today), txnId: 0, payId: 0 };
+  if (!fechaCivil(ancla.date)) return { pagos: [], ambiguo: false, ancla };
+  const byId = cuentasPorId(state);
+  const pagos = [];
+  for (const txn of ledgerTxns(state)) {
+    if (!txn || txn.name !== name || isTransfer(txn) || !countsTowardDebtPaid(txn, byId)) continue;
+    if (!pagoCuenta(txn, ancla, today, "txn")) continue;
+    pagos.push({ id: txn.id, date: txn.date, amount: Number(txn.amount), kind: "txn" });
+  }
+  for (const payment of state?.manualPayments || []) {
+    if (!payment || payment.debtName !== name) continue;
+    if (!pagoCuenta(payment, ancla, today, "pay")) continue;
+    pagos.push({ id: payment.id, date: payment.date, amount: Number(payment.amount), kind: "pay" });
+  }
+  return { pagos, ambiguo: false, ancla };
+}
+
+/**
+ * Saldo sugerido = último saldo confirmado − pagos desde esa fecha
+ * + interés estimado por APR del periodo. No escribe nada.
+ */
+export function saldoSugerido(debt, state) {
+  const today = state?.today;
+  const currentCents = centsOrNull(debt?.currentBalance);
+  if (currentCents == null || !fechaCivil(today)) {
+    return { suggested: null, current: debt?.currentBalance ?? null, difference: null, payments: 0, interest: null, months: 0, reason: "sin-saldo" };
+  }
+  const { pagos, ambiguo, ancla } = pagosDeDeuda(debt, state, today);
+  if (ambiguo) {
+    return { suggested: null, current: currentCents / 100, difference: null, payments: 0, interest: null, months: 0, reason: "ambiguo" };
+  }
+  let paidCents = 0;
+  for (const pago of pagos) paidCents += Math.round(pago.amount * 100);
+  const months = mesesDelPeriodo(ancla?.date, today);
+  const aprKnown = typeof debt.apr === "number" && Number.isFinite(debt.apr) && debt.apr >= 0;
+  let balance = Math.max(0, currentCents);
+  let interestCents = 0;
+  if (aprKnown) {
+    for (let i = 0; i < months; i += 1) {
+      const fee = monthlyDebtInterest(balance / 100, debt.apr);
+      const feeCents = fee == null ? 0 : Math.round(fee * 100);
+      interestCents += feeCents;
+      balance += feeCents;
+    }
+  }
+  const suggestedCents = Math.max(0, balance - paidCents);
+  const suggested = suggestedCents / 100;
+  const current = currentCents / 100;
+  return {
+    suggested,
+    current,
+    difference: round(suggested - current),
+    payments: paidCents / 100,
+    interest: aprKnown ? interestCents / 100 : null,
+    months,
+    confirmedAt: ancla?.date || null,
+    implicitAnchor: !leerAncla(debt).date,
+    reason: aprKnown ? null : "sin-apr",
+    coversInterest: cubreInteres(debt),
+  };
+}
+
+/** El pago del mes (o el mínimo si aún no hay pago) no alcanza el interés. */
+export function cubreInteres(debt) {
+  const interest = debt?.monthlyInterest;
+  if (interest == null || !(Number(interest) > 0)) return { ok: true, interest: interest ?? null, paid: 0, expected: 0 };
+  const paid = Number(debt.actualPaymentThisMonth ?? debt.paidInCycle ?? 0) || 0;
+  const expected = paid > 0 ? paid : (Number(debt.minPayment) || 0);
+  return {
+    ok: expected + 1e-9 >= Number(interest),
+    interest: Number(interest),
+    paid,
+    expected,
+    shortfall: Math.max(0, round(Number(interest) - expected)),
+  };
+}
+
+/** Intereses estimados del mes y del periodo, por deuda. */
+export function interesesDeudas(state) {
+  const today = state?.today;
+  const monthKey = fechaCivil(today) ? today.slice(0, 7) : null;
+  const rows = [];
+  let monthTotal = 0;
+  let periodTotal = 0;
+  let monthMissing = 0;
+  for (const debt of state?.debts?.rows || []) {
+    if (!debt?.name) continue;
+    const monthly = debt.monthlyInterest;
+    const suggestion = saldoSugerido(debt, state);
+    const cover = cubreInteres(debt);
+    if (monthly == null && Number(debt.currentBalance) > 0) monthMissing += 1;
+    if (monthly != null) monthTotal += centsOf(monthly);
+    if (suggestion.interest != null) periodTotal += centsOf(suggestion.interest);
+    rows.push({
+      id: debt.id,
+      name: debt.name,
+      monthly: monthly ?? null,
+      period: suggestion.interest,
+      months: suggestion.months,
+      payments: suggestion.payments,
+      shortfall: cover.ok ? 0 : cover.shortfall,
+      unpaidInterest: !cover.ok,
+    });
+  }
+  return {
+    monthKey,
+    monthTotal: monthTotal / 100,
+    periodTotal: periodTotal / 100,
+    monthMissing,
+    rows,
+    uncovered: rows.filter((row) => row.unpaidInterest),
+  };
+}

@@ -5,6 +5,7 @@ import { activeDebtSummary, asDate, simulate } from "../../server/finance.js";
 import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
 import { encabezadoDeudas } from "./deudasEncabezado.js";
+import { TarjetaIntereses } from "../DeudaSaldoSugerido.jsx";
 import "./deudas.css";
 
 /**
@@ -274,6 +275,7 @@ export default function DeudasEncabezado({ state, save }) {
     {h.faltan.length ? (
       <p className="s-deudas-falta">Falta APR o mínimo en {h.faltan.join(", ")}; el cálculo usa 0 donde falta. Completa los datos para mejorar la estimación.</p>
     ) : null}
+    <TarjetaIntereses state={state} simple />
     </>
   );
 }

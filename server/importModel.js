@@ -187,6 +187,9 @@ export function normalizeImportModel(raw) {
       decision: item.decision ?? null,
       overdueOverride: money(item.overdueOverride, "Atraso"),
       overdueMonths: optionalMonths(item.overdueMonths, fail),
+      balanceConfirmedAt: item.balanceConfirmedAt ?? null,
+      balanceConfirmedTxnId: item.balanceConfirmedTxnId == null ? null : Number(item.balanceConfirmedTxnId),
+      balanceConfirmedPayId: item.balanceConfirmedPayId == null ? null : Number(item.balanceConfirmedPayId),
       // Liga opcional con su tarjeta en Cuentas; se revisa cuando ya se leyeron las cuentas.
       ...(item.accountId != null ? { accountId: Number(item.accountId) } : {}),
       sourceRow: Number(item.sourceRow ?? index + 17),

@@ -85,6 +85,13 @@
 .s-pas-datos > div { display: grid; gap: 2px; min-width: 0; }
 .s-pas-datos dt { font-size: 0.85rem; font-weight: 600; color: var(--s-muted); }
 .s-pas-datos dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.s-pas-sugerido, .s-deudas-intereses { display: grid; gap: 8px; }
+.s-pas-sugerido dl { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin: 0; }
+.s-pas-sugerido dt { font-size: 0.85rem; font-weight: 600; color: var(--s-muted); }
+.s-pas-sugerido dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.s-pas-sugerido .s-primary, .s-deudas-intereses .s-problem { min-height: 44px; }
+.s-deudas-intereses h2 { margin: 0; font-size: 1.05rem; }
+.s-deudas-intereses .s-list li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; min-height: 44px; }
 .s-pas-totales { padding-top: 12px; border-top: 1px solid var(--s-line); }
 .s-pas-campos {
   display: grid;

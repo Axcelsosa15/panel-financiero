@@ -1,6 +1,7 @@
 import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "./txnWriteRules.js";
 import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
 import { parseDebtAccountLink } from "./debtAccountLink.js";
+import { stampBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { applyBatchMethod } from "../src/batchMethod.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
@@ -362,6 +363,9 @@ app.patch("/api/debts/:id", (req, res) => {
     overdue_override: debt.overdue_override,
     overdue_months: debt.overdue_months,
     account_id: debt.account_id ?? null,
+    balance_confirmed_at: debt.balance_confirmed_at ?? null,
+    balance_confirmed_txn_id: debt.balance_confirmed_txn_id ?? null,
+    balance_confirmed_pay_id: debt.balance_confirmed_pay_id ?? null,
   };
   let renameFrom = null;
   if ("name" in body) {
@@ -374,7 +378,14 @@ app.patch("/api/debts/:id", (req, res) => {
   }
   if ("debtType" in body) next.debt_type = optionalText(body.debtType);
   if ("originalBalance" in body) next.original_balance = optionalAmount(body.originalBalance);
-  if ("currentBalance" in body) next.current_balance = optionalAmount(body.currentBalance);
+  if ("currentBalance" in body) {
+    next.current_balance = optionalAmount(body.currentBalance);
+    const live = loadModel(db);
+    const stamped = stampBalanceAnchor({}, { txns: live.txns, manualPayments: live.manualPayments });
+    next.balance_confirmed_at = stamped.balanceConfirmedAt;
+    next.balance_confirmed_txn_id = stamped.balanceConfirmedTxnId;
+    next.balance_confirmed_pay_id = stamped.balanceConfirmedPayId;
+  }
   if ("apr" in body) next.apr = assertApr(optionalNumber(body.apr), fail);
   if ("minPayment" in body) next.min_payment = optionalAmount(body.minPayment);
   if ("dueDay" in body) next.due_day = optionalDay(body.dueDay);
@@ -402,12 +413,14 @@ app.patch("/api/debts/:id", (req, res) => {
     if (renameFrom) renameUses(renameFrom, next.name);
     db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
       status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
-      overdue_override=?, overdue_months=?, account_id=?, plan=?
+      overdue_override=?, overdue_months=?, account_id=?, plan=?,
+      balance_confirmed_at=?, balance_confirmed_txn_id=?, balance_confirmed_pay_id=?
       WHERE id=?`).run(
       next.name, next.debt_type, next.original_balance, next.current_balance, next.apr, next.min_payment, next.due_day,
       next.status, next.notes, next.in_collection, next.collector, next.collection_date, next.settlement_offer,
       next.settlement_deadline, next.decision, next.overdue_override, next.overdue_months, next.account_id,
-      JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(debt.plan), next.min_payment, fail)), id,
+      JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(debt.plan), next.min_payment, fail)),
+      next.balance_confirmed_at, next.balance_confirmed_txn_id, next.balance_confirmed_pay_id, id,
     );
   });
   sendState(req, res);
