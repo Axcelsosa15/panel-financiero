@@ -282,7 +282,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           {!ritmoPorConfirmar ? <div className="s-bar" role="img" aria-label={`Usaste ${summary.usedPct}% del presupuesto`}>
             <span style={{ "--llena": `${Math.max(0, Math.min(100, summary.usedPct ?? 0))}%` }} />
           </div> : null}
-          {ritmoPorConfirmar ? <p className="s-hint" data-ritmo-por-confirmar>Presupuesto por confirmar: subtotal conocido. Revisa los importes antes de calcular tu ritmo.</p> : null}
+          {ritmoPorConfirmar ? <p className="s-hint" data-ritmo-por-confirmar>Presupuesto por confirmar: subtotal conocido. {datosRitmo.fechasPorConfirmar > 0 ? "Revisa las fechas y los importes" : "Revisa los importes"} antes de calcular tu ritmo.</p> : null}
           {contexto && !ritmoPorConfirmar ? <p className="s-hero-meta">{contexto}</p> : null}
           {estadoHoy ? (
             <p className={`s-hero-estado is-${estadoHoy.nivel}`}>

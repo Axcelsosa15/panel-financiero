@@ -111,7 +111,9 @@ export function veredictoGasto(state, monto, prefsCrudas) {
   if (!ritmo) {
     if (datos.porConfirmar > 0) return {
       sinLimites: true, nivel: null, titulo: "Presupuesto por confirmar",
-      texto: "Revisa los importes pendientes o imprecisos en Presupuesto y Movimientos antes de decidir cuánto puedes gastar.",
+      texto: datos.fechasPorConfirmar > 0
+        ? "Revisa las fechas y los importes pendientes en Presupuesto y Movimientos antes de decidir cuánto puedes gastar."
+        : "Revisa los importes pendientes o imprecisos en Presupuesto y Movimientos antes de decidir cuánto puedes gastar.",
     };
     return {
       sinLimites: true,
