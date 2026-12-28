@@ -170,3 +170,69 @@ console.log("PASS account widgets: cash today, future ledger/transfer effects, s
  assert.ok(result.warnings.some(w=>w.includes("sin acreditar entradas sin verificar")));
  console.log("PASS 15 malformed transfer types vs verified $7.25, four consistent read-only surfaces plus Cheque warning");
 }
+
+// The weekly summary and its detail must not claim different subtotals for
+// malformed retained rows. Neither may select an account by ambiguous ID.
+{
+ const state=compute(fixture(),today),month=state.ledger[0];
+ const add=(id,name,amount,accountId=1)=>txn(id,"variable",name,amount,day(24),accountId);
+ month.transactions.push(add(201,"Texto no numérico QA","0x10"),add(202,"Fracción de centavo QA",1.005),add(203,"Booleano QA",true),add(204,"Reversión inválida QA",-0.01),add(205,"Cero conocido QA",0),add(206,"ID repetido A QA",2.03),add(206,"ID repetido B QA",4.05),add(207,"Referencia ambigua QA",3.05,"1"),add("legacy-id","ID no numérico QA",9.99),add(0,"ID cero QA",8.88));
+ const before=JSON.stringify(state),w=accountWidgets(state);
+ const details=accountActivityDetails(state);
+ assert.equal(w.activity.expense,details.totals.ledger.expense,"weekly summary must equal the known subtotal of its detailed rows");
+ assert.equal(w.activity.knownCount,details.totals.ledger.knownCount);
+ assert.equal(w.activity.unknownAmountCount,details.totals.ledger.unknownCount);
+ assert.equal(w.activity.duplicateCount,details.duplicateCount);
+ assert.equal(w.activity.unassignedCount,details.unassignedCount);
+ assert.equal(w.activity.expense,22.10);
+ for(const id of ["legacy-id",0]) {
+  const row=details.rows.find(r=>r.entityId===id);
+  assert.ok(row && row.amount===null && row.possibleDuplicate && row.href==="#/detalle", "invalid IDs remain visible without an ambiguous deep link");
+ }
+ assert.equal(w.activity.provisional,true);
+ assert.equal(w.cash.amount,null);
+ assert.ok(w.alerts.some(a=>a.id==="duplicateTxnIds"));
+ assert.equal(JSON.stringify(state),before);
+}
+{
+ const state=compute(fixture(),today);
+ state.accounts.rows.push({...state.accounts.rows[0],id:"1",name:"Identidad repetida QA"});
+ const w=accountWidgets(state);
+ assert.equal(w.cash.amount,null,"ambiguous account aliases cannot certify cash");
+ assert.ok(w.distribution.every(d=>d.percentage===null));
+ assert.ok(w.alerts.some(a=>a.id==="ambiguousAccountIds"));
+ assert.ok(w.activity.unassignedCount>0);
+}
+
+for(const invalid of [{},[null,{pending:true,ids:null}]]){
+ const state=compute(fixture(),today);state.planConfirmationConflicts=invalid;
+ assert.equal(accountWidgets(state).activity.expense,19.05);
+}
+
+// Numeric-looking legacy account aliases contaminate the canonical account
+// for both the weekly summary and its detailed/filterable activity.
+for(const alias of ["1","01","1e0"," 1"]){
+ const state=compute(fixture(),today);
+ state.accounts.rows.push({...state.accounts.rows[0],id:alias,name:"Alias cuenta QA"});
+ const before=JSON.stringify(state),summary=accountWidgets(state),detail=accountActivityDetails(state),unassigned=accountActivityDetails(state,{accountId:"unassigned"}),selected=accountActivityDetails(state,{accountId:"1"});
+ assert.equal(summary.activity.unassignedCount,detail.rows.filter(r=>r.source==="ledger"&&r.unassigned).length,"same canonical account resolution");
+ assert.deepEqual(unassigned.rows.filter(r=>r.source==="ledger").map(r=>r.entityId).sort(),[1,2]);
+ assert.ok(detail.provisional&&detail.ambiguousAccountCount>0);
+ assert.ok(selected.invalidAccount&&selected.rows.length===0,"cannot select a contaminated canonical account");
+ assert.equal(JSON.stringify(state),before);
+}
+
+// Same amount/date/text on two accounts becomes a review candidate when one
+// account's canonical identity is contaminated. Both views must flag it.
+{
+ const model=fixture();model.txns=[txn(71,"variable","Coincidencia QA",10.01,day(24),1),txn(72,"variable","Coincidencia QA",10.01,day(24),2)];
+ const state=compute(model,today);state.accounts.rows.push({...state.accounts.rows[0],id:"01",name:"Alias banco QA"});
+ const before=JSON.stringify(state),summary=accountWidgets(state),detail=accountActivityDetails(state);
+ assert.equal(summary.activity.duplicateCount,detail.duplicateCount);
+ assert.equal(summary.activity.duplicateCount,2);
+ assert.ok(summary.alerts.some(a=>a.id==="duplicates"));
+ assert.ok(detail.rows.every(r=>r.possibleDuplicate));
+ assert.equal(summary.activity.expense,20.02,"both original amounts remain");
+ assert.equal(detail.totals.ledger.expense,20.02);
+ assert.equal(JSON.stringify(state),before);
+}
