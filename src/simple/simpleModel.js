@@ -6,6 +6,10 @@
  * para poder probarlas en Node (server/verify-simple.js).
  */
 
+import { isTransfer } from "../../server/ledgerRules.js";
+import { sumCents } from "../../server/financePrimitives.js";
+import { validDate } from "../financialMap.js";
+
 const SPENDING = ["fijo", "variable", "ahorro", "deuda"];
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -56,7 +60,7 @@ export function activeLedger(state) {
 
 /** Movimientos reales (sin las patas de transferencias). */
 function realTxns(rows) {
-  return (rows || []).filter((txn) => txn.transferGroupId == null);
+  return (rows || []).filter((txn) => !isTransfer(txn));
 }
 
 /**
@@ -279,9 +283,10 @@ export function weekReview(state) {
   const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
   const fromIso = isoOf(from);
   const txns = (state.ledger || [])
+    .filter(row => row.month.kind === "plan")
     .flatMap((row) => realTxns(row.transactions))
-    .filter((txn) => txn.date && txn.date >= fromIso && txn.date <= state.today && txn.section !== "ingreso");
-  const total = txns.reduce((sum, txn) => sum + num(txn.amount), 0);
+    .filter((txn) => validDate(txn.date) && txn.date >= fromIso && txn.date <= state.today && txn.section !== "ingreso");
+  const total = sumCents(txns, txn => txn.amount);
   const week = state.journal?.week || [];
   return {
     count: txns.length,
