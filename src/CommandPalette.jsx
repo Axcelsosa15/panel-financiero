@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildCommandItems, commandMatches, visibleCommandResults } from "./commandItems";
+import { isComposingKey } from "./master/modalKeyboard.js";
 import {useDialogFocusTrap} from "./master/useDialogFocusTrap.js";
 import {buildDataIndex} from "./simple/buscador.js";
 import "./commandPalette.css";
@@ -106,6 +107,7 @@ export default function CommandPalette({
   }
 
   function onInputKeyDown(event) {
+    if (event.defaultPrevented || isComposingKey(event)) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (filtered.length) setActiveId(filtered[Math.min(active + 1, filtered.length - 1)].id);
