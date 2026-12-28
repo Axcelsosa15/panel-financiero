@@ -110,6 +110,36 @@ const linea = [["variable", "Comida", 300]];
   assert.equal(ambos.meses[1].total, 65);
 }
 
+// Al abrir el presupuesto activo, el detalle nunca sustituye su libro
+// por un Historial del mismo mes civil, aunque el Plan esté vacío.
+{
+  const txns = [["2026-12","variable","Comida",25.03,3],["2026-12h","variable","Comida",75.01,3]];
+  const p = estado(linea,txns);
+  const d=detalleCategoria(p,COMIDA);
+  assert.equal(d.meses[0].total,25.03);
+  assert.equal(d.mayores[0].monthId,p.activeMonth.id);
+  assert.equal(d.meses[0].total,categoryBars(p)[0].spent);
+  const empty=estado(linea,[txns[1]]);
+  assert.equal(empty.activeMonth.kind,"plan");
+  assert.equal(detalleCategoria(empty,COMIDA).meses[0].total,null);
+  assert.deepEqual(detalleCategoria(empty,COMIDA).mayores,[]);
+  assert.equal(categoryBars(empty)[0].spent,0);
+}
+
+// Los datos antiguos conservan la semántica de transferencias y montos
+// del motor; el detalle no puede agregar gastos ausentes de «Gastaste».
+{
+  const s=estado(linea,[
+    ["2026-12","variable","Comida",12.34,3],
+    ["2026-12","variable","Comida",90.01,4,{transfer_group_id:123}],
+    ["2026-12","variable","Comida","7.01",5],
+  ]);
+  const d=detalleCategoria(s,COMIDA);
+  assert.equal(categoryBars(s)[0].spent,12.34);
+  assert.equal(d.meses[0].total,12.34);
+  assert.deepEqual(d.mayores.map(t=>t.amount),[12.34]);
+}
+
 // Los más grandes del mes: cinco, de mayor a menor; ni transferencias ni reembolsos.
 {
   const d = detalleCategoria(estado(linea, [
