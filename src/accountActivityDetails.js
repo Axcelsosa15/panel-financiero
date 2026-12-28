@@ -4,6 +4,7 @@ import { isTransfer } from "../server/reconciliationReviews.js";
 import { reconciliationIndex } from "./reconciliation.js";
 import { exactTransferCents, transferEvidenceGroups, transferEvidenceLookups, transferIdentityKey, verifiedTransferPair } from "./transferEvidence.js";
 import { validDate, shiftDay } from "./financialMap.js";
+import { planIdentityEvidence } from "./planIdentityEvidence.js";
 
 const OUT = new Set(["fijo","variable","ahorro","deuda"]);
 const flow = section => section === "ingreso" || OUT.has(section);
@@ -71,13 +72,9 @@ export function accountActivityDetails(state={}, {accountId=null,period="recent"
   };});
   const planSource=Array.isArray(state.plans?.pending)?state.plans.pending:Array.isArray(state.plans?.rows)?state.plans.rows:[];
   const plans=planSource.filter(p=>p&&!p.paid&&p.paidTxnId==null&&flow(p.section));
-  const countPlans=rows=>{const counts=new Map();for(const p of rows){const key=transferIdentityKey(p?.id);if(key!=null)counts.set(key,(counts.get(key)||0)+1);}return counts;};
-  const planCounts=countPlans(planSource);
-  // The full list can retain a paid row with the same legacy identity. The
-  // pending view is a subset, not extra evidence to count twice.
-  if(Array.isArray(state.plans?.rows))for(const [key,count] of countPlans(state.plans.rows))planCounts.set(key,Math.max(count,planCounts.get(key)||0));
+  const ambiguousPlan=planIdentityEvidence(state);
   const futurePlans=future?plans.filter(p=>inPeriod(p.dueDate)).map((p,index)=>{
-    const ambiguous=!Number.isSafeInteger(p.id)||p.id<=0||planCounts.get(transferIdentityKey(p.id))!==1 || p.paid_txn_id!=null;
+    const ambiguous=ambiguousPlan(p);
     return {
     id:"plan:"+p.id+(ambiguous?":review:"+index:""),source:"plan",entityId:p.id,name:p.name||p.category||"Previsto sin concepto",
     date:p.dueDate,time:validTime(p.dueTime),section:p.section,amount:ambiguous?null:amount(p.amount),
