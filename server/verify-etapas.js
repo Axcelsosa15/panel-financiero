@@ -73,3 +73,55 @@ assert.equal(verified.recorded,4);
 assert.equal(verified.weeklySpend,100.01);
 assert.equal(verified.weeks[2].flow,100.02);
 console.log("PASS etapas: invalid civil dates and legacy transfer cannot fabricate weekly evidence");
+
+// A legacy negative or sub-cent amount must not make incomplete records look
+// like a reliable week or improve the emergency-fund coverage.
+const monetaryEvidence = {
+  ...state, kpis: { emergencyFund: 100.01 },
+  ledger: [{ transactions: closed.flatMap(w => [
+    {date:w.start,section:"ingreso",amount:200.03},
+    {date:w.end,section:"variable",amount:100.01}
+  ]) }]
+};
+monetaryEvidence.ledger[0].transactions.push({date:closed[2].start,section:"variable",amount:-100.01});
+const legacy = financialStages(monetaryEvidence, 300);
+assert.equal(legacy.weeks[2].spent,100.01,"a negative legacy amount cannot erase a real expense");
+assert.equal(legacy.weeklySpend,null,"inexact week cannot support a reserve recommendation");
+assert.equal(legacy.reserveWeeks,null);
+assert.equal(legacy.current.name,"Estabilidad");
+assert.equal(legacy.weeks[2].unverified,1);
+assert.equal(legacy.positive,3);
+assert.equal(legacy.recorded,4);
+assert.equal(legacy.current.criteria[1].result,"unknown");
+assert.match(legacy.current.criteria[1].detail,/1 movimiento con importe por revisar/);
+
+for (const amount of [null, "", true, "1e3", "12.34", 1.005, -0.01, 100000000.01, Infinity, NaN]) {
+  const m=structuredClone(monetaryEvidence);
+  m.ledger[0].transactions.at(-1).amount=amount;
+  const snapshot=JSON.stringify(m);
+  const observed=financialStages(m,300);
+  assert.equal(observed.weeks[2].spent,100.01);
+  assert.equal(observed.unverified,1);
+  assert.equal(observed.weeklySpend,null);
+  assert.equal(observed.reserveWeeks,null);
+  assert.equal(observed.positive,3);
+  assert.equal(JSON.stringify(m),snapshot);
+}
+const correctedAmount=structuredClone(monetaryEvidence);
+correctedAmount.ledger[0].transactions.at(-1).amount=0.01;
+correctedAmount.ledger[0].transactions.push({date:closed[2].start,section:"variable",amount:1.005,transferGroupId:123});
+correctedAmount.ledger[0].transactions.push({date:state.today,section:"variable",amount:1.005});
+const correction=financialStages(correctedAmount,300);
+assert.equal(correction.unverified,0);
+assert.equal(correction.weeks[2].spent,100.02);
+assert.equal(correction.weeklySpend,100.0125);
+assert.equal(correction.positive,4);
+
+const doubtfulIncome=structuredClone(correctedAmount);
+doubtfulIncome.ledger[0].transactions.find(row=>row.date===closed[2].start&&row.section==="ingreso").amount=1.005;
+const doubtful=financialStages(doubtfulIncome,300);
+assert.equal(doubtful.recorded,3);
+assert.equal(doubtful.weeks[2].hasIncome,false);
+assert.equal(doubtful.current.criteria[0].result,"unknown");
+assert.equal(doubtful.weeklySpend,null);
+console.log("PASS etapas: exact positive ledger cents, partial weeks do not certify progress or reserve");

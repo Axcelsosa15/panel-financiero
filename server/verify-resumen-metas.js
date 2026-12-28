@@ -403,3 +403,25 @@ ok("toques de Resumen, Apartar e Ideas a 44px, sin pisar Próximos");
 }
 
 console.log("PASS resumen de metas: lee bien, nunca se rompe y no escribe nada");
+
+// Resumen and Etapas share the same incomplete-week evidence, even if the
+// current stage is still Emergencia. No coverage or target is inferred.
+const evidenceWithBadAmount = {today:"2026-12-16", kpis:{emergencyFund:100.01}, ledger:[{transactions:[
+  ...["2026-11-13","2026-11-20","2026-11-27","2026-12-04"].map(date=>({date,section:"ingreso",amount:200.03})),
+  ...["2026-11-19","2026-11-26","2026-12-03","2026-12-10"].map(date=>({date,section:"variable",amount:100.01})),
+  {date:"2026-11-30",section:"variable",amount:-100.01}
+]}]};
+const observedBad=resumenMetas(evidenceWithBadAmount,"2026-12-16");
+assert.equal(observedBad.fondo.reserve,100.01);
+assert.equal(observedBad.fondo.unverified,1);
+assert.equal(observedBad.fondo.weeklySpend,null);
+assert.equal(observedBad.fondo.target,null);
+assert.equal(observedBad.fondo.days,null);
+assert.equal(observedBad.fondo.firstStep,null);
+const fixedAmount=structuredClone(evidenceWithBadAmount);
+fixedAmount.ledger[0].transactions.at(-1).amount=0.01;
+const observedFixed=resumenMetas(fixedAmount,"2026-12-16");
+assert.equal(observedFixed.fondo.unverified,0);
+assert.equal(observedFixed.fondo.weeklySpend,100.0125);
+assert.equal(observedFixed.fondo.target,100.0125*FONDO_SEMANAS.completa);
+console.log("PASS resumen metas: provisional weekly amounts cannot claim reserve coverage");

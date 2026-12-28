@@ -1,11 +1,12 @@
 /** Read-only financial roadmap. Rules are illustrative, not a financial health certification. */
 import { validDate } from "./financialMap.js";
-import { isTransfer } from "../server/ledgerRules.js";
+import { FLOW_SECTIONS, isTransfer } from "../server/ledgerRules.js";
+import { AMOUNT_MAX } from "../server/fieldParsers.js";
+import { exactTransferCents } from "./transferEvidence.js";
 const DAY = 86400000;
 const dateKey = (time) => new Date(time).toISOString().slice(0, 10);
 const value = (raw) => raw == null || raw === "" || !Number.isFinite(Number(raw)) ? null : Number(raw);
-const cents = (n) => Math.round(n * 100);
-const outgoing = new Set(["fijo", "variable", "deuda", "ahorro"]);
+const cents = (n) => exactTransferCents(n);
 
 /** Four fully elapsed Friday–Thursday periods; independent of activeMonth and timezone. */
 export function closedWeeks(state) {
@@ -15,21 +16,29 @@ export function closedWeeks(state) {
   const weeks = Array.from({ length: 4 }, (_, i) => ({
     start: dateKey(friday - (4 - i) * 7 * DAY),
     end: dateKey(friday - ((3 - i) * 7 + 1) * DAY),
-    income: 0, out: 0, spent: 0, hasIncome: false, count: 0,
+    income: 0, out: 0, spent: 0, hasIncome: false, count: 0, unverified: 0,
   }));
   for (const month of state.ledger || []) {
     for (const txn of month.transactions || []) {
-      const amount = value(txn.amount);
-      if (amount == null || !validDate(txn.date) || isTransfer(txn)) continue;
+      if (!validDate(txn.date) || isTransfer(txn) || !FLOW_SECTIONS.has(txn.section)) continue;
       const week = weeks.find((w) => txn.date >= w.start && txn.date <= w.end);
       if (!week) continue;
-      if (txn.section === "ingreso") {
-        week.income += cents(amount);
+      const amount = cents(txn.amount);
+      // The ledger stores nonnegative numeric dollars. Do not turn missing,
+      // legacy negative, sub-cent or ambiguous amounts into evidence.
+      const income = txn.section === "ingreso";
+      if (amount == null || amount < 0 || amount > AMOUNT_MAX * 100 ||
+          !Number.isSafeInteger((income ? week.income : week.out) + amount)) {
+        week.unverified += 1;
+        continue;
+      }
+      if (income) {
+        week.income += amount;
         week.hasIncome ||= amount > 0;
-      } else if (outgoing.has(txn.section)) {
-        week.out += cents(amount);
-        if (txn.section !== "ahorro") week.spent += cents(amount);
-      } else continue;
+      } else {
+        week.out += amount;
+        if (txn.section !== "ahorro") week.spent += amount;
+      }
       week.count += 1;
     }
   }
@@ -44,9 +53,11 @@ const number = (n) => n == null ? "Sin datos" : n.toFixed(1);
 export function financialStages(state, cash = null) {
   const weeks = closedWeeks(state);
   const recorded = weeks.filter(w => w.hasIncome).length;
-  const positive = weeks.filter(w => w.hasIncome && w.flow >= 0).length;
-  const spending = weeks.reduce((sum, w) => sum + w.spent, 0);
-  const weeklySpend = recorded === 4 && spending > 0 ? spending / 4 : null;
+  const unverified = weeks.reduce((sum, w) => sum + w.unverified, 0);
+  const positive = weeks.filter(w => w.hasIncome && w.unverified === 0 && w.flow >= 0).length;
+  const spendingCents = weeks.reduce((sum, w) => sum + Math.round(w.spent * 100), 0);
+  const weeklySpend = recorded === 4 && unverified === 0 && Number.isSafeInteger(spendingCents) && spendingCents > 0 ? spendingCents / 400 : null;
+  const amountNote = unverified === 1 ? "1 movimiento con importe por revisar" : unverified + " movimientos con importe por revisar";
   const reserve = value(state.kpis?.emergencyFund);
   const reserveWeeks = weeklySpend != null && reserve != null ? reserve / weeklySpend : null;
   const debts = state.debts || {};
@@ -84,9 +95,9 @@ export function financialStages(state, cash = null) {
       name: "Estabilidad", description: "Conseguir margen semanal y un primer colchón.",
       action: "Conciliar cada viernes y registrar el fondo.", href: "#/mes",
       criteria: [
-        criterion("4 semanas completas con ingreso registrado", check(weeks.length === 4, recorded === 4), recorded + " / 4", "#/mes"),
-        criterion("4 semanas sin déficit registrado", check(recorded === 4, positive === 4), positive + " / 4", "#/mes"),
-        criterion("Fondo equivalente a 1 semana de gasto", check(reserveWeeks != null, reserveWeeks >= 1), number(reserveWeeks) + (reserveWeeks == null ? "" : " / 1 semanas"), "#/detalle"),
+        criterion("4 semanas completas con ingreso registrado", check(weeks.length === 4 && (recorded === 4 || unverified === 0), recorded === 4), recorded + " / 4" + (unverified && recorded < 4 ? " · " + amountNote : ""), "#/mes"),
+        criterion("4 semanas sin déficit registrado", check(recorded === 4 && unverified === 0, positive === 4), positive + " / 4" + (unverified ? " · " + amountNote : ""), "#/mes"),
+        criterion("Fondo equivalente a 1 semana de gasto", check(reserveWeeks != null, reserveWeeks >= 1), unverified ? amountNote : number(reserveWeeks) + (reserveWeeks == null ? "" : " / 1 semanas"), unverified ? "#/mes" : "#/detalle"),
       ],
     },
     {
@@ -119,5 +130,5 @@ export function financialStages(state, cash = null) {
     done: s.criteria.filter(c => c.result === "ok").length,
   }));
   return { stages, current: first < 0 ? null : stages[first], complete: stages.filter(s => s.status === "complete").length,
-    weeks, recorded, positive, weeklySpend, reserve, reserveWeeks, total };
+    weeks, recorded, positive, unverified, weeklySpend, reserve, reserveWeeks, total };
 }
