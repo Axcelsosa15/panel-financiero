@@ -14,6 +14,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as hoyModel from "../src/simple/hoyResumen.js";
+import { todayTxns, pendingTxns, weekReview, plantillasFrecuentes } from "../src/simple/simpleModel.js";
 import { ritmoSnapshotDeEstado } from "../src/ritmoSnapshot.js";
 import { reglasQueCruzan } from "../supabase/functions/ritmo-push/reglas.js";
 import { compute } from "./finance.js";
@@ -394,6 +395,29 @@ check("períodos del resumen: fechas reales de plan, sin futuro ni transferencia
   assert.deepEqual(movimientosPeriodo(state,"semana").map(t=>t.id), [2,1]);
   assert.deepEqual(movimientosPeriodo(state,"mes").map(t=>t.id), [2]);
   assert.equal(resumenMovimientosHoy(movimientosPeriodo(state,"semana")).salio, 20);
+});
+check("resumen semanal, Hoy y pendientes excluyen transferencias antiguas e historial coincidente", () => {
+  const plan={id:1,kind:"plan",year:2026,month:12},history={id:2,kind:"history",year:2026,month:12};
+  const txns=[
+    {id:1,date:"2026-12-02",section:"variable",amount:5.02,name:null},
+    {id:2,date:"2026-12-02",section:"variable",amount:80.01,name:null,transfer_group_id:99},
+    {id:3,date:"2026-12-02",section:"transferencia",amount:90.03},
+    {id:4,date:"2026-12-00",section:"variable",amount:99.99,name:"Error"},
+    {id:5,date:"2026-12-02",section:"fijo",amount:7.25,name:"Renta",transfer_group_id:44},
+    {id:6,date:"2026-12-01",section:"variable",amount:0.01,name:"Comida"},
+  ];
+  const state={today:"2026-12-02",months:{plan:[plan]},activeMonth:plan,ledger:[{month:plan,transactions:txns},{month:history,transactions:[{id:7,date:"2026-12-02",section:"variable",amount:5.02}]}],budgetTotal:100,budget:{fijo:{lines:[{name:"Renta",monthlyAmount:7.25,week:null}]}}};
+  assert.deepEqual(todayTxns(state).map(t=>t.id),[1]);
+  assert.deepEqual(pendingTxns(state).map(t=>t.id),[1]);
+  assert.deepEqual(movimientosPeriodo(state,"semana").map(t=>t.id),[1,6]);
+  assert.deepEqual(weekReview(state),{count:2,total:5.03,closedDays:0,impulsive:0});
+  assert.equal(resumenMovimientosHoy(txns.filter(t=>t.date==="2026-12-02")).salio,5.02);
+  assert.equal(hoyModel.ritmoDisponible(state).gastadoHoy,5.02);
+  assert.equal(hoyModel.ritmoDisponible(state).reservado,7.25);
+  const legacy = { ...txns[1], name:"Comida", notes:"Transferencia" };
+  const repeated={...state,ledger:[{...state.ledger[0],transactions:[...txns,{...legacy,id:8},{...legacy,id:9}]}]};
+  assert.deepEqual(plantillasFrecuentes(repeated,[{group:"variable",name:"Comida"}]),[]);
+
 });
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("verify-hoy-resumen: FALLÓ");

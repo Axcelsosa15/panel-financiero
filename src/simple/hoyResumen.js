@@ -7,6 +7,8 @@
  */
 
 import { splitEarly } from "../../server/earlyPayments.js";
+import { isTransfer } from "../../server/ledgerRules.js";
+import { validDate } from "../financialMap.js";
 
 function num(value) {
   const n = Number(value);
@@ -40,7 +42,7 @@ const centavos = value => Math.round(num(value) * 100);
 
 /** Solo salida variable registrada; el ritmo no mide pagos ni transferencias. */
 export function esGastoVariable(txn) {
-  return txn?.section === "variable" && txn.transferGroupId == null
+  return txn?.section === "variable" && !isTransfer(txn)
     && txn.transferLeg == null && txn.amount != null && Number.isFinite(Number(txn.amount));
 }
 
@@ -68,7 +70,7 @@ function reservaPendiente(bloque, transacciones, grupo, totalPagado) {
   }
   for (const txn of transacciones) {
     if (!txn || txn.section !== grupo || !txn.name || txn.amount == null
-      || txn.transferGroupId != null || txn.transferLeg != null) continue;
+      || isTransfer(txn) || txn.transferLeg != null) continue;
     const pools = porNombre.get(txn.name);
     const week = txn.week == null || txn.week === "" ? null : Number(txn.week);
     const pool = pools?.get(week) || pools?.get(null);
@@ -177,7 +179,7 @@ export function textoContextoMes(contexto) {
  * como movimiento pero no suma.
  */
 export function resumenMovimientosHoy(moves) {
-  const rows = Array.isArray(moves) ? moves : [];
+  const rows = Array.isArray(moves) ? moves.filter(txn => !isTransfer(txn)) : [];
   let salio = 0;
   let entro = 0;
   for (const txn of rows) {
@@ -397,6 +399,6 @@ export function movimientosPeriodo(state, period) {
   const from = period === "semana" ? new Date(year,month-1,day-6,12) : new Date(year,month-1,1,12);
   const start = [from.getFullYear(),String(from.getMonth()+1).padStart(2,"0"),String(from.getDate()).padStart(2,"0")].join("-");
   return (state.ledger || []).filter(row=>row.month.kind==="plan").flatMap(row=>row.transactions||[])
-    .filter(txn=>txn.transferGroupId==null && txn.date && txn.date>=start && txn.date<=today)
+    .filter(txn=>!isTransfer(txn) && validDate(txn.date) && txn.date>=start && txn.date<=today)
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.time||"").localeCompare(String(a.time||""))||b.id-a.id);
 }

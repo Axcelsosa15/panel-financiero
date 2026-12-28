@@ -74,5 +74,36 @@ for(const [width,daily] of [[320,'v3'],[390,'actual'],[430,'v3']]){
  accept=true;await hide.click();assert.equal(await hide.getAttribute('aria-pressed'),'false');assert.equal(await row(8).count(),0);assert.equal(await writes(),wEmotion);
  assert.deepEqual(errors,[]);await cx.close();console.log('PASS account draft identity and Hoy controls',width,daily);
 }
+// Legacy transfer aliases and a duplicate history book must never appear
+// as ordinary spending in Hoy/Pendientes or the last-7-days review.
+for(const [width,daily] of [[320,"v3"],[390,"actual"],[430,"v3"]]){
+ const date=new Date("2026-12-02T12:00:00-05:00"),fixture=seedToModel(initialData(date));
+ fixture.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic-2026",sortOrder:1},{id:2,year:2026,month:12,kind:"history",label:"Hist Dic-2026",sortOrder:2}];
+ fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+ const txn=(id,amount,date,extra={})=>({id,monthId:1,week:1,section:"variable",name:null,notes:"QA "+id,amount,date,accountId:1,sortOrder:id,...extra});
+ fixture.txns=[txn(1,5.02,"2026-12-02"),txn(2,80.01,"2026-12-02",{transfer_group_id:99}),txn(3,90.03,"2026-12-02",{section:"transferencia"}),txn(4,99.99,"2026-12-00",{name:"Fecha inválida QA"}),txn(5,7.25,"2026-12-02",{section:"fijo",transfer_group_id:44}),txn(6,0.01,"2026-12-01",{name:"Comida"}),txn(7,5.02,"2026-12-02",{monthId:2})];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(date);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+  await p.goto(root+"#/hoy");const list=p.getByRole("list",{name:"Movimientos de hoy"});await list.waitFor();
+  assert.deepEqual(await list.locator(".s-txn").evaluateAll(els=>els.map(el=>Number(el.id.slice(4)))),[1]);
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  if(daily==="v3"){
+   await p.getByRole("group",{name:"Período de movimientos"}).getByRole("button",{name:"Semana"}).click();
+   const week=p.getByRole("list",{name:"Movimientos de los últimos 7 días"});await week.waitFor();
+   assert.deepEqual(await week.locator(".s-txn").evaluateAll(els=>els.map(el=>Number(el.id.slice(4)))),[1,6]);
+  }
+  await p.goto(root+"#/plan");
+  await p.getByText(/Anotaste 2 gastos por \$5\.03 en los últimos 7 días/).waitFor();
+  await p.goto(root+"#/plan/pendientes");const pendientes=p.locator(".s-pending");await pendientes.waitFor();
+  assert.equal(await pendientes.locator("li").count(),1);
+  assert.match(await pendientes.innerText(),/QA 1/);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  console.log("PASS Hoy/Pendientes/revisión sin transferencias ni historial duplicado",width,daily);
+ }finally{await cx.close();}
+}
 }
 finally{await b.close()}
