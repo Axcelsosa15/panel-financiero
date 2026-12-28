@@ -169,7 +169,7 @@ try {
         return new Promise(resolve=>{window.__releaseImportRead=()=>resolve(original.call(this));});
       };
     });
-    for(const invalid of [archivo("PK\u0003\u0004","archivo-danado.xlsx"),archivo("Date,Description,Amount\n","vacio.csv")]){
+    for(const invalid of [archivo("PK\u0003\u0004","archivo-danado.xlsx"),archivo("Date,Description,Amount\n","vacio.csv"),archivo('Date,Description,Amount\n12/23/2026,"BANCO QA" basura,-7.25\n',"comillas-danadas.csv")]){
       await input.setInputFiles(invalid);
       if(invalid.name==="archivo-danado.xlsx"){
         await p.getByText("Leyendo el archivo…",{exact:true}).waitFor();
@@ -178,7 +178,7 @@ try {
         assert.equal(await guardado(),antes);
         await p.evaluate(()=>window.__releaseImportRead());
       }
-      const error=p.getByText(/Eso es un Excel|El archivo no trae movimientos/).first();await error.waitFor();
+      const error=p.getByText(/Eso es un Excel|El archivo no trae movimientos|texto después de cerrar las comillas/).first();await error.waitFor();
       assert.equal(await revisar.locator("li").count(),2,"un archivo ilegible conserva las filas revisadas");
       assert.ok(await supermercado.inputValue());
       assert.equal(await gas.nth(1).locator("option:checked").innerText(),categoria);
@@ -187,8 +187,9 @@ try {
       assert.equal(await guardado(),antes,"rechazar archivo no escribe");
       await p.getByText("Revisando: movimientos.csv",{exact:true}).waitFor();
       assert.ok(await guardar.isEnabled());
+      if(invalid.name==="comillas-danadas.csv"&&daily==="v3"&&process.env.EVIDENCE_DIR){await error.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.EVIDENCE_DIR+"/csv-estructura-rechazada.png"});}
     }
-    console.log("PASS reemplazo CSV ilegible conserva revisión, monto y aprobación",daily);
+    console.log("PASS reemplazo CSV ilegible o comillas dañadas conserva revisión, monto y aprobación",daily);
 
     for (const ancho of [320, 390]) {
       await p.setViewportSize({ width: ancho, height: 844 });
