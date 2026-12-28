@@ -203,11 +203,35 @@ try {
   }));
   console.log("ok  cada parte abre su cuenta, límite o movimiento");
 
-  // Por semana la cifra es otra: no se ofrece el desglose del mes.
-  const semana = await abrir("/plan/presupuesto/completo/2");
-  await semana.p.locator(".s-hero").waitFor();
-  assert.equal(await semana.p.locator(".s-hero .cifra-traza").count(), 0);
-  await semana.cx.close();
+  // Por semana la cifra es otra: el desglose usa solo sus propios
+  // límites/asignaciones, no el presupuesto mensual completo.
+  for(const [width,route,daily,full] of [[320,"/plan/presupuesto/completo/1","v3","actual"],[390,"/plan/presupuesto/completo/1","actual","actual"],[430,"/presupuesto/1","v3","actual"],[1280,"/presupuesto/1","v3","patrimonial"]]){
+    const model=hogar();model.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:100,week:1,sortOrder:1},{id:2,group:"fijo",name:"Renta QA",monthlyAmount:200,week:null,sortOrder:2}];
+    model.txns=[
+      {id:1,monthId:1,week:1,section:"variable",name:"Comida QA",amount:20.01,date:"2026-12-02",accountId:1,sortOrder:1},
+      {id:2,monthId:1,week:1,section:"fijo",name:"Renta QA",amount:8.06,date:"2026-12-03",accountId:1,sortOrder:2},
+    ];
+    const semana=await abrir(route,{model,width,daily,full});
+    try{
+      const scope=semana.p.locator(route.startsWith("/plan")?".s-hero":".ops-strip");
+      await scope.waitFor();const before=await semana.modelo();
+      const button=scope.locator(".cifra-traza");await button.click();
+      await semana.hoja.waitFor();assert.match(await semana.hoja.innerText(),/Margen del plan · Semana 1/);
+      assert.equal(await semana.hoja.locator("[data-traza-total]").innerText(),"$79.99");
+      await desplegar(semana.hoja);assert.deepEqual(await sumas(semana.hoja),[]);
+      const simple=route.startsWith("/plan");
+      const moveHref=simple?"#/plan/mes/1#mov-1":"#/mes/1#mov-1";
+      assert.deepEqual(await semana.hoja.locator("a.disp-traza-parte").evaluateAll(a=>a.map(e=>e.getAttribute("href")).sort()),simple?[moveHref,"#/plan/presupuesto/completo/1#budget-line-1"]:[moveHref,"#/presupuesto/1#budget-line-1"]);
+      assert.equal(await semana.hoja.getByText("Renta QA",{exact:true}).count(),0);
+      assert.deepEqual(await rotos(semana.hoja),[]);assert.equal(await semana.modelo(),before);assert.deepEqual(semana.errores,[]);
+      await semana.p.keyboard.press("Escape");await semana.hoja.waitFor({state:"detached"});
+      await button.click();await semana.hoja.waitFor();await desplegar(semana.hoja);
+      await semana.hoja.locator(`a[href="${moveHref}"]`).click();
+      await semana.p.waitForURL(u=>u.hash===(route.startsWith("/plan")?"#/plan/mes/1#mov-1":"#/mes/1#mov-1"));
+      assert.equal(await semana.modelo(),before);
+      console.log("PASS traza semanal exacta y enlaces",width,route);
+    }finally{await semana.cx.close();}
+  }
   const lote = await abrir("/patrimonio", { model: hogar({ muchos: 90 }) });
   await lote.p.locator("#cuenta-1 .cifra-traza").click();
   await desplegar(lote.hoja);
@@ -216,7 +240,7 @@ try {
   await lote.p.mouse.click(195, 10);
   await lote.hoja.waitFor({ state: "detached" });
   await lote.cx.close();
-  console.log("ok  semana sin desglose del mes; 92 movimientos; tocar fuera cierra");
+  console.log("ok  semana con desglose propio; 92 movimientos; tocar fuera cierra");
   // Hogares con miles de micropagos: cada parte sigue siendo accesible,
   // sin materializar miles de enlaces en el modal de móvil.
   for(const width of [320,390]){

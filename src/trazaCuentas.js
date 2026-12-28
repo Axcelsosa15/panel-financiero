@@ -7,8 +7,8 @@ import { ambiguousAccountLabels } from "../server/fieldParsers.js";
  * aquí tampoco se calcula ninguna cifra. Se toma la que enseña la pantalla y
  * las listas con las que se sumó; si algo no suma, sale la diferencia.
  */
-import { accountEffect } from "../server/finance.js";
-import { centsOf as centavosRegistro } from "../server/financePrimitives.js";
+import { accountEffect, assignToBudget } from "../server/finance.js";
+import { centsOf as centavosRegistro, num as numeroRegistro } from "../server/financePrimitives.js";
 import { isCardAccount, isTransfer } from "../server/ledgerRules.js";
 import { accountTotals, balanceHoy } from "./cuentasStats.js";
 import { validDate } from "./financialMap.js";
@@ -180,6 +180,66 @@ export function trazaPresupuesto(state) {
     conDiferencia(fila("limites", "Límites del mes", resumen.budget, 1, "escrito", limites, { origenLabel: "Escritos por ti en Presupuesto" }), "Sin desglosar"),
     ...gastado,
   ], centsOf(resumen.left));
+}
+
+/** Margen de las líneas de una semana, no el flujo completo de esa semana.
+ * Reutiliza la asignación del motor por movimiento/identidad de línea. Un
+ * gasto fuera del límite semanal no entra en este margen; no se duplica
+ * cuando se reparte entre líneas repetidas del mismo nombre. */
+export function trazaPresupuestoSemana(state, week) {
+  if (![1, 2, 3, 4].includes(week) || !state?.activeMonth) return null;
+  const bucket = state.budgetWeeks?.find(row => row.week === week);
+  const ledger = state.ledger?.find(row => row.month.id === state.activeMonth.id);
+  if (!bucket || !ledger) return null;
+  const pendientes = new Set();
+  const lines = GASTO.flatMap(group => state.budget?.[group]?.lines || []);
+  const seleccion = GASTO.flatMap(group => bucket.groups?.[group]?.lines || []);
+  const selectedIds = new Set(seleccion.map(line => line.id));
+  const byName = new Map();
+  for (const line of lines) {
+    if (!line.name) continue;
+    if (!byName.has(line.name)) byName.set(line.name, []);
+    byName.get(line.name).push(line);
+  }
+  const limites = seleccion.map(line => {
+    if (blank(line.monthlyAmount)) pendientes.add("Hay límites sin monto confirmado.");
+    else if (!centavosValidos(line.monthlyAmount)) pendientes.add("Hay límites con precisión no válida.");
+    return parte(line.name || "Sin nombre", centavosRegistro(numeroRegistro(line.monthlyAmount)) / 100, 1, {
+      nota: [GRUPOS[line.group], blank(line.monthlyAmount) ? "Monto sin confirmar · no suma" : !centavosValidos(line.monthlyAmount) ? `Original: ${String(line.monthlyAmount)}` : null].filter(Boolean).join(" · "),
+      href: `#/presupuesto/${week}#budget-line-${encodeURIComponent(line.id)}`,
+    });
+  });
+  const cuentas = new Map((state.accounts?.rows || []).map(row => [row.id, row.name]));
+  const gastos = [];
+  for (const txn of [...(ledger.transactions || [])].sort(porFecha)) {
+    if (Number(txn.week) !== week || isTransfer(txn) || !GASTO.includes(txn.section) || !txn.name) continue;
+    const possible = byName.get(txn.name) || [];
+    if (!possible.some(line => selectedIds.has(line.id))) continue;
+    if (blank(txn.amount)) {
+      pendientes.add("Hay movimientos de categorías semanales sin importe; no entran en el margen.");
+      continue;
+    }
+    const allocated = assignToBudget(possible, [txn]).spentByLine;
+    const weekly = [...allocated].filter(([id]) => selectedIds.has(id));
+    if (!weekly.length) continue;
+    const centavos = weekly.reduce((total, [, value]) => total + value, 0);
+    if (!centavosValidos(txn.amount)) pendientes.add("Hay movimientos con precisión no válida.");
+    if (!validDate(txn.date)) pendientes.add("Hay movimientos con fecha sin confirmar.");
+    gastos.push(parte(nombreDe(txn), centavos / 100, -1, {
+      nota: [cuentas.get(txn.accountId) || "Sin cuenta", !centavosValidos(txn.amount) ? `Original: ${String(txn.amount)}` : null].filter(Boolean).join(" · "),
+      ...refTxn(txn, ledger.month.id),
+    }));
+  }
+  const margin = (centavosRegistro(bucket.amount) - centavosRegistro(bucket.spent)) / 100;
+  const planRow = fila("limites", `Límites de semana ${week}`, bucket.amount, 1, "escrito", limites, { origenLabel: "Escritos por ti en Presupuesto" });
+  const spentRow = fila("gastado", "Gastado en límites semanales", bucket.spent, -1, "calculado", gastos, { origenLabel: "Movimientos asignados a estos límites, no todas las salidas reales" });
+  // Una suma sin fuentes no puede dar el visto bueno si el motor tiene importe.
+  if (!limites.length && bucket.amount !== 0) planRow.ilegible = true;
+  if (!gastos.length && bucket.spent !== 0) spentRow.ilegible = true;
+  return certeza(cerrar("presupuesto-semana", `Margen del plan · Semana ${week} · ${ledger.month.label}`, null, margin, [
+    conDiferencia(planRow, "Sin desglosar"),
+    conDiferencia(spentRow, "Sin desglosar"),
+  ], centsOf(margin)), [...pendientes]);
 }
 
 /**
