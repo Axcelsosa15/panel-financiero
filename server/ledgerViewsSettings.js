@@ -11,7 +11,6 @@
 export const MAX_LEDGER_VIEWS = 24;
 export const LEDGER_VIEW_NAME_MAX = 40;
 export const LEDGER_VIEW_QUERY_MAX = 80;
-export const LEDGER_VIEW_METHOD_MAX = 40;
 
 const SECTIONS = new Set(["all", "ingreso", "fijo", "variable", "ahorro", "deuda", "transferencia"]);
 const PAID = new Set(["all", "paid", "pending"]);
@@ -110,7 +109,9 @@ export function leerLedgerFilter(raw) {
   if (src.method != null && src.method !== "" && src.method !== "all") {
     if (src.method === "none") method = "none";
     else {
-      const text = asText(src.method, LEDGER_VIEW_METHOD_MAX);
+      // El libro admite métodos de pago de cualquier longitud.
+      // Reusar ese texto literal nunca debe quitar los demás filtros.
+      const text = typeof src.method === "string" ? src.method.trim() : null;
       if (!text) return null;
       method = text;
     }

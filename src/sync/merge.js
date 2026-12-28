@@ -526,6 +526,7 @@ export function dedupeMonths(model) {
     next[key] = value.map((item) => (isPlainObject(item) && moved.has(item.monthId) ? { ...item, monthId: moved.get(item.monthId) } : item));
   }
   if(next.settings?.reconciliationReviews)next.settings={...next.settings,reconciliationReviews:remapReconciliationReviews(next.settings.reconciliationReviews,{months:moved})};
+  if (next.settings?.ledgerViews) next.settings = { ...next.settings, ledgerViews: remapLedgerViews(next.settings.ledgerViews, {months: new Map([...moved].map(([from,to]) => [String(from),to]))}) };
   return next;
 }
 

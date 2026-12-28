@@ -154,6 +154,17 @@ const remote = { ...before, settings: { ...before.settings } };
 const merged = mergeModels(before, local, remote);
 check("sync keeps saved view", merged.settings.ledgerViews?.[0]?.name, "Tarjeta sin revisar");
 check("sync does not change txns", JSON.stringify(merged.txns), txnsBefore);
+const longMethod = "Transferencia bancaria desde cuenta nómina";
+const longRows = ledgerRows.map(row => row.id === 4 ? {...row, method:longMethod} : row);
+check("método largo no borra filtros combinados", filterTxns(longRows, {method:longMethod, accountId:3, sectionId:"variable"}, {months}).map(row=>row.id), [4]);
+const sameMonthA = {id:710, kind:"plan", label:"QA Ene 2030", year:2030, month:1};
+const sameMonthB = {...sameMonthA, id:711};
+const baseMonth = {settings:{}, months:[], txns:[]};
+const mergedMonths = mergeModels(baseMonth, {...baseMonth,months:[sameMonthA]}, {...baseMonth,months:[sameMonthB],settings:{ledgerViews:[{...vista,filter:{...vista.filter,fromMonthId:711,toMonthId:711}}]},txns:[{id:901,monthId:711,section:"variable",method:"Tarjeta",paid:0,amount:42}]});
+check("mes duplicado reubica inicio de vista",mergedMonths.settings.ledgerViews[0].filter.fromMonthId,710);
+check("mes duplicado reubica final de vista",mergedMonths.settings.ledgerViews[0].filter.toMonthId,710);
+check("la vista remapeada conserva movimientos",filterTxns(mergedMonths.txns,mergedMonths.settings.ledgerViews[0].filter,{months:mergedMonths.months}).map(t=>t.id),[901]);
+
 
 const index = buildDataIndex({ ...state, settings: state.settings });
 check("search finds saved view", index.some((item) => item.kind === "vista" && item.label === "Tarjeta sin revisar"), true);
