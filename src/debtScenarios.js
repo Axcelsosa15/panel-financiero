@@ -1,6 +1,5 @@
 import { addMonths, asDate, isoDate, monthLabel, orderDebts, roundHalfAway, simulate } from "../server/finance.js";
 import { centsOf, num } from "../server/financePrimitives.js";
-import { monthlyDebtInterest } from "../server/financeSimulator.js";
 
 const toCents = n => Math.round(roundHalfAway(n,2)*100);
 const strategies = ["Avalancha","Bola de nieve","Híbrida"];
@@ -59,10 +58,21 @@ function labelFor(start, payoff) {
   return monthLabel(date.getFullYear(), date.getMonth() + 1);
 }
 
-function feeCents(balance, apr) {
+// Misma convención de interés mensual que simulate: APR anual exacto y
+// redondeo half-up a centavos, en BigInt. monthlyDebtInterest no sirve aquí
+// porque devuelve null cuando el saldo en centavos deja de ser un entero seguro.
+function monthlyRate(apr) {
+  const [coefficient, exponent = "0"] = String(Math.max(0, num(apr))).split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  const scale = fraction.length - Number(exponent);
+  const numerator = BigInt(whole + fraction) * 10n ** BigInt(Math.max(0, -scale));
+  return { numerator, denominator: 12n * 10n ** BigInt(Math.max(0, scale)) };
+}
+
+/** @param {bigint} balance */
+function feeCents(balance, rate) {
   if (balance <= 0n) return 0n;
-  const fee = monthlyDebtInterest(Number(balance) / 100, apr);
-  return BigInt(centsOf(fee ?? 0));
+  return (balance * rate.numerator * 2n + rate.denominator) / (2n * rate.denominator);
 }
 
 /**
@@ -97,13 +107,14 @@ export function payoffCalendar(debts, { strategy = "Avalancha", extra = 0, today
   }
 
   const mins = ordered.map((debt) => BigInt(centsOf(Math.max(0, num(debt.minPayment)))));
+  const rates = ordered.map((debt) => monthlyRate(debt.apr));
   let balances = ordered.map((debt) => BigInt(centsOf(debt.currentBalance)));
   const budget = mins.reduce((sum, value) => sum + value, 0n) + BigInt(centsOf(Math.max(0, num(extra))));
   const payoffs = ordered.map(() => null);
   const months = [];
 
   for (let month = 1; month <= PLAN_MONTHS; month += 1) {
-    const fees = balances.map((balance, index) => feeCents(balance, ordered[index].apr));
+    const fees = balances.map((balance, index) => feeCents(balance, rates[index]));
     const afterInterest = balances.map((balance, index) => balance + fees[index]);
     const paidMin = afterInterest.map((balance, index) => (balance < mins[index] ? balance : mins[index]));
     balances = afterInterest.map((balance, index) => balance - paidMin[index]);
@@ -153,7 +164,12 @@ export function payoffCalendar(debts, { strategy = "Avalancha", extra = 0, today
     .slice()
     .sort((a, b) => a.payoff - b.payoff || String(a.name).localeCompare(b.name, "es"));
   const last = months.at(-1);
+  const chartAgrees = sim.centPrecisionLimited || months.every((row, index) => {
+    const point = sim.projection[index];
+    return !point || point.strategy === row.totalBalance;
+  });
   const matchesEngine = creditors.every((row) => row.payoff === row.simPayoff)
+    && chartAgrees
     && (sim.months == null
       ? months.length === PLAN_MONTHS && last.totalBalance > 0
       : months.length === sim.months && last.totalBalance === 0 && sim.freeLabel === last.label);

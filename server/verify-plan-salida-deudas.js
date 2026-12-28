@@ -62,6 +62,19 @@ assert.ok(underwaterPlan.months.at(-1).totalBalance > underwater[0].currentBalan
 assert.equal(underwaterPlan.creditors[0].payoff, null);
 assert.equal(underwaterPlan.creditors[0].payoffLabel, "Más de 30 años");
 
+// Saldo que, al capitalizar, supera el entero seguro de JavaScript en centavos.
+// El interés tiene que seguir sumándose: no puede caer a cero a mitad del plazo.
+const huge = [
+  { id: 1, name: "Capitaliza", currentBalance: 100000, apr: 1, minPayment: 10 },
+];
+const hugePlan = payoffCalendar(huge, { strategy: "Avalancha", extra: 0, start });
+assert.equal(hugePlan.matchesEngine, true);
+assert.equal(hugePlan.months.length, 360);
+assert.ok(hugePlan.months[258].rows[0].interest > 0, "el interés sigue después de perder precisión de Number");
+assert.ok(hugePlan.months[258].totalBalance > hugePlan.months[257].totalBalance);
+assert.ok(hugePlan.months.at(-1).totalBalance > hugePlan.months[258].totalBalance);
+assert.equal(hugePlan.creditors[0].payoff, null);
+
 const two = [
   { id: 1, name: "Chica", currentBalance: 200, apr: 0.1, minPayment: 25 },
   { id: 2, name: "Cara", currentBalance: 800, apr: 0.29, minPayment: 40 },

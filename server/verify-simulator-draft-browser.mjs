@@ -70,6 +70,10 @@ try {
     await p.reload();await sim.waitFor();
     assert.equal(await extra.inputValue(),"150.25");assert.equal(await strategy.inputValue(),"Bola de nieve");
     await extra.fill("");await extra.press("Tab");await savedPlan(150.25,"Bola de nieve");
+    const blankPlan=simulate({debts:m.debts,strategy:"Bola de nieve",extra:0,start:new Date(2027,0,1)});
+    const exitPlan=sim.locator(".debt-exit");
+    assert.match(await exitPlan.innerText(),/pago extra actual \(\$0\)/);
+    assert.ok((await exitPlan.innerText()).includes(blankPlan.months==null?"más de 30 años":blankPlan.freeLabel),"el plan de salida sigue el extra vacío como $0");
     await cancel.click();assert.equal(await extra.inputValue(),"150.25");
     await extra.fill("200");p.once("dialog",dialog=>dialog.accept());await p.goto(root+"#/hoy");
     // Hash navigation resolves before React necessarily unmounts the prior view.

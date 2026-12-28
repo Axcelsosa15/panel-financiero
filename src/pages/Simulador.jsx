@@ -223,7 +223,7 @@ export default function Simulador({ state, save }) {
             debts={state.debts.rows}
             today={state.today}
             strategy={strategy}
-            extra={invalidExtra ? (Number(actual.extraPayment) || 0) : (parsedExtra == null ? (Number(actual.extraPayment) || 0) : parsedExtra)}
+            extra={invalidExtra ? (Number(actual.extraPayment) || 0) : (parsedExtra ?? 0)}
           />
         </WorkspacePanel>
         <WorkspacePanel id="whatif" label="¿Y si pagas más?" enabled={scenarios.length > 0} minSpan={6}>
