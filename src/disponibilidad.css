@@ -187,6 +187,14 @@ dialog.disp-traza .disp-traza-head { flex-wrap: nowrap; gap: 12px; }
 .disp-traza-cuantas { color: var(--disp-muted); font-weight: 500; }
 .disp-traza-monto { flex: none; margin-inline-start: auto; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; text-align: end; }
 .disp-traza .disp-traza-partes { margin-bottom: 8px; padding-inline-start: 12px; border-inline-start: 2px solid var(--disp-line); }
+/* Las cifras siguen siendo globales; solo sus orígenes se paginan. */
+.disp-traza .disp-traza-paging { margin: 4px 0 8px; padding-inline-start: 12px; min-width: 0; }
+.disp-traza-paging p { font-size: .85rem; color: var(--disp-muted); margin: 4px 0; overflow-wrap: anywhere; }
+.disp-traza-page-controls { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; gap: 8px; max-width: 270px; }
+.disp-traza-page-controls :is(button,select) { min-height: 44px; min-width: 0; color: var(--disp-ink); background: transparent; border: 1px solid var(--disp-line); border-radius: 8px; font: inherit; }
+.disp-traza-page-controls button { padding: 0; font-size: 1.3rem; }
+.disp-traza-page-controls select { padding-inline: 8px; }
+.disp-traza-page-controls button:disabled { opacity: .45; }
 .disp-traza-partes .disp-traza-nombre { font-weight: 500; }
 .disp-traza-partes .disp-traza-monto { font-weight: 600; }
 a.disp-traza-parte { color: inherit; text-decoration: none; }

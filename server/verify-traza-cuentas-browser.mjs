@@ -217,6 +217,41 @@ try {
   await lote.hoja.waitFor({ state: "detached" });
   await lote.cx.close();
   console.log("ok  semana sin desglose del mes; 92 movimientos; tocar fuera cierra");
+  // Hogares con miles de micropagos: cada parte sigue siendo accesible,
+  // sin materializar miles de enlaces en el modal de móvil.
+  for(const width of [320,390]){
+    const t=await abrir("/patrimonio",{width,daily:width===390?"actual":"v3",model:hogar({muchos:4000})});
+    try{
+      const before=await t.modelo();await t.p.locator("#cuenta-1 .cifra-traza").click();await t.hoja.waitFor();
+      const grupo=t.hoja.locator(".disp-traza-filas > li").filter({hasText:/Anotado en Movimientos/}).first();
+      await grupo.locator("summary").click();
+      const nav=grupo.getByRole("group",{name:"Paginación de partes"});
+      await nav.waitFor();
+      const selector=nav.getByRole("combobox",{name:"Página de partes"});
+      const len=await selector.locator("option").count();assert.ok(len>1);
+      const rowCents=await grupo.locator(".disp-traza-renglon .disp-traza-monto").first().evaluate(el=>Math.round(Number(el.textContent.replace(/[\u2060$,]/g,"").replace("−","-"))*100));
+      let total=0;const seen=new Set();
+      for(let i=0;i<len;i++){
+        await selector.selectOption(String(i));
+        const parts=await grupo.locator("a.disp-traza-parte").evaluateAll(els=>els.map(el=>({href:el.getAttribute("href"),cents:Math.round(Number(el.querySelector(".disp-traza-monto").textContent.replace(/[\u2060$,]/g,"").replace("−","-"))*100)})));
+        assert.ok(parts.length<=100,"DOM acotado por página");
+        for(const part of parts){assert.ok(!seen.has(part.href),"no duplica links entre páginas");seen.add(part.href);total+=part.cents;}
+      }
+      assert.equal(seen.size,4002);assert.equal(total,rowCents,"las páginas explican el total, no solo la primera");
+      await selector.selectOption("0");assert.ok(await nav.getByRole("button",{name:"Página anterior"}).isDisabled());
+      await nav.getByRole("button",{name:"Página siguiente"}).click();assert.equal(await selector.inputValue(),"1");
+      assert.deepEqual(await rotos(t.hoja),[]);assert.equal(await t.modelo(),before);assert.deepEqual(t.errores,[]);
+      if(width===320){
+        await t.p.evaluate(()=>{document.documentElement.style.fontSize="200%";});
+        assert.ok(await nav.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"paginación a 200% no desborda");
+        assert.ok((await selector.boundingBox()).height>=44);
+        await t.p.evaluate(()=>{document.documentElement.style.fontSize="";});
+      }
+      if(process.env.CAPTURAS){await nav.scrollIntoViewIfNeeded();await t.p.screenshot({path:`${process.env.CAPTURAS}/trace-pagination-${width}.png`});}
+      await t.p.keyboard.press("Escape");await t.hoja.waitFor({state:"detached"});
+      console.log("PASS 4002 partes en páginas de 100, enlaces únicos y centavos exactos",width);
+    }finally{await t.cx.close();}
+  }
   // Dos saldos registrados que cuadran aritméticamente pero no tienen
   // evidencia suficiente: un saldo inicial ausente y un importe legado subcentavo.
   for (const [ruta, prefs, width] of [
