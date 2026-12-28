@@ -61,7 +61,8 @@ function withinIndex(list){
 }
 
 export function reconciliationIndex(state) {
-  const accounts=new Map((state.accounts?.rows||[]).map(a=>[a.id,a]));
+  const accountRows=state.accounts?.rows||[];
+  const accounts=new Map(accountRows.map(a=>[a.id,a]));
   const rows=(state.ledger||[]).flatMap(m=>(m.transactions||[]).map(t=>({...t,monthId:m.month.id,monthLabel:m.month.label,monthYear:m.month.year,monthNum:m.month.month})));
   const byId=new Map(rows.map(t=>[t.id,t]));
   const hasAccount=t=>hasKnownAccount(t,accounts);
@@ -161,7 +162,7 @@ export function reconciliationIndex(state) {
     }
     return result;
   }
-  return {rows,accounts,withoutAccount,withoutDate,duplicateCount,reviewedCount,duplicateIds,planConflictKeys,page};
+  return {rows,accounts,accountRows,withoutAccount,withoutDate,duplicateCount,reviewedCount,duplicateIds,planConflictKeys,page};
 }
 
 /** Existing exact-materialization API for explicit evidence operations/tests. */

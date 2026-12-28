@@ -1,13 +1,13 @@
 import { useRef, useState } from "react";
 import { api } from "./api";
-import { bankProtected } from "./batch.js";
+import { batchAccountEligible, batchIdentityIndex } from "./batch.js";
 import { useDraftGuard } from "./draftGuard.js";
 import { reconciliationFindings } from "./reconciliation.js";
 import { makeAssignmentPreview, verifyAssignmentPreview, verifyAssignmentUndo } from "./reconciliationBatch.js";
 import AssignmentReview from "./AssignmentReview.jsx";
 import { money } from "./format";
 
-const canAssign = t => t.accountId == null && t.amount != null && t.section !== "transferencia" && t.transferGroupId == null && !bankProtected(t);
+const canAssign = t => t.accountId == null && batchAccountEligible(t);
 const scopeKey = rows => JSON.stringify(rows.map(t=>t.id).sort((a,b)=>a-b));
 
 /** The same preview and evidence contract used in Conciliación, restricted
@@ -24,9 +24,12 @@ export default function BatchAccount({ rows, accounts, save, embedded = false })
   useDraftGuard(Boolean(preview || busy));
   if (!api.batchAccount || (!rows.length && !undo && !preview && !feedback)) return null;
 
-  const eligible = rows.filter(canAssign);
-  const excluded = rows.filter(t=>!canAssign(t));
-  const account = accounts.find(a=>String(a.id)===id);
+  const identity=batchIdentityIndex(rows);
+  const safe = t=>identity.get(t.id)===t&&canAssign(t);
+  const eligible = rows.filter(safe);
+  const excluded = rows.filter(t=>!safe(t));
+  const accountIdentity=batchIdentityIndex(accounts);
+  const account = accountIdentity.get(Number(id));
   const scopeChanged = Boolean(preview && preview.scope !== scopeKey(rows));
   const selectedRows = preview?.rows.filter(t=>selected.has(t.id)) || [];
   const flagged = selectedRows.some(t=>t.duplicate);
@@ -87,7 +90,7 @@ export default function BatchAccount({ rows, accounts, save, embedded = false })
         <p>Solo movimientos sin cuenta. Se excluyen transferencias, filas sin importe y movimientos vinculados al banco; estos últimos se corrigen individualmente.</p>
         {excluded.map(t=><p className="hint" key={t.id}>#{t.id} {t.name} · {money(t.amount,{digits:2})} · Excluido</p>)}
         <div className="rev-bulk">
-          <select className="edit" aria-label="Cuenta del grupo" value={id} disabled={busy} onChange={e=>setId(e.target.value)}><option value="">Elegir cuenta para el grupo</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <select className="edit" aria-label="Cuenta del grupo" value={id} disabled={busy} onChange={e=>setId(e.target.value)}><option value="">Elegir cuenta para el grupo</option>{accounts.filter(a=>accountIdentity.get(a.id)===a).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
           <button type="button" className="ghost" disabled={busy||!account||!eligible.length} onClick={review}>Revisar grupo ({eligible.length})</button>
         </div>
       </>}
