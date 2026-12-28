@@ -480,6 +480,28 @@ try {
       console.log("PASS canonical account alias trace remains provisional",width,ruta);
     }finally{await cx.close();}
   }
+  // A typed numerical alias can make both edit targets ambiguous even
+  // though the registered read-only traces remain useful.
+  for(const width of [320,390,430]){
+    const model=hogar();
+    model.accounts.push({...model.accounts[0],id:"01",name:"Cuenta alias QA",openingBalance:10,sortOrder:4});
+    const {cx,p,errores,modelo}=await abrir("/cuentas",{full:width===390?"patrimonial":"actual",width,model});
+    try{
+      const before=await modelo(),canonical=p.locator("#cuenta-1"),alias=p.locator("#cuenta-01"),valid=p.locator("#cuenta-2");
+      await canonical.waitFor();
+      for(const row of [canonical,alias]){
+        assert.match(await row.innerText(),/Identidad de cuenta por confirmar/i);
+        assert.equal(await row.locator("input,select").count(),0,"ambiguous account cannot be edited");
+        assert.equal(await row.getByRole("button",{name:/Quitar/}).isEnabled(),false);
+      }
+      assert.ok(await canonical.locator(".cifra-traza").isVisible(),"read-only registered trace remains available");
+      assert.ok(await valid.locator("input,select").count()>0);
+      assert.equal(await valid.getByRole("button",{name:/Quitar/}).isEnabled(),true);
+      assert.equal(await modelo(),before);assert.deepEqual(errores,[]);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      console.log("PASS canonical account alias cannot target inline edits",width);
+    }finally{await cx.close();}
+  }
   console.log("PASS saldos y presupuesto dicen de dónde salen");
 } finally {
   await browser.close();
