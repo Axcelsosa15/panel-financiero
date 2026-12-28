@@ -5,7 +5,7 @@ import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import { api } from "../api";
 import { money, cuenta, fecha, mesLegible } from "../format";
-import { accountActivity, accountTotals, balanceHoy, accountAmount, parseAmount, transferProblem, transferMonthForDate, transfersTotal } from "../cuentasStats";
+import { accountActivity, accountTotals, balanceHoy, accountAmount, parseAmount, transferProblem, transferMonthForDate, transfersTotal, selectedTransferAccount } from "../cuentasStats";
 import { accountWidgets } from "../accountWidgets.js";
 import { CashWidget, DistributionWidget, ActivityWidget, QualityWidget } from "./AccountWidgets.jsx";
 import AccountActivityDetails from "./AccountActivityDetails.jsx";
@@ -80,7 +80,7 @@ export default function Cuentas({ state, save }) {
   const showIssue = accounts.length < 2 || fromId || toId || amount;
   const fieldIssue = field => Boolean(showIssue && problem?.field===field);
   const fieldDescription = field => fieldIssue(field) ? transferIssueId : undefined;
-  const selectedTransferAccounts = [["Origen",fromId],["Destino",toId]].map(([label,id])=>({label,account:accounts.find(a=>String(a.id)===id)})).filter(row=>row.account);
+  const selectedTransferAccounts = [["Origen",fromId],["Destino",toId]].map(([label,id])=>({label,account:selectedTransferAccount(accounts,id)})).filter(row=>row.account);
   const accountDescription = field => [fieldDescription(field),selectedTransferAccounts.length?transferBalanceId:null].filter(Boolean).join(" ")||undefined;
 
   const openingParsed = accountAmount(opening);
@@ -99,7 +99,8 @@ export default function Cuentas({ state, save }) {
   }, [state.plans?.rows]);
   const planHref = plan => (plan.dueDate || plan.paid || plan.section === "ingreso" ? "#/metas#plan-" : "#/metas/ideas#plan-") + plan.id;
   const monthLabel = Object.fromEntries(months.map((month) => [month.id, month.label]));
-  const transferRows = useMemo(()=>[...transfers].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))),[transfers]);
+  const transferRows = transfers;
+  const hasConfirmedTransfer=transferRows.some(t=>t.complete);
   const change = totals.liquid - totals.liquidOpening;
 
   return (
@@ -452,35 +453,38 @@ export default function Cuentas({ state, save }) {
             </thead>
             <tbody>
               {transferRows.map((transfer) => (
-                <tr key={transfer.groupId}>
+                <tr key={transfer.key}>
                   <td data-label="Fecha">{fecha(transfer.date)}</td>
                   <td className="muted" data-label="Mes">{monthLabel[transfer.monthId] || "—"}</td>
                   <td data-label="Desde">{transfer.fromName}</td>
                   <td data-label="Hacia">{transfer.toName}</td>
-                  <td className="num" data-label="Monto">{money(transfer.amount)}</td>
+                  <td className="num" data-label="Monto">{transfer.complete?money(transfer.amount):"Monto por confirmar"}</td>
                   <td className="muted" data-label="Notas">{transfer.notes || ""}</td>
                   <td data-label="">
-                    <button
+                    {transfer.deletable?<button
                       className="danger"
                       type="button"
                       onClick={() => {
-                        if (window.confirm(`¿Quitar la transferencia de ${money(transfer.amount)} de ${transfer.fromName} a ${transfer.toName}? Se borran los dos lados y los saldos vuelven a como estaban.`)) {
+                        if (window.confirm(transfer.complete?`¿Quitar la transferencia de ${money(transfer.amount)} de ${transfer.fromName} a ${transfer.toName}? Se borran los dos lados y los saldos vuelven a como estaban.`:"¿Quitar los dos movimientos de esta transferencia? Sus importes, fechas o cuentas necesitan revisión; ambos registros se borrarán.")) {
                           save(() => api.deleteTransfer(transfer.groupId));
                         }
                       }}
                     >
                       Quitar
-                    </button>
+                    </button>:<>
+                      <span>Identidad por confirmar</span><br />
+                      <a className="button ghost" href="#/mapa-bancario">Revisar en mapa bancario</a>
+                    </>}
                   </td>
                 </tr>
               ))}
               {transferRows.length > 1 ? (
                 <tr className="table-total">
-                  <td data-label="Total">Total</td>
+                  <td data-label="Total">{!hasConfirmedTransfer?"Sin importes confirmados":transferRows.some(t=>!t.complete)?"Subtotal confirmado":"Total"}</td>
                   <td data-label="">{cuenta(transferRows.length, "transferencia", "transferencias")}</td>
                   <td data-label=""></td>
                   <td data-label=""></td>
-                  <td className="num" data-label="Monto">{money(transfersTotal(transferRows))}</td>
+                  <td className="num" data-label="Monto">{hasConfirmedTransfer?money(transfersTotal(transferRows)):"—"}</td>
                   <td data-label=""></td>
                   <td data-label=""></td>
                 </tr>
