@@ -89,6 +89,9 @@ try {
   assert.match(html, /id="respaldos"/);
   assert.match(html, /id="importar"/);
   assert.match(html, /id="almacen-navegador"/);
+  assert.match(html, /tus-datos-almacen-estado/);
+  assert.match(html, /tus-datos-almacen-uso/);
+  assert.match(html, /tus-datos-almacen-accion/);
   assert.match(html, /class="tus-datos"/);
   assert.doesNotMatch(html, /Empezar de cero/, "sin resetHref no hay enlace de reinicio (Ajustes ya tiene la zona)");
   ok("Tus datos muestra descargar, respaldos e importar");

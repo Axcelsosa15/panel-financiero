@@ -44,6 +44,7 @@ import {
 import {
   formatStorageBytes,
   readStorageStatus,
+  rememberedStorageStatus,
   requestPersistentStorage,
   storageStatusCopy,
 } from "../src/persistentStorage.js";
@@ -560,6 +561,21 @@ checkAsync("si persist() o estimate() lanzan, se informa y no se rompe", async (
   assert.equal(status.persisted, null);
   assert.equal(status.usage, null);
   assert.equal(status.quota, null);
+});
+
+checkAsync("la última lectura real se recuerda para no encoger Tus datos al remontar", async () => {
+  const manager = fakeManager({
+    persist: false,
+    persisted: false,
+    estimate: { usage: 73728, quota: 10 * 1024 * 1024 * 1024 },
+  });
+  const fake = await readStorageStatus({ manager });
+  assert.equal(fake.persisted, false);
+  const before = rememberedStorageStatus();
+  const live = await readStorageStatus();
+  assert.equal(rememberedStorageStatus(), live);
+  assert.notEqual(rememberedStorageStatus(), fake);
+  if (before) assert.equal(typeof before.supported, "boolean");
 });
 
 check("el hogar activo sigue en la clave de localStorage (ADR-001)", () => {

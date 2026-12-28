@@ -27,6 +27,11 @@
 .tus-datos-almacen { margin: 12px 0 16px; }
 .tus-datos-almacen h2 { margin: 0 0 6px; font-size: 1.05rem; }
 .tus-datos-almacen .hint { margin: 0 0 6px; }
+/* El texto de consulta es más corto que el de concesión o rechazo. Sin
+   reserva, al volver a Ajustes el bloque crece y mueve la lectura. */
+.tus-datos-almacen-estado { min-height: 4.6em; }
+.tus-datos-almacen-uso { min-height: 1.4em; }
+.tus-datos-almacen-accion { min-height: 44px; }
 
 /* Toques ≥44px, igual que en Guía. Doble clase para ganar a styles.css. */
 .tower .tus-datos button,

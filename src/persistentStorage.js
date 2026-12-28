@@ -47,6 +47,20 @@ const emptyStatus = () => ({
   quota: null,
 });
 
+/** Última lectura real del navegador. Evita que Tus datos encoja al remontar. */
+let rememberedStatus = null;
+
+export function rememberedStorageStatus() {
+  return rememberedStatus;
+}
+
+function rememberStatus(status, manager) {
+  if (manager === undefined && status && typeof status === "object") {
+    rememberedStatus = status;
+  }
+  return status;
+}
+
 /**
  * Pide almacenamiento persistente. Nunca lanza: un rechazo deja granted en false.
  * @param {{ manager?: { persist?: Function, persisted?: Function, estimate?: Function } | null }} [options]
@@ -68,7 +82,7 @@ export async function requestPersistentStorage({ manager } = {}) {
  */
 export async function readStorageStatus({ manager } = {}) {
   const storage = getStorageManager(manager);
-  if (!storage) return emptyStatus();
+  if (!storage) return rememberStatus(emptyStatus(), manager);
 
   const canPersist = typeof storage.persist === "function";
   const canPersisted = typeof storage.persisted === "function";
@@ -81,7 +95,7 @@ export async function readStorageStatus({ manager } = {}) {
     usage: null,
     quota: null,
   };
-  if (!status.supported) return emptyStatus();
+  if (!status.supported) return rememberStatus(emptyStatus(), manager);
 
   if (canPersisted) {
     try {
@@ -104,7 +118,7 @@ export async function readStorageStatus({ manager } = {}) {
     }
   }
 
-  return status;
+  return rememberStatus(status, manager);
 }
 
 /**

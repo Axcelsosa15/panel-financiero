@@ -5,7 +5,7 @@ import { downloadHouseholdJson } from "./downloadBackup";
 import useSyncStatus from "./sync/useSyncStatus.js";
 import { amPm, cuenta } from "./format";
 import { cloudOnFor, destructiveConfirm, importBlocker } from "./ayudaStats";
-import { storageStatusCopy } from "./persistentStorage.js";
+import { rememberedStorageStatus, storageStatusCopy } from "./persistentStorage.js";
 import { useSubmitLock } from "./useSubmitLock.js";
 import { useDraftGuard } from "./draftGuard.js";
 import "./tusDatos.css";
@@ -71,7 +71,7 @@ export default function TusDatos({ state, save, resetHref = "" }) {
   const [copies, setCopies] = useState([]);
   const [inspection, setInspection] = useState(null);
   const [fileName, setFileName] = useState("");
-  const [storageStatus, setStorageStatus] = useState(null);
+  const [storageStatus, setStorageStatus] = useState(() => rememberedStorageStatus());
   const [storageNote, setStorageNote] = useState("");
   const [storageBusy, setStorageBusy] = useState(false);
   // These operations all replace or discard the same recovery copy. Lock
@@ -190,12 +190,10 @@ export default function TusDatos({ state, save, resetHref = "" }) {
       </p>
       <section className="tus-datos-almacen" aria-labelledby="almacen-navegador">
         <h2 id="almacen-navegador">Almacenamiento de este navegador</h2>
-        <p className="hint" role="status">{storageCopy.persist}</p>
-        {storageCopy.usage ? (
-          <p className="hint">{storageCopy.usage}</p>
-        ) : null}
-        {storageStatus?.canPersist && storageStatus.persisted !== true ? (
-          <div className="gap">
+        <p className="hint tus-datos-almacen-estado" role="status">{storageCopy.persist}</p>
+        <p className="hint tus-datos-almacen-uso">{storageCopy.usage || (storageStatus ? "\u00a0" : "Consultando el espacio usado…")}</p>
+        <div className="gap tus-datos-almacen-accion">
+          {storageStatus?.canPersist && storageStatus.persisted !== true ? (
             <button
               type="button"
               className="button ghost"
@@ -223,8 +221,8 @@ export default function TusDatos({ state, save, resetHref = "" }) {
             >
               Pedir almacenamiento persistente
             </button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
         {storageNote ? <p className="hint" role="status">{storageNote}</p> : null}
       </section>
       <div className="gap">
