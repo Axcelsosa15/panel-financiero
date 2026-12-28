@@ -10,7 +10,7 @@ import { trazaPresupuesto, trazaPresupuestoSemana } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
-import { incomeOutsidePlanNote, planShortNote, unplannedNote, weekStatus } from "../presupuestoStats";
+import { incomeOutsidePlanNote, planShortNote, unplannedNote, weekStatus, weeklySpendNote } from "../presupuestoStats";
 import PresupuestoAvisos from "../PresupuestoAvisos";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -49,6 +49,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
   const remaining = plannedSpend - actualSpend;
   const over = remaining < 0;
   const unplanned = selectedWeek == null ? unplannedNote(state.budgetUnplanned) : null;
+  const weeklySpend = weeklySpendNote(state, selectedWeek, actualSpend);
   const planShort = planShortNote(plannedIncome, plannedSpend);
   const vista = selectedWeek == null ? "Mes" : `Semana ${selectedWeek}`;
 
@@ -62,23 +63,25 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
       {volver ? <a className="s-link s-legacy-back" href={hrefOf("/plan/presupuesto")}>← Volver a Presupuesto</a> : null}
 
       <section className={`s-hero${over ? " is-over" : ""}`} aria-label="Indicadores de presupuesto">
-        <p className="s-eyebrow">Te queda · {vista} · {active?.label ? mesLegible(active.label) : "Sin mes"}</p>
+        <p className="s-eyebrow">Margen del plan · {vista} · {active?.label ? mesLegible(active.label) : "Sin mes"}</p>
         <p className="s-hero-number">{active ? <CifraTraza traza={() => selectedWeek == null ? trazaPresupuesto(state) : trazaPresupuestoSemana(state, selectedWeek)} nombre={selectedWeek == null ? "tu presupuesto del mes" : `tu margen de la semana ${selectedWeek}`}>{money(remaining)}</CifraTraza> : money(remaining)}</p>
         <p className="s-hero-foot">{over ? "Sobre presupuesto" : "Dentro del plan"}</p>
         <dl className="s-cheque-lines">
           <div><dt>Ingreso plan</dt><dd>{money(plannedIncome)}</dd></div>
           <div><dt>Recibido</dt><dd>{money(actualIncome)}</dd></div>
           <div><dt>Gasto plan</dt><dd>{money(plannedSpend)}</dd></div>
-          <div><dt>Gastado</dt><dd>{money(actualSpend)}</dd></div>
+          <div><dt>{selectedWeek == null ? "Gastado" : "En límites semanales"}</dt><dd>{money(actualSpend)}</dd></div>
         </dl>
         <ul className="s-budget-chips" aria-label="Estado del presupuesto">
           <li className={over ? "is-warn" : "is-ok"}>{over ? "Sobre plan" : "Dentro del plan"}</li>
           <li>{selectedWeek == null ? "Mes completo" : `Semana ${selectedWeek}`}</li>
           <li>Ingreso real {money(actualIncome)}</li>
         </ul>
+        {weeklySpend ? <p className="s-hero-foot">{weeklySpend}</p> : null}
         {incomeOutside ? <p className="s-hero-foot">{incomeOutside}</p> : null}
         {planShort ? <p className="s-hero-foot">{planShort}.</p> : null}
         {unplanned ? <p className="s-hero-foot">{unplanned}</p> : null}
+        <p className="s-hero-foot">Este margen no es saldo bancario. <a className="s-link" href={hrefOf("/plan/cheque")}>Ver dinero disponible hasta el cobro</a></p>
       </section>
 
       <nav className="s-budget-weeks" aria-label="Semanas del presupuesto">

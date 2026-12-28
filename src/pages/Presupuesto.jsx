@@ -13,7 +13,7 @@ import { trazaPresupuesto, trazaPresupuestoSemana } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
-import { incomeOutsidePlanNote, biggestOverrun, linesTotals, planShortNote, unplannedNote, weekStatus } from "../presupuestoStats";
+import { incomeOutsidePlanNote, biggestOverrun, linesTotals, planShortNote, unplannedNote, weekStatus, weeklySpendNote } from "../presupuestoStats";
 import PresupuestoAvisos from "../PresupuestoAvisos";
 import "./presupuesto.css";
 
@@ -58,6 +58,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
   const planShort = planShortNote(plannedIncome, plannedSpend);
   const incomeMeta = planShort || `Recibido ${money(actualIncome)} · sobran ${money(planGap)} en el plan`;
   const unplanned = selectedWeek == null ? unplannedNote(state.budgetUnplanned) : null;
+  const weeklySpend = weeklySpendNote(state, selectedWeek, actualSpend);
   const worst = biggestOverrun(weekBucket.groups);
   const GROUP_TITLES = Object.fromEntries(GROUPS.map(([id, title]) => [id, title]));
 
@@ -117,10 +118,10 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
         <article className="ops-cell">
           <div className="ops-label">Gasto planeado</div>
           <div className="ops-value">{money(plannedSpend)}</div>
-          <div className="ops-meta">Gastado {money(actualSpend)}{usedShare == null ? "" : ` · ${pct(usedShare, 0)} del plan`}</div>
+          <div className="ops-meta">{selectedWeek == null ? "Gastado" : "En límites semanales"} {money(actualSpend)}{usedShare == null ? "" : ` · ${pct(usedShare, 0)} del plan`}</div>
         </article>
         <article className={`ops-cell ${over ? "ops-warn" : "ops-good"}`}>
-          <div className="ops-label">{over ? "Te pasaste" : "Queda por gastar"}</div>
+          <div className="ops-label">{over ? "Exceso del plan" : "Margen del plan"}</div>
           <div className="ops-value">{active ? <CifraTraza traza={() => selectedWeek == null ? trazaPresupuesto(state) : trazaPresupuestoSemana(state, selectedWeek)} nombre={selectedWeek == null ? "tu presupuesto del mes" : `tu margen de la semana ${selectedWeek}`}>{money(Math.abs(remaining))}</CifraTraza> : money(Math.abs(remaining))}</div>
           <div className="ops-meta">{plannedSpend === 0 ? "Sin gastos planeados todavía" : over ? "Gastaste más de lo planeado" : "Dentro del plan"}</div>
         </article>
@@ -148,7 +149,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
         <span className="traffic-chip">Ingreso recibido {money(actualIncome)}</span>
         {planShort ? <span className="traffic-chip traffic-warn">El plan no está cubierto por el ingreso</span> : null}
       </section>
-      {incomeOutside || unplanned ? <ul className="budget-notes">{incomeOutside ? <li>{incomeOutside}</li> : null}{unplanned ? <li>{unplanned}</li> : null}</ul> : null}
+      <ul className="budget-notes">{weeklySpend ? <li>{weeklySpend}</li> : null}{incomeOutside ? <li>{incomeOutside}</li> : null}{unplanned ? <li>{unplanned}</li> : null}<li>Este margen no es saldo bancario. <a href={inFrame ? "#/plan/cheque" : "#/cheque"}>Ver dinero disponible hasta el cobro</a></li></ul>
 
         </WorkspacePanel>
       {GROUPS.map(([group, title, note]) => {

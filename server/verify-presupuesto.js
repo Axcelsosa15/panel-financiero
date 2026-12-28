@@ -1,7 +1,7 @@
 /** Pruebas de src/presupuestoStats.js (página Presupuesto). */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { linesTotals, missingDueDay, weeklyLinesOf, biggestOverrun, weekStatus } from "../src/presupuestoStats.js";
+import { linesTotals, missingDueDay, weeklyLinesOf, biggestOverrun, weekStatus, weeklySpendNote } from "../src/presupuestoStats.js";
 
 let t = linesTotals([
   { monthlyAmount: 100, spent: 40 },
@@ -51,4 +51,12 @@ assert.match(simpleCss, /\.s-budget-full \.s-eyebrow \{[\s\S]*?font-size:\s*0\.8
 assert.match(simpleCss, /\.s-budget-full \.s-budget-weeks \.s-seg a \{[\s\S]*?min-height:\s*44px/, "las semanas de Límites por semana deben poder tocarse (44px)");
 assert.match(simpleCss, /\.s-budget-full \.s-budget-table th,[\s\S]*?font-size:\s*0\.8rem/, "los encabezados de Límites por semana deben leerse (0.8rem)");
 
+const ledgerState = {activeMonth:{id:2},ledger:[
+  {month:{id:1},weeks:[{week:1,variable:999}]},
+  {month:{id:2},weeks:[{week:1,fijo:3.03,variable:25.03,ahorro:0.01,deuda:0,ingreso:300.01}]},
+]};
+assert.equal(weeklySpendNote(ledgerState,1,20.01),"Gasto real semana 1: $28.07. Fuera de sus límites: $8.06.");
+assert.equal(weeklySpendNote(ledgerState,1,28.07),"Gasto real semana 1: $28.07. Fuera de sus límites: $0.");
+assert.equal(weeklySpendNote(ledgerState,2,0),null);
+assert.equal(weeklySpendNote(ledgerState,null,0),null);
 console.log("PASS presupuesto");
