@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { bankProtected } from "./batch.js";
+import { bankProtected, batchAccountEligible, batchIdentityIndex } from "./batch.js";
 import { useDraftGuard } from "./draftGuard.js";
 import { makeAssignmentPreview, verifyAssignmentPreview, verifyAssignmentUndo } from "./reconciliationBatch.js";
 import AssignmentReview from "./AssignmentReview.jsx";
@@ -84,13 +84,16 @@ export function Review({state, anchor, save, showClear = false}) {
     </div>;
   }
   const accounts = state.accounts.rows;
-  const eligibleBulk = withoutAccount.filter(t => t.accountId == null && !bankProtected(t));
+  const rowIdentity = batchIdentityIndex(findings.rows), accountIdentity = batchIdentityIndex(accounts);
+  const eligibleBulk = withoutAccount.filter(t => t.accountId == null && rowIdentity.get(t.id)===t && batchAccountEligible(t));
+  const availableAccounts = accounts.filter(a=>accountIdentity.get(a.id)===a);
+  const chosenAccount=accountIdentity.get(Number(bulkAccount));
   const selectedRows = bulkPreview?.rows.filter(t=>bulkSelected.has(t.id)) || [];
   const flaggedRows = selectedRows.filter(t=>t.duplicate);
   const nameOf = id => findings.accounts.get(id)?.name || (id == null ? "Sin cuenta" : "Cuenta no disponible");
 
   function openBulkPreview() {
-    const account = accounts.find(a => String(a.id) === bulkAccount);
+    const account = chosenAccount;
     if (!save || pending !== null || !account || !eligibleBulk.length) return;
     const preview = makeAssignmentPreview(reconciliationFindings(state),account);
     setBulkPreview(preview);
@@ -297,9 +300,9 @@ export function Review({state, anchor, save, showClear = false}) {
       {anchor === "sin-cuenta" && withoutAccount.some(bankProtected) && <p className="hint">Los movimientos vinculados al banco tienen una referencia propia. Revísalos y corrígelos individualmente.</p>}
       {anchor === "sin-cuenta" && save && (eligibleBulk.length > 1 || bulkPreview || bulkUndo || bulkFeedback) && <section className="rev-batch" aria-label="Asignar cuenta en grupo">
         {bulkUndo && <button type="button" className="ghost" disabled={pending !== null || Boolean(bulkPreview)} onClick={undoBulk}>Deshacer asignación del grupo ({bulkUndo.length})</button>}
-        {!bulkPreview && eligibleBulk.length > 1 && accounts.length > 0 && <div className="rev-bulk">
-          <select className="edit" aria-label="Cuenta para todos" value={bulkAccount} disabled={pending !== null} onChange={e=>setBulkAccount(e.target.value)}><option value="">Elegir cuenta para el grupo</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
-          <button type="button" className="ghost" disabled={!bulkAccount || pending !== null} onClick={openBulkPreview}>Revisar grupo ({eligibleBulk.length})</button>
+        {!bulkPreview && eligibleBulk.length > 1 && availableAccounts.length > 0 && <div className="rev-bulk">
+          <select className="edit" aria-label="Cuenta para todos" value={bulkAccount} disabled={pending !== null} onChange={e=>setBulkAccount(e.target.value)}><option value="">Elegir cuenta para el grupo</option>{availableAccounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <button type="button" className="ghost" disabled={!chosenAccount || pending !== null} onClick={openBulkPreview}>Revisar grupo ({eligibleBulk.length})</button>
         </div>}
         {withoutAccount.some(t=>t.accountId!=null) && <p className="hint">Los movimientos con una referencia de cuenta inválida deben corregirse por separado.</p>}
         {bulkPreview && <AssignmentReview preview={bulkPreview} selected={bulkSelected} acknowledged={bulkAcknowledged}
