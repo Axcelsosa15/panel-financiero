@@ -179,4 +179,28 @@ try{
    console.log("PASS immutable account identity provisional with raw dollars preserved",width);
   }finally{await cx.close();}
  }
+ // Two distinct numeric plan records with the same immutable identity
+ // do not certify an amount; independent same-value pennies stay distinct.
+ for(const width of [320,390,430]){
+  const m=fixture(),op="000000000000000000000000000000a1";m.txns=[];
+  m.plans=[
+   {id:61,creationId:op,name:"Previsto repetido A QA",section:"variable",amount:7.25,dueDate:"2026-12-26",accountId:2,saved:0,sortOrder:1},
+   {id:62,creationId:op,name:"Previsto repetido B QA",section:"variable",amount:7.25,dueDate:"2026-12-27",accountId:2,saved:0,sortOrder:2},
+   {id:63,creationId:"000000000000000000000000000000a2",name:"Centavo independiente A QA",section:"variable",amount:.01,dueDate:"2026-12-26",accountId:2,saved:0,sortOrder:3},
+   {id:64,creationId:"000000000000000000000000000000a3",name:"Centavo independiente B QA",section:"variable",amount:.01,dueDate:"2026-12-27",accountId:2,saved:0,sortOrder:4}
+  ];
+  const c=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await c.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+   await p.addInitScript(({key,m})=>{localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));},{key,m});
+   await p.goto(root+"#/cuentas");const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   await detail.getByLabel("Filtrar actividad por cuenta").selectOption("2");await detail.getByRole("button",{name:"Próximos 14 días"}).click();
+   const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+   for(const label of ["Previsto repetido A QA","Previsto repetido B QA"]){const item=list.getByRole("listitem").filter({hasText:label});await item.waitFor();assert.match(await item.innerText(),/Por confirmar/);assert.equal(await item.locator("a").getAttribute("href"),"#/metas");}
+   const more=detail.getByRole("button",{name:"Ver 1 más",exact:true});if(await more.count())await more.click();
+   for(const [id,label] of [[63,"Centavo independiente A QA"],[64,"Centavo independiente B QA"]]){const item=list.getByRole("listitem").filter({hasText:label});await item.waitFor();assert.match(await item.innerText(),/\$0\.01/);assert.equal(await item.locator("a").getAttribute("href"),"#/metas#plan-"+id);}
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS planned immutable identity unknown and two independent pennies",width);
+  }finally{await c.close();}
+ }
 }finally{await b.close();}

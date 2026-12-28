@@ -198,3 +198,28 @@ console.log("PASS account activity details: 7/14 days across year, account filte
  const transfer=r.rows.find(x=>x.source==="transfer"&&x.entityId===1);
  assert.equal(transfer.date,"2027-01-01");assert.equal(transfer.href,"#/cuentas#transferencia","no link to an unrelated period when the in-window leg is ambiguous");
 }
+
+// A paid or pending record with the same immutable operation identity
+// makes the other record uncertain even when their numeric IDs differ.
+{
+ const broken=structuredClone(state),op="000000000000000000000000000000a1";
+ const prior={id:601,creationId:op,name:"Antiguo QA",section:"variable",amount:7.25,dueDate:"2027-01-04",accountId:1,paid:true};
+ const pending={id:602,creationId:op.toUpperCase(),name:"Previsto identidad QA",section:"variable",amount:7.25,dueDate:"2027-01-05",accountId:1};
+ const clean={id:603,creationId:"000000000000000000000000000000a2",name:"Previsto independiente QA",section:"variable",amount:.01,dueDate:"2027-01-05",accountId:1};
+ broken.plans.rows.push(prior,pending,clean);
+ broken.plans.pending.push(pending,clean);
+ const r=accountActivityDetails(broken,{accountId:1,period:"future"});
+ const ambiguous=r.rows.find(x=>x.entityId===602),independent=r.rows.find(x=>x.entityId===603);
+ assert.equal(ambiguous.amount,null);assert.equal(ambiguous.href,"#/metas");
+ assert.equal(independent.amount,.01);assert.equal(independent.href,"#/metas#plan-603");
+ assert.equal(r.provisional,true);
+}
+
+{
+ const broken=structuredClone(state);
+ const pending={id:701,name:"Plan numérico QA",section:"variable",amount:5.01,dueDate:"2027-01-05",accountId:1};
+ broken.plans.pending.push(pending);broken.plans.rows.push({...pending,id:"0701"});
+ const row=accountActivityDetails(broken,{accountId:1,period:"future"}).rows.find(x=>x.entityId===701);
+ assert.equal(row.amount,null);assert.equal(row.href,"#/metas");
+ console.log("PASS immutable plan and cross-view alias evidence distinct, no ambiguous edit");
+}

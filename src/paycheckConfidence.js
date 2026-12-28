@@ -6,6 +6,7 @@ import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.
 import { validDate, shiftDay } from "./financialMap.js";
 import { isTransfer, FLOW_SECTIONS } from "../server/ledgerRules.js";
 import { AMOUNT_MAX } from "../server/fieldParsers.js";
+import { planIdentityEvidence } from "./planIdentityEvidence.js";
 
 const liquidKind=row=>["banco","efectivo"].includes(row?.kind);
 const meaningful=t=>t&&(t.name||t.notes||t.amount!=null&&t.amount!=="");
@@ -30,5 +31,9 @@ export function paycheckCashConfidence(state) {
     if(amount==null||amount<0||amount>AMOUNT_MAX*100)target.add("Importes de movimientos por confirmar");
     if(!dated)target.add("Fechas de movimientos por confirmar");
   }
+  const ambiguousPlan=planIdentityEvidence(state);
+  const futurePlans=Array.isArray(state?.plans?.pending)?state.plans.pending:state?.plans?.rows||[];
+  if(futurePlans.some(row=>row&&!row.paid&&row.paidTxnId==null&&FLOW_SECTIONS.has(row.section)&&
+    (!limit||!validDate(row.dueDate)||row.dueDate<=limit)&&ambiguousPlan(row)))projectionReasons.add("Identidades de previstos por confirmar");
   return {provisional:reasons.size>0,reasons:[...reasons],projectionProvisional:projectionReasons.size>0,projectionReasons:[...projectionReasons]};
 }

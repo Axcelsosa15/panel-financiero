@@ -473,6 +473,10 @@ function blankModel(over = {}) {
  assert.equal(paycheckDefaults(future).cash,"100");
  assert.equal(confidence.provisional,false);assert.equal(confidence.projectionProvisional,true);
  console.log("PASS paycheck evidence: current cash and future projection separate, exact cents unchanged");
+ const noTxns={...future,ledger:[],plans:{rows:[{id:11,creationId:op,paid:true,section:"variable",dueDate:"2026-12-17"},{id:12,creationId:op,paid:false,section:"variable",amount:7.25,dueDate:"2026-12-20"}],pending:[{id:12,creationId:op,paid:false,section:"variable",amount:7.25,dueDate:"2026-12-20"}]}};
+ const plans=paycheckCashConfidence(noTxns);assert.equal(plans.provisional,false);assert.equal(plans.projectionProvisional,true);
+ assert.match(plans.projectionReasons.join(" "),/Identidades de previstos/);
+
 }
 const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
