@@ -2,6 +2,8 @@
 import { isTransfer, isCardAccount } from "./ledgerRules.js";
 import { centsOf, num, isBlank, sumCents } from "./financePrimitives.js";
 import { propCashEvidence } from "../src/propFirmsStats.js";
+import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair } from "../src/transferEvidence.js";
+import { validDate } from "../src/financialMap.js";
 
 const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
@@ -261,33 +263,23 @@ export function buildPropFirms(model,today=null) {
   };
 }
 
-export function buildTransfers(txns, accounts) {
-  const byId = new Map((accounts || []).map((account) => [account.id, account.name]));
-  const groups = new Map();
-  for (const txn of txns) {
-    if (!isTransfer(txn) || txn.transferGroupId == null) continue;
-    const group = groups.get(txn.transferGroupId) || { groupId: txn.transferGroupId, legs: [] };
-    group.legs.push(txn);
-    groups.set(txn.transferGroupId, group);
-  }
-  return [...groups.values()]
-    .map((group) => {
-      const out = group.legs.find((leg) => leg.transferLeg === "out");
-      const inn = group.legs.find((leg) => leg.transferLeg === "in");
-      return {
-        groupId: group.groupId,
-        amount: out?.amount ?? inn?.amount ?? null,
-        date: out?.date || inn?.date || null,
-        monthId: out?.monthId ?? inn?.monthId ?? null,
-        week: out?.week ?? inn?.week ?? null,
-        notes: out?.notes || inn?.notes || null,
-        fromAccountId: out?.accountId ?? null,
-        toAccountId: inn?.accountId ?? null,
-        fromName: out?.accountId != null ? byId.get(out.accountId) || "—" : "—",
-        toName: inn?.accountId != null ? byId.get(inn.accountId) || "—" : "—",
-        outId: out?.id ?? null,
-        inId: inn?.id ?? null,
-      };
-    })
-    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || b.groupId - a.groupId);
+/** History must not trust the first pair of a malformed group. A safe removal
+ * requires an unambiguous two-leg identity, independently of whether the
+ * amount/date/account evidence is complete. No writing or repairing here. */
+export function buildTransfers(txns,accounts) {
+  accounts=accounts||[];
+  const lookup=transferEvidenceLookups(accounts,txns),groups=transferEvidenceGroups(txns,isTransfer);
+  const validId=id=>Number.isSafeInteger(id)&&id>0;
+  const accountName=txn=>{const row=lookup.accountFor(txn);return validId(row?.id)?row.name:"—";};
+  return [...groups].map(([key,legs])=>{
+    const out=legs.find(t=>t.transferLeg==="out"),inn=legs.find(t=>t.transferLeg==="in");
+    const id=out?.transferGroupId??inn?.transferGroupId??legs[0].transferGroupId??null;
+    const deletable=validId(id)&&legs.length===2&&out!=null&&inn!=null&&out.id!==inn.id&&
+      legs.every(t=>t.section==="transferencia"&&t.transferGroupId===id&&(t.transfer_group_id==null||t.transfer_group_id===id)&&validId(t.id)&&!lookup.duplicateTxn(t));
+    const pair=deletable?verifiedTransferPair(legs,{...lookup,validDate}):null;
+    const date=legs.find(t=>validDate(t.date))?.date??null;
+    return {key,groupId:id,complete:!!pair,deletable,amount:pair?pair.amount/100:null,date,monthId:out?.monthId??inn?.monthId??legs[0].monthId,
+      notes:out?.notes??inn?.notes??null,fromName:accountName(out),toName:accountName(inn),
+      week:out?.week??inn?.week??null,fromAccountId:out?.accountId??null,toAccountId:inn?.accountId??null,outId:out?.id??null,inId:inn?.id??null};
+  }).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))||b.key.localeCompare(a.key,undefined,{numeric:true}));
 }
