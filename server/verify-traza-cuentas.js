@@ -465,3 +465,15 @@ else console.log("PASS saldos y presupuesto se explican al centavo");
  assert.equal(JSON.stringify(state),before);
  console.log("PASS budget identity and date remain provisional with exact cents and no ambiguous edit");
 }
+
+{
+ const state=leer(base({budgetLines:[linea(1,"fijo","Renta QA",100.01,18,{week:1}),linea("01","variable","Comida QA",20.02,null,{week:2}),linea(2,"variable","Gas QA",30.03,null,{week:3})],txns:[]}));
+ const before=JSON.stringify(state);
+ for(const [t,value] of [[trazaPresupuesto(state),150.06],[traceModel.trazaPresupuestoSemana(state,1),100.01],[traceModel.trazaPresupuestoSemana(state,2),20.02]]){
+  cuadra(t,value,"budget identity aliases",true);assert.match(t.provisional.join(" "),/identidad/);
+  assert.ok(t.filas.flatMap(r=>r.hijos).some(h=>h.nota?.includes("Identidad por confirmar")&&h.href==null));
+ }
+ cuadra(traceModel.trazaPresupuestoSemana(state,3),30.03,"valid unrelated plan line");
+ assert.equal(JSON.stringify(state),before);
+ console.log("PASS ambiguous budget line retains cents and no direct edit link");
+}

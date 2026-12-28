@@ -10,7 +10,7 @@ import { trazaPresupuesto, trazaPresupuestoSemana } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
-import { incomeOutsidePlanNote, planShortNote, unplannedNote, weekStatus, weeklySpendNote, planPorConfirmar, planesPorConfirmar, movimientosPorConfirmar, lineaRealPorConfirmar } from "../presupuestoStats";
+import { incomeOutsidePlanNote, planShortNote, unplannedNote, weekStatus, weeklySpendNote, planPorConfirmar, movimientosPorConfirmar, lineaRealPorConfirmar, budgetLineEvidence } from "../presupuestoStats";
 import PresupuestoAvisos from "../PresupuestoAvisos";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -50,10 +50,15 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
   const over = remaining < 0;
   const unplanned = selectedWeek == null ? unplannedNote(state.budgetUnplanned) : null;
   const weeklySpend = weeklySpendNote(state, selectedWeek, actualSpend);
-  const planProvisional = planesPorConfirmar(state, selectedWeek);
-  const actualIncierto = movimientosPorConfirmar(state, selectedWeek);
+  const identityUncertain=budgetLineEvidence(state),inWeek=(row,week)=>week==null||Number(row.week)===week;
+  const uncertainPlan=allBudgetLines(state).filter(line=>planPorConfirmar(line)||identityUncertain(line));
+  const planProvisional=uncertainPlan.filter(line=>inWeek(line,selectedWeek)).length;
+  const planIdentity=uncertainPlan.some(line=>inWeek(line,selectedWeek)&&identityUncertain(line));
+  // Build global identity evidence once per render, not again for every tab.
+  const actualInciertoMes=movimientosPorConfirmar(state);
+  const actualIncierto=actualInciertoMes.filter(txn=>inWeek(txn,selectedWeek));
   const provisional = planProvisional > 0 || actualIncierto.length > 0;
-  const avisoProvisional = planProvisional && actualIncierto.length ? "Margen provisional · hay montos del plan y movimientos por confirmar"
+  const avisoProvisional = planIdentity ? "Margen provisional · hay líneas con identidad por confirmar" + (actualIncierto.length ? " y movimientos por confirmar" : "") : planProvisional && actualIncierto.length ? "Margen provisional · hay montos del plan y movimientos por confirmar"
     : planProvisional ? "Margen provisional · hay montos del plan por confirmar" : "Margen provisional · hay movimientos por confirmar";
   const planShort = planProvisional ? null : planShortNote(plannedIncome, plannedSpend);
   const vista = selectedWeek == null ? "Mes" : `Semana ${selectedWeek}`;
@@ -104,7 +109,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
               >
                 Semana {num}
                 {meta?.from ? <span className="s-muted"> · {fechaCorta(meta.from)}</span> : null}
-                {weekStatus(meta, movimientosPorConfirmar(state, num).length > 0) === "over" ? <span className="s-week-over"> · pasada</span> : null}
+                {weekStatus(meta, actualInciertoMes.some(txn=>inWeek(txn,num)) || uncertainPlan.some(line=>inWeek(line,num))) === "over" ? <span className="s-week-over"> · pasada</span> : null}
               </a>
             );
           })}
@@ -117,7 +122,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
       {GROUPS.map(([group, title, note]) => {
         const bucket = weekBucket.groups?.[group] || { lines: [], amount: 0, spent: 0, difference: 0 };
         const actualLabel = group === "ingreso" ? "recibido" : "gastado";
-        const groupProvisional = (bucket.lines || []).some(line => planPorConfirmar(line) || lineaRealPorConfirmar(line, actualIncierto));
+        const groupProvisional = (bucket.lines || []).some(line => planPorConfirmar(line) || identityUncertain(line) || lineaRealPorConfirmar(line, actualIncierto));
         return (
           <section key={group} className="s-card s-budget-group" aria-label={title}>
             <header className="s-card-head">
@@ -156,7 +161,8 @@ function Lines({ group, lines, week, state, save, actualIncierto = [] }) {
   const amountLabel = week == null ? "Monto" : `Semana ${week}`;
   const actualHeader = group === "ingreso" ? "Recibido" : "Gastado";
   const realIncierto = line => lineaRealPorConfirmar(line, actualIncierto);
-  const lineaIncierta = line => planPorConfirmar(line) || realIncierto(line);
+  const identityUncertain=budgetLineEvidence(state);
+  const lineaIncierta = line => planPorConfirmar(line) || identityUncertain(line) || realIncierto(line);
   const colSpan = group === "fijo" ? 8 : 7;
 
   return (
@@ -177,38 +183,40 @@ function Lines({ group, lines, week, state, save, actualIncierto = [] }) {
           </thead>
           <tbody>
             {lines.length === 0 ? <tr><td colSpan={colSpan} className="s-muted">Sin líneas en este periodo.</td></tr> : null}
-            {lines.map((line) => (
-              <tr key={line.id} id={`budget-line-${line.id}`}>
+            {lines.map((line,index) => {
+              const identity=identityUncertain(line);
+              return (
+              <tr key={identity?`ambiguous-${index}`:line.id} id={identity?undefined:`budget-line-${line.id}`} data-budget-identity-uncertain={identity?"":undefined}>
                 <td className="s-budget-name" data-label="Categoría">
-                  <Edit
+                  {identity ? <span>{line.name||"Sin categoría"}</span> : <Edit
                     label="Categoría"
                     list={`s-budget-${group}`}
                     value={line.name}
                     onSave={renameBudgetLine({ state, save, line, group, week })}
-                  />
+                  />}
                 </td>
-                <td data-label="Plan"><Edit kind="number" label={amountLabel} value={line.monthlyAmount} onSave={(value) => save(() => api.patchBudget(line.id, { monthlyAmount: value }))} /></td>
+                <td data-label="Plan">{identity?<span>{money(line.monthlyAmount)}</span>:<Edit kind="number" label={amountLabel} value={line.monthlyAmount} onSave={(value) => save(() => api.patchBudget(line.id, { monthlyAmount: value }))} />}</td>
                 {group === "fijo" ? (
                   <td className="s-budget-due" data-label="Día de pago">
-                    <Edit kind="number" label="Día de pago" value={line.dueDay} onSave={(value) => save(() => api.patchBudget(line.id, { dueDay: value }))} />
-                    <PlanButton item={line} source="fijo" today={state.today} save={save} />
+                    {identity?<span>{line.dueDay??"—"}</span>:<><Edit kind="number" label="Día de pago" value={line.dueDay} onSave={(value) => save(() => api.patchBudget(line.id, { dueDay: value }))} />
+                    <PlanButton item={line} source="fijo" today={state.today} save={save} /></>}
                   </td>
                 ) : null}
                 <td className="num" data-label={actualHeader}>{money(line.spent)}</td>
                 <td className="num" data-label="Diferencia">{lineaIncierta(line) || line.difference == null ? "—" : money(line.difference)}</td>
                 <td className="num" data-label="% del plan">{lineaIncierta(line) || line.used == null ? "—" : pct(line.used, 0)}</td>
                 <td data-label="Estado" className={lineaIncierta(line) ? "muted" : statusIsWarn(line.status) ? "is-warn" : statusIsOk(line.status) ? "is-ok" : ""}>
-                  {planPorConfirmar(line) ? "Monto por confirmar" : realIncierto(line) ? "Movimiento por confirmar" : statusText(line.status)}
+                  {identity ? "Identidad por confirmar" : planPorConfirmar(line) ? "Monto por confirmar" : realIncierto(line) ? "Movimiento por confirmar" : statusText(line.status)}
                 </td>
                 <td className="s-budget-remove">
-                  <button className="s-ghost" type="button" aria-label={`Quitar ${line.name}`} onClick={({ currentTarget }) => {
+                  <button className="s-ghost" type="button" disabled={identity} aria-label={`Quitar ${line.name}`} onClick={({ currentTarget }) => {
                     if (!window.confirm(`¿Quitar «${line.name || "línea sin nombre"}» del presupuesto? Los movimientos que ya anotaste no se borran.`)) return;
                     const restore = focoPresupuestoAlQuitar(currentTarget);
                     save(() => api.deleteBudget(line.id)).then(restore, () => {});
                   }}>Quitar</button>
                 </td>
               </tr>
-            ))}
+            );})}
           </tbody>
         </table>
       </div>

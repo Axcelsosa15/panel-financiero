@@ -4,7 +4,7 @@
 
 import { money } from "./format.js";
 import { sumCents as sumRegistro } from "../server/financePrimitives.js";
-import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
+import { exactTransferCents, transferEvidenceLookups, transferIdentityKey } from "./transferEvidence.js";
 import { validDate } from "./financialMap.js";
 import { isTransfer } from "../server/ledgerRules.js";
 
@@ -29,9 +29,20 @@ export function planPorConfirmar(line) {
   return !blank(amount) && (exactTransferCents(amount) == null || amount < 0);
 }
 
+/** A budget line can have exact cents but still have an unsafe edit target.
+ * Numeric aliases are grouped for uncertainty only, never for reassignment. */
+export function budgetLineEvidence(state) {
+  const counts=new Map();
+  for(const line of Object.values(state?.budget||{}).flatMap(group=>group?.lines||[])){
+    const key=transferIdentityKey(line?.id);counts.set(key,(counts.get(key)||0)+1);
+  }
+  return line=>!Number.isSafeInteger(line?.id)||line.id<=0||counts.get(transferIdentityKey(line.id))!==1;
+}
+
 export function planesPorConfirmar(state, week = null) {
+  const ambiguous=budgetLineEvidence(state);
   return Object.values(state?.budget || {}).flatMap(group => group?.lines || [])
-    .filter(line => (week == null || Number(line.week) === week) && planPorConfirmar(line)).length;
+    .filter(line => (week == null || Number(line.week) === week) && (planPorConfirmar(line)||ambiguous(line))).length;
 }
 
 /** Known cents are retained; a meaningful row without exact cents
