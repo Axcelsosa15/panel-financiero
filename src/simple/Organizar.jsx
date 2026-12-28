@@ -42,12 +42,13 @@ export default function Organizar({ tab, state, save }) {
 
 function Stats({ state }) {
   const summary = simpleSummary(state);
+  const tieneLimites = summary.budget > 0 && summary.hasMonth;
   // Margen de los límites, no dinero disponible en las cuentas.
   return (
     <div className="s-stats s-stats-main">
-      <div className={summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"}>
+      <div className={!tieneLimites ? "s-stat is-main" : summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"}>
         <span>Margen del plan</span>
-        <strong>{money(summary.left)}</strong>
+        <strong>{tieneLimites ? money(summary.left) : summary.hasMonth ? "Sin límites" : "Sin mes"}</strong>
         <small>No es saldo bancario. <a className="s-link s-budget-cheque-link" href={hrefOf("/plan/cheque")}>Ver dinero disponible hasta el cobro</a></small>
       </div>
       <div className="s-stat">
@@ -56,8 +57,8 @@ function Stats({ state }) {
       </div>
       <div className="s-stat">
         <span>Ya gastaste</span>
-        <strong>{summary.usedPct}%</strong>
-        <small>{money(summary.spent)}</small>
+        <strong>{tieneLimites ? `${summary.usedPct}%` : money(summary.spent)}</strong>
+        <small>{tieneLimites ? money(summary.spent) : "Sin porcentaje de uso"}</small>
       </div>
     </div>
   );

@@ -186,4 +186,37 @@ for(const width of [320,390,430,1280]){
   console.log("PASS gasto real y margen de límites vs liquidez",width);
  }finally{await cx.close();}
 }
+// No configured limit is not 0% used; an overrun must not look like 100%.
+for(const [width,daily,limit] of [[320,"actual",0],[390,"v3",100],[430,"actual",100]]){
+ const fixture=structuredClone(model),month=fixture.months[0].id;
+ fixture.budgetLines=limit?[{id:9300,group:"variable",name:"Comida QA",monthlyAmount:limit,sortOrder:1}]:[];
+ const amount=limit?150.01:12.01;
+ fixture.txns=[{id:9301,monthId:month,week:1,section:"variable",name:"Comida QA",amount,date:"2026-12-01",sortOrder:1}];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(6000);
+  await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+  let before;
+  for(const path of ["/plan","/plan/presupuesto"]){
+   await p.goto(base+path);const stats=p.locator(".s-stats-main");await stats.waitFor();
+   before??=await p.evaluate(k=>localStorage.getItem(k),key);
+   if(limit){
+    assert.match(await stats.innerText(),/150%/,"uso informado sin recortar al 100%");
+    assert.match(await stats.innerText(),/\$150\.01/);
+   }else{
+    assert.match(await stats.innerText(),/Sin límites/,"sin plan no hay margen cuantificado");
+    assert.match(await stats.innerText(),/\$12\.01/);
+    assert.doesNotMatch(await stats.innerText(),/0%/);
+   }
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  }
+  if(limit){
+   await p.goto(base+"/hoy");const bar=p.getByRole("img",{name:"Usaste 150% del presupuesto"});await bar.waitFor();
+   assert.equal(await bar.locator("span").evaluate(e=>e.style.getPropertyValue("--llena")),"100%","el gráfico no desborda aunque el valor supere 100");
+  }
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  console.log("PASS resumen de uso real sin falso cero ni techo",width,daily,limit);
+ }finally{await cx.close();}
+}
 }finally{await browser.close();}
