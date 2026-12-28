@@ -391,7 +391,7 @@ function Presupuesto({ state, save }) {
     const { value, error } = leerMonto(escrito);
     return Boolean(error) || (value ?? 0) !== (Number(guardado) || 0);
   };
-  const changed = bars.filter((bar) => bar.id in limits && cambioMonto(limits[bar.id], bar.limit));
+  const changed = bars.filter((bar) => bar.id in limits && (bar.limitProvisional || cambioMonto(limits[bar.id], bar.limit)));
   const cappedBars = bars.filter((bar) => {
     const edit = caps[bar.id];
     if (!edit) return false;
@@ -508,22 +508,23 @@ function Presupuesto({ state, save }) {
                         ×
                       </button>
                     </span>
-                  ) : bar.limit ? (
+                  ) : bar.limit > 0 ? (
                     <span>
                       {bar.over ? <span className="s-problem-text">{textoQueda(bar.left, money)}</span> : textoQueda(bar.left, money)}
                       {" "}<span className="s-muted">de {money(bar.limit)}</span>
                     </span>
                   ) : (
-                    <span>{money(bar.spent)} <span className="s-muted">sin límite</span></span>
+                    <span>{money(bar.spent)} <span className="s-muted">{bar.limitProvisional ? "límite por confirmar" : "sin límite"}</span></span>
                   )}
                 </div>
                 <div
                   className={`s-bar is-thin${nivel ? ` is-${nivel}` : ""}`}
                   role="img"
-                  aria-label={bar.limit ? `${bar.name}: usaste ${bar.pct}% del límite` : `${bar.name}: sin límite`}
+                  aria-label={bar.limitProvisional ? `${bar.name}: límite por confirmar` : bar.limit > 0 ? `${bar.name}: usaste ${bar.pct}% del límite` : `${bar.name}: sin límite`}
                 >
                   <span style={{ "--llena": `${bar.pct}%` }} />
                 </div>
+                {bar.limitProvisional ? <small className="s-muted">Monto del límite por confirmar. Edítalo para verificarlo.</small> : null}
                 {editing && bar.over ? <small className="s-problem-text">Te pasaste por {money(-bar.left)}</small> : null}
                 {editing ? (
                   <span className="s-actions-inline s-topes-inputs">
@@ -611,8 +612,8 @@ function Presupuesto({ state, save }) {
                     {" "}<span className="s-muted">de {money(row.limite)}</span>
                   </strong>
                   {row.saldo != null ? (
-                    <small className={row.alcanza ? "s-muted" : "s-problem-text"}>
-                      Saldo {money(row.saldo)}{row.alcanza ? "" : " · no alcanza"}
+                    <small className={row.alcanza === false ? "s-problem-text" : "s-muted"}>
+                      Saldo {money(row.saldo)}{row.alcanza == null ? " · cobertura por confirmar" : row.alcanza ? "" : " · no alcanza"}
                     </small>
                   ) : null}
                 </span>

@@ -197,6 +197,37 @@ assert.deepEqual(
 );
 assert.equal(porCuenta.find((row) => row.nombre === "Ally").alcanza, false, "saldo 300 no cubre lo que queda de Renta");
 ok("cuenta por categoría: se guarda, agrupa el presupuesto y avisa si el saldo alcanza");
+// A legacy amount is not a confirmed limit, even if it looks numeric.
+{
+  const st={...conCuentas,budget:{variable:{lines:[
+    {id:1,name:"Comida",monthlyAmount:"80.01",spent:5.03},
+    {id:4,name:"Comida",monthlyAmount:100.01,spent:0,week:1},
+  ]},fijo:{lines:[]}}};
+  const before=structuredClone(st);
+  const line=categoryBars(st).find(b=>b.id===1);
+  assert.equal(line.limit,0,"texto no cuenta como límite confirmado");
+  assert.equal(line.limitProvisional,true);
+  const group=presupuestoPorCuenta(st).find(b=>b.cuentaId===1);
+  assert.equal(group.limite,100.01);
+  assert.equal(group.queda,94.98);
+  assert.equal(group.alcanza,null,"no certificar suficiencia con límite sin confirmar");
+  assert.equal(group.limitProvisional,true);
+  const cap=topesHoy(st).find(b=>b.categoria==="Comida");
+  assert.equal(cap.mes.tope,100.01);assert.equal(cap.mes.queda,94.98);assert.equal(cap.mes.limitProvisional,true);
+  assert.deepEqual(st,before);
+}
+{
+  const st={...conCuentas,budget:{variable:{lines:[
+    {id:1,name:"Comida",monthlyAmount:"80.01",spent:5.03},
+    {id:4,name:"Transporte",monthlyAmount:100.01,spent:0,week:1},
+  ]},fijo:{lines:[]}}};
+  const rows=topesHoy(st),cap=rows.find(b=>b.categoria==="Comida");
+  assert.equal(cap?.mes?.limitProvisional,true,"categoría sin límite confirmado no desaparece");
+  assert.equal(cap.mes.gastado,5.03);assert.equal(cap.mes.pct,null);assert.equal(cap.mes.over,false);
+  const total=totalDe(rows,"mes");assert.equal(total.tope,100.01);assert.equal(total.gastado,5.03);assert.equal(total.queda,94.98);
+}
+ok("límites legados: no se inventa plan ni suficiencia por cuenta");
+
 
 // M05: the known balance as of today must be used, not its future forecast.
 {

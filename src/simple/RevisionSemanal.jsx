@@ -68,21 +68,24 @@ export default function RevisionSemanal({ state }) {
   }
 
   const pendientes = pendingTxns(state).length;
-  const mensuales = categoryBars(state).filter(bar => bar.limit > 0);
-  const semanales = categoryBars(state, "weekly").filter(bar => bar.limit > 0);
+  const barrasMensuales = categoryBars(state);
+  const barrasSemanales = categoryBars(state, "weekly");
+  const hayProvisionales = [...barrasMensuales, ...barrasSemanales].some(bar => bar.limitProvisional);
+  const mensuales = barrasMensuales.filter(bar => bar.limit > 0 && !bar.limitProvisional);
+  const semanales = barrasSemanales.filter(bar => bar.limit > 0 && !bar.limitProvisional);
   const pasadas = mensuales.filter(bar => bar.over);
   const semanalesPasadas = semanales.filter(bar => bar.over);
   const sinLimites = mensuales.length + semanales.length === 0;
-  const semanasPasadas = [...new Set(semanalesPasadas.map(bar => bar.week))];
+  const semanasReparar = [...new Set([...semanalesPasadas, ...barrasSemanales.filter(bar => bar.limitProvisional)].map(bar => bar.week))];
   const detalleMensual = pasadas.length
     ? `${plural(pasadas.length, "categoría pasada", "categorías pasadas")}: ${pasadas.slice(0, 3).map(bar => `${bar.name} por ${money(-bar.left)}`).join(", ")}${pasadas.length > 3 ? ` y ${pasadas.length - 3} más` : ""}.`
     : mensuales.length ? "Ninguna categoría se pasó de su límite del mes." : "";
   const detalleSemanal = semanalesPasadas.length
     ? `${plural(semanalesPasadas.length, "límite semanal superado", "límites semanales superados")}: ${semanalesPasadas.slice(0, 3).map(bar => `${bar.name} · semana ${bar.week} por ${money(-bar.left)}`).join(", ")}${semanalesPasadas.length > 3 ? ` y ${semanalesPasadas.length - 3} más` : ""}.`
     : semanales.length ? "Ningún límite semanal se superó." : "";
-  const semanasEnlace = semanasPasadas.length ? semanasPasadas : [...new Set(semanales.map(bar => bar.week))];
-  const rutaLimites = semanalesPasadas.length || (!mensuales.length && semanales.length)
-    ? `/plan/presupuesto/completo${pasadas.length === 0 && semanasEnlace.length === 1 ? `/${semanasEnlace[0]}` : ""}`
+  const semanasEnlace = semanasReparar.length ? semanasReparar : [...new Set(semanales.map(bar => bar.week))];
+  const rutaLimites = semanalesPasadas.length || barrasSemanales.some(bar => bar.limitProvisional) || (!mensuales.length && semanales.length)
+    ? `/plan/presupuesto/completo${pasadas.length === 0 && !barrasMensuales.some(bar => bar.limitProvisional) && semanasEnlace.length === 1 ? `/${semanasEnlace[0]}` : ""}`
     : "/plan/presupuesto";
   const mes = state.activeMonth;
   const fecha = asDate(state.today);
@@ -95,8 +98,8 @@ export default function RevisionSemanal({ state }) {
     },
     {
       titulo: "Límites",
-      texto: sinLimites ? "No tienes límites de gasto configurados. Añádelos para evaluar tu semana." : [detalleMensual, detalleSemanal].filter(Boolean).join(" "),
-      falta: sinLimites || pasadas.length > 0 || semanalesPasadas.length > 0, href: hrefOf(rutaLimites), enlace: "Abrir Límites →",
+      texto: [sinLimites ? (hayProvisionales ? "No tienes límites de gasto confirmados." : "No tienes límites de gasto configurados. Añádelos para evaluar tu semana.") : detalleMensual, detalleSemanal, hayProvisionales ? "Hay límites por confirmar. Revisa sus montos." : ""].filter(Boolean).join(" "),
+      falta: sinLimites || hayProvisionales || pasadas.length > 0 || semanalesPasadas.length > 0, href: hrefOf(rutaLimites), enlace: "Abrir Límites →",
     },
     {
       titulo: "Tu semana", texto: resumen, falta: false,
