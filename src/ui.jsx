@@ -81,8 +81,8 @@ function InlineEditFeedback({id,error,onRetry,onDiscard}) {
   </div>
  </div>;
 }
-export function Edit({ value, onSave, placeholder = "", kind = "text", list, label, validate }) {
-  const display = kind === "number" ? inputNumber(value) : (value ?? "");
+export function Edit({ value, onSave, placeholder = "", kind = "text", list, label, validate, preserveRawNumber = false }) {
+  const display = kind === "number" ? (preserveRawNumber ? String(value ?? "") : inputNumber(value)) : (value ?? "");
   const issueId=useId();
   const validation=next=>validate?.(next)||(kind==="number"?decimalInputProblem(next):"");
   const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(display,onSave,next=>validation(next)?{block:true}:({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));

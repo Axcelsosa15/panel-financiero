@@ -81,4 +81,44 @@ for(const [width,height,daily] of [[320,568,"v3"],[390,844,"actual"],[430,932,"v
  accept=true;await paging.getByRole("button",{name:"Siguiente"}).tap();assert.equal(await row(44).count(),0);assert.match(await paging.innerText(),/Página 2 de 2/);assert.equal(await writes(),w0+2);assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===44).amount,key),8.75);
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);await cx.close();console.log("PASS scoped inline draft and visible Listo return",width,daily,rect);
 }
+// Null and non-cent/negative imported amounts must not masquerade as
+// $0 or a rounded amount in the row's visual and accessible summary.
+for(const [width,daily] of [[320,"v3"],[390,"actual"],[430,"v3"]]){
+ const local=structuredClone(m);
+ local.txns=[
+  {id:1,monthId:1,week:4,section:"variable",name:"Sin monto QA",amount:null,date:"2026-12-24",accountId:1,sortOrder:1},
+  {id:2,monthId:1,week:4,section:"variable",name:"Subcentavo QA",amount:1.005,date:"2026-12-24",accountId:1,sortOrder:2},
+  {id:3,monthId:1,week:4,section:"variable",name:"Negativo QA",amount:-7.25,date:"2026-12-24",accountId:1,sortOrder:3},
+  {id:4,monthId:1,week:4,section:"variable",name:"Cero QA",amount:0,date:"2026-12-24",accountId:1,sortOrder:4},
+  {id:5,monthId:1,week:4,section:"variable",name:"Centavo QA",amount:0.01,date:"2026-12-24",accountId:1,sortOrder:5},
+ ];
+ const cx=await b.newContext({viewport:{width,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(now);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({local,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(local));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{local,key,daily});
+  await p.goto(root+"#/hoy");
+  const row=id=>p.locator(`#mov-${id} .s-txn-row`);
+  await row(1).waitFor();await row(1).getByText("Sin monto",{exact:true}).waitFor();
+  assert.match(await row(1).getAttribute("aria-label"),/Sin monto QA, Sin monto$/);
+  for(const id of [2,3]){
+   await row(id).getByText("Revisar monto",{exact:true}).waitFor();
+   assert.match(await row(id).getAttribute("aria-label"),/Revisar monto$/);
+  }
+  assert.equal(await row(4).locator(".s-amount-out, .s-amount-in, .s-amount-unknown").innerText(),"$0","explicit zero distinct from missing");
+  assert.match(await row(5).innerText(),/−\$0\.01/);
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await p.goto(root+"#/plan");await row(2).getByText("Revisar monto",{exact:true}).waitFor();await row(2).tap();
+  const field=p.locator("#mov-2").getByRole("textbox",{name:"Monto",exact:true});await field.waitFor();
+  assert.equal(await field.inputValue(),"1.005","raw amount is available for correction, never silently rounded");
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await field.fill("1.01");await field.press("Enter");
+  await waitForStored(p,k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===2).amount===1.01,key,"corrección explícita no se guardó");
+  await row(2).getByText("−$1.01",{exact:true}).waitFor();
+  const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  assert.deepEqual(after.txns.filter(t=>t.id!==2),JSON.parse(before).txns.filter(t=>t.id!==2),"ningún otro movimiento cambia");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  console.log("PASS importe ausente, legado inválido, cero y centavo en Movimientos",width,daily);
+ }finally{await cx.close();}
+}
 }finally{await b.close();}
