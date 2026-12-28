@@ -7,7 +7,7 @@
  * en el móvil. El saldo de hoy, la fecha y las horas extra salen de tus datos
  * o cambian cada cobro, y se quedan en la pantalla.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { money } from "./format";
 import { liquidCashToday, paycheckDefaults } from "./paycheck";
 import { api } from "./api";
@@ -48,6 +48,35 @@ export function stateSyncKey(state) {
     (state.budget?.fijo?.lines || []).map((l) => `${l.id}:${l.monthlyAmount}:${l.nextDue}:${l.dueDay}`).join(","),
     (state.ledger || []).map((m) => `${m.month?.id}:${(m.transactions || []).length}`).join(","),
   ].join("|");
+}
+
+/** A confirmed zero is not the same as an unconfirmed empty balance. */
+function sameCash(a, b) {
+  if (String(a ?? "") === String(b ?? "")) return true;
+  if (String(a ?? "").trim() === "" || String(b ?? "").trim() === "") return false;
+  return Number.isFinite(Number(a)) && Number(a) === Number(b);
+}
+
+/** Both layouts update untouched suggestions, but preserve a local what-if.
+ * The bank value remains visible separately and is never replaced in storage. */
+export function usePaycheckSuggestions(state, input, setInput) {
+  const syncKey = useMemo(() => stateSyncKey(state), [state]);
+  const defaults = useMemo(() => paycheckDefaults(state), [state]);
+  const prevSync = useRef(syncKey);
+  const suggested = useRef({ cash: defaults.cash, payday: defaults.payday });
+  useLayoutEffect(() => {
+    if (prevSync.current === syncKey) return;
+    prevSync.current = syncKey;
+    const old = suggested.current;
+    const next = { cash: defaults.cash, payday: defaults.payday };
+    suggested.current = next;
+    setInput(prev => ({
+      ...prev,
+      cash: sameCash(prev.cash, old.cash) ? next.cash : prev.cash,
+      payday: prev.payday === old.payday ? next.payday : prev.payday,
+    }));
+  }, [syncKey, defaults, setInput]);
+  return { suggested, manualCash: !sameCash(input.cash, defaults.cash), accountCash: defaults.cash };
 }
 
 /** Campos guardados, como texto para los inputs. Solo los que tienen valor. */
@@ -101,13 +130,13 @@ function montosGuardados(input) {
  * lo guardado viaja a los otros aparatos: ponerse al día no lo toca, y
  * borrarlo pregunta antes. «Deshacer» no cubre los ajustes.
  */
-export function useAccionesEscenario(state, input, setInput, suggestedPayday) {
+export function useAccionesEscenario(state, input, setInput, suggested) {
   const montos = montosGuardados(input);
   return {
     hayGuardado: montos.length > 0,
     actualizar() {
       const { cash, payday } = paycheckDefaults(state);
-      suggestedPayday.current = payday;
+      suggested.current = { cash, payday };
       setInput((prev) => ({ ...prev, cash, payday }));
     },
     borrar() {

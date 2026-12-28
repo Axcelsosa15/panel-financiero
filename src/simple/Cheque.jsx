@@ -1,13 +1,13 @@
 import PaycheckGap from "../PaycheckGap.jsx";
 import UnassignedNotice from "../UnassignedNotice.jsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Weekly, Purchase } from "../Weekly";
 import { Audit, Emergency } from "../FinancialHealth";
 import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import DebtComparison from "../DebtComparison";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
-import { savedScenario, stateSyncKey, useAccionesEscenario, useSharedScenario } from "../paycheckScenario";
+import { savedScenario, usePaycheckSuggestions, useAccionesEscenario, useSharedScenario } from "../paycheckScenario";
 import { toSimpleHref } from "./links.js";
 import Senales from "./Senales";
 import { senalesCheque } from "./senales.js";
@@ -63,28 +63,12 @@ export default function Cheque({ state, save }) {
     form.scrollIntoView({ block: "start", behavior: "instant" });
     form.focus({ preventScroll: true });
   }
-  const syncKey = useMemo(() => stateSyncKey(state), [state]);
-  const prevSync = useRef(syncKey);
-  const suggestedPayday = useRef(input.payday);
-
-  useEffect(() => {
-    if (prevSync.current === syncKey) return;
-    prevSync.current = syncKey;
-    const next = paycheckDefaults(state);
-    // El saldo sugerido se refresca; la fecha solo si sigue siendo la sugerida.
-    setInput((prev) => {
-      if (prev.payday === suggestedPayday.current) {
-        suggestedPayday.current = next.payday;
-        return { ...prev, cash: next.cash, payday: next.payday };
-      }
-      return { ...prev, cash: next.cash };
-    });
-  }, [syncKey, state]);
+  const { suggested, manualCash, accountCash } = usePaycheckSuggestions(state, input, setInput);
 
   // El escenario se guarda con el hogar: lo ven el panel clásico y el móvil.
   useSharedScenario(state, save, input, setInput);
 
-  const { hayGuardado, actualizar, borrar } = useAccionesEscenario(state, input, setInput, suggestedPayday);
+  const { hayGuardado, actualizar, borrar } = useAccionesEscenario(state, input, setInput, suggested);
 
   const plan = useMemo(() => planPaycheck(state, input), [state, input]);
   const horizon = plan.horizons?.find((h) => h.days === days);
@@ -92,9 +76,9 @@ export default function Cheque({ state, save }) {
   const withoutAccount = state.accounts?.withoutAccount || 0;
   const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0;
   const rows = plan.timeline?.filter((row) => Date.parse(row.date) - Date.parse(state.today) < days * 86400000) || [];
-  const heroLabel = shortage ? "Falta para cubrir el plan" : incomplete ? (plan.pendingPlans?.count ? "Margen provisional sin previstos" : "Margen provisional") : "Margen estimado";
+  const heroLabel = manualCash ? (shortage ? "Falta en simulación manual" : "Margen de simulación manual") : shortage ? "Falta para cubrir el plan" : incomplete ? (plan.pendingPlans?.count ? "Margen provisional sin previstos" : "Margen provisional") : "Margen estimado";
 
-  const resumen = resumenCheque(plan, input, usd, fechaCorta, {provisional:incomplete});
+  const resumen = resumenCheque(plan, input, usd, fechaCorta, {provisional:incomplete, manualCash});
 
   return (
     <div className="s-stack s-cheque">
@@ -116,11 +100,12 @@ export default function Cheque({ state, save }) {
               <p className="s-eyebrow">{heroLabel} · hasta el {fechaCorta(input.payday)}</p>
               <p className="s-hero-number">{usd(shortage ? plan.shortfall : plan.available)}</p>
               <p className="s-hero-foot">No descuenta pagos posteriores al cobro.</p>
+              {manualCash ? <p className="s-hero-foot">Solo simulación. {accountCash === "" ? "Tus cuentas están sin saldo confirmado." : `Tus cuentas muestran ${usd(accountCash)}.`} No es dinero confirmado para gastar.</p> : null}
             </div>
             <button type="button" className="s-ghost" onClick={actualizar}>Actualizar saldo y fecha</button>
           </div>
           <dl className="s-cheque-lines">
-            <div><dt>Banco y efectivo</dt><dd>{usd(input.cash)}</dd></div>
+            <div><dt>{manualCash ? "Saldo manual de simulación" : "Banco y efectivo"}</dt><dd>{usd(input.cash)}</dd></div>
             <div><dt>Pagos y vencimientos hasta cobrar</dt><dd>− {usd(plan.due)}</dd></div>
             <div><dt>Gastos y pago extra</dt><dd>− {usd(Number(input.essentials) + Number(input.extra))}</dd></div>
             <div><dt>Saldo protegido</dt><dd>− {usd(input.floor)}</dd></div>
@@ -186,7 +171,7 @@ export default function Cheque({ state, save }) {
         </div>
         <p className="s-hint">
           Simulación: no registra movimientos. Tu cheque, tus gastos y el saldo protegido se guardan con tu hogar,
-          así que los ves igual en el móvil y en el panel clásico. El saldo y la fecha salen de tus cuentas.
+          así que los ves igual en el móvil y en el panel clásico. El saldo y la fecha se sugieren desde tus datos. Cambiar el saldo crea una simulación local, no modifica cuentas.
         </p>
         {hayGuardado ? <button type="button" className="s-ghost is-danger" onClick={borrar}>Borrar lo guardado</button> : null}
       </section>

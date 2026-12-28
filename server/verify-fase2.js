@@ -125,6 +125,11 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   assert.match(text, /Ese día entra tu cheque de \$900\./);
   const incomplete = resumenCheque({...plan,warnings:["sin cuenta"]},input,fmt,day);
   assert.match(incomplete,/margen provisional/i);assert.doesNotMatch(incomplete,/para gastar/);
+  const manual = resumenCheque(plan,input,fmt,day,{manualCash:true,provisional:true});
+  assert.match(manual,/^Simulas un saldo de/);
+  assert.doesNotMatch(manual,/^Tienes/);
+  assert.match(manual,/margen de la simulación/);
+  assert.match(manual,/No es dinero confirmado/);
   const unassigned = resumenCheque(plan,input,fmt,day,{provisional:true});
   assert.match(unassigned,/Revisa las alertas/);assert.doesNotMatch(unassigned,/para gastar/);
   const short = resumenCheque({ ...plan, available: 0, shortfall: 75 }, input, fmt, day);
