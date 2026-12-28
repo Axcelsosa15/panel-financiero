@@ -154,3 +154,25 @@ console.log("PASS pago anticipado: cubre el vencimiento que sigue y no esconde u
  assert.equal(earlyPayments([impossible],due,monthOf).length,0);
  console.log("PASS future-cycle evidence exact date, identity and capped split; valid partial retained");
 }
+
+// Card purchases are spending, not possible payoff evidence. A duplicate
+// purchase identity must not cause a second debit against a paid obligation.
+{
+ const m=structuredClone(base),date="2026-12-01",op="000000000000000000000000000000a2";
+ m.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:5000,sortOrder:1},{id:2,name:"Tarjeta QA",kind:"tarjeta",openingBalance:0,sortOrder:2}];
+ m.debts=[{id:1,name:"Tarjeta X",currentBalance:1000,minPayment:50,apr:.2,dueDay:1,sortOrder:1}];
+ m.txns=[
+  {id:1,monthId:mesDe(date),week:1,section:"deuda",name:"Tarjeta X",date,amount:50,paid:1,accountId:1,sortOrder:1},
+  ...[2,3].map(id=>({id,creationId:op,monthId:mesDe(date),week:1,section:id===2?"variable":"fijo",name:"Tarjeta X",date,amount:7.25,paid:1,accountId:2,sortOrder:id}))
+ ];
+ let s=compute(m,dia("2026-12-02"));
+ assert.equal(fila(s).paidInCycle,50);assert.equal(fila(s).paymentAllocationAmbiguous,false);
+ let item=pagosFijos(s).items.find(r=>r.tipo==="deuda"&&r.id===1);
+ assert.equal(item.estado,"pagado");assert.equal(item.pagado,50);assert.equal(item.falta,0);
+ // Do not exclude ambiguous real payoffs merely because the account is a card.
+ m.txns[1].section="deuda";
+ s=compute(m,dia("2026-12-02"));
+ item=pagosFijos(s).items.find(r=>r.tipo==="deuda"&&r.id===1);
+ assert.equal(item.estado,"revisar");
+ console.log("PASS card purchases not possible payoff; real uncertain payoff stays provisional");
+}

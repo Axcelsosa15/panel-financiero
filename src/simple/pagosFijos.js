@@ -22,7 +22,7 @@
 import { ultimaCuentaPago } from "../debtPayment.js";
 import { allocateNamedPayments, asDate, weekOf } from "../../server/finance.js";
 import { splitEarly } from "../../server/earlyPayments.js";
-import { isTransfer } from "../../server/ledgerRules.js";
+import { countsTowardDebtPaid, isTransfer } from "../../server/ledgerRules.js";
 import { AMOUNT_MAX } from "../../server/fieldParsers.js";
 import { exactTransferCents, transferEvidenceLookups, transferIdentityKey } from "../transferEvidence.js";
 
@@ -183,7 +183,12 @@ export function pagosFijos(state, today = state?.today) {
   const deudas = new Set();
   const ledger=Array.isArray(state?.ledger)?state.ledger:[];
   const all=ledger.flatMap(row=>row.transactions||[]);
-  const {duplicateTxn}=transferEvidenceLookups([],all);
+  const accounts=state?.accounts?.rows||[];
+  const evidence=transferEvidenceLookups(accounts,all);
+  const {duplicateTxn}=evidence;
+  // Only confirmed card identities exclude purchases from payoff evidence.
+  // An aliased account cannot prove that a questionable debit was a purchase.
+  const debtPaymentAccounts=new Map(accounts.filter(a=>evidence.accountFor({accountId:a.id})===a).map(a=>[a.id,a]));
   const debtRows=state?.debts?.rows||[];
   const debtCounts=new Map();
   for(const row of debtRows){const id=transferIdentityKey(row?.id);debtCounts.set(id,(debtCounts.get(id)||0)+1);}
@@ -193,7 +198,7 @@ export function pagosFijos(state, today = state?.today) {
   for(const block of ledger){
     const recorded=block.month?.year&&block.month?.month?`${block.month.year}-${pad(block.month.month)}`:null;
     for(const t of block.transactions||[]){
-      if(!t?.name||isTransfer(t)||t.transferLeg!=null||!["fijo","variable","ahorro","deuda"].includes(t.section))continue;
+      if(!t?.name||t.transferLeg!=null||!["fijo","variable","ahorro","deuda"].includes(t.section)||!countsTowardDebtPaid(t,debtPaymentAccounts))continue;
       const dated=validDay(t.date),amount=exactTransferCents(t.amount);
       if(dated&&!duplicateTxn(t)&&amount!=null&&amount>=0&&amount<=AMOUNT_MAX*100)continue;
       const name=key(t.name),list=uncertainByName.get(name)||[];
