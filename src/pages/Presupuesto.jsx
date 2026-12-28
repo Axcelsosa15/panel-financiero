@@ -4,7 +4,8 @@ import {useDraftGuard} from "../draftGuard.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import { PlanButton } from "../PaymentPlan";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { budgetTiming, budgetTimingNote } from "../budgetTiming.js";
 import { api } from "../api";
 import { money, pct, fechaCorta, cuenta, statusIsOk, statusIsWarn, statusText } from "../format";
 import { Edit } from "../ui";
@@ -52,6 +53,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
   const plannedSpend = selectedWeek == null ? state.budgetTotal : weekBucket.amount;
   const actualSpend = selectedWeek == null ? state.budgetSpent : weekBucket.spent;
   const remaining = plannedSpend - actualSpend;
+  const timingNote = useMemo(() => budgetTimingNote(budgetTiming(state, selectedWeek)), [state, selectedWeek]);
   const over = remaining < 0;
   const planGap = plannedIncome - plannedSpend;
   const identityUncertain=budgetLineEvidence(state),inWeek=(row,week)=>week==null||Number(row.week)===week;
@@ -128,7 +130,8 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
         <article className="ops-cell">
           <div className="ops-label">Gasto planeado</div>
           <div className="ops-value">{money(plannedSpend)}</div>
-          <div className="ops-meta">{selectedWeek == null ? "Gastado" : "En límites semanales"} {money(actualSpend)}{usedShare == null ? "" : ` · ${pct(usedShare, 0)} del plan`}</div>
+          <div className="ops-meta">{selectedWeek == null ? timingNote ? "Gasto registrado" : "Gastado" : "En límites semanales"} {money(actualSpend)}{usedShare == null ? "" : ` · ${pct(usedShare, 0)} del plan`}</div>
+          {timingNote ? <div className="ops-meta" data-budget-timing>{timingNote}</div> : null}
         </article>
         <article className={`ops-cell ${over || provisional ? "ops-warn" : "ops-good"}`}>
           <div className="ops-label">{over ? "Exceso del plan" : "Margen del plan"}</div>

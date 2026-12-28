@@ -177,4 +177,46 @@ try{for(const w of [320,390,430,1280]){
    assert.deepEqual(errors,[]);console.log("PASS ambiguous plan edits blocked, valid independent line editable",w,daily);
   }finally{await c.close();}
  }
+ // A booked future expense is a commitment in the plan, not money already
+ // spent. Exact date partitions explain the existing total in both layouts.
+ for(const [w,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+  const model=structuredClone(m),key="panel-financiero-model-v1",month=model.months[0].id;
+  model.budgetLines=[{id:91,group:"variable",name:"Comida QA",monthlyAmount:100,week:4,sortOrder:1},{id:92,group:"variable",name:"Gas QA",monthlyAmount:20,week:3,sortOrder:2}];
+  model.txns=[
+   {id:111,monthId:month,week:4,name:"Comida QA",section:"variable",amount:10.01,date:"2026-12-24",sortOrder:1},
+   {id:112,monthId:month,week:4,name:"Comida QA",section:"variable",amount:20.02,date:"2026-12-28",sortOrder:2},
+   {id:113,monthId:month,week:4,name:"Comida QA",section:"variable",amount:.01,date:"2026-12-32",sortOrder:3},
+   {id:114,monthId:month,week:3,name:"Gas QA",section:"variable",amount:2,date:"2026-12-18",sortOrder:4}
+  ];
+  const c=await b.newContext({viewport:{width:w,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);await p.clock.setFixedTime(now);
+   await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));}},{model,key,daily});
+   let before;
+   for(const path of ["#/plan/presupuesto/completo","#/presupuesto"]){
+    for(const [suffix,dated,margin] of [["","$12.01","$87.96"],["/4","$10.01","$69.96"]]){
+     await p.goto(base+path+suffix);const indicators=p.getByRole("region",{name:"Indicadores de presupuesto"});await indicators.waitFor();before??=await p.evaluate(k=>localStorage.getItem(k),key);
+     assert.ok((await indicators.innerText()).includes(margin));const timing=indicators.locator("[data-budget-timing]");await timing.waitFor({timeout:3500});
+     assert.ok((await timing.innerText()).includes(dated));assert.match(await timing.innerText(),/\$20\.02[\s\S]*\$0\.01/);
+     if(path.includes("/plan/")){
+      const colors=await indicators.locator(".s-hero-foot .s-link").evaluateAll(links=>links.map(link=>{
+       const style=getComputedStyle(link),hero=link.closest(".s-hero"),background=getComputedStyle(hero);
+       const rgb=(v)=>v.match(/\d+/g).slice(0,3).map(Number);
+       const lum=(v)=>v.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;}).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+       const bg=background.backgroundImage==="none"?[rgb(background.backgroundColor)]:[...background.backgroundImage.matchAll(/rgb\([^)]+\)/g)].map(m=>rgb(m[0]));
+       const alpha=Number(getComputedStyle(link.parentElement).opacity);
+       const contrast=Math.min(...bg.map(a=>{const composed=rgb(style.color).map((x,i)=>x*alpha+a[i]*(1-alpha));const l=[lum(a),lum(composed)].sort((a,b)=>a-b);return(l[1]+.05)/(l[0]+.05);}));
+       return {contrast,underline:style.textDecorationLine.includes("underline"),height:link.getBoundingClientRect().height};
+      }));
+      assert.ok(colors.length>=2&&colors.every(c=>c.contrast>=4.5&&c.underline&&c.height>=44),JSON.stringify(colors));
+     }
+     assert.match(await timing.innerText(),/posterior a hoy|fecha futura/);assert.match(await timing.innerText(),/sin fecha válida/);
+     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    }
+    await p.goto(base+path+"/3");await p.locator("#budget-line-92").waitFor();assert.equal(await p.locator("[data-budget-timing]").count(),0);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+   }
+   assert.deepEqual(errors,[]);console.log("PASS budget actual/future/unknown dates reconcile and keep margin",w,daily);
+  }finally{await c.close();}
+ }
 }finally{await b.close();}

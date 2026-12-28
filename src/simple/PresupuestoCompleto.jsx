@@ -1,5 +1,6 @@
 import { focoPresupuestoAlQuitar } from "../focoAlQuitar.js";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { budgetTiming, budgetTimingNote } from "../budgetTiming.js";
 import { PlanButton } from "../PaymentPlan";
 import { api } from "../api";
 import { money, pct, fechaCorta, statusIsOk, statusIsWarn, statusText } from "../format";
@@ -47,6 +48,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
   const plannedSpend = selectedWeek == null ? state.budgetTotal : weekBucket.amount;
   const actualSpend = selectedWeek == null ? state.budgetSpent : weekBucket.spent;
   const remaining = plannedSpend - actualSpend;
+  const timingNote = useMemo(() => budgetTimingNote(budgetTiming(state, selectedWeek)), [state, selectedWeek]);
   const over = remaining < 0;
   const unplanned = selectedWeek == null ? unplannedNote(state.budgetUnplanned) : null;
   const weeklySpend = weeklySpendNote(state, selectedWeek, actualSpend);
@@ -80,7 +82,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
           <div><dt>Ingreso plan</dt><dd>{money(plannedIncome)}</dd></div>
           <div><dt>Recibido</dt><dd>{money(actualIncome)}</dd></div>
           <div><dt>Gasto plan</dt><dd>{money(plannedSpend)}</dd></div>
-          <div><dt>{selectedWeek == null ? "Gastado" : "En límites semanales"}</dt><dd>{money(actualSpend)}</dd></div>
+          <div><dt>{selectedWeek == null ? (timingNote ? "Gasto registrado" : "Gastado") : "En límites semanales"}</dt><dd>{money(actualSpend)}</dd></div>
         </dl>
         <ul className="s-budget-chips" aria-label="Estado del presupuesto">
           <li className={provisional || over ? "is-warn" : "is-ok"}>{provisional ? "Plan provisional" : over ? "Sobre plan" : "Dentro del plan"}</li>
@@ -88,6 +90,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
           <li>Ingreso real {money(actualIncome)}</li>
         </ul>
         {actualIncierto.length && realHref ? <p className="s-hero-foot"><a className="s-link" href={realHref}>Revisar movimientos por confirmar →</a></p> : null}
+        {timingNote ? <p className="s-hero-foot" data-budget-timing>{timingNote}</p> : null}
         {weeklySpend ? <p className="s-hero-foot">{weeklySpend}</p> : null}
         {incomeOutside ? <p className="s-hero-foot">{incomeOutside}</p> : null}
         {planShort ? <p className="s-hero-foot">{planShort}.</p> : null}
