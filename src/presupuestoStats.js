@@ -3,6 +3,8 @@
  */
 
 import { money } from "./format.js";
+import { sumCents as sumRegistro } from "../server/financePrimitives.js";
+import { exactTransferCents } from "./transferEvidence.js";
 
 const EXPENSE_GROUPS = ["fijo", "variable", "ahorro", "deuda"];
 
@@ -13,11 +15,21 @@ function num(value) {
 
 /** Suma exacta en centavos: 0.1 + 0.2 da 0.30000000000000004 en JavaScript. */
 function sumCents(list, key) {
-  return list.reduce((sum, item) => sum + Math.round(num(item[key]) * 100), 0) / 100;
+  return sumRegistro(list, item => item[key]);
 }
 
 function blank(value) {
   return value == null || value === "";
+}
+
+export function planPorConfirmar(line) {
+  const amount = line?.monthlyAmount;
+  return !blank(amount) && (exactTransferCents(amount) == null || amount < 0);
+}
+
+export function planesPorConfirmar(state, week = null) {
+  return Object.values(state?.budget || {}).flatMap(group => group?.lines || [])
+    .filter(line => (week == null || Number(line.week) === week) && planPorConfirmar(line)).length;
 }
 
 /**
@@ -48,12 +60,14 @@ export function linesTotals(lines) {
   const list = Array.isArray(lines) ? lines : [];
   const plan = sumCents(list, "monthlyAmount");
   const spent = sumCents(list, "spent");
+  const provisional = list.filter(planPorConfirmar).length;
   return {
     count: list.length,
     plan,
     spent,
     difference: Math.round((plan - spent) * 100) / 100,
-    used: plan > 0 ? spent / plan : null,
+    used: plan > 0 && !provisional ? spent / plan : null,
+    ...(provisional ? { provisional } : {}),
     withoutPlan: list.filter((line) => blank(line.monthlyAmount) || num(line.monthlyAmount) === 0).length,
   };
 }
@@ -71,7 +85,10 @@ export function weeklyLinesOf(groupLines) {
   const out = [];
   for (const week of [1, 2, 3, 4]) {
     const lines = (groupLines || []).filter((line) => Number(line.week) === week);
-    if (lines.length) out.push({ week, count: lines.length, plan: sumCents(lines, "monthlyAmount") });
+    if (lines.length) {
+      const provisional = lines.filter(planPorConfirmar).length;
+      out.push({ week, count: lines.length, plan: sumCents(lines, "monthlyAmount"), ...(provisional ? { provisional } : {}) });
+    }
   }
   return out;
 }
@@ -81,7 +98,7 @@ export function biggestOverrun(groups) {
   let worst = null;
   for (const group of EXPENSE_GROUPS) {
     for (const line of groups?.[group]?.lines || []) {
-      if (line.difference == null || line.difference >= 0) continue;
+      if (planPorConfirmar(line) || line.difference == null || line.difference >= 0) continue;
       const over = -line.difference;
       if (!worst || over > worst.over) worst = { id: line.id, name: line.name, group, over };
     }
