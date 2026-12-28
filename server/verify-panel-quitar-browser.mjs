@@ -13,7 +13,7 @@ import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { PANEL_LAYOUT_PREFIX } from "../src/panelLayout.js";
 
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+const base = process.env.PANEL_LAYOUT_TEST_URL || "http://127.0.0.1:4173/panel-financiero/#";
 const dataKey = "panel-financiero-model-v1";
 const model = seedToModel(initialData());
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
@@ -23,7 +23,7 @@ async function order(root) {
 }
 
 try {
-  for (const [width, height] of [[1440, 900], [820, 1180]]) {
+  for (const [width, height] of [[320, 844], [390, 844], [430, 844], [1440, 900], [820, 1180]]) {
     const tag = `panorama-${width}`;
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce" });
     const page = await context.newPage();
@@ -40,6 +40,41 @@ try {
     assert.ok(antes.includes("rooms"), `${tag}: Estado general sale de entrada`);
 
     await root.getByRole("button", { name: "Personalizar layout" }).click();
+    if (width === 1440) {
+      // One continuous pointer resize must be one undoable operation,
+      // even if many intermediate pointermove events have been rendered.
+      const region = root.locator('[data-panel="rooms"]');
+      const spanControl = root.getByLabel("Ancho de Estado general");
+      await spanControl.selectOption("6");
+      const grip = root.getByRole("button",{name:"Redimensionar Estado general"});
+      await grip.scrollIntoViewIfNeeded();
+      const box = await grip.boundingBox();
+      const step = await root.locator(".pw-grid").evaluate(el=>(el.getBoundingClientRect().width+parseFloat(getComputedStyle(el).columnGap))/12);
+      const x=box.x+box.width/2,y=box.y+box.height/2;
+      await page.mouse.move(x,y);
+      await page.mouse.down();
+      await page.mouse.move(x+step,y);
+      await page.waitForFunction(()=>document.querySelector('[data-panel="rooms"]').dataset.span==="7");
+      await page.mouse.move(x+step*2,y);
+      await page.waitForFunction(()=>document.querySelector('[data-panel="rooms"]').dataset.span==="8");
+      await page.mouse.up();
+      await root.getByRole("button",{name:"Deshacer diseño"}).click();
+      assert.equal(await region.getAttribute("data-span"),"6","undo restores original width from start of drag, not prior frame");
+      assert.ok(await root.getByRole("button",{name:"Deshacer diseño"}).isDisabled());
+      // A sub-step wiggle which changes no grid cells must not replace the
+      // previous genuine edit in the undo slot.
+      await spanControl.selectOption("7");
+      await grip.scrollIntoViewIfNeeded();
+      const after = await grip.boundingBox();
+      const ax=after.x+after.width/2,ay=after.y+after.height/2;
+      await page.mouse.move(ax,ay);
+      await page.mouse.down();
+      await page.mouse.move(ax+2,ay+2);
+      await page.mouse.up();
+      assert.equal(await region.getAttribute("data-span"),"7");
+      await root.getByRole("button",{name:"Deshacer diseño"}).click();
+      assert.equal(await region.getAttribute("data-span"),"6","sub-step pointer movement never replaces last meaningful undo");
+    }
     await root.getByRole("button", { name: "Quitar Estado general de la vista" }).click();
     assert.equal(await root.locator('[data-panel="rooms"]').count(), 0, `${tag}: quitar lo esconde`);
     assert.deepEqual(await order(root), antes.filter((id) => id !== "rooms"), `${tag}: los demás no se mueven`);
@@ -83,6 +118,24 @@ try {
     assert.equal(await income.count(),0);
     await budget.getByRole("button",{name:"Restaurar layout"}).click();
     assert.equal(await income.count(),1);
+    // Re-adding a panel is a layout change. Undoing the add hides it
+    // again and must respect the same unsaved-form guard as Quitar.
+    await income.locator(".pw-hide").click();
+    await budget.getByRole("button",{name:"Agregar Ingresos",exact:true}).click();
+    await draft.fill("Ingreso sin guardar QA");
+    let confirmation = "";
+    const answer = async dialog=>{confirmation=dialog.message();await dialog.dismiss();};
+    page.on("dialog",answer);
+    await budget.getByRole("button",{name:"Deshacer diseño"}).click();
+    page.off("dialog",answer);
+    assert.match(confirmation,/Hay cambios sin guardar/,"undo of an added panel must not discard its prepared entry");
+    assert.equal(await income.count(),1);
+    assert.equal(await draft.inputValue(),"Ingreso sin guardar QA");
+    assert.ok(await budget.getByRole("button",{name:"Deshacer diseño"}).isEnabled(),"cancelled hide preserves undo");
+    await draft.fill("");
+    await budget.getByRole("button",{name:"Deshacer diseño"}).click();
+    assert.equal(await income.count(),0,"undo succeeds when no draft remains");
+    await budget.getByRole("button",{name:"Agregar Ingresos",exact:true}).click();
 
     assert.deepEqual(errors, [], `${tag}: errores de la página`);
     await context.close();
