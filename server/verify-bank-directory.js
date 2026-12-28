@@ -114,3 +114,33 @@ assert.deepEqual(mergeModels(dbase,removed,linked).settings.bankDirectory,linked
 const malformed=structuredClone(after);malformed.settings.bankDirectory.cards[0].name="4111111111111111";
 const currentRaw=raw();assert.throws(()=>clientApi.applySyncedModel(malformed));assert.equal(raw(),currentRaw);
 console.log("PASS bank directory: validation, stale guards, finance parity, round-trip, delete/undo, collisions, concurrent edits and invalid sync");
+
+// Valid opaque imported aliases may already contain 11 digits. Reusing that
+// identity on two devices cannot append another digit and abort the entire sync.
+for(const id of ["alias-12345678901", "a".repeat(69)+"12345678901", "12345678-1234-1234-1234-123456789012"]){
+ const common=structuredClone(fixture);
+ common.settings.bankDirectory=mk([{id:"remote-1",name:"Banco preservado"}],[],[{id:"remote-1",name:"Alias preservado",accountId:1}]);
+ const left=structuredClone(common),right=structuredClone(common);
+ left.settings.bankDirectory.institutions.push({id,name:"Banco local"});
+ right.settings.bankDirectory.institutions.push({id,name:"Banco remoto"});
+ left.settings.bankDirectory.assignments.push({accountId:1,institutionId:id});
+ right.settings.bankDirectory.assignments.push({accountId:2,institutionId:id});
+ left.settings.bankDirectory.cards.push({id,name:"Alias local",accountId:1});
+ right.settings.bankDirectory.cards.push({id,name:"Alias remoto",accountId:2});
+ const inputs=[common,left,right].map(m=>JSON.stringify(m));
+ for(const [here,there] of [[left,right],[right,left]]){
+  const united=mergeModels(common,here,there),dir=normalizeBankDirectory(united.settings.bankDirectory,united.accounts);
+  assert.equal(dir.institutions.length,3);assert.equal(dir.cards.length,3);assert.equal(dir.assignments.length,2);
+  assert.ok(dir.institutions.some(x=>x.id==="remote-1"&&x.name==="Banco preservado"));
+  assert.ok(dir.cards.some(x=>x.id==="remote-1"&&x.name==="Alias preservado"));
+  for(const [accountId,suffix] of [[1,"local"],[2,"remoto"]]){
+   const assigned=dir.assignments.find(x=>x.accountId===accountId);
+   assert.equal(dir.institutions.find(x=>x.id===assigned.institutionId)?.name,"Banco "+suffix);
+   assert.ok(dir.cards.some(x=>x.accountId===accountId&&x.name==="Alias "+suffix));
+  }
+  assert.deepEqual(financial(united),financial(common),"merging opaque labels cannot alter any financial result");
+  assert.deepEqual(mergeModels(united,united,united,[]),united,"sync retry remains idempotent");
+ }
+ assert.deepEqual([common,left,right].map(m=>JSON.stringify(m)),inputs,"input snapshots remain unchanged");
+}
+console.log("PASS opaque bank/card ID collisions preserve all links, in both device orders, and sync retry");
