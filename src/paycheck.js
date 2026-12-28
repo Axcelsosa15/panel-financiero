@@ -1,7 +1,7 @@
 import { nextPaydayReference } from "./paydayReference.js";
 import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 import { splitEarly } from "../server/earlyPayments.js";
-import { partsFor, applyCredit } from "../server/installments.js";
+import { partsFor, applyCredit, planContractIssue } from "../server/installments.js";
 import {
   allocateNamedPayments,
   asDate,
@@ -133,13 +133,32 @@ function obligations(state) {
   }
   if(affected)warnings.push(`${affected} ${affected===1?"transferencia":"transferencias"} por revisar; las salidas positivas del libro se reservan sin acreditar entradas sin verificar.`);
 
+  // The configured template and its cycle overrides are not evidence of a
+  // different contractual minimum. Surface fallback in the existing warnings.
+  function reviewPlan(item,total) {
+    if (!item.plan) return;
+    if (planContractIssue(item.plan,total)) {
+      warnings.push(`${item.name || "Obligación"}: el plan de cuotas no conserva el total contractual. Se usa el importe contractual si está confirmado; revisa sus cuotas.`);
+      return;
+    }
+    for (let i=0;i<=12;i++) {
+      const cycle=isoDate(new Date(today.getFullYear(),today.getMonth()+i,1)).slice(0,7);
+      if (item.plan.cycles?.[cycle]==null) continue;
+      const parts=partsFor(item.plan,cycle,total);
+      if (!parts || parts.some(part=>part.adjustmentFallback)) {
+        warnings.push(`${item.name || "Obligación"}: un ajuste guardado no conserva su ciclo o importe. Se usa la serie contractual; revisa sus cuotas.`);
+        break;
+      }
+    }
+  }
   for (const d of state.debts.rows) {
     if (d.currentBalance != null && d.currentBalance <= 0) continue;
+    reviewPlan(d,d.minPayment);
     if (d.currentBalance == null || !d.nextDue || !(d.minPayment > 0)) {
       warnings.push(d.name || "Deuda sin nombre");
       continue;
     }
-    if (d.plan && partsFor(d.plan, state.today.slice(0,7))) {
+    if (d.plan && partsFor(d.plan, state.today.slice(0,7),d.minPayment)) {
       const day = d.dueDay || 1;
       bills.push({ key: "deuda:" + d.id, name: d.name, day, week: d.week,
         date: state.today, amount: cents(d.minPayment), kind: "deuda", plan: d.plan, ref: { tipo: "deuda", id: d.id } });
@@ -182,7 +201,8 @@ function obligations(state) {
       warnings.push(line.name + " (también en Pasivos, se excluye el fijo)");
       continue;
     }
-    if (line.plan && partsFor(line.plan, state.today.slice(0,7))) {
+    reviewPlan(line,line.monthlyAmount);
+    if (line.plan && partsFor(line.plan, state.today.slice(0,7),line.monthlyAmount)) {
       const day = line.dueDay || 1;
       bills.push({ key: "fijo:" + line.id, name: line.name, day, week: line.week,
         date: state.today, amount: cents(line.monthlyAmount), kind: "fijo", plan: line.plan, ref: { tipo: "fijo", id: line.id } });
@@ -287,7 +307,7 @@ function expandBillSlots(bills) {
       );
       const date = isoDate(due);
       slots.push({
-        key: `${bill.key}|${date}`, parts: partsFor(bill.plan,date.slice(0,7)),
+        key: `${bill.key}|${date}`, parts: partsFor(bill.plan,date.slice(0,7),dollars(bill.amount)),
         name: bill.name,
         date,
         day: bill.day,
