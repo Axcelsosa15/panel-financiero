@@ -667,6 +667,59 @@ try {
   }
 
 
+  // Older builds accepted a nested array as a source fingerprint. Keep the
+  // backup evidence intact, hold its matching bank row and allow an unrelated
+  // penny to be imported exactly once without certifying the opening balance.
+  for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+    const fixture=seedToModel(initialData(today));
+    const mon=fixture.months.find(m=>m.year===2026&&m.month===12).id;
+    const csv="Date,Description,Amount\n12/20/2026,REFERENCIA LEGACY QA,-0.01\n12/24/2026,INDEPENDIENTE QA,-0.01";
+    const [existing,independent]=parse(csv);
+    const rawRef=[[existing.ref]];
+    fixture.accounts=[{id:1,name:"Banco QA referencia",kind:"banco",openingBalance:100,sortOrder:1}];
+    fixture.txns=[{id:70,monthId:mon,week:3,section:"variable",name:categoria,amount:.01,date:existing.fecha,accountId:1,sortOrder:1,bank:{ref:rawRef,text:existing.texto}}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());
+    const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);
+    await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,fixture,daily});
+    await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+    const read=()=>p.evaluate(k=>localStorage.getItem(k),key),before=await read();
+    assert.deepEqual(JSON.parse(before).txns[0].bank.ref,rawRef);
+    const file=p.getByLabel("Archivo CSV");
+    await file.setInputFiles(archivo(csv,"referencia-legacy.csv"));
+    const held=p.getByRole("region",{name:"No se importan"});
+    await held.getByText(/Coincide con una referencia anterior no válida/).waitFor();
+    assert.doesNotMatch(await held.innerText(),/ya importado/,"no afirmar identidad confirmada");
+    assert.equal(await p.getByRole("combobox",{name:/Qué hacer con REFERENCIA LEGACY QA/}).count(),0);
+    const choice=p.getByRole("combobox",{name:/Qué hacer con INDEPENDIENTE QA/});
+    await choice.selectOption(`nuevo:variable:${categoria}`);
+    const saldo=p.getByRole("region",{name:"Saldo de Banco QA referencia"});
+    await saldo.getByLabel(/según el banco/).fill("99");
+    await saldo.getByText(/Saldo provisional: una referencia anterior no válida/).waitFor();
+    assert.match(await saldo.innerText(),/Después de importar[\s\S]*Por confirmar/);
+    assert.equal(await saldo.getByRole("checkbox",{name:"Ajustar el saldo inicial para que cuadre"}).count(),0);
+    assert.equal(await saldo.getByText("Cuadra con el banco.",{exact:true}).count(),0);
+    assert.equal(await read(),before,"preview, choices and bank observation do not write");
+    await p.getByRole("button",{name:"Guardar 1 movimiento",exact:true}).click();
+    await p.getByText("Listo: 1 movimiento nuevo.",{exact:true}).waitFor();
+    const after=await read(),stored=JSON.parse(after);
+    assert.equal(stored.accounts[0].openingBalance,100,"no ajuste inicial implícito");
+    assert.equal(stored.txns.length,2);
+    assert.deepEqual(stored.txns.find(t=>t.id===70).bank.ref,rawRef);
+    assert.equal(stored.txns.filter(t=>t.bank?.ref===independent.ref).length,1);
+    assert.deepEqual(stored.txns.map(t=>Math.round(t.amount*100)).sort((a,b)=>a-b),[1,1]);
+    // Replay keeps the malformed match held and recognizes the independent
+    // canonical row already saved, without adding any third penny.
+    await file.setInputFiles(archivo(csv,"referencia-legacy-repetida.csv"));
+    await held.getByText(/Coincide con una referencia anterior no válida/).waitFor();
+    await held.getByText("ya importado",{exact:true}).waitFor();
+    assert.equal(await p.getByRole("button",{name:/^Guardar \d/}).count(),0);
+    assert.equal(await read(),after);
+    assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await cx.close();console.log("PASS legacy malformed fingerprint held, unrelated penny saved once and raw ref preserved",width,daily);
+  }
+
+
   console.log("ok  importar del banco en el navegador");
 } finally {
   await browser.close();

@@ -9,7 +9,7 @@ import { resolveExclusions } from "../../server/reconciliationReviews.js";
 import { nextIdAbove } from "../../server/plansJournal.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { MAX_FILAS } from "./csv.js";
-import { enlazable, mesDe, gruposTransferencias, bloqueoEnlace, cambioDeSaldo } from "./clasificar.js";
+import { enlazable, mesDe, gruposTransferencias, bloqueoEnlace, cambioDeSaldo, referenciasDudosas, AVISO_REFERENCIA_DUDOSA } from "./clasificar.js";
 import { bankBalanceApprovalSignature, bankBalanceReview } from "./review.js";
 import { transferEvidenceLookups, transferIdentityKey } from "../transferEvidence.js";
 
@@ -35,6 +35,13 @@ export function aplicarImportacion(model, body, { today, fail }) {
   if (!rows.length) fail("No hay movimientos que guardar");
   if (rows.length > MAX_FILAS) fail("Son demasiados movimientos para un solo guardado");
 
+  // Previous builds could retain non-text fingerprints. A raw collision is
+  // not proof of identity, and a new import must not repeat or overwrite it.
+  const dudosas = referenciasDudosas(model.txns, cuenta.id);
+  for (const row of rows) {
+    if (typeof row?.ref !== "string") fail("Una fila del archivo no es válida. No se guardó nada.");
+    if (dudosas.has(row.ref)) fail(AVISO_REFERENCIA_DUDOSA);
+  }
   const cuentas = new Set(model.accounts.map((row) => row.id));
   const refs = new Set(model.txns.filter((txn) => txn.bank && txn.accountId === cuenta.id).map((txn) => txn.bank.ref));
   const porId = new Map(model.txns.map((txn) => [txn.id, txn]));
@@ -107,7 +114,7 @@ export function aplicarImportacion(model, body, { today, fail }) {
       const txn = porId.get(Number(valor));
       const mes = txn && model.months.find((item) => item.id === txn.monthId);
       if (!txn || excludedIds.has(txn.id) || enlazados.has(txn.id) || (txn.bank?.ref ?? null) !== (row.antes ?? null) || !enlazable({ fecha, centavos: row.centavos }, txn, { cuentaId: cuenta.id, cuentas, mes })) fail(CAMBIO);
-      const bloqueo = bloqueoEnlace(txn, { today, cuentas, grupos, lookups });
+      const bloqueo = bloqueoEnlace(txn, { today, cuentas, grupos, lookups, dudosas });
       if (bloqueo) fail(bloqueo);
       enlazados.add(txn.id);
       // Las notas no se tocan: son parte de la evidencia de un duplicado ya excluido.
