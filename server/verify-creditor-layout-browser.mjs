@@ -226,6 +226,43 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await cx.close();console.log("PASS single-name fixed bill respects week before offering payment",width,daily);
 }
+// Conflicting creation identity of a December debt payment must not
+// certify January's advance or invite a repeat payment from its calendar.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+ const fixture=structuredClone(m),op="000000000000000000000000000000a1",date="2026-12-29";
+ const month=fixture.months.find(x=>x.year===2026&&x.month===12).id;
+ fixture.debts=[{id:1,name:"Tarjeta adelanto QA",currentBalance:1000,minPayment:50,apr:.2,dueDay:1,sortOrder:1}];fixture.budgetLines=[];
+ fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:5000,sortOrder:1}];
+ fixture.txns=[1,2].map(id=>({id,creationId:op,monthId:month,week:4,section:"deuda",name:"Tarjeta adelanto QA",date,amount:50,paid:1,accountId:1,sortOrder:id,time:null,mood:null,transferGroupId:null,transferLeg:null}));
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();await p.clock.setFixedTime(new Date("2027-01-02T12:00:00-05:00"));
+ await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{fixture,key,daily});
+ await p.goto(root+"#/plan/pagos-fijos");const debt=p.locator(".s-pf-list > li").filter({hasText:"Tarjeta adelanto QA"});await debt.waitFor();
+ assert.equal(await debt.locator(".s-pill").innerText(),"Por confirmar");assert.match(await debt.innerText(),/antes de repetir el pago/);assert.equal(await debt.getByRole("button").count(),0);
+ assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key),fixture.txns);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await cx.close();console.log("PASS ambiguous advance no repeated debt action",width,daily);
+}
+
+// Duplicate card purchase evidence cannot mark a valid paid debt open.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+ const fixture=structuredClone(m),date="2026-12-01",op="000000000000000000000000000000a2",month=fixture.months.find(x=>x.year===2026&&x.month===12).id;
+ fixture.debts=[{id:1,name:"Tarjeta X QA",currentBalance:1000,minPayment:50,apr:.2,dueDay:1,sortOrder:1}];fixture.budgetLines=[];
+ fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:5000,sortOrder:1},{id:2,name:"Tarjeta QA",kind:"tarjeta",openingBalance:0,sortOrder:2}];
+ fixture.txns=[
+ {id:1,monthId:month,week:1,section:"deuda",name:"Tarjeta X QA",date,amount:50,paid:1,accountId:1,sortOrder:1,time:null,mood:null,transferGroupId:null,transferLeg:null},
+ ...[2,3].map(id=>({id,creationId:op,monthId:month,week:1,section:id===2?"variable":"fijo",name:"Tarjeta X QA",date,amount:7.25,paid:1,accountId:2,sortOrder:id,time:null,mood:null,transferGroupId:null,transferLeg:null}))
+ ];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();await p.clock.setFixedTime(new Date("2026-12-02T12:00:00-05:00"));
+ await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{fixture,key,daily});
+ await p.goto(root+"#/plan/pagos-fijos");const debt=p.locator(".s-pf-list > li").filter({hasText:"Tarjeta X QA"});await debt.waitFor();
+ assert.equal(await debt.locator(".s-pill").innerText(),"Pagado");assert.equal(await debt.getByRole("button").count(),0);
+ assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key),fixture.txns);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await cx.close();console.log("PASS paid debt unaffected by uncertain card purchases",width,daily);
+}
+
 }finally{await b.close();}
 
 assert.equal(results.length,8);

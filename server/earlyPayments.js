@@ -11,6 +11,10 @@
  *
  * El gasto no se mueve: el movimiento sigue contando en el mes en que se hizo.
  */
+import { exactTransferCents, transferEvidenceLookups } from "../src/transferEvidence.js";
+import { validDate } from "../src/financialMap.js";
+import { AMOUNT_MAX } from "./fieldParsers.js";
+
 export const EARLY_DAYS = 7;
 
 const cents = (value) => Math.round((Number(value) || 0) * 100);
@@ -32,10 +36,21 @@ function dueAfter(month, dueDay) {
  * @returns {Array<{txnId, name, from, cycle, amount, first}>}
  */
 export function earlyPayments(txns, dues, monthOf) {
-  const byName = new Map(dues.map((due) => [due.name, { ...due, payments: [] }]));
+  const byName = new Map(dues.map((due) => [due.name, { ...due, payments: [], uncertainBefore: null }]));
+  const {duplicateTxn}=transferEvidenceLookups([],txns);
   for (const txn of txns) {
-    const due = byName.get(txn.name);
-    if (due && cents(txn.amount) > 0 && due.accepts(txn)) due.payments.push(txn);
+    const due = byName.get(txn?.name);
+    if (!due || !due.accepts(txn)) continue;
+    const value=exactTransferCents(txn.amount), dated=validDate(txn.date);
+    if (value===0) continue; // an explicit zero is not a payment
+    if (!(value>0) || value>AMOUNT_MAX*100 || duplicateTxn(txn) || !dated || monthOf(txn)!==txn.date.slice(0,7)) {
+      // Missing evidence must not make a later payment appear to be the
+      // first known historical payment and move it wholly into next month.
+      const uncertainDate=dated?txn.date:"";
+      if (due.uncertainBefore==null||uncertainDate<due.uncertainBefore) due.uncertainBefore=uncertainDate;
+      continue;
+    }
+    due.payments.push(txn);
   }
   const out = [];
   for (const due of byName.values()) {
@@ -48,9 +63,9 @@ export function earlyPayments(txns, dues, monthOf) {
       if (!from) continue;
       const amount = cents(txn.amount);
       const next = dueAfter(from, due.dueDay);
-      const near = String(txn.date || "").slice(0, 7) === from
-        && (Date.parse(next) - Date.parse(txn.date)) / 86400000 <= EARLY_DAYS;
-      const first = covered.size === 0;
+      const interval=(Date.parse(next)-Date.parse(txn.date))/86400000;
+      const near = interval>=0 && interval<=EARLY_DAYS;
+      const first = covered.size === 0 && (due.uncertainBefore==null||due.uncertainBefore>txn.date);
       const paid = covered.get(from) || 0;
       const own = !near ? amount
         : first ? 0
@@ -70,11 +85,21 @@ export function earlyPayments(txns, dues, monthOf) {
 /** Parte cada pago anticipado: lo de su mes, y lo adelantado con su `cycle`. */
 export function splitEarly(txns, early) {
   if (!early?.length) return txns;
-  const byId = new Map(early.map((item) => [item.txnId, item]));
+  const byId = new Map();
+  for(const item of early){
+    if(!item)continue;
+    const list=byId.get(item.txnId)||[];
+    list.push(item);byId.set(item.txnId,list);
+  }
+  const {duplicateTxn}=transferEvidenceLookups([],txns);
+  const key=value=>String(value??"").trim().toLocaleLowerCase("es");
   return txns.flatMap((txn) => {
-    const item = byId.get(txn.id);
-    if (!item) return [txn];
-    const own = cents(txn.amount) - cents(item.amount);
+    const items=byId.get(txn.id)||[],item=items[0];
+    if (!item || items.length!==1 || duplicateTxn(txn) || !validDate(txn.date) || key(item.name)!==key(txn.name)
+      || item.from!==txn.date.slice(0,7) || item.cycle!==dueAfter(item.from,1).slice(0,7)) return [txn];
+    const amount=exactTransferCents(txn.amount),aheadAmount=exactTransferCents(item.amount);
+    if (!(aheadAmount>0) || amount==null || amount>AMOUNT_MAX*100 || aheadAmount>amount) return [txn];
+    const own = amount-aheadAmount;
     const ahead = { ...txn, amount: item.amount, cycle: item.cycle };
     return own > 0 ? [{ ...txn, amount: own / 100 }, ahead] : [ahead];
   });
