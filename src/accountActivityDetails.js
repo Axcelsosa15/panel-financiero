@@ -2,7 +2,7 @@
  * are independent sources. A possible overlap is marked, not merged/assigned. */
 import { isTransfer } from "../server/reconciliationReviews.js";
 import { reconciliationIndex } from "./reconciliation.js";
-import { exactTransferCents, transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
+import { exactTransferCents, transferEvidenceGroups, transferEvidenceLookups, transferIdentityKey, verifiedTransferPair } from "./transferEvidence.js";
 import { validDate, shiftDay } from "./financialMap.js";
 
 const OUT = new Set(["fijo","variable","ahorro","deuda"]);
@@ -38,9 +38,9 @@ export function accountActivityDetails(state={}, {accountId=null,period="recent"
   const to=today?shiftDay(today,future?14:0):null;
   const rawAccounts=Array.isArray(state.accounts?.rows)?state.accounts.rows:[];
   const accountCounts=new Map();
-  for(const a of rawAccounts){const key=idOf(a?.id);if(key!=null)accountCounts.set(key,(accountCounts.get(key)||0)+1);}
+  for(const a of rawAccounts){const key=transferIdentityKey(a?.id);if(key!=null)accountCounts.set(key,(accountCounts.get(key)||0)+1);}
   const ambiguousAccountCount=[...accountCounts.values()].filter(n=>n>1).length;
-  const accounts=new Map(rawAccounts.filter(a=>Number.isSafeInteger(a?.id)&&a.id>0&&accountCounts.get(idOf(a.id))===1).map(a=>[idOf(a.id),a]));
+  const accounts=new Map(rawAccounts.filter(a=>Number.isSafeInteger(a?.id)&&a.id>0&&accountCounts.get(transferIdentityKey(a.id))===1).map(a=>[idOf(a.id),a]));
   const selected=idOf(accountId);
   const invalidAccount=selected!=null&&selected!=="unassigned"&&!accounts.has(selected);
   const inPeriod=date=>Boolean(from&&validDate(date)&&date>=from&&date<=to);

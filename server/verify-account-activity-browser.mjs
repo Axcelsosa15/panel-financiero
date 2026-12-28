@@ -129,4 +129,26 @@ try {
   await cx.close();
  }
  console.log("PASS malformed activity amounts, typed account and repeated IDs 320/390/430");
+ // Canonical account and numeric-looking legacy alias cannot be selected
+ // as confirmed attribution. Both views preserve the recorded cent values.
+ for(const c of cases.filter(c=>c.width<600)){
+  const broken=structuredClone(m);broken.plans=[];broken.accounts.push({...broken.accounts[0],id:c.width===320?"01":c.width===390?"1e0":" 1",name:"Alias banco QA"});
+  broken.txns=[t(51,"variable","Registro identidad ambigua QA",10,"2027-01-03",1),t(52,"variable","Centavo independiente QA",0.01,"2027-01-03",2)];
+  const cx=await b.newContext({viewport:{width:c.width,height:c.height},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+   await cx.addInitScript(({broken,key,c})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(broken));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:c.daily,full:c.full}));},{broken,key,c});
+   const p=await cx.newPage();const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);await p.goto(root+"#"+c.route);
+   const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const summary=p.locator('[data-panel="activity-week"]');assert.match(await summary.innerText(),/Salidas[\s\S]*\$10\.01/);assert.match(await detail.innerText(),/Salidas[\s\S]*\$10\.01/);
+   const filter=detail.getByLabel("Filtrar actividad por cuenta");assert.equal(await filter.locator('option[value="1"]').count(),0);
+   await filter.selectOption("unassigned");const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+   await list.getByText("Registro identidad ambigua QA",{exact:true}).waitFor();assert.match(await list.innerText(),/Cuenta por confirmar/);
+   assert.equal(await list.getByText("Centavo independiente QA",{exact:true}).count(),0);
+   assert.match(await detail.innerText(),/Salidas[\s\S]*\$10\.00/);
+   await detail.getByText("Lectura provisional",{exact:true}).waitFor();
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+   if(c.width===390&&process.env.EVIDENCE_DIR){await detail.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.EVIDENCE_DIR+"/cuenta-ambigua-390.png"});}
+   console.log("PASS summary/detail canonical account alias and unassigned filter",c.width);
+  }finally{await cx.close();}
+ }
 }finally{await b.close();}

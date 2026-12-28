@@ -208,3 +208,16 @@ for(const invalid of [{},[null,{pending:true,ids:null}]]){
  const state=compute(fixture(),today);state.planConfirmationConflicts=invalid;
  assert.equal(accountWidgets(state).activity.expense,19.05);
 }
+
+// Numeric-looking legacy account aliases contaminate the canonical account
+// for both the weekly summary and its detailed/filterable activity.
+for(const alias of ["1","01","1e0"," 1"]){
+ const state=compute(fixture(),today);
+ state.accounts.rows.push({...state.accounts.rows[0],id:alias,name:"Alias cuenta QA"});
+ const before=JSON.stringify(state),summary=accountWidgets(state),detail=accountActivityDetails(state),unassigned=accountActivityDetails(state,{accountId:"unassigned"}),selected=accountActivityDetails(state,{accountId:"1"});
+ assert.equal(summary.activity.unassignedCount,detail.rows.filter(r=>r.source==="ledger"&&r.unassigned).length,"same canonical account resolution");
+ assert.deepEqual(unassigned.rows.filter(r=>r.source==="ledger").map(r=>r.entityId).sort(),[1,2]);
+ assert.ok(detail.provisional&&detail.ambiguousAccountCount>0);
+ assert.ok(selected.invalidAccount&&selected.rows.length===0,"cannot select a contaminated canonical account");
+ assert.equal(JSON.stringify(state),before);
+}
