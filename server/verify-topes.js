@@ -447,6 +447,27 @@ ok("L2-4: $20 sin categoría se informa aparte, al asignarla el tope baja $20");
   assert.deepEqual(topesModel.topesSinCategoria({today:"2027-02-30",ledger:"x"}),{dia:0,semana:0,mes:0});
 }
 ok("L2-4: centavos, semana entre años, mes activo, sin fecha, exclusiones y estado vacío");
+// Legacy numeric-looking text and snake_case transfer identifiers cannot be expense evidence.
+// Numeric subcent records use the same per-row cent rounding as the existing ledger.
+{
+  const today="2026-12-24";
+  const st={today,activeMonth:{id:1},settings:{topes:[{categoria:"Comida",seccion:"variable",dia:10,semana:30}]},budget:{},
+    ledger:[{month:{id:1,kind:"plan"},transactions:[
+      txn(1,today,"Comida",5.03),txn(2,today,"Comida",.005),txn(3,today,"Comida",.005),
+      txn(4,today,"Comida","80.01"),txn(5,today,"Comida",25.02,"variable",{transfer_group_id:4}),
+      txn(6,today,null,.005),txn(7,today,null,.005),txn(8,today,null,"9.99"),
+      txn(9,today,null,15.02,"variable",{transfer_group_id:2}),
+      txn(10,today,"Comida",-10),txn(11,today,"Comida",7,"variable",{transferLeg:"out"}),
+    ]}]};
+  const before=structuredClone(st);
+  const comida=topesHoy(st)[0];
+  assert.equal(comida.dia.gastado,5.05,"día exacto por fila, sin texto ni transferencia");
+  assert.equal(comida.semana.gastado,5.05,"semana usa los mismos centavos");
+  assert.deepEqual(topesModel.topesSinCategoria(st),{dia:.02,semana:.02,mes:.02});
+  assert.deepEqual(st,before);
+}
+ok("topes legacy: números válidos por fila, no texto ni transferencias snake_case");
+
 
 // 2. El nombre se guarda como lo tiene la categoría: sin colapsar espacios ni cortar.
 {

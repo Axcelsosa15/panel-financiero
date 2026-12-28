@@ -13,6 +13,8 @@ import { leerTopes, pruneTopesAccounts } from "../../server/topesSettings.js";
 import { categoryBars } from "./simpleModel.js";
 
 import { validDate } from "../financialMap.js";
+import { isTransfer } from "../../server/ledgerRules.js";
+import { centsOf, num as montoRegistro } from "../../server/financePrimitives.js";
 
 function num(value) {
   const n = Number(value);
@@ -51,10 +53,12 @@ export function topesGuardados(state) {
   return (Array.isArray(state?.accounts?.rows) ? pruneTopesAccounts(saved,state.accounts.rows) : saved) || [];
 }
 
-function importeGasto(txn) {
-  if (!txn || txn.transferGroupId != null || txn.transferLeg != null) return 0;
+function centavosGasto(txn) {
+  if (!txn || isTransfer(txn) || txn.transferLeg != null) return 0;
   if (txn.section !== "variable" && txn.section !== "fijo") return 0;
-  return Math.max(0, num(txn.amount));
+  // Los registros son numéricos y se redondean por fila, igual que Mes.
+  // Un importe legado negativo no aumenta el margen del tope.
+  return Math.max(0, centsOf(montoRegistro(txn.amount)));
 }
 
 /** Gastos de fijo y variable en los meses del plan, sin transferencias. */
@@ -63,11 +67,11 @@ function gastos(state) {
   for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
     if (month?.month?.kind && month.month.kind !== "plan") continue;
     for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
-      const amount = importeGasto(txn);
-      if (amount <= 0) continue;
+      const amountCents = centavosGasto(txn);
+      if (amountCents <= 0) continue;
       const date = fechaCivil(txn.date);
       if (!date) continue;
-      out.push({ date, amount, section: txn.section, name: key(txn.name) });
+      out.push({ date, amountCents, section: txn.section, name: key(txn.name) });
     }
   }
   return out;
@@ -91,9 +95,8 @@ export function topesSinCategoria(state, today = state?.today) {
   for (const row of Array.isArray(state?.ledger) ? state.ledger : []) {
     if (row?.month?.kind && row.month.kind !== "plan") continue;
     for (const txn of Array.isArray(row?.transactions) ? row.transactions : []) {
-      const amount = importeGasto(txn);
-      if (amount <= 0 || key(txn.name)) continue;
-      const amountCents = Math.round(amount * 100);
+      const amountCents = centavosGasto(txn);
+      if (amountCents <= 0 || key(txn.name)) continue;
       if (activeId != null && row?.month?.id === activeId) mes += amountCents;
       const date = fechaCivil(txn.date);
       if (date && date === hoy) dia += amountCents;
@@ -159,7 +162,7 @@ export function topesHoy(state, today = state?.today) {
   const out = [];
   for (const row of rows.values()) {
     const mine = all.filter((g) => g.section === row.seccion && g.name === key(row.categoria));
-    const sum = (desde, hasta) => mine.filter((g) => g.date >= desde && g.date <= hasta).reduce((s, g) => s + g.amount, 0);
+    const sum = (desde, hasta) => mine.filter((g) => g.date >= desde && g.date <= hasta).reduce((s, g) => s + g.amountCents, 0) / 100;
     const { topeDia, topeSemana, ...rest } = row;
     out.push({
       ...rest,
