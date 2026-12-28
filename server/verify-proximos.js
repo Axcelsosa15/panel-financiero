@@ -137,3 +137,97 @@ console.log("\nPróximos pagos entry checks passed");
   assert.match(css, /\.s-proximos \.s-pill,[\s\S]*?font-size:\s*0\.8rem/, "las pastillas de Próximos en modo simple deben leerse (0.8rem)");
   console.log("PASS proximos toques y letra");
 }
+
+{
+  const {default: assert}=await import("node:assert/strict");
+  const {pagosFijos,pagoFijoTxn}=await import("../src/simple/pagosFijos.js");
+  const state={today:"2026-12-20",debts:{rows:[]},budget:{fijo:{lines:[
+    {id:1,name:"Seguro",monthlyAmount:100.01,dueDay:5},
+    {id:2,name:"Seguro",monthlyAmount:90.02,dueDay:25},
+    {id:3,name:"Internet",monthlyAmount:80.03,dueDay:23},
+    {id:4,name:"Teléfono",monthlyAmount:30.01,dueDay:22},
+    {id:5,name:"Curso",monthlyAmount:50.01,dueDay:2},
+    {id:6,name:"Agua",monthlyAmount:20.02,dueDay:28},
+  ]}},ledger:[
+    {month:{id:1,kind:"plan",year:2026,month:12},transactions:[
+      {id:1,name:"seguro",section:"fijo",amount:100.01,date:"2026-12-05"},
+      {id:2,name:"Seguro",section:"fijo",amount:90.02,date:"2026-12-24",transfer_group_id:2},
+      {id:3,name:"Internet",section:"fijo",amount:80.03,date:"2026-12-24"},
+      {id:4,name:"Teléfono",section:"fijo",amount:"30.01",date:"2026-12-19"},
+      {id:5,name:"Agua",section:"fijo",amount:20.02,date:"2026-12-00"},
+    ]},
+    {month:{id:2,kind:"plan",year:2026,month:11},transactions:[
+      {id:6,name:"Curso",section:"fijo",amount:50.01,date:"2026-11-29"}
+    ]},
+    {month:{id:3,kind:"real",year:2026,month:12},transactions:[
+      {id:7,name:"Seguro",section:"fijo",amount:90.02,date:"2026-12-18"}
+    ]},
+  ],earlyPayments:[{txnId:6,name:"Curso",from:"2026-11",cycle:"2026-12",amount:50.01}]};
+  const before=JSON.stringify(state);
+  const data=pagosFijos(state), byId=new Map(data.items.map(x=>[x.id,x]));
+  assert.equal(byId.get(1).pagado,100.01);
+  assert.equal(byId.get(1).estado,"pagado");
+  assert.equal(byId.get(2).pagado,0,"otro vencimiento, histórico y transferencias no pagan esta cuota");
+  assert.equal(byId.get(2).falta,90.02);
+  assert.equal(byId.get(2).requiereDetalle,false,"pago hoy va a la segunda cuota cercana");
+  assert.equal(pagoFijoTxn(byId.get(2),state.today,state).amount,90.02);
+  const earlier={...state,today:"2026-12-06"};
+  const laterBill=pagosFijos(earlier).items.find(x=>x.id===2);
+  assert.equal(laterBill.requiereDetalle,true,"pago de una cuota lejana caería en la cuota ya cubierta");
+  assert.equal(pagoFijoTxn(laterBill,earlier.today,earlier),null);
+  assert.equal(byId.get(3).pagado,0,"un movimiento futuro no confirma pago");
+  assert.equal(byId.get(3).programado,80.03);
+  assert.equal(byId.get(3).estado,"programado");
+  assert.equal(pagoFijoTxn(byId.get(3),state.today,state),null,"no volver a guardar movimiento programado");
+  for(const id of [4,6]){
+    assert.equal(byId.get(id).estado,"revisar","evidencia insuficiente");
+    assert.equal(pagoFijoTxn(byId.get(id),state.today,state),null,"revisar antes de repetir pago");
+  }
+  assert.equal(byId.get(5).pagado,50.01,"adelanto anterior válido cuenta una vez");
+  assert.equal(data.pagado,150.02);
+  assert.equal(JSON.stringify(state),before);
+  const copy=structuredClone(state);
+  copy.ledger[0].transactions.push({id:8,name:"Curso",section:"fijo",amount:50.01,date:"2026-12-30"});
+  copy.earlyPayments.push({txnId:8,name:"Curso",from:"2026-12",cycle:"2027-01",amount:50.01});
+  assert.equal(pagosFijos(copy).items.find(x=>x.id===5).pagado,50.01,"adelanto próximo mes no aumenta el pago del mes actual");
+  const first={today:"2026-12-30",debts:{rows:[]},budget:{fijo:{lines:[
+    {id:1,name:"Renta",monthlyAmount:50.01,dueDay:2}
+  ]}},ledger:[{month:{id:1,kind:"plan",year:2026,month:12},transactions:[
+    {id:1,name:"Renta",section:"fijo",amount:50.01,date:"2026-12-29"}
+  ]}],earlyPayments:[{txnId:1,name:"Renta",from:"2026-12",cycle:"2027-01",amount:50.01,first:true}]};
+  const firstResult=pagosFijos(first);
+  assert.deepEqual([firstResult.items[0].fecha,firstResult.items[0].estado,firstResult.items[0].pagado,firstResult.vencidos],
+    ["2027-01-02","pagado",50.01,0],"el primer adelanto abre su ciclo real, no inventa diciembre");
+  assert.equal(firstResult.primerosAdelantos,1);
+  const next=pagosFijos({...first,today:"2027-01-03"});
+  assert.deepEqual([next.items[0].fecha,next.items[0].estado,next.items[0].pagado,next.primerosAdelantos],
+    ["2027-01-02","pagado",50.01,0],"al cambiar el mes no se duplica el abono");
+  const after=pagosFijos({...first,today:"2027-02-03"});
+  assert.deepEqual([after.items[0].fecha,after.items[0].estado,after.items[0].pagado],["2027-02-02","vencido",0]);
+  const planned=pagosFijos({...first,today:"2026-12-28"}).items[0];
+  assert.deepEqual([planned.estado,planned.pagado,planned.programado],["programado",0,50.01]);
+  assert.equal(pagoFijoTxn(planned,"2026-12-28",first),null);
+  const partial=structuredClone(first);
+  partial.ledger[0].transactions[0].amount=30.01;partial.earlyPayments[0].amount=30.01;
+  const part=pagosFijos(partial).items[0];
+  assert.deepEqual([part.fecha,part.estado,part.pagado,part.falta,part.requiereDetalle],["2027-01-02","parcial",30.01,20,true]);
+  assert.equal(pagoFijoTxn(part,partial.today,partial),null,"no asignar complemento al mes equivocado");
+  const hasCurrent=structuredClone(first);
+  hasCurrent.ledger[0].transactions.push({id:2,name:"Renta",section:"fijo",amount:10,date:"2026-12-02"});
+  assert.deepEqual([pagosFijos(hasCurrent).items[0].fecha,pagosFijos(hasCurrent).items[0].pagado],["2026-12-02",10]);
+  const ambiguousLine=structuredClone(first);
+  ambiguousLine.budget.fijo.lines.push({...ambiguousLine.budget.fijo.lines[0],id:"01",name:"Otra obligación",monthlyAmount:10.01});
+  assert.ok(pagosFijos(ambiguousLine).items.every(x=>x.estado==="revisar"&&pagoFijoTxn(x,ambiguousLine.today,ambiguousLine)==null),"numeric alias must not certify any fixed occurrence");
+  const ambiguousAdvance=structuredClone(first);
+  ambiguousAdvance.earlyPayments[0].txnId="01";
+  const alias=pagosFijos(ambiguousAdvance).items[0];
+  assert.equal(alias.estado,"revisar","legacy advance alias cannot be silently reattributed to December");
+  assert.equal(pagoFijoTxn(alias,ambiguousAdvance.today,ambiguousAdvance),null);
+  const tooLarge=structuredClone(first);
+  tooLarge.budget.fijo.lines[0].monthlyAmount=100000001;
+  assert.equal(pagosFijos(tooLarge).items[0].estado,"revisar","legacy amount above maximum is not certified");
+  const malformedDue=structuredClone(first);
+  malformedDue.budget.fijo.lines[0].dueDay=2.5;
+  assert.equal(pagosFijos(malformedDue).sinDia.length,1,"fractional due day is not truncated to a different deadline");
+  console.log("PASS calendario fijo: no duplica cuotas, fecha/importe incierto, previsto y adelanto");
+}
