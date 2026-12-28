@@ -3,6 +3,8 @@
  * Semanas civiles cerradas lunes-domingo; sin evidencia no equivale a $0.
  */
 import { FLOW_SECTIONS, isTransfer } from "../server/ledgerRules.js";
+import { AMOUNT_MAX } from "../server/fieldParsers.js";
+import { exactTransferCents } from "./transferEvidence.js";
 import { shiftDay, validDate } from "./financialMap.js";
 import { evaluar } from "./simuladorEscenarios.js";
 
@@ -12,9 +14,8 @@ const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const MAX_PLAN_CENTS = 100000000000n; // mismo límite por importe que Cheque
 const list = (v) => Array.isArray(v) ? v : [];
 function storedCents(value) {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  const scaled = value * 100, rounded = Math.round(scaled);
-  return Number.isSafeInteger(rounded) && Math.abs(scaled - rounded) <= 1e-5 && rounded > 0
+  const rounded = exactTransferCents(value);
+  return rounded != null && rounded >= 0 && rounded <= AMOUNT_MAX * 100
     ? BigInt(rounded) : null;
 }
 function monday(date) {
@@ -64,15 +65,22 @@ export function weeklySpendDeviation(state) {
       if (txn.date < from || txn.date > to) continue;
       const week = buckets.get(monday(txn.date));
       if (!week) continue;
-      const id = txn.id == null || txn.id === "" ? null : String(txn.id);
-      if (id == null) { invalidRows++; week.bad = true; continue; }
-      if (seen.has(id)) {
+      // A legacy string alias of a numeric identity is ambiguous too.
+      // Do not let either observed week become trustworthy when a reference
+      // appears more than once.
+      const id = (typeof txn.id === "number" || typeof txn.id === "string") ? String(txn.id) : null;
+      if (id != null && seen.has(id)) {
         duplicateRows++;
         week.bad = true;
         seen.get(id).bad = true;
         continue;
       }
-      seen.set(id, week);
+      if (id != null) seen.set(id, week);
+      if (!Number.isSafeInteger(txn.id) || txn.id <= 0) {
+        invalidRows++;
+        week.bad = true;
+        continue;
+      }
       const amount = storedCents(txn.amount);
       if (amount == null) {
         if (txn.section === "variable") { invalidRows++; week.bad = true; }
