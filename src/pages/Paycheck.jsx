@@ -6,10 +6,10 @@ import {Weekly,Purchase} from "../Weekly";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { Audit, Emergency } from "../FinancialHealth";
 import DebtComparison from "../DebtComparison";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
-import { savedScenario, stateSyncKey, useAccionesEscenario, useSharedScenario } from "../paycheckScenario";
+import { savedScenario, usePaycheckSuggestions, useAccionesEscenario, useSharedScenario } from "../paycheckScenario";
 import "../paycheck.css";
 
 const fields = [
@@ -28,23 +28,8 @@ export default function Paycheck({state, save}) {
   useSharedScenario(state, save, input, setInput);
   const [weeks,setWeeks] = useState(4);
   const [days,setDays] = useState(30);
-  const syncKey = useMemo(() => stateSyncKey(state), [state]);
-  const prevSync = useRef(syncKey);
-  const suggestedPayday = useRef(input.payday);
-  useEffect(() => {
-    if (prevSync.current === syncKey) return;
-    prevSync.current = syncKey;
-    const next = paycheckDefaults(state);
-    // Refresh suggested cash; only roll payday if the user still has the last suggestion.
-    setInput((prev) => {
-      if (prev.payday === suggestedPayday.current) {
-        suggestedPayday.current = next.payday;
-        return { ...prev, cash: next.cash, payday: next.payday };
-      }
-      return { ...prev, cash: next.cash };
-    });
-  }, [syncKey, state]);
-  const { hayGuardado, actualizar, borrar } = useAccionesEscenario(state, input, setInput, suggestedPayday);
+  const { suggested, manualCash, accountCash } = usePaycheckSuggestions(state, input, setInput);
+  const { hayGuardado, actualizar, borrar } = useAccionesEscenario(state, input, setInput, suggested);
   const plan = useMemo(()=>planPaycheck(state,input),[state,input]);
   const horizon = plan.horizons?.find(h=>h.days===days);
   const shortage = plan.shortfall > 0;
@@ -63,7 +48,7 @@ export default function Paycheck({state, save}) {
       <WorkspacePanel id="plan" label="Plan semanal" span={5} minSpan={4}>
       <section className="pay-box">
         <h2>Plan semanal</h2>
-        <p>Confirma el saldo real de hoy. Se excluyen tarjetas y otras cuentas. Si ya cobraste, incluye el depósito en el saldo.</p>
+        <p>Confirma el saldo real de hoy. Se excluyen tarjetas y otras cuentas. Si ya cobraste, incluye el depósito en el saldo. Cambiar el saldo crea una simulación local, no modifica cuentas.</p>
         {fields.map(([key,title])=><label key={key}>{title}
           <input type={key==="payday"?"date":"number"} step={key==="payday"?1:"0.01"} placeholder="0.00" value={input[key]}
             onChange={e=>setInput({...input,[key]:e.target.value})}/>
@@ -84,10 +69,11 @@ export default function Paycheck({state, save}) {
         <UnassignedNotice state={state} className="pay-alert" href="#/detalle#sin-cuenta"><span>{withoutAccount === 1 ? "1 movimiento sin cuenta. No se considera pago" : `${withoutAccount} movimientos sin cuenta. No se consideran pagos`} para el disponible hasta que indiques la cuenta líquida.</span></UnassignedNotice>
         {plan.error ? <section className="pay-box"><h2>Disponible hasta el cobro</h2><p role="status">{plan.error}</p></section> : (
           <section className={shortage?"pay-box":"pay-box is-holgado"} aria-live="polite">
-            <div className="tower-eyebrow">{shortage?"Falta para cubrir el plan":incomplete?(plan.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Margen estimado"} · hasta el {fechaCorta(input.payday)}</div>
+            <div className="tower-eyebrow">{manualCash?(shortage?"Falta en simulación manual":"Margen de simulación manual"):shortage?"Falta para cubrir el plan":incomplete?(plan.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Margen estimado"} · hasta el {fechaCorta(input.payday)}</div>
             <strong className={shortage?"pay-hero pay-red":"pay-hero"}>{usd(shortage?plan.shortfall:plan.available)}</strong>
             <p>No descuenta pagos posteriores al cobro.</p>
-            <div className="pay-line"><span>Banco y efectivo</span><b>{usd(input.cash)}</b></div>
+            {manualCash ? <p className="hint">Solo simulación. {accountCash === "" ? "Tus cuentas están sin saldo confirmado." : `Tus cuentas muestran ${usd(accountCash)}.`} No es dinero confirmado para gastar.</p> : null}
+            <div className="pay-line"><span>{manualCash ? "Saldo manual de simulación" : "Banco y efectivo"}</span><b>{usd(input.cash)}</b></div>
             <div className="pay-line"><span>Pagos y vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
             <div className="pay-line"><span>Gastos y pago extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>
             <div className="pay-line"><span>Saldo protegido</span><b>− {usd(input.floor)}</b></div>

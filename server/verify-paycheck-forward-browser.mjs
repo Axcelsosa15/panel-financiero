@@ -117,6 +117,52 @@ for(const width of [320,390,430]){
  assert.equal(after.accounts[0].openingBalance,0);assert.deepEqual(after.settings.paycheck,model.settings.paycheck);
  await cx.close();console.log("PASS cross-tab cash refresh and unknown vs confirmed zero",width);
 }
+// Cash used for a what-if stays distinct from actual accounts. A storage
+// update may change the real balance, not silently erase the local scenario.
+for(const width of [320,390,430]){
+ const model=seedToModel(initialData(new Date(2026,11,16)));
+ model.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+ model.settings.monthChoice="Dic 2026";model.settings.paycheck={net:0,hourlyNet:0,essentials:0,weekly:0,floor:0};model.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:100,sortOrder:1}];model.budgetLines=[];model.debts=[];model.txns=[{id:1,monthId:1,week:3,section:"variable",name:"Gasto QA",amount:7.25,date:"2026-12-17",accountId:1,sortOrder:1}];
+ const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+  const tabs=[];
+  for(const route of ["/cheque","/plan/cheque"]){
+   const p=await cx.newPage();p.setDefaultTimeout(6000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
+   await p.addInitScript(({key,model,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:width===390?"actual":"v3"}));}},{key,model,width});
+   await p.goto(base+route);
+   const hero=p.locator(route==="/cheque"?".pay-hero":".s-cheque-hero .s-hero-number");await hero.waitFor();
+   const cash=p.getByLabel("Banco y efectivo hoy",{exact:false}).first();
+   await cash.fill("125");await p.getByText("Margen de simulación manual",{exact:false}).first().waitFor();
+   await p.getByText(/Tus cuentas muestran \$100\.00/).first().waitFor();
+   assert.equal(await hero.innerText(),"$117.75");
+   tabs.push({p,hero,cash});
+  }
+  const writer=await cx.newPage();await writer.goto(origin+"/panel-financiero/");
+  await writer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.txns[0].date="2026-12-16";localStorage.setItem(k,JSON.stringify(m));},key);
+  for(const {p,hero,cash} of tabs){
+   for(let i=0;i<30;i++){await p.clock.runFor(100);if(await p.getByText(/Tus cuentas muestran \$92\.75/).count())break;await new Promise(r=>setTimeout(r,25));}
+   await p.getByText(/Tus cuentas muestran \$92\.75/).first().waitFor();
+   assert.equal(await cash.inputValue(),"125");assert.equal(await hero.innerText(),"$125.00");
+   await p.getByRole("button",{name:"Actualizar saldo y fecha",exact:true}).first().click();
+   assert.equal(await cash.inputValue(),"92.75");assert.equal(await hero.innerText(),"$92.75");
+   assert.equal(await p.getByText("Margen de simulación manual",{exact:false}).count(),0);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  }
+  for(const {cash} of tabs)await cash.fill("125");
+  await writer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.accounts[0].openingBalance=null;localStorage.setItem(k,JSON.stringify(m));},key);
+  for(const {p,hero,cash} of tabs){
+   for(let i=0;i<30;i++){await p.clock.runFor(100);if(await p.getByText(/Tus cuentas están sin saldo confirmado/).count())break;await new Promise(r=>setTimeout(r,25));}
+   await p.getByText(/Tus cuentas están sin saldo confirmado/).first().waitFor();
+   assert.equal(await cash.inputValue(),"125");assert.equal(await hero.innerText(),"$125.00");
+   await p.getByRole("button",{name:"Actualizar saldo y fecha",exact:true}).first().click();
+   assert.equal(await cash.inputValue(),"");await hero.waitFor({state:"detached"});
+  }
+  const after=await writer.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  assert.deepEqual(after.settings.paycheck,model.settings.paycheck);assert.equal(after.accounts[0].openingBalance,null);assert.equal(after.txns[0].amount,7.25);assert.equal(after.txns.length,1);
+  console.log("PASS saldo manual de simulación se conserva, cuenta real visible, volver a saldo",width);
+ }finally{await cx.close();}
+}
 // A malformed incoming leg cannot cancel a positive recorded debit in
 // available cash. Both layouts present the same conservative scenario.
 for(const width of [320,390,430,1280]){
