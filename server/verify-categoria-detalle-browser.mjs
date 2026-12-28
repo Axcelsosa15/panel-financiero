@@ -116,6 +116,33 @@ try {
     assert.deepEqual(errors, []);
     await cx.close();
   }
+  // Un Plan vacío y un Historial con el mismo mes civil no son el mismo
+  // libro. Abrir el detalle no debe mostrar/editar un movimiento viejo.
+  for(const [daily,width] of [["v3",320],["actual",390],["v3",430]]){
+    const fixture=structuredClone(model);
+    const month=fixture.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
+    const history={id:9999,label:"Hist Dic-2026",year:2026,month:12,kind:"history",sortOrder:9999};
+    fixture.months.push(history);
+    fixture.txns=fixture.txns.filter(t=>t.monthId!==month.id);
+    fixture.txns.push({id:9999,monthId:history.id,week:1,section:"variable",name:"Comida",notes:"Solo historial QA",amount:75.01,date:"2026-12-03",sortOrder:1});
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+      const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+      await p.goto(base+"/plan/presupuesto");
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      await p.getByRole("button",{name:"Ver detalle de Comida"}).click();
+      const detail=p.getByRole("region",{name:"Detalle de Comida"});
+      await detail.getByText("Nada anotado en diciembre.",{exact:true}).waitFor();
+      assert.equal(await detail.locator("#mov-9999").count(),0);
+      assert.equal(await detail.locator(".s-txn").count(),0);
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      assert.deepEqual(errors,[]);
+      console.log("PASS no sustituye libro activo vacío por historial",daily,width);
+    }finally{await cx.close();}
+  }
   console.log("PASS detalle por categoría: dos diseños, 320 y 390px, edición en el sitio");
 } finally {
   await browser.close();

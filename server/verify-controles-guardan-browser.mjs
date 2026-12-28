@@ -41,15 +41,18 @@ try {
   const luz = (m) => m.txns.find((row) => row.name === "Luz QA");
 
   for (const [ruta, selector] of [
-    ["/plan/mes", '.s-mrow[data-section="fijo"] .s-mrow-paid input'],
-    [`/mes/${monthId}/semana/3`, '.check:has-text("Pagado") input'],
-    [`/mes/${monthId}/dia/${day}`, '.check:has-text("Pagado") input'],
+    ["/plan/mes", '.s-mes .s-mrow[data-section="fijo"] .s-mrow-paid input'],
+    [`/mes/${monthId}/semana/3`, '.semana-tower .check:has-text("Pagado") input'],
+    [`/mes/${monthId}/dia/${day}`, '.dia-tower .check:has-text("Pagado") input'],
   ]) {
     await page.goto(base + ruta);
+    // A hash change can keep the previous lazy page alive until the new
+    // chunk commits. Both Semana and Día have a Pagado checkbox; waiting on
+    // an unscoped selector can click Semana while the URL already says Día.
     const casilla = page.locator(selector).first();
-    await casilla.waitFor({ state: "attached" });
+    await casilla.waitFor({ state: "visible" });
     for (const pagado of [1, null]) {
-      await casilla.evaluate((el) => el.click());
+      await casilla.click();
       await queda((m) => luz(m).paid, pagado, `${ruta}: «Pagado» queda ${pagado ? "marcado" : "sin marcar"}`);
       await page.waitForTimeout(80);
       assert.equal(await casilla.isChecked(), pagado === 1, `${ruta}: la casilla enseña lo guardado`);

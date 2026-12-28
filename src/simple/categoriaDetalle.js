@@ -7,18 +7,20 @@
  * server/verify-categoria-detalle.js exige que los totales coincidan.
  */
 import { money, monthName } from "./simpleModel.js";
+import { centsOf, num } from "../../server/financePrimitives.js";
+import { isTransfer } from "../../server/ledgerRules.js";
 
 const GASTO = ["fijo", "variable", "ahorro", "deuda"];
 const MESES = 6;
 const MAYORES = 5;
 
 const blank = (value) => value == null || value === "";
-const centavos = (value) => Math.round((Number(value) || 0) * 100);
+const centavos = (value) => centsOf(num(value));
 const suma = (txns) => txns.reduce((total, txn) => total + centavos(txn.amount), 0);
 const ultimoDia = (year, month) => new Date(year, month, 0).getDate();
 const iso = (year, month, day) => `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
-const esGasto = (txn) => !blank(txn.amount) && txn.transferGroupId == null && GASTO.includes(txn.section);
+const esGasto = (txn) => !blank(txn.amount) && !isTransfer(txn) && GASTO.includes(txn.section);
 
 /** El grupo donde cuenta un gasto con el nombre de la categoría. */
 function grupoDe(txn, lineas) {
@@ -58,7 +60,12 @@ export function detalleCategoria(state, { group, name }) {
     const fecha = new Date(activo.year, activo.month - 1 - atras, 1);
     const year = fecha.getFullYear();
     const month = fecha.getMonth() + 1;
-    const gastos = gastosDelMes(state, year, month);
+    // Para la barra del mes activo, solo el libro seleccionado es fuente.
+    // No sustituir Plan vacío por Historial de la misma fecha: «Gastaste»
+    // y las filas editables quedarían apuntando a libros distintos.
+    const ledger = atras === 0 ? state.ledger.find(row => row.month.id === activo.id) : null;
+    const actual = atras === 0 ? (ledger?.transactions || []).filter(esGasto) : null;
+    const gastos = atras === 0 ? (actual.length ? actual : null) : gastosDelMes(state, year, month);
     const txns = gastos && gastos.filter((txn) => txn.name === name && grupoDe(txn, lineas) === group);
     return { year, month, txns, total: txns && suma(txns) / 100, actual: atras === 0 };
   });
