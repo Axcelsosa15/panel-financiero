@@ -35,4 +35,31 @@ try{
   assert.deepEqual(errors,[]);
   console.log("PASS mobile experience",width,height,daily,full,glass);await cx.close();
  }
+ for(const [width,daily,full] of [[320,"actual","actual"],[390,"v3","patrimonial"],[430,"actual","actual"]]){
+  const cx=await b.newContext({viewport:{width,height:844},reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);
+  const ledger=structuredClone(model);
+  const monthId=ledger.months.find(m=>m.year===2026&&m.month===12).id;
+  const row=(id,extra={})=>({id,monthId,week:4,section:"variable",name:"Revisar QA "+id,date:"2026-12-24",amount:7.25,accountId:1,sortOrder:1,...extra});
+  ledger.txns=[row(1),row("01",{amount:2}),row(2,{amount:"7.25"}),row(3,{date:"2026-12-32"}),row(4,{amount:0}),row(5,{amount:null})];
+  await p.addInitScript(({ledger,key,daily,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(ledger));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));}},{ledger,key,daily,full});
+  const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.goto(root+"#/mas");await p.getByRole("heading",{name:"Atajos",exact:true}).waitFor();
+  const beforeGuide=await p.evaluate(k=>localStorage.getItem(k),key);
+  assert.deepEqual(JSON.parse(beforeGuide).txns.map(t=>[t.id,t.amount,t.date]),ledger.txns.map(t=>[t.id,t.amount,t.date]));
+  await p.goto(root+"#/herramientas/guia#salud-datos");
+  const group=p.locator(".salud-grupo").filter({has:p.getByRole("heading",{name:/Identidades de movimientos por revisar · 2/})});
+  await group.waitFor();await p.getByRole("heading",{name:"Importes por confirmar · 1",exact:true}).waitFor();
+  await p.getByRole("heading",{name:"Fechas por corregir · 1",exact:true}).waitFor();
+  const links=group.getByRole("link",{name:"Revisar movimiento"});
+  assert.equal(await links.count(),2);
+  const destinations=await links.evaluateAll(els=>els.map(e=>e.getAttribute("href")));
+  assert.ok(destinations.every(h=>["#/detalle","#/plan/movimientos"].includes(h)),JSON.stringify(destinations));
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeGuide);
+  assert.deepEqual(errors,[]);
+  console.log("PASS mobile data health uncertain amounts/dates/identities",width,daily);
+  await cx.close();
+ }
 }finally{await b.close();}
