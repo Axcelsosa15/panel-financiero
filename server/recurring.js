@@ -53,6 +53,15 @@ function creationIdOf(item) {
   return typeof item?.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? item.creationId : undefined;
 }
 
+// Identidad de operación, no un secreto: una regla aleatoria de 128 bits y
+// una fecha civil identifican una ocurrencia aunque cambien los IDs locales.
+function occurrenceIdentity(rule, date, kind) {
+  const identity = creationIdOf(rule);
+  if (!identity || !validIso(date)) return undefined;
+  const mask = (BigInt(kind === "draft" ? 1 : 2) << 64n) | BigInt(date.replaceAll("-", ""));
+  return (BigInt("0x" + identity) ^ mask).toString(16).padStart(32, "0");
+}
+
 /** Día 31 en un mes corto cae en el último día de ese mes. */
 export function clampDay(year, month, day) {
   const last = daysInMonth(year, month);
@@ -150,7 +159,7 @@ export function addRecurring(list, body = {}, fail) {
   const fields = readRuleFields(body, fail);
   if (fields.accountId != null && !Number.isInteger(fields.accountId)) fail("Cuenta no válida");
   const sortOrder = (list || []).reduce((max, row) => Math.max(max, row.sortOrder || 0), 0) + 1;
-  return [...(list || []), { id: nextId(list), ...fields, sortOrder }];
+  return [...(list || []), { id: nextId(list), creationId: Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join(""), ...fields, sortOrder }];
 }
 
 export function updateRecurring(list, id, body = {}, fail) {
@@ -232,6 +241,7 @@ export function proposeDrafts(model, monthId, fail) {
       const sortOrder = model.recurringDrafts.reduce((max, row) => Math.max(max, row.sortOrder || 0), 0) + 1;
       model.recurringDrafts.push({
         id: nextId(model.recurringDrafts),
+        ...(occurrenceIdentity(rule, date, "draft") ? { creationId: occurrenceIdentity(rule, date, "draft") } : {}),
         recurringId: rule.id,
         monthId: month.id,
         txnId: null,
@@ -288,8 +298,11 @@ export function confirmDraft(model, draftId, fail) {
   const sortOrder = Math.max(0, ...(model.txns || [])
     .filter((row) => row.monthId === month.id && row.week === week && row.section === draft.section)
     .map((row) => row.sortOrder || 0)) + 1;
+  const rule = (model.recurring || []).find(row => row.id === draft.recurringId);
+  const creationId = occurrenceIdentity(rule, draft.date, "txn");
   const txn = {
     id: nextId(model.txns),
+    ...(creationId ? { creationId } : {}),
     monthId: month.id,
     week,
     section: draft.section,

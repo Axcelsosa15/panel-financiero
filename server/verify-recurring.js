@@ -16,9 +16,10 @@ import {
   occurrencesInMonth,
   proposeDrafts,
   skipDraft,
+  removeRecurring,
 } from "./recurring.js";
 import { mergeModels } from "../src/sync/merge.js";
-import { migrateModel, seedToModel } from "../src/clientModel.js";
+import { migrateModel, seedToModel, renameUses } from "../src/clientModel.js";
 import { initialData } from "./initial.js";
 
 const today = new Date(2026, 11, 16);
@@ -160,6 +161,40 @@ function fixture() {
   const merged = mergeModels(base, local, remote);
   assert.deepEqual(merged.recurring.map((row) => row.name).sort(), ["Café", "Renta"]);
   console.log("ok  la unión conserva recurrentes de cada aparato");
+}
+
+{
+  const { model, jan } = fixture();
+  const date = `${jan.year}-${String(jan.month).padStart(2,"0")}-08`;
+  model.recurring = addRecurring([], { kind:"recurring", cadence:"monthly", name:"Cargo único QA", category:"Cargo único QA", section:"variable", amount:42, startDate:date });
+  const base = structuredClone(model), local = structuredClone(model), remote = structuredClone(model);
+  proposeDrafts(local, jan.id); proposeDrafts(remote, jan.id);
+  const first = confirmDraft(local, local.recurringDrafts[0].id);
+  // Otro movimiento creado antes en el segundo aparato cambia los IDs numéricos.
+  remote.txns.push({...first, id:first.id, name:"Otro movimiento QA", amount:7, creationId:"f".repeat(32)});
+  const second = confirmDraft(remote, remote.recurringDrafts[0].id);
+  assert.notEqual(first.id, second.id);
+  assert.equal(first.creationId, second.creationId);
+  const merged = mergeModels(base, local, remote);
+  assert.equal(merged.txns.filter(row=>row.name==="Cargo único QA").length, 1);
+  assert.equal(merged.txns.filter(row=>row.name==="Otro movimiento QA").length, 1);
+  assert.equal(merged.recurringDrafts.length,1);
+  assert.equal(merged.txns.find(t=>t.id===merged.recurringDrafts[0].txnId).name,"Cargo único QA");
+  // El movimiento real sobrevive al borrar la regla; su JSON sigue siendo importable.
+  merged.recurring = removeRecurring(merged.recurring, merged.recurring[0].id);
+  merged.recurringDrafts = merged.recurringDrafts.filter(d=>d.recurringId!==model.recurring[0].id);
+  assert.equal(normalizeImportModel(merged).txns.filter(t=>t.name==="Cargo único QA").length, 1);
+  console.log("ok  confirmación concurrente: una sola transacción y enlace correcto; backup tras borrar regla");
+}
+{
+  const { model, jan } = fixture();
+  const date = `${jan.year}-${String(jan.month).padStart(2,"0")}-08`;
+  model.recurring = addRecurring([], {kind:"recurring", cadence:"monthly", name:"Antes QA", category:"Antes QA", section:"deuda", amount:10, startDate:date});
+  proposeDrafts(model,jan.id);
+  renameUses(model,"Antes QA","Después QA");
+  assert.equal(model.recurring[0].category,"Después QA");
+  assert.equal(confirmDraft(model,model.recurringDrafts[0].id).name,"Después QA");
+  console.log("ok  renombrar conserva la relación al confirmar");
 }
 
 replaceModel(db, seed);

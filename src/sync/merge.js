@@ -194,6 +194,10 @@ function remapRows(model, key, moves, foreignKey, collections) {
       row?.cuentaId != null && moves.has(String(row.cuentaId))
         ? {...row,cuentaId:moves.get(String(row.cuentaId))} : row)}};
   }
+  if (key === "txns" && Array.isArray(result.recurringDrafts)) {
+    result = {...result, recurringDrafts: result.recurringDrafts.map(row =>
+      moves.has(String(row.txnId)) ? {...row, txnId: moves.get(String(row.txnId))} : row)};
+  }
   for (const collection of collections) {
     if (!Array.isArray(result[collection])) continue;
     result[collection] = result[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
@@ -210,7 +214,6 @@ function unirHogares(base, local, remote, choques) {
     ["months", "monthId", ["txns", "recurringDrafts"]],
     ["accounts", "accountId", ["txns", "plans", "debts", "recurring", "recurringDrafts"]],
     ["txns", "paidTxnId", ["plans"]],
-    ["txns", "txnId", ["recurringDrafts"]],
     ["plans", null, []],
     ["recurring", "recurringId", ["recurringDrafts"]],
     ["recurringDrafts", null, []],

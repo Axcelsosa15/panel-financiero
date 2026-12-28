@@ -216,6 +216,14 @@ export function renameUses(model, oldName, newName, { section = null } = {}) {
     const retos = leerRetos(model.settings.retos);
     if (retos) model.settings.retos = renameRetoCategory(retos, oldName, newName, section);
   }
+  for (const row of model.recurring || []) {
+    if (section && row.section !== section) continue;
+    if (row.category === oldName) row.category = newName;
+    if (row.name === oldName) row.name = newName;
+  }
+  for (const row of model.recurringDrafts || []) {
+    if ((!section || row.section === section) && row.name === oldName) row.name = newName;
+  }
   // A plan's free-text name/notes are not category references.
   for (const plan of model.plans || []) {
     if (plan.section === (section || "deuda") && plan.category === oldName) plan.category = newName;

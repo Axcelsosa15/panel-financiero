@@ -210,6 +210,11 @@ function renameUses(oldName, newName, { section = null } = {}) {
         .run(JSON.stringify(renameRetoCategory(saved,oldName,newName,section)),HOUSEHOLD_ID);
     }
   }
+  const scope = section ? " AND section = ?" : "";
+  const args = section ? [newName, HOUSEHOLD_ID, oldName, section] : [newName, HOUSEHOLD_ID, oldName];
+  db.prepare("UPDATE recurring SET category = ? WHERE household_id = ? AND category = ?" + scope).run(...args);
+  db.prepare("UPDATE recurring SET name = ? WHERE household_id = ? AND name = ?" + scope).run(...args);
+  db.prepare("UPDATE recurring_draft SET name = ? WHERE household_id = ? AND name = ?" + scope).run(...args);
   db.prepare("UPDATE plan SET category=? WHERE household_id=? AND section=? AND category=?")
     .run(newName,HOUSEHOLD_ID,section||"deuda",oldName);
   if (section) {
@@ -1203,7 +1208,7 @@ app.delete("/api/recurring/:id", (req, res) => {
   saveRecurringState((model) => {
     if (!(model.recurring || []).some((row) => row.id === Number(req.params.id))) fail("No encontré ese recurrente o plantilla", 404);
     model.recurring = removeRecurring(model.recurring || [], req.params.id, fail);
-    model.recurringDrafts = (model.recurringDrafts || []).filter((draft) => Number(draft.recurringId) !== Number(req.params.id) || draft.status !== "pending");
+    model.recurringDrafts = (model.recurringDrafts || []).filter((draft) => Number(draft.recurringId) !== Number(req.params.id));
   });
   sendState(req, res);
 });

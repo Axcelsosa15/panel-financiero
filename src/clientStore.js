@@ -1271,7 +1271,6 @@ export const clientApi = {
     return Promise.resolve(mutate((model) => {
       const accountId = "accountId" in body || body.newAccount != null ? txnAccount(model, body) : (body.accountId ?? null);
       model.recurring = addRecurring(model.recurring || [], { ...body, accountId }, fail);
-      model.recurring[model.recurring.length - 1].creationId = newCreationId();
     }));
   },
 
@@ -1284,7 +1283,7 @@ export const clientApi = {
   deleteRecurring(id) {
     return Promise.resolve(mutateDestructive("recurring", (model) => {
       model.recurring = removeRecurring(model.recurring || [], id, fail);
-      model.recurringDrafts = (model.recurringDrafts || []).filter((draft) => Number(draft.recurringId) !== Number(id) || draft.status !== "pending");
+      model.recurringDrafts = (model.recurringDrafts || []).filter((draft) => Number(draft.recurringId) !== Number(id));
     }));
   },
 
@@ -1303,7 +1302,7 @@ export const clientApi = {
   confirmRecurringDraft(id) {
     return Promise.resolve(mutate((model) => {
       const txn = confirmDraft(model, id, fail);
-      txn.creationId = newCreationId();
+      txn.creationId ??= newCreationId();
     }));
   },
 
