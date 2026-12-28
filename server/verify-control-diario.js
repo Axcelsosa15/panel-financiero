@@ -25,7 +25,7 @@ function estado({ today = "2026-12-20", budgetTotal = 3100, txns = [], budget = 
     ledger: [{
       month: { kind: "plan", year, month },
       fijo: suma("fijo"), deuda: suma("deuda"), ahorro: suma("ahorro"), variable: suma("variable"),
-      transactions: txns,
+      transactions: txns.map((t,i)=>Object.hasOwn(t,"id")?t:{...t,id:i+1}),
     }],
     investments: { goals: { rows: goals } },
   };
@@ -221,7 +221,7 @@ check("un importe sin confirmar no inventa una reserva ni autoriza gasto", () =>
   base.budget.fijo.lines[0].monthlyAmount=0;
   assert.equal(ritmoDisponible(base).porConfirmar,0,"cero explícito es conocido");
   assert.equal(veredictoGasto(base,.01).nivel,"bien");
-  base.ledger[0].transactions.push({section:"variable",name:"Gasto por revisar",amount:"7.25",date:"2026-12-22"});
+  base.ledger[0].transactions.push({id:2,section:"variable",name:"Gasto por revisar",amount:"7.25",date:"2026-12-22"});
   assert.equal(ritmoDisponible(base).porConfirmar,1);
   assert.equal(veredictoGasto(base,.01).nivel,null);
   base.ledger[0].transactions[1].amount=7.25;
@@ -233,7 +233,7 @@ check("un importe sin confirmar no inventa una reserva ni autoriza gasto", () =>
     {section:"variable",name:"Transferencia",amount:null,transferGroupId:99,date:"2026-12-22"},
   );
   assert.equal(ritmoDisponible(base).porConfirmar,0,"fila vacía y transferencias no son gastos pendientes");
-  base.ledger[0].transactions.push({section:"variable",name:"Pendiente",amount:null,date:"2026-12-22"});
+  base.ledger[0].transactions.push({id:5,section:"variable",name:"Pendiente",amount:null,date:"2026-12-22"});
   assert.equal(ritmoDisponible(base).porConfirmar,1,"un gasto nombrado sin importe no es cero");
 });
 check("una fecha incierta no autoriza gasto ni libera el ritmo diario", () => {
@@ -266,6 +266,21 @@ check("una fecha incierta no autoriza gasto ni libera el ritmo diario", () => {
   assert.equal(ritmoDisponible(s).porConfirmar,0,"un registro de otro mes sin fecha no cambia el mensual actual");
 });
 
+check("una identidad ambigua no autoriza gasto ni inventa un ritmo",() => {
+  const op="000000000000000000000000000000a1";
+  const s=estado({today:"2026-12-22",budgetTotal:100.02,txns:[
+   {id:1,creationId:op,name:"Comida QA",section:"variable",amount:5.03,date:"2026-12-21"},
+   {id:2,creationId:op,name:"Comida QA",section:"variable",amount:.01,date:"2026-12-22"},
+  ]});
+  assert.equal(ritmoDisponible(s).left,94.98);
+  assert.equal(ritmoDisponible(s).porConfirmar,2);
+  assert.equal(veredictoGasto(s,.01).nivel,null);
+  assert.match(veredictoGasto(s,.01).texto,/identidades/);
+  assert.equal(sobranteHoy(s),null);
+  s.ledger[0].transactions[1].creationId="000000000000000000000000000000a2";
+  assert.equal(ritmoDisponible(s).porConfirmar,0);
+  assert.equal(veredictoGasto(s,.01).nivel,"bien");
+});
 check("sobrante: repartir y meta", () => {
   const goals = [{ name: "Fondo", targetAmount: 1000, scopeValue: 680 }];
   const repartir = sobranteHoy(estado({ goals }), {});

@@ -211,7 +211,7 @@ check("ritmo no confirmado conserva el subtotal de mes sin sugerencia diaria", (
     budget:{fijo:{amount:0,lines:[{name:"Renta",monthlyAmount:"80.01"}]},
       variable:{amount:100.02,lines:[{name:"Comida",monthlyAmount:100.02}]}},
     ledger:[{month:{kind:"plan",year:2026,month:12},variable:5.04,
-      transactions:[{name:"Comida",date:"2026-12-22",section:"variable",amount:5.04}]}]};
+      transactions:[{id:1,name:"Comida",date:"2026-12-22",section:"variable",amount:5.04}]}]};
   const snap=ritmoSnapshotDeEstado(state);
   assert.equal(snap.mes.restante,94.98);
   assert.equal(snap.hoy.presupuesto,null);
@@ -221,6 +221,17 @@ check("ritmo no confirmado conserva el subtotal de mes sin sugerencia diaria", (
   assert.equal(snap.estado,"sin-presupuesto");
   state.budget.fijo.lines[0].monthlyAmount=0;
   assert.ok(ritmoSnapshotDeEstado(state).hoy.presupuesto>0);
+});
+check("snapshot no recomienda con identidades de creación repetidas",()=>{
+ const op="000000000000000000000000000000a1";
+ const state={today:"2026-12-22",budgetTotal:100.02,ledger:[{month:{kind:"plan",year:2026,month:12},variable:5.04,transactions:[
+  {id:1,creationId:op,name:"Comida",date:"2026-12-21",section:"variable",amount:5.03},
+  {id:2,creationId:op,name:"Comida",date:"2026-12-22",section:"variable",amount:.01}]}]};
+ const before=JSON.stringify(state),snap=ritmoSnapshotDeEstado(state);
+ assert.equal(snap.mes.restante,94.98);assert.equal(snap.hoy.presupuesto,null);assert.equal(snap.semana.presupuesto,null);assert.equal(snap.rachaDias,null);
+ assert.equal(JSON.stringify(state),before);
+ state.ledger[0].transactions[1].creationId="000000000000000000000000000000a2";
+ assert.ok(ritmoSnapshotDeEstado(state).hoy.presupuesto>0);
 });
 check("racha: no se inventa observación histórica por fechas, transferencias o importes inválidos", () => {
   const s={today:"2026-12-02",budgetTotal:310,ledger:[
