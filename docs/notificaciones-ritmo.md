@@ -57,7 +57,7 @@ quiere un ritmo solo de gasto variable, se cambia el productor.
 - Un aviso que ningún aparato aceptó no cuenta: no gasta el cupo del día.
 - Cada regla, **una vez por día** (tabla `notificaciones_enviadas`), aunque
   borres un gasto y vuelvas a cruzar el umbral.
-- Sin presupuesto no se manda nada.
+- Sin presupuesto no se avisa del ritmo. Un cierre pendiente confirmado por el diario sí puede recibir el recordatorio en la hora elegida.
 - Interruptores por regla en Más → Notificaciones y widget.
 
 ## Puesta en marcha (pasos del dueño, una sola vez)
