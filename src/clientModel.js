@@ -281,6 +281,9 @@ function settingsAreDefault(model) {
     && !s.topes
     && !s.reglas
     && !s.ledgerViews
+    // A subscription book contains the person's contracts even when the
+    // ledger is still empty. An unreadable or future book must not be lost.
+    && !Object.hasOwn(s,"subscriptionsV1")
     // A closing-hour preference is user data even if no transactions exist yet.
     && s.cierrePorDia == null
     && bankDirectoryEmpty

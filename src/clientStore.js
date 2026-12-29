@@ -23,6 +23,7 @@ import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, weekOf } from "../server/finance.js";
 import { applyDuplicateReview, invalidateDeletedReviews, resolveExclusions } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
+import { assertSubscriptionBookPreserved } from "../server/subscriptionBook.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos } from "../server/retosSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../server/topesSettings.js";
@@ -681,7 +682,20 @@ export const clientApi = {
   importModel(raw, { replace = false } = {}) {
     if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
     const model = normalizeImportModel(raw);
-    return Promise.resolve(conRespaldo("antes de importar JSON", () => reemplazarHogar(model)));
+    // Refuse a stale backup that omits new subscription history. Validate
+    // before taking a backup or replacing the current household.
+    const preserveSubscriptions=()=>{
+      const current=readModel();
+      if(current.status==="corrupto")exigirRespaldo("unreadable");
+      // Unlike loadModel(), this does not create a seed, take a daily
+      // snapshot or trigger a persistence event on an empty browser.
+      if(current.status==="ok")assertSubscriptionBookPreserved(current.raw.settings,model.settings);
+    };
+    preserveSubscriptions();
+    return Promise.resolve(conRespaldo("antes de importar JSON", () => {
+      preserveSubscriptions();
+      return reemplazarHogar(model);
+    }));
   },
 
   /** Reset Pages storage to an empty household (not the personal golden fixture). */

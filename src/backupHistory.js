@@ -37,6 +37,11 @@ export function exportJsonName(date = new Date()) {
 /** El archivo descargado lleva versión; el modelo vivo no cambia por esto. */
 export function withFormatVersion(model) {
   if (!model || typeof model !== "object" || Array.isArray(model)) return model;
+  // Version 2 is a file-format fence, not a live model-version change.
+  // An older SQLite importer understands v1 but drops this extension.
+  // Preserve the raw book even when malformed so recovery can inspect it.
+  if(model.settings && Object.hasOwn(model.settings,"subscriptionsV1") &&
+     (model.formatVersion==null||[MODEL_VERSION,String(MODEL_VERSION)].includes(model.formatVersion)))return {...model,formatVersion:2};
   if (model.formatVersion != null) return model;
   return { formatVersion: MODEL_VERSION, ...model };
 }

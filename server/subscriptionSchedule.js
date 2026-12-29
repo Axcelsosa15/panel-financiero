@@ -24,7 +24,7 @@ const minor = value => value === null || Number.isSafeInteger(value) && value >=
 const error = reason => ({ ok:false, reason, occurrences:[], knownDueCents:null, potentialTrialCents:null });
 
 /** Validate without normalizing invalid dates, amounts or identities to defaults. */
-function validate(contract) {
+export function subscriptionScheduleError(contract) {
   if (!contract || typeof contract !== "object" || Array.isArray(contract)
       || typeof contract.creationId !== "string" || !ID.test(contract.creationId)) return "identidad-invalida";
   if (contract.currency !== "USD") return "moneda-no-compatible";
@@ -84,7 +84,7 @@ function firstCycle(contract, from) {
  * @param {{from?:string,to?:string}} [window]
  */
 export function subscriptionForecast(contract, {from,to} = {}) {
-  const invalid=validate(contract);
+  const invalid=subscriptionScheduleError(contract);
   if (invalid) return error(invalid);
   if (!date(from)||!date(to)||from>=to||dayIndex(to)-dayIndex(from)>MAX_DAYS) return error("ventana-invalida");
   if (to<=contract.anchorDate || (contract.cancelAt != null && from>=contract.cancelAt)) {
@@ -119,7 +119,7 @@ export function subscriptionForecast(contract, {from,to} = {}) {
  * 52/26 weeks are conventional; real calendar forecast may contain 53/27.
  * Never use a future reference as verified spending or as today's cash. */
 export function subscriptionReference(contract, asOf) {
-  const invalid=validate(contract);
+  const invalid=subscriptionScheduleError(contract);
   if (invalid||!date(asOf)) return {ok:false,reason:invalid||"fecha-invalida"};
   if (asOf<contract.anchorDate||suppressed(contract,asOf)) return {ok:true,kind:"inactive",annualCents:null,monthlyCents:null,weeklyCents:null};
   const {amountMinor,effectiveFrom}=amountAt(contract,asOf);

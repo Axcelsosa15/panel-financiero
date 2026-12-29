@@ -1,3 +1,4 @@
+import { normalizeSubscriptionBook, SUBSCRIPTION_BOOK_KEY, assertSubscriptionBookPreserved } from "./subscriptionBook.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { normalizeDraft, normalizeRecurring } from "./recurring.js";
@@ -189,6 +190,7 @@ function migrateSchema(db) {
   if (!settingsCols.has("reglas_json")) db.exec("ALTER TABLE settings ADD COLUMN reglas_json TEXT");
   if (!settingsCols.has("ledger_views_json")) db.exec("ALTER TABLE settings ADD COLUMN ledger_views_json TEXT");
   if (!settingsCols.has("assisted_planning_json")) db.exec("ALTER TABLE settings ADD COLUMN assisted_planning_json TEXT");
+  if (!settingsCols.has("subscriptions_v1_json")) db.exec("ALTER TABLE settings ADD COLUMN subscriptions_v1_json TEXT");
   const txnCols = new Set(db.prepare("PRAGMA table_info(txn)").all().map((column) => column.name));
   if (!txnCols.has("txn_time")) db.exec("ALTER TABLE txn ADD COLUMN txn_time TEXT");
   if (!txnCols.has("mood")) db.exec("ALTER TABLE txn ADD COLUMN mood TEXT");
@@ -418,6 +420,7 @@ export function loadModel(db, householdId = 1) {
       ...(settingsRow.installment_history_json ? { installmentHistory: normalizeInstallmentHistory(parsePaycheck(settingsRow.installment_history_json)) } : {}),
       ...(settingsRow.reconciliation_json ? reconciliationSettings(parsePaycheck(settingsRow.reconciliation_json)) : {}),
       ...(settingsRow.assisted_planning_json ? {assistedPlanning:JSON.parse(settingsRow.assisted_planning_json)}:{}),
+      ...(settingsRow.subscriptions_v1_json != null ? {[SUBSCRIPTION_BOOK_KEY]:normalizeSubscriptionBook(JSON.parse(settingsRow.subscriptions_v1_json))}:{}),
     },
     categories: db.prepare("SELECT id, grp, name, sort_order AS sortOrder FROM category WHERE household_id = ? ORDER BY sort_order, id").all(householdId).map((row) => ({
       id: row.id, group: row.grp, name: row.name, sortOrder: row.sortOrder,
@@ -509,8 +512,17 @@ export function tx(db, fn) {
 export function replaceModel(db, model, householdId = 1) {
   const bankDirectory=model.settings.bankDirectory==null?null:normalizeBankDirectory(model.settings.bankDirectory,model.accounts);
   const hid = householdId;
+  const subscriptions=Object.hasOwn(model.settings,SUBSCRIPTION_BOOK_KEY)
+    ? normalizeSubscriptionBook(model.settings[SUBSCRIPTION_BOOK_KEY]) : null;
   db.exec("BEGIN");
   try {
+    // A v1 backup/new client cannot erase subscription records it did not
+    // carry. Verify inside this transaction before the first destructive write.
+    const previousSubscriptions=db.prepare("SELECT subscriptions_v1_json FROM settings WHERE household_id=?").get(hid)?.subscriptions_v1_json;
+    if(previousSubscriptions!=null)assertSubscriptionBookPreserved(
+      {[SUBSCRIPTION_BOOK_KEY]:JSON.parse(String(previousSubscriptions))},
+      subscriptions ? {[SUBSCRIPTION_BOOK_KEY]:subscriptions} : {},
+    );
     for (const table of [
       "txn",
       "manual_payment",
@@ -554,6 +566,7 @@ export function replaceModel(db, model, householdId = 1) {
     if (model.settings.reglas) db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.reglas), hid);
     if (model.settings.ledgerViews) db.prepare("UPDATE settings SET ledger_views_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.ledgerViews), hid);
     if (model.settings.assistedPlanning) db.prepare("UPDATE settings SET assisted_planning_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.assistedPlanning), hid);
+    if (subscriptions) db.prepare("UPDATE settings SET subscriptions_v1_json = ? WHERE household_id = ?").run(JSON.stringify(subscriptions), hid);
 
     const insertCat = db.prepare("INSERT INTO category (id, household_id, grp, name, sort_order) VALUES (?, ?, ?, ?, ?)");
     for (const category of model.categories) {
