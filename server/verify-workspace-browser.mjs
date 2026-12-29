@@ -51,7 +51,10 @@ try {
   await assertNoPageOverflow(page);
   const original = await page.evaluate(key => localStorage.getItem(key), key);
   await page.screenshot({ path: "qa-screenshots/01-desktop-panorama.png", fullPage: true });
+  const disclosure = page.locator('[data-panel="kpis"] .pf-card-detail-toggle').first();
+  await disclosure.waitFor();
   await page.getByRole("button", { name: "Personalizar layout" }).click();
+  assert.equal(await disclosure.isVisible(),false,"card disclosures must not compete with drag controls");
   await page.getByRole("button", { name: "Mover Indicadores después" }).click();
   assert.deepEqual(await readOrder(), ["rooms", "kpis", "actions", "signals"]);
   await page.getByRole("combobox", { name: "Ancho de Indicadores" }).selectOption("6");
@@ -89,6 +92,7 @@ try {
   await page.reload();
   await page.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
   assert.deepEqual(await readOrder(), ["actions", "rooms", "kpis", "signals"]);
+  await disclosure.waitFor();
   assert.equal(await page.evaluate(key => localStorage.getItem(key), key), original);
   await page.getByRole("button", { name: "Personalizar layout" }).click();
   await page.getByRole("button", { name: "Restaurar layout", exact: true }).click();
