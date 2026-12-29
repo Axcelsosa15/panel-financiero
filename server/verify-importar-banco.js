@@ -80,6 +80,23 @@ await check("dialecto: descripciones con separadores entre comillas", () => {
   }
   assert.throws(() => leerCsv("a,b;c\nd,e;f"), /No queda claro/);
 });
+await check("un cierre de comillas no concatena dígitos del monto", () => {
+  const header = "Date,Description,Amount\n";
+  const good = '2026-12-21,SEGUNDO,-5.00';
+  for (const bad of ['2026-12-20,CAFE,"-7.2"5', '2026-12-20,"CA FE" EXTRA,-7.25']) {
+    assert.throws(() => leer(header + bad + "\n" + good), /comillas/);
+  }
+  assert.deepEqual(corto(leer(header + '2026-12-20,"CAFÉ ""NORTE""","-7.25"  \n' + good)), [
+    ["2026-12-20",-725,'CAFÉ "NORTE"'], ["2026-12-21",-500,"SEGUNDO"],
+  ]);
+});
+await check("una columna adicional no recorta importes separados por miles", () => {
+  const header = "Date,Description,Amount\n";
+  const r = leer(header + '2026-12-20,CAFE,-1,234.00\n2026-12-21,SEGUNDO,"-1,234.00",\n');
+  assert.deepEqual(corto(r), [["2026-12-21",-123400,"SEGUNDO"]]);
+  assert.deepEqual(r.malas.map(f=>f.linea),[2]);
+  assert.match(r.malas[0].motivo,/columnas/);
+});
 await check("cargo y abono aparte, coma decimal y punto y coma", () => {
   const r = leer("Fecha;Concepto;Cargo;Abono\n20/12/2026;SUPER;1.042,10;\n15/12/2026;NÓMINA;;1.500,00\n");
   assert.deepEqual(corto(r), [["2026-12-20", -104210, "SUPER"], ["2026-12-15", 150000, "NÓMINA"]]);
@@ -98,6 +115,22 @@ await check("fechas: solo se aceptan cuando no hay duda", () => {
   assert.equal(ordenFechas(["2026-12-01", "24 dic 2026", "Dec 3, 2026", "20261203"]), "md");
   assert.deepEqual(partesFecha("24 dic 2026"), { y: 2026, a: 12, b: 24, orden: "md" });
   assert.match(leer("Date,Description,Amount\n02/30/2026,X,-1.00\n12/20/2026,Y,-1.00\n").malas[0].motivo, /fecha/);
+});
+await check("una fecha no se inventa con sufijos o meses ilegibles", () => {
+  for (const fecha of ["2026-12-20oops", "12/21/2026extra", "24 eneroX 2026", "24 janitor 2026", "2026/12-20", "2026-12-20T99:99:99Z", "2026-12-20 13:00 PM"])
+    assert.equal(partesFecha(fecha), null, fecha);
+  for (const fecha of ["2026-12-20T00:00:00.000Z", "2026-12-20T23:01:59-05:00", "12/20/2026 1:25 PM", "2026/12/20", "20 diciembre 2026", "December 20, 2026", "20 Sept. 2026", "20 setiembre 2026"])
+    assert.ok(partesFecha(fecha), fecha);
+  const r = leer("Date,Description,Amount\n2026-12-20oops,X,-7.25\n2026-12-21T11:33:45Z,Y,-0.01");
+  assert.deepEqual(corto(r), [["2026-12-21",-1,"Y"]]);
+  assert.deepEqual(r.malas.map(f=>f.linea),[2]);
+});
+await check("una fecha imposible no decide el orden de todas las demás", () => {
+  for (const fecha of ["99/01/2026","31/02/2026","02/30/2026","02/29/2026","00/01/2026","12/00/2026"])
+    assert.equal(ordenFechas(["01/02/2026",fecha]),"",fecha);
+  assert.equal(ordenFechas(["01/02/2028","02/29/2028"]),"md","bisiesto sí es evidencia");
+  assert.equal(ordenFechas(["01/02/2026","31/01/2026","02/30/2026"]),"dm","fila imposible no contradice evidencia civil válida");
+  assert.equal(ordenFechas(["01/02/2026","12/24/2026","99/01/2026"]),"md");
 });
 await check("montos: ilegible antes que equivocado", () => {
   assert.equal(separadorDecimal(["1,234", "2,500"]), null);

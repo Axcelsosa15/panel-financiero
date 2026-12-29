@@ -160,4 +160,39 @@ try {
     await cx.close();
     console.log("PASS incomplete monetary weekly evidence in goals and stages",daily,width);
   }
+  // A recorded balance inflated by an unmatched transfer is provisional.
+  // A legacy raw emergency-fund string is not a confirmed amount even though
+  // the KPI aggregate was coerced to a number. Both layouts must disclose it.
+  const readiness=seedToModel(initialData(new Date(2026,11,16)));
+  const active=readiness.months.find(row=>row.year===2026&&row.month===12);
+  readiness.accounts=[{id:1,name:"Débito QA",kind:"banco",openingBalance:300,sortOrder:1}];
+  readiness.debts=[{id:1,name:"Deuda saldada QA",currentBalance:0,minPayment:0,apr:0,dueDay:5,sortOrder:1}];
+  readiness.budgetLines=[{id:1,group:"fijo",name:"Renta QA",monthlyAmount:100,dueDay:20,sortOrder:1}];
+  readiness.txns=[{id:1,monthId:active.id,week:2,section:"transferencia",name:"Abono sin pareja",amount:250,date:"2026-12-14",accountId:1,transferGroupId:42,transferLeg:"in",sortOrder:1}];
+  readiness.settings.emergencyFund="2600.00";
+  for(const width of [320,390,430])for(const daily of ["actual","v3"]){
+    const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+    await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(new Date("2026-12-16T12:00:00-05:00"));
+    await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));},{model:readiness,key,daily});
+    const errors=[];p.on("pageerror",e=>errors.push(e.message));
+    await p.goto(root+"#/metas/resumen");
+    const criterion=p.locator(".s-rm-missing li").filter({hasText:"Saldo para vencimientos de 7 días"});
+    await criterion.waitFor();
+    assert.match(await criterion.innerText(),/Sin datos.*Confirma los saldos/s);
+    const reserve=p.locator(".s-stats-main .s-stat").filter({hasText:"Fondo de emergencia"});
+    assert.match(await reserve.innerText(),/Por confirmar.*Revisa el importe registrado/s);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    const snapshot=await p.evaluate(k=>localStorage.getItem(k),key);
+    await p.goto(root+"#/etapas");
+    const cash=p.locator(".etapas-criteria li").filter({hasText:"Saldo para vencimientos de 7 días"});
+    await cash.waitFor();
+    assert.match(await cash.innerText(),/Sin datos.*Confirma los saldos/s);
+    assert.match(await p.locator(".etapas-criteria li").filter({hasText:"Fondo equivalente a 13 semanas de gasto"}).innerText(),/Sin datos.*Importe del fondo por confirmar/s);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),snapshot);
+    assert.deepEqual(errors,[]);
+    await cx.close();
+    console.log("PASS provisional bank cash and raw reserve readiness gate",daily,width);
+  }
 } finally {await browser.close();}

@@ -30,3 +30,22 @@ const snapshot = JSON.stringify(raw);
 found(raw);
 assert.equal(JSON.stringify(raw), snapshot, "review never mutates ledger rows");
 console.log("PASS reconciliation: exact and unresolved-account matches, distinct accounts, invalid refs, transfers, cross-month provenance, nonmutation");
+const transferAlias=row(9,{transfer_group_id:42});
+assert.equal(found([row(8),transferAlias]).duplicatePairs.length,0,"a legacy transfer is ineligible for duplicate actions");
+assert.equal(found([row(9,{transfer_group_id:42,accountId:null})]).withoutAccount.length,0,"do not offer a transfer as an unassigned ordinary movement");
+
+// Cuentas summary/detail share the same canonical transfer classifier.
+{
+ const {accountWidgets}=await import("../src/accountWidgets.js");
+ const {accountActivityDetails}=await import("../src/accountActivityDetails.js");
+ const state={today:"2026-12-17",accounts:{rows:[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,balance:100,balanceToday:100}]},
+  ledger:[{month:{id:1,year:2026,month:12},transactions:[row(1,{amount:7.25}),row(2,{amount:7.25,transfer_group_id:42})]}],plans:{pending:[]}};
+ const w=accountWidgets(state),detail=accountActivityDetails(state);
+ assert.equal(w.activity.expense,7.25);
+ assert.equal(detail.totals.ledger.expense,7.25);
+ assert.equal(detail.totals.transfers.count,1);
+ assert.equal(detail.totals.transfers.knownCount,0);
+ assert.equal(w.cash.amount,null);
+ assert.ok(w.alerts.some(a=>a.id==="transfers"));
+ assert.equal(detail.provisional,true);
+}

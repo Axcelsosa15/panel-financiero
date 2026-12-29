@@ -102,10 +102,11 @@ const hogar = {
   categories: [{ id: 9, name: "Alimentos", group: "variable" }],
   plans: { rows: [{ id: 4, name: "Seguro del carro", amount: 300, dueDate: "2027-03-01", category: "Seguros" }] },
   investments: { goals: { rows: [{ id: 5, name: "Fondo viaje", targetAmount: 2000, targetDate: "2027-06-01" }] } },
+  settings: { ledgerViews: [{ id: 6, name: "Tarjeta sin revisar", filter: { query: "", sectionId: "all", fromMonthId: null, toMonthId: null, accountId: "all", method: "Tarjeta", minAmount: null, maxAmount: null, paid: "pending", avisos: "all" } }] },
 };
 const datos = buildDataIndex(hogar);
 const kinds = new Set(datos.map((item) => item.kind));
-for (const kind of ["movimiento", "deuda", "cuenta", "categoria", "planeado", "meta"]) {
+for (const kind of ["movimiento", "deuda", "cuenta", "categoria", "planeado", "meta", "vista"]) {
   assert.ok(kinds.has(kind), `el índice de datos no tiene ${kind}`);
 }
 assert.ok(datos.some((item) => item.recordId === 41), "el historial de marzo entra al índice");

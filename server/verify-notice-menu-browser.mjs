@@ -5,6 +5,27 @@ const root=process.env.BASE_URL||'http://127.0.0.1:4173/panel-financiero/',key='
 const routes=[['/hoy','Previstos pendientes hasta el cobro'],['/hoy','Vence en próximos 7 días'],['/plan/cheque','Movimientos sin cuenta'],['/plan/cheque','Pagos registrados · 7 días'],['/cheque','Previstos pendientes hasta el cobro'],['/cheque','Movimientos sin cuenta'],['/inmersiva/hoy','Previstos pendientes hasta el cobro'],['/cuentas','Movimientos sin cuenta'],['/metas','Obligaciones por completar'],['/proximos','Obligaciones por completar'],['/plan/presupuesto','Costo de evaluaciones'],['/hoy/patrones','Costo de evaluaciones'],['/metas/resumen','Pagos de fondeo']];
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});let total=0;try{for(const width of [320,390,430,1280]){const c=await b.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,reducedMotion:'reduce',serviceWorkers:'block',timezoneId:'America/New_York'});await c.route('**/*',r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await c.newPage();await p.clock.setFixedTime(today);await p.addInitScript(({fixture,key})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem('panel-financiero-layout-prefs-v1',JSON.stringify({full:'patrimonial',daily:'v3'}));}},{fixture,key});p.setDefaultTimeout(8000);let errors=[];p.on('pageerror',e=>errors.push(e.message));let raw;
 for(const [route,title] of width===1280?routes.filter((r,i)=>[0,4,7,9,10].includes(i)):width===430?routes.filter((r,i)=>[0,7,9].includes(i)):routes){await p.goto(root+'#'+route);const trigger=p.getByRole('button',{name:'Opciones de aviso: '+title,exact:true}).first();await trigger.waitFor();if(!raw)raw=await p.evaluate(k=>localStorage.getItem(k),key);assert.equal(await p.locator('.pf-notice-controls select').count(),0);assert.equal(await p.getByRole('menu').count(),0);assert.equal(await trigger.getAttribute('aria-expanded'),'false');const pre=await trigger.evaluate(e=>{const r=e.getBoundingClientRect();return {w:r.width,h:r.height}});assert.ok(pre.w>=43&&pre.h>=43,JSON.stringify(pre));await trigger.scrollIntoViewIfNeeded();await trigger.click();const menu=p.getByRole('menu',{name:'Opciones de aviso: '+title,exact:true});await menu.waitFor();assert.deepEqual((await menu.getByRole('menuitem').allTextContents()).map(t=>t.trim()),['Esta sesión','Hasta mañana','24 horas']);const rect=await menu.evaluate(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,w:innerWidth,h:innerHeight};});assert.ok(rect.left>=-1&&rect.right<=rect.w+1&&rect.top>=-1&&rect.bottom<=rect.h+1,JSON.stringify(rect));await p.keyboard.press('ArrowDown');assert.equal(await menu.getByRole('menuitem').and(p.locator(':focus')).count(),1);await p.keyboard.press('Escape');await menu.waitFor({state:'detached'});await trigger.and(p.locator(':focus')).waitFor();
+// A deferred focus return must not steal focus from the next control
+// on a slow device. Hold animation frames to force the race.
+if(route==='/hoy'&&title==='Previstos pendientes hasta el cobro'){
+ // After closing the notice the user may immediately reach another
+ // control before the next frame.
+ await trigger.click();await menu.waitFor();
+ await p.evaluate(()=>{
+   const original=window.requestAnimationFrame, cancel=window.cancelAnimationFrame;
+   const queue=new Map();let next=-1;
+   window.requestAnimationFrame=fn=>{const id=next--;queue.set(id,fn);return id;};
+   window.cancelAnimationFrame=id=>{if(!queue.delete(id))cancel.call(window,id);};
+   window.qaReleaseNoticeFrames=()=>{window.requestAnimationFrame=original;window.cancelAnimationFrame=cancel;for(const callback of queue.values())callback(performance.now());queue.clear();};
+ });
+ await p.keyboard.press('Escape');await menu.waitFor({state:'detached'});
+ // Use a visible app control: focus it before the queued frame is released.
+ const search=p.locator('.s-search-btn');
+ await search.focus();assert.ok(await search.and(p.locator(':focus')).count(),'new target receives focus');
+ await p.evaluate(()=>window.qaReleaseNoticeFrames());
+ assert.ok(await search.and(p.locator(':focus')).count(),'a closing notice must not steal focus from the next target');
+ assert.equal(await p.getByRole('menu').count(),0);
+}
 // Compare native forward/backward focus with the same Tab from the portal.
 if(route==='/hoy'&&title==='Previstos pendientes hasta el cobro'){
   for(const [key,attribute] of [['Tab','data-qa-next'],['Shift+Tab','data-qa-prev']]){

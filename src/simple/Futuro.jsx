@@ -9,6 +9,7 @@ import { Edit } from "../ui";
 import BotonAccion from "../BotonAccion.jsx";
 import { hrefOf } from "./routes.js";
 import ResumenMetas from "./ResumenMetas.jsx";
+import { DebtExitPlan } from "../PaymentPlan";
 import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
 import { automaticBillSummary, expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 import { hora12 } from "../format";
@@ -48,7 +49,12 @@ function usePlanFocus(plans) {
 }
 
 export default function Futuro({ tab, state, save }) {
-  if (tab === "resumen-metas") return <ResumenMetas state={state} save={save} />;
+  if (tab === "resumen-metas") return (
+    <>
+      <ResumenMetas state={state} save={save} />
+      <DebtExitPlan state={state} compact />
+    </>
+  );
   if (tab === "apartar") return <Apartar state={state} save={save} />;
   if (tab === "ideas") return <Ideas state={state} save={save} />;
   return <Proximos state={state} save={save} />;

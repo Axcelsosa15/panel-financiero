@@ -73,15 +73,16 @@ function estado(model) {
   );
   const state = estado(model);
   const info = saldoSugerido(state.debts.rows[0], state);
-  const fee1 = monthlyDebtInterest(1000, 0.24);
-  const afterPay = Math.round((1000 + fee1 - 20) * 100) / 100;
+  // El pago del 15 ocurre antes del corte del 28: reduce el interés.
+  const fee1 = monthlyDebtInterest(980, 0.24);
+  const afterPay = Math.round((980 + fee1) * 100) / 100;
   const fee2 = monthlyDebtInterest(afterPay, 0.24);
   assert.equal(info.months, 2);
   assert.equal(info.interest, Math.round((fee1 + fee2) * 100) / 100);
   assert.equal(info.payments, 20);
   assert.equal(info.suggested, Math.round((afterPay + fee2) * 100) / 100);
   assert.equal(state.debts.rows[0].currentBalance, 1000);
-  console.log("ok  dos meses de atraso suman interés y restan el pago parcial");
+  console.log("ok  el pago previo al corte reduce los intereses de ambos meses");
 }
 
 // --- confirmar ayer no cobra otro mes entero --------------------------------
@@ -235,3 +236,142 @@ assert.equal(golden.debts.totalPaid, 745);
 assert.equal(golden.simulator.freeLabel, "Jul-2029");
 console.log("ok  la semilla sigue en $745 y Jul-2029");
 console.log("PASS saldo-sugerido");
+
+// No calendar boundary can produce a month's interest in one day.
+{
+  assert.equal(mesesDelPeriodo("2026-12-31", "2027-01-01"), 0);
+  assert.equal(mesesDelPeriodo("2026-12-31", "2027-01-30"), 0);
+  assert.equal(mesesDelPeriodo("2026-12-31", "2027-01-31"), 1);
+  assert.equal(mesesDelPeriodo("2027-01-31", "2027-02-28"), 1);
+  const model = hogar([deuda({ balanceConfirmedAt: "2026-12-31", balanceConfirmedTxnId: 0, balanceConfirmedPayId: 0 })]);
+  const st = estado(model);
+  st.today = "2027-01-01";
+  const info = saldoSugerido(st.debts.rows[0], st);
+  assert.equal(info.interest, 0);
+  assert.equal(info.suggested, 1000);
+  console.log("ok  el cambio de año no cobra interés mensual por un día");
+}
+
+// A future payment must not claim coverage; invalid civil dates don't certify.
+{
+  const model = hogar([deuda({ minPayment: 10 })], [], { manualPayments: [
+    { id: 1, debtName: "Tarjeta QA", date: "2026-12-30", amount: 100 },
+  ] });
+  let st = estado(model);
+  assert.equal(cubreInteres(st.debts.rows[0], st).paid, 0);
+  assert.equal(cubreInteres(st.debts.rows[0], st).ok, false);
+  model.manualPayments.push({ id: 2, debtName: "Tarjeta QA", date: "2026-12-32", amount: 100 });
+  st = estado(model);
+  assert.equal(cubreInteres(st.debts.rows[0], st).ok, null);
+  assert.equal(saldoSugerido(st.debts.rows[0], st).suggested, null);
+  console.log("ok  solo pagos efectivos de fecha válida cubren interés");
+}
+
+// Distinct immutable payment creations with identical same-day details must
+// never be mistaken for the earlier payment already included in the anchor.
+{
+  const { stampBalanceAnchor } = await import("../src/debtBalanceAnchor.js");
+  const model = hogar([deuda({ apr: 0 })], [], {manualPayments: [
+    {id: 1, creationId: "10000000000000000000000000000001", debtName:"Tarjeta QA", date:"2026-12-28", amount:100},
+    {id: 2, creationId: "20000000000000000000000000000001", debtName:"Otra QA", date:"2026-12-28", amount:50},
+  ]});
+  const d = model.debts[0];
+  stampBalanceAnchor(d, model, "2026-12-28");
+  let st = estado(model);
+  assert.equal(saldoSugerido(st.debts.rows[0], st).suggested, 1000);
+  assert.equal(d.balanceConfirmedPayKeys.length, 2, "solo dos claves del pago propio");
+  model.manualPayments[0].id = 9;
+  st = estado(model);
+  assert.equal(saldoSugerido(st.debts.rows[0], st).suggested, 1000, "tras renumerar sigue siendo el pago ya observado");
+  model.manualPayments[0].date = "2026-12-29";
+  st = estado(model);st.today = "2026-12-29";
+  assert.equal(saldoSugerido(st.debts.rows[0], st).suggested, 1000, "cambiar fecha no crea otro pago");
+  model.manualPayments[0].date = "2026-12-28";
+  model.manualPayments[0] = {...model.manualPayments[0], id:1, creationId:"30000000000000000000000000000001"};
+  st = estado(model);
+  assert.equal(saldoSugerido(st.debts.rows[0], st).suggested, 900, "id reutilizado con mismo importe y fecha es un pago nuevo");
+  console.log("ok  identidad de creación preserva las operaciones distintas");
+}
+
+// A duplicated ID or a payment in both channels is unresolved, not a balance
+// we can safely persist. Do not subtract both routes from cash owed.
+{
+  const d = deuda({apr:0, balanceConfirmedAt:"2026-11-30", balanceConfirmedTxnId:0, balanceConfirmedPayId:0});
+  const model = hogar([d], [pago(1,100,"2026-12-27")], {manualPayments:[
+    {id:1, debtName:"Tarjeta QA", date:"2026-12-27", amount:100},
+  ]});
+  let st = estado(model);
+  assert.equal(saldoSugerido(st.debts.rows[0], st).suggested, null);
+  model.manualPayments = [];
+  model.txns.push(pago(1,100,"2026-12-27"));
+  st = estado(model);
+  assert.equal(saldoSugerido(st.debts.rows[0], st).suggested, null);
+  console.log("ok  identidad ambigua no ofrece un saldo que se podría guardar");
+}
+
+// The explicit apply action checks a fresh suggestion. Payment added after
+// the screen was rendered must never be marked as already reflected in it.
+{
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)),
+    removeItem: key => store.delete(key),
+  };
+  const { clientApi } = await import("../src/clientStore.js");
+  const initial = hogar([deuda({apr:0})]);
+  await clientApi.importModel(initial, {replace:true});
+  await assert.rejects(async () => clientApi.patchDebt(1, {currentBalance:1000, applySuggestedBalance:true}), /por confirmar/);
+  await assert.rejects(async () => clientApi.patchDebt(1, {currentBalance:999, confirmCurrentBalance:true}), /saldo guardado cambió/i);
+  await clientApi.patchDebt(1, {currentBalance:1000, confirmCurrentBalance:true});
+  let st = await clientApi.state();
+  assert.equal(st.debts.rows[0].balanceConfirmedAt, st.today);
+  await clientApi.createPayment({debtName:"Tarjeta QA", date:st.today, amount:100});
+  st = await clientApi.state();
+  assert.equal(saldoSugerido(st.debts.rows[0], st).suggested, 900);
+  await clientApi.createPayment({debtName:"Tarjeta QA", date:st.today, amount:10});
+  await assert.rejects(async () => clientApi.patchDebt(1, {currentBalance:900, applySuggestedBalance:true}), /saldo sugerido cambió/i);
+  st = await clientApi.state();
+  assert.equal(st.debts.rows[0].currentBalance, 1000);
+  assert.equal(saldoSugerido(st.debts.rows[0], st).suggested, 890);
+  await clientApi.patchDebt(1, {currentBalance:890, applySuggestedBalance:true});
+  st = await clientApi.state();
+  assert.equal(st.debts.rows[0].currentBalance, 890);
+  assert.equal(saldoSugerido(st.debts.rows[0], st).suggested, 890);
+  console.log("ok  confirmar saldo explícito y rechazar sugerencia desactualizada");
+}
+
+
+// Backup and SQLite metadata must never coerce an invalid anchor into
+// certainty, but the recorded balance and payment data must survive.
+{
+  const { normalizeImportModel } = await import("./importModel.js");
+  const normal = { balanceConfirmedAt:"2026-12-28", balanceConfirmedTxnId:0, balanceConfirmedPayId:0,
+    balanceConfirmedTxnKeys:[], balanceConfirmedPayKeys:[] };
+  for (const bad of [
+    {balanceConfirmedAt:"2026-12-32"},
+    {balanceConfirmedTxnId:"0"},
+    {balanceConfirmedPayId:[]},
+    {balanceConfirmedPayKeys:[{}]},
+    {balanceConfirmedTxnKeys:"not-json"},
+    {balanceConfirmedTxnKeys:null,balanceConfirmedTxnId:null},
+  ]) {
+    const model=hogar([deuda({...normal,...bad})],[pago(1,20,"2026-12-28")]);
+    assert.equal(saldoSugerido(estado(model).debts.rows[0],estado(model)).suggested,null);
+    const imported=normalizeImportModel(model);
+    assert.equal(imported.debts[0].balanceConfirmedAt,null);
+    assert.equal(imported.debts[0].currentBalance,1000);
+    assert.equal(imported.txns[0].amount,20);
+  }
+  const dir=mkdtempSync(path.join(os.tmpdir(),"saldo-anchor-corrupt-"));
+  try {
+    const db=openDb(path.join(dir,"panel.db"));
+    replaceModel(db,normalizeImportModel(hogar([deuda(normal)],[pago(1,20,"2026-12-28")])));
+    db.prepare("UPDATE debt SET balance_confirmed_txn_keys=? WHERE id=1").run("not-json");
+    const model=loadModel(db);
+    assert.equal(model.debts[0].balanceConfirmedAt,null);
+    assert.equal(model.debts[0].currentBalance,1000);
+    assert.equal(model.txns[0].amount,20);
+    db.close();
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+  console.log("PASS malformed anchor rejected as evidence without losing balance or payment");
+}

@@ -174,6 +174,32 @@ ok("Marcar pagado arma el mismo movimiento que Hoy › Anotar");
       pago(202, "2026-11-21", "deuda", "Carro", 30),
     ]},
   ];
+  // Legacy malformed evidence and unresolved identity must not override a
+  // confirmed historical payment. A wrong preselection risks a debit from
+  // the wrong bank when this draft is saved.
+  const rejected = [
+    [pago(301, TODAY, "deuda", "Carro", 30, { time: "10:00", transfer_group_id: 50 })],
+    [pago(302, TODAY, "deuda", "Carro", 30, { time: "10:01", transfer_leg: "out" })],
+    [pago(303, TODAY, "deuda", "Carro", 30, { time: "10:02", amount: "1.01" })],
+    [pago(304, TODAY, "deuda", "Carro", 30, { time: "10:03", amount: 1.005 })],
+    [pago(305, TODAY, "deuda", "Carro", 30, { time: "10:04", amount: 100_000_000.01 })],
+    [pago(306, TODAY, "deuda", "Carro", 30, { time: "10:05" }),
+     pago(306, TODAY, "variable", "Otro", 10)],
+    [pago(307, TODAY, "deuda", "Carro", "30", { time: "10:06" })],
+    [pago(-1, TODAY, "deuda", "Carro", 30, { time: "10:07" })],
+  ];
+  for (const rows of rejected) {
+    const contaminated = structuredClone(actual);
+    contaminated.ledger[0].transactions.push(...rows);
+    assert.equal(ultimaCuentaPago(contaminated, "Carro", "deuda"), 20, JSON.stringify(rows));
+  }
+  const duplicateAccount = structuredClone(actual);
+  duplicateAccount.accounts.rows.push({ id: 20 });
+  assert.equal(ultimaCuentaPago(duplicateAccount, "Carro", "deuda"), 10, "duplicate account identity is not evidence");
+  actual.ledger[0].transactions.push(
+    pago(308, TODAY, "fijo", "Internet casa", 30, { time: "11:00", transfer_group_id: 51 }),
+    pago(309, TODAY, "fijo", "Internet casa", 30, { time: "11:01", amount: true }),
+  );
   const snapshot = structuredClone(actual);
   assert.equal(ultimaCuentaPago(actual, "Carro", "deuda"), 20);
   assert.equal(ultimaCuentaPago(actual, "Carro", "fijo"), 30);

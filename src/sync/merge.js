@@ -2,6 +2,8 @@ import { mergeReservation } from "../../server/planReservations.js";
 import { bankSyncReview } from "./bankSyncReview.js";
 import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
+import { remapLedgerViewConflicts, remapLedgerViews } from "../../server/ledgerViewsSettings.js";
+import { mergeSavedLedgerViews } from "./ledgerViewsMerge.js";
 import { guardarChoques } from "./choques.js";
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts,normalizePlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
 import {remapReconciliationReviews,normalizeReviewEvents} from "../../server/reconciliationReviews.js";
@@ -103,6 +105,39 @@ function mergeObject(base, local, remote, ctx = null) {
   return out;
 }
 
+// A reference date and the observed-payment identities describe one balance
+// snapshot. Field-wise merging can pair a changed balance with another
+// device's confirmation date and certify a fictitious snapshot.
+const DEBT_ANCHOR_FIELDS = ["balanceConfirmedAt", "balanceConfirmedTxnId", "balanceConfirmedPayId", "balanceConfirmedTxnKeys", "balanceConfirmedPayKeys"];
+const debtAnchor = row => DEBT_ANCHOR_FIELDS.map(key => row?.[key]);
+const debtSnapshot = row => [row?.currentBalance, ...debtAnchor(row)];
+function mergeDebtSnapshot(base, local, remote, ctx) {
+  const strip = row => {
+    if (!row) return row;
+    const rest = {...row};
+    for (const key of DEBT_ANCHOR_FIELDS) delete rest[key];
+    return rest;
+  };
+  const b = debtSnapshot(base), l = debtSnapshot(local), r = debtSnapshot(remote);
+  const source = sameValue(l, r) || sameValue(r, b) ? local
+    : sameValue(l, b) ? remote : null;
+  // Keep the ordinary currentBalance conflict and user resolution pathway.
+  const merged = mergeValue(strip(base), strip(local), strip(remote), ctx);
+  // An older client can change just the balance while preserving unfamiliar
+  // metadata. A new confirmation that happens to have identical metadata is
+  // also safely treated as unconfirmed rather than guessing.
+  const stale = base && source && source.currentBalance !== base.currentBalance
+    && sameValue(debtAnchor(source), debtAnchor(base));
+  for (const key of DEBT_ANCHOR_FIELDS) {
+    if (source && !stale && merged.currentBalance === source.currentBalance) {
+      if (Object.hasOwn(source, key)) merged[key] = source[key];
+    } else {
+      merged[key] = null;
+    }
+  }
+  return merged;
+}
+
 function byId(list) {
   const map = new Map();
   for (const item of list) map.set(String(item.id), item);
@@ -150,6 +185,8 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
         const row = { ...mergeValue(strip(b),strip(l),strip(r),rowCtx), ...fields };
         if (row.section === "ingreso" && row.saved > 0) throw new Error("Un dispositivo cambió el plan a ingreso y otro apartó dinero. Revisa el tipo y el importe antes de sincronizar.");
         out.push(row);
+      } else if (collection === "debts" && [b,l,r].some(row => row && DEBT_ANCHOR_FIELDS.some(key => Object.hasOwn(row,key)))) {
+        out.push(mergeDebtSnapshot(b, l, r, rowCtx));
       } else out.push(mergeValue(b, l, r, rowCtx));
     } else if (l) {
       if (b && sameValue(l, b)) continue; // la nube lo borró
@@ -194,6 +231,10 @@ function remapRows(model, key, moves, foreignKey, collections) {
       row?.cuentaId != null && moves.has(String(row.cuentaId))
         ? {...row,cuentaId:moves.get(String(row.cuentaId))} : row)}};
   }
+  if ((key === "accounts" || key === "months") && result.settings?.ledgerViews) {
+    result={...result,settings:{...result.settings,ledgerViews:remapLedgerViews(result.settings.ledgerViews,{[key]:moves})}};
+  }
+  if ((key === "accounts" || key === "months") && result.settings?.syncConflicts) result={...result,settings:{...result.settings,syncConflicts:remapLedgerViewConflicts(result.settings.syncConflicts,{[key]:moves})}};
   for (const collection of collections) {
     if (!Array.isArray(result[collection])) continue;
     result[collection] = result[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
@@ -285,8 +326,15 @@ function unirHogares(base, local, remote, choques) {
   // Directory rows are keyed by opaque string IDs/account IDs and carry
   // relationships; the generic numeric-ID merge cannot safely union them.
   const directoryPresent=[common,local,incoming].some(model=>model.settings?.bankDirectory!=null);
-  const strip=model=>{const {bankDirectory,...settings}=model.settings||{};return {...model,settings};};
-  let mergedModel=directoryPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  const viewsPresent=[common,local,incoming].some(model=>model.settings?.ledgerViews!=null);
+  const strip=model=>{const settings={...model.settings};if(directoryPresent)delete settings.bankDirectory;if(viewsPresent)delete settings.ledgerViews;return {...model,settings};};
+  let mergedModel=directoryPresent||viewsPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  let viewNotices=[];
+  if(viewsPresent){
+    const {views,notices}=mergeSavedLedgerViews(common.settings?.ledgerViews,local.settings?.ledgerViews,incoming.settings?.ledgerViews,sameValue);
+    if(views)mergedModel={...mergedModel,settings:{...mergedModel.settings,ledgerViews:views}};
+    viewNotices=notices;
+  }
   if(directoryPresent) {
     const {directory,alternate}=mergeBankDirectory(common.settings?.bankDirectory,local.settings?.bankDirectory,incoming.settings?.bankDirectory);
     mergedModel={...mergedModel,settings:{...mergedModel.settings,bankDirectory:directory}};
@@ -305,7 +353,9 @@ function unirHogares(base, local, remote, choques) {
       if(choques)choques.push(conflict);else mergedModel=guardarChoques(mergedModel,[conflict]);
     }
   }
-  const merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergedModel, local, incoming)));
+  let merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergedModel, local, incoming),viewNotices));
+  if(choques)choques.push(...viewNotices);
+  else if(viewNotices.length)merged=guardarChoques(merged,viewNotices);
   return mergePlanConfirmationConflicts(common,local,incoming,mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged, choques)));
 }
 
@@ -505,7 +555,7 @@ function separateTransferGroups(base, local, remote) {
  * de enero en el móvil y en la computadora), quedan dos meses con la misma
  * etiqueta. Se deja el de id menor y todo lo que apuntaba al otro pasa a él.
  */
-export function dedupeMonths(model) {
+export function dedupeMonths(model,viewNotices=[]) {
   if (!isPlainObject(model) || !Array.isArray(model.months)) return model;
   const keep = new Map();
   const moved = new Map();
@@ -522,6 +572,10 @@ export function dedupeMonths(model) {
     next[key] = value.map((item) => (isPlainObject(item) && moved.has(item.monthId) ? { ...item, monthId: moved.get(item.monthId) } : item));
   }
   if(next.settings?.reconciliationReviews)next.settings={...next.settings,reconciliationReviews:remapReconciliationReviews(next.settings.reconciliationReviews,{months:moved})};
+  const months=new Map([...moved].map(([from,to])=>[String(from),to]));
+  if (next.settings?.ledgerViews) next.settings={...next.settings,ledgerViews:remapLedgerViews(next.settings.ledgerViews,{months})};
+  if(next.settings?.syncConflicts)next.settings={...next.settings,syncConflicts:remapLedgerViewConflicts(next.settings.syncConflicts,{months})};
+  if(viewNotices.length)viewNotices.splice(0,viewNotices.length,...remapLedgerViewConflicts(viewNotices,{months}));
   return next;
 }
 

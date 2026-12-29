@@ -1,3 +1,12 @@
+/** KeyboardEvent 229 is the legacy IME signal still used by some browsers.
+ * Accept both a native key event and React's wrapper.
+ * @param {{nativeEvent?: KeyboardEvent, isComposing?: boolean, keyCode?: number}} event
+ */
+export function isComposingKey(event) {
+  const key = event.nativeEvent ?? event;
+  return key.isComposing === true || key.keyCode === 229;
+}
+
 // Custom overlays do not have the browser's top layer. Remember opening
 // order (a portal can appear after a newer inline overlay in DOM order).
 const opened = [];

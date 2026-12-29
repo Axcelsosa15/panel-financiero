@@ -39,6 +39,35 @@ export function previewSimulation(state, { strategy, extraPayment }) {
   return simulate({ debts: state.debts.rows, strategy, extra: extraPayment, start });
 }
 
+/** Compara el extra actual con +$50 y +$100, también si la estrategia es Híbrida. */
+/**
+ * @param {Array} debts
+ * @param {{ strategy?: string, extra?: number, today?: Date | string, start?: Date, steps?: number[] }} [options]
+ */
+export function extraPayoffCompare(debts, { strategy = "Avalancha", extra = 0, today, start, steps = [50, 100] } = {}) {
+  const rows = Array.isArray(debts) ? debts : [];
+  if (!rows.some((debt) => Number(debt.currentBalance) > 0)) return [];
+  const begin = start || (() => {
+    const date = asDate(today) || new Date();
+    return new Date(date.getFullYear(), date.getMonth() + 1, 1);
+  })();
+  const base = Number(extra) || 0;
+  const now = simulate({ debts: rows, strategy, extra: base, start: begin });
+  return [0, ...steps].map((step) => {
+    const next = step === 0 ? base : sumCents([base, step], (value) => value);
+    const run = step === 0 ? now : simulate({ debts: rows, strategy, extra: next, start: begin });
+    return {
+      step,
+      extra: next,
+      months: run.months,
+      freeLabel: run.freeLabel,
+      interest: run.months == null ? null : run.interest,
+      monthsSooner: step === 0 ? 0 : run.months != null && now.months != null ? now.months - run.months : null,
+      interestSaved: step === 0 ? 0 : run.months != null && now.months != null ? sumCents([now.interest, -run.interest], (value) => value) : null,
+    };
+  });
+}
+
 export function extraScenarios(state, steps = EXTRA_STEPS) {
   const debts = state?.debts?.rows || [];
   if (!debts.some((debt) => Number(debt.currentBalance) > 0)) return [];

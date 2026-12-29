@@ -135,3 +135,91 @@ assert.equal(JSON.stringify(state),snap,"Selectors never write to financial stat
  assert.equal(r.provisional,true);
 }
 console.log("PASS account activity details: 7/14 days across year, account filters, all rows returned, cents, separate ledger/plans/transfers, same-source candidates and cross-source overlaps");
+
+// A corrupt group with different leg dates must remain visible in each
+// affected period instead of silently disappearing behind the out-leg date.
+// One undated leg still prevents a reliable period even when the other has a
+// date. Nothing is posted, duplicated, or added to ordinary flow totals.
+{
+ const m=fixture();m.plans=[];m.txns=m.txns.filter(t=>[9,10].includes(t.id));
+ m.txns[0].date="2027-01-04";m.txns[0].monthId=2;
+ const s=compute(m,today),before=JSON.stringify(s);
+ for(const period of ["recent","future"]){
+  for(const accountId of [null,1,2]){
+   const details=accountActivityDetails(s,{period,accountId});
+   assert.equal(details.totals.transfers.count,1,period+" "+accountId);
+   assert.equal(details.totals.transfers.knownCount,0);
+   assert.equal(details.rows[0].amount,null);
+   assert.equal(details.rows[0].date,period==="recent"?"2027-01-01":"2027-01-04");
+   assert.equal(details.provisional,true);
+   assert.equal(details.totals.ledger.count,0);
+  }
+ }
+ assert.equal(JSON.stringify(s),before);
+ m.txns[0].date=null;
+ const undated=compute(m,today);
+ const recent=accountActivityDetails(undated,{accountId:2});
+ assert.equal(recent.totals.transfers.count,1);
+ assert.equal(recent.undatedCount,1,"dated leg cannot hide unresolved date of the other leg");
+ assert.equal(accountActivityDetails(undated,{accountId:2,period:"future"}).undatedCount,1);
+}
+
+// Unique legacy IDs are not safe record identities either; do not offer an
+// apparently editable record or add an amount that cannot be attributed.
+{
+ const broken=structuredClone(state),month=broken.ledger.find(x=>x.month.id===2);
+ for(const id of ["legacy-id",0,-4,1.5])month.transactions.push({id,section:"variable",name:"ID no válido",amount:9.99,accountId:1,date:"2027-01-02",monthId:2});
+ for(const invalid of [{},[null,{pending:true,ids:null}]]){
+  broken.planConfirmationConflicts=invalid;
+  const recent=accountActivityDetails(broken,{accountId:1});
+  assert.equal(recent.totals.ledger.expense,6.06);
+  assert.ok(recent.rows.filter(r=>r.name==="ID no válido").every(r=>r.amount===null&&r.possibleDuplicate&&r.href==="#/detalle"));
+ }
+ broken.plans.pending.push({id:"legacy-plan",section:"variable",name:"ID plan no válido",amount:5.05,dueDate:"2027-01-05",accountId:1});
+ const planned=accountActivityDetails(broken,{accountId:1,period:"future"}).rows.find(r=>r.name==="ID plan no válido");
+ assert.equal(planned.amount,null);assert.equal(planned.href,"#/metas");
+}
+
+// Numeric aliases of a plan remain ambiguous across the full/pending views;
+// an invalid in-window transfer leg must not link to a different future leg.
+{
+ const broken=structuredClone(state);
+ broken.plans.pending.push({id:330,name:"Plan número QA",section:"variable",amount:2.01,dueDate:"2027-01-05",accountId:1},{id:"0330",name:"Plan alias QA",section:"variable",amount:3.02,dueDate:"2027-01-05",accountId:1});
+ broken.plans.rows.push({id:"0102",name:"Plan antiguo QA",section:"ingreso",amount:1,paid:true,dueDate:"2027-01-17",accountId:1});
+ const r=accountActivityDetails(broken,{accountId:1,period:"future"});
+ assert.ok(r.rows.filter(x=>[330,"0330",102].includes(x.entityId)).every(x=>x.amount===null&&x.href==="#/metas"));
+ assert.equal(r.rows.filter(x=>[330,"0330",102].includes(x.entityId)).length,3);
+}
+{
+ const broken=structuredClone(state),january=broken.ledger.find(x=>x.month.id===2);
+ january.transactions.find(x=>x.id===10).date="2027-01-04";
+ january.transactions.push({...january.transactions.find(x=>x.id===9),id:"09",name:"Legado independiente",section:"variable",transferGroupId:null,transferLeg:null});
+ const r=accountActivityDetails(broken,{accountId:1,period:"recent"});
+ const transfer=r.rows.find(x=>x.source==="transfer"&&x.entityId===1);
+ assert.equal(transfer.date,"2027-01-01");assert.equal(transfer.href,"#/cuentas#transferencia","no link to an unrelated period when the in-window leg is ambiguous");
+}
+
+// A paid or pending record with the same immutable operation identity
+// makes the other record uncertain even when their numeric IDs differ.
+{
+ const broken=structuredClone(state),op="000000000000000000000000000000a1";
+ const prior={id:601,creationId:op,name:"Antiguo QA",section:"variable",amount:7.25,dueDate:"2027-01-04",accountId:1,paid:true};
+ const pending={id:602,creationId:op.toUpperCase(),name:"Previsto identidad QA",section:"variable",amount:7.25,dueDate:"2027-01-05",accountId:1};
+ const clean={id:603,creationId:"000000000000000000000000000000a2",name:"Previsto independiente QA",section:"variable",amount:.01,dueDate:"2027-01-05",accountId:1};
+ broken.plans.rows.push(prior,pending,clean);
+ broken.plans.pending.push(pending,clean);
+ const r=accountActivityDetails(broken,{accountId:1,period:"future"});
+ const ambiguous=r.rows.find(x=>x.entityId===602),independent=r.rows.find(x=>x.entityId===603);
+ assert.equal(ambiguous.amount,null);assert.equal(ambiguous.href,"#/metas");
+ assert.equal(independent.amount,.01);assert.equal(independent.href,"#/metas#plan-603");
+ assert.equal(r.provisional,true);
+}
+
+{
+ const broken=structuredClone(state);
+ const pending={id:701,name:"Plan numérico QA",section:"variable",amount:5.01,dueDate:"2027-01-05",accountId:1};
+ broken.plans.pending.push(pending);broken.plans.rows.push({...pending,id:"0701"});
+ const row=accountActivityDetails(broken,{accountId:1,period:"future"}).rows.find(x=>x.entityId===701);
+ assert.equal(row.amount,null);assert.equal(row.href,"#/metas");
+ console.log("PASS immutable plan and cross-view alias evidence distinct, no ambiguous edit");
+}

@@ -109,7 +109,12 @@ function Hoja({ traza, val, conSigno, onClose, oculto = false, origenRef = null 
       onCancel={(event) => { event.preventDefault(); salir(); }}
       // Tocar fuera de la hoja (el fondo) también la cierra.
       onClick={(event) => { if (event.target === event.currentTarget) salir(); }}
-      onAnimationEnd={(event) => { if (saliendo && event.target === event.currentTarget) terminar(); }}
+      onAnimationEnd={(event) => {
+        // El fin de la entrada o del fondo puede llegar tarde. Solo la
+        // animación de salida de la propia hoja completa su cierre.
+        if (saliendo && event.target === event.currentTarget && !event.nativeEvent.pseudoElement
+            && (event.animationName === "disp-traza-baja" || event.animationName === "disp-traza-encoge")) terminar();
+      }}
     >
       <div className="disp-traza-cuerpo">
         <header className="disp-traza-head s-card-head">
@@ -175,10 +180,30 @@ function Renglon({ row, conSigno, abre = false, oculto }) {
   );
 }
 
+const PARTES_POR_PAGINA = 100;
+
 function Partes({ hijos, conSigno, alIr, oculto }) {
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(hijos.length / PARTES_POR_PAGINA));
+  const current = Math.min(page, pages - 1);
+  const start = current * PARTES_POR_PAGINA;
+  const end = Math.min(start + PARTES_POR_PAGINA, hijos.length);
   return (
-    <ul className="disp-traza-partes">
-      {hijos.map((hijo, index) => {
+    <>
+      {pages > 1 ? (
+        <div className="disp-traza-paging" role="group" aria-label="Paginación de partes">
+          <p role="status">{start + 1}–{end} de {hijos.length} partes. El total incluye todas.</p>
+          <div className="disp-traza-page-controls">
+            <button type="button" className="ghost" aria-label="Página anterior" disabled={current === 0} onClick={() => setPage(current - 1)}>‹</button>
+            <select aria-label="Página de partes" value={current} onChange={event => setPage(Number(event.target.value))}>
+              {Array.from({ length: pages }, (_, i) => <option key={i} value={i}>{i + 1} / {pages}</option>)}
+            </select>
+            <button type="button" className="ghost" aria-label="Página siguiente" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>›</button>
+          </div>
+        </div>
+      ) : null}
+      <ul className="disp-traza-partes">
+      {hijos.slice(start, end).map((hijo, index) => {
         const texto = (
           <>
             <span className="disp-traza-nombre">
@@ -196,12 +221,13 @@ function Partes({ hijos, conSigno, alIr, oculto }) {
           </>
         );
         return (
-          <li key={`${hijo.label}-${hijo.fecha || ""}-${index}`} className={hijo.diferencia || hijo.monto == null ? "is-falla" : undefined}>
+          <li key={`${hijo.label}-${hijo.fecha || ""}-${start + index}`} className={hijo.diferencia || hijo.monto == null ? "is-falla" : undefined}>
             {hijo.href ? <a className="disp-traza-parte" href={hijo.href} onClick={alIr}>{texto}</a> : <span className="disp-traza-parte">{texto}</span>}
           </li>
         );
       })}
-    </ul>
+      </ul>
+    </>
   );
 }
 

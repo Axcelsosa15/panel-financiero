@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as hoyModel from "../src/simple/hoyResumen.js";
-import { todayTxns, pendingTxns, weekReview, plantillasFrecuentes } from "../src/simple/simpleModel.js";
+import { todayTxns, pendingTxns, weekReview, plantillasFrecuentes, shortDate } from "../src/simple/simpleModel.js";
 import { ritmoSnapshotDeEstado } from "../src/ritmoSnapshot.js";
 import { reglasQueCruzan } from "../supabase/functions/ritmo-push/reglas.js";
 import { compute } from "./finance.js";
@@ -418,6 +418,28 @@ check("resumen semanal, Hoy y pendientes excluyen transferencias antiguas e hist
   const repeated={...state,ledger:[{...state.ledger[0],transactions:[...txns,{...legacy,id:8},{...legacy,id:9}]}]};
   assert.deepEqual(plantillasFrecuentes(repeated,[{group:"variable",name:"Comida"}]),[]);
 
+});
+check("una fecha imposible no se presenta como otro día válido ni rompe la fila", () => {
+  assert.equal(shortDate(null),"Sin fecha");
+  assert.equal(shortDate(""),"Sin fecha");
+  for(const bad of ["2026-12-00","2027-02-29","2026-11-31","2026-02-30","texto", "2026-12-25T10:00:00Z"]) assert.equal(shortDate(bad),"Fecha inválida",bad);
+  assert.equal(shortDate("2028-02-29"),"29 feb");
+  assert.equal(shortDate("2026-12-25"),"25 dic");
+});
+check("importe textual legado no suma a Hoy ni libera reserva real", () => {
+  const rows=[{id:1,date:"2026-12-02",section:"variable",amount:5.02,name:"Comida"},
+    {id:2,date:"2026-12-02",section:"variable",amount:"120",name:"Comida"},
+    {id:3,date:"2026-12-02",section:"fijo",amount:"80.01",name:"Renta"},
+    {id:4,date:"2026-12-02",section:"ingreso",amount:"1000",name:"Cheque"},
+    {id:5,date:"2026-12-02",section:"variable",amount:0.01,name:"Comida"}];
+  const state={today:"2026-12-02",ledger:[{month:{id:1,kind:"plan",year:2026,month:12},transactions:rows,variable:5.03,fijo:0}],budgetTotal:100,budget:{fijo:{lines:[{name:"Renta",monthlyAmount:80.01,week:null}]}}};
+  assert.deepEqual(resumenMovimientosHoy(rows),{count:5,salio:5.03,entro:0});
+  assert.equal(hoyModel.importesPendientesHoy(rows),3);
+  assert.equal(hoyModel.importesProvisionalesHoy([...rows,{amount:1.005},{amount:-0.01},{amount:0}]),2);
+  assert.equal(resumenMovimientosHoy([...rows,{section:"variable",amount:1.005}]).salio,6.03);
+  const r=hoyModel.ritmoDisponible(state);assert.equal(r.gastadoHoy,5.03);assert.equal(r.reservado,80.01);assert.equal(r.left,14.96);
+  const options=[{group:"variable",name:"Comida"}],templateState={...state,months:{plan:[{id:1}]},ledger:[{...state.ledger[0],transactions:[{...rows[1],id:6},{...rows[1],id:7},{...rows[0],amount:1.005,id:8},{...rows[0],amount:1.005,id:9}]}]};
+  assert.deepEqual(plantillasFrecuentes(templateState,options),[]);
 });
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("verify-hoy-resumen: FALLÓ");

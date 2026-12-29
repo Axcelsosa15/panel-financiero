@@ -92,6 +92,41 @@ try {
     await context.close();
     console.log(`ok  revisión semanal ${label}`);
   }
+  // A weekly-only overspend must not be certified as clean by the monthly review.
+  for (const [daily,width,withLimit] of [["actual",320,true],["v3",390,true],["actual",430,false],["v3",430,"mixed"],["v3",320,"healthy"]]) {
+    const fixture = structuredClone(model);
+    fixture.budgetLines = withLimit ? [{id:811,group:"variable",name:"Comida QA",monthlyAmount:50,week:4,sortOrder:1}] : [];
+    if(withLimit==="mixed")fixture.budgetLines.push({id:812,group:"variable",name:"Taxi QA",monthlyAmount:20,sortOrder:2});
+    fixture.txns = [{id:99,monthId:mes.id,week:4,section:"variable",name:"Comida QA",amount:withLimit==="healthy"?49.99:60.01,date:"2026-12-22",sortOrder:1}];
+    if(withLimit==="mixed") fixture.txns.push({id:98,monthId:mes.id,week:4,section:"variable",name:"Taxi QA",amount:25.02,date:"2026-12-22",sortOrder:2});
+    const context = await browser.newContext({ viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",timezoneId:"America/New_York",serviceWorkers:"block" });
+    try {
+      const page=await context.newPage();page.setDefaultTimeout(8000);await page.clock.setFixedTime(now);
+      await context.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+      await page.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{key,fixture,daily});
+      await page.goto(root+"#/plan");
+      const caja=page.locator(".s-revision");
+      await caja.getByRole("button",{name:"Empezar la revisión"}).tap();
+      const before=await page.evaluate(k=>localStorage.getItem(k),key);
+      await caja.getByRole("button",{name:"Siguiente"}).tap();
+      await caja.getByRole("heading",{name:"Límites"}).waitFor();
+      if(withLimit==="healthy") {
+        assert.match(await caja.innerText(),/Ningún límite semanal se superó/);
+        assert.equal(await caja.getByRole("link").getAttribute("href"),"#/plan/presupuesto/completo/4");
+      } else if(withLimit) {
+        assert.match(await caja.innerText(),/Comida QA.*semana 4.*\$10\.01/i);
+        if(withLimit==="mixed")assert.match(await caja.innerText(),/Taxi QA por \$5\.02/);
+        assert.equal(await caja.getByRole("link").getAttribute("href"),withLimit==="mixed"?"#/plan/presupuesto/completo":"#/plan/presupuesto/completo/4");
+      } else {
+        assert.match(await caja.innerText(),/No tienes límites de gasto/i);
+      }
+      await caja.getByRole("button",{name:withLimit==="healthy"?"Siguiente":"Seguir sin resolver"}).waitFor();
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.ok(await caja.locator("button,a").evaluateAll(xs=>xs.every(x=>x.getBoundingClientRect().height>=44)));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      console.log("PASS revisión distingue límite semanal y sin límites",daily,width,withLimit);
+    }finally{await context.close();}
+  }
   console.log("\nPASS revisión semanal");
 } finally {
   await browser.close();

@@ -2,6 +2,7 @@ import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnA
 import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
 import { parseDebtAccountLink } from "./debtAccountLink.js";
 import { stampBalanceAnchor } from "../src/debtBalanceAnchor.js";
+import { assertSuggestedBalance } from "../src/deudasStats.js";
 import { applyBatchMethod } from "../src/batchMethod.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
@@ -34,6 +35,7 @@ import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
 import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount } from "./topesSettings.js";
 import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
+import { normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -313,6 +315,12 @@ app.patch("/api/settings", (req, res) => {
     const reglas = normalizeReglas(body.reglas, fail);
     reglasJson = reglas ? JSON.stringify(reglas) : null;
   }
+  /** @type {string | null | undefined} */
+  let ledgerViewsJson;
+  if ("ledgerViews" in body) {
+    const ledgerViews = normalizeLedgerViewUpdate(body.ledgerViews,loadModel(db).settings.ledgerViews,fail);
+    ledgerViewsJson = ledgerViews ? JSON.stringify(ledgerViews) : null;
+  }
   let householdName = null;
   if ("householdName" in body) {
     householdName = String(body.householdName || "").trim();
@@ -322,6 +330,7 @@ app.patch("/api/settings", (req, res) => {
     db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?, paycheck_json = ?, retos_json = ?, topes_json = ?
       WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, paycheckJson, retosJson, topesJson, HOUSEHOLD_ID);
     if (reglasJson !== undefined) db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(reglasJson, HOUSEHOLD_ID);
+    if (ledgerViewsJson !== undefined) db.prepare("UPDATE settings SET ledger_views_json = ? WHERE household_id = ?").run(ledgerViewsJson, HOUSEHOLD_ID);
     if (householdName != null) {
       db.prepare("UPDATE household SET name = ? WHERE id = ?").run(householdName, HOUSEHOLD_ID);
     }
@@ -344,6 +353,14 @@ app.patch("/api/debts/:id", (req, res) => {
   const debt = db.prepare("SELECT * FROM debt WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!debt) fail("No encontré esa deuda", 404);
   const body = req.body || {};
+  if (body.applySuggestedBalance === true) {
+    if (Object.keys(body).some(key => !["currentBalance", "applySuggestedBalance"].includes(key))) fail("Confirma solo el saldo sugerido");
+    assertSuggestedBalance(loadModel(db), id, optionalAmount(body.currentBalance), new Date(), fail);
+  }
+  if (body.confirmCurrentBalance === true) {
+    if (Object.keys(body).some(key => !["currentBalance", "confirmCurrentBalance"].includes(key))
+      || optionalAmount(body.currentBalance) == null || optionalAmount(body.currentBalance) !== debt.current_balance) fail("El saldo guardado cambió. Revisa el estado de cuenta.");
+  }
   const next = {
     name: debt.name,
     debt_type: debt.debt_type,
@@ -383,7 +400,7 @@ app.patch("/api/debts/:id", (req, res) => {
   if ("currentBalance" in body) {
     next.current_balance = optionalAmount(body.currentBalance);
     const live = loadModel(db);
-    const stamped = stampBalanceAnchor({}, { txns: live.txns, manualPayments: live.manualPayments });
+    const stamped = stampBalanceAnchor({ name: debt.name }, live);
     next.balance_confirmed_at = stamped.balanceConfirmedAt;
     next.balance_confirmed_txn_id = stamped.balanceConfirmedTxnId;
     next.balance_confirmed_pay_id = stamped.balanceConfirmedPayId;

@@ -8,6 +8,8 @@ import { money } from "./format";
 import { validatePlan } from "../server/installments.js";
 import "./paymentPlan.css";
 
+export { default as DebtExitPlan } from "./DebtExitPlan.jsx";
+
 export function PlanButton({ item, source, today, save, children }) {
   const [open, setOpen] = useState(false);
   return (

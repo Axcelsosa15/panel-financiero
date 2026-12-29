@@ -23,6 +23,7 @@ import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos } from "../server/retosSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../server/topesSettings.js";
 import { normalizeReglas } from "../server/reglasSettings.js";
+import { emptyLedgerFilter, normalizeLedgerViews, normalizeLedgerViewUpdate } from "../server/ledgerViewsSettings.js";
 import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
@@ -463,11 +464,27 @@ const EDITORES = {
   investmentGoals: "patchInvestmentGoal", propEvals: "patchPropEval",
 };
 
-async function usarDescartado({ lista, fila, ruta, queda, descartado }) {
+async function usarDescartado({ lista, fila, ruta, queda, descartado, viewCreationId }) {
   if (!lista && ruta.join(".") === "settings.bankDirectory") {
     const current = loadModel().settings.bankDirectory;
     if (bankDirectorySignature(current) !== bankDirectorySignature(queda)) fail("El mapa bancario cambió desde este aviso. Revisa las asignaciones actuales antes de resolverlo.");
     return clientApi.saveBankDirectory({expected:bankDirectorySignature(current),directory:descartado});
+  }
+  if (lista === "settings.ledgerViews") {
+    const views = normalizeLedgerViews(loadModel().settings.ledgerViews, fail) || [];
+    const index = views.findIndex(view=>viewCreationId?view.creationId===viewCreationId:view.id===fila);
+    if (index < 0) fail(viewCreationId?"La identidad de la vista cambió o ya no existe. Revisa la vista actual.":"Eso ya no existe en tu panel. Puedes cerrar el aviso.");
+    const pathValid = (ruta.length===1 && (ruta[0]==="name" || ruta[0]==="filter"))
+      || (ruta.length===2 && ruta[0]==="filter" && (Object.hasOwn(emptyLedgerFilter(),ruta[1]) || ruta[1]==="methodLiteral"));
+    if (!pathValid) fail("La vista cambió de forma. Revisa el aviso.");
+    const current = views[index];
+    const field = ruta.reduce((row,key)=>row?.[key],current);
+    if (!sameValue(field??null,queda??null)) fail("La vista cambió desde este aviso. Revisa sus filtros actuales antes de resolverlo.");
+    const updated = clone(current);
+    if (!ponerValor(updated,ruta,descartado)) fail("La vista cambió de forma. Revisa el aviso.");
+    // Never fall through to a raw write: the entire settings list must pass
+    // the normal validator, including names, ranges and method references.
+    return clientApi.patchSettings({ledgerViews:views.map((row,i)=>i===index?updated:row)});
   }
   const enSitio = (model) => {
     const destino = lista ? model[lista]?.find((row) => row.id === fila) : model;
@@ -860,6 +877,11 @@ export const clientApi = {
         const reglas = normalizeReglas(body.reglas, fail);
         if (reglas) model.settings.reglas = reglas;
         else delete model.settings.reglas;
+      }
+      if ("ledgerViews" in body) {
+        const ledgerViews = normalizeLedgerViewUpdate(body.ledgerViews,model.settings.ledgerViews,fail);
+        if (ledgerViews) model.settings.ledgerViews = ledgerViews;
+        else delete model.settings.ledgerViews;
       }
       if ("cierrePorDia" in body) {
         if (body.cierrePorDia == null) delete model.settings.cierrePorDia;

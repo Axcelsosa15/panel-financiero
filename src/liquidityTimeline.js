@@ -2,6 +2,7 @@
  * All arithmetic is in cents. No write or implied bank balance, no credit-card cash. */
 import { accountDelta, buildCalendarEvents, projectAccounts, shiftDay, validDate } from "./financialMap.js";
 import { nextPaydayReference } from "./paydayReference.js";
+import { buildCashForecast } from "./cashForecast.js";
 const cents = value => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Math.round(Number(value)*100);
 const dollars = n => n == null ? null : n / 100;
 const id = x => String(x);
@@ -115,4 +116,11 @@ export function buildLiquidityTimeline(state, days = 14, selected = "all") {
   const nextFriday=nextPaydayReference(today);
   return {today,horizon,focus,unknownAccounts,provisional,provisionalTransfers,accounts:balances.map(({id,name})=>({id,name})),rows,start:dollars(start),closing:dollars(pool),minimum:dollars(minimum),minimumDate,firstDeficit,firstAccountDeficit,nextIncome,nextFriday,minBeforeIncome:dollars(beforeIncome),
     excluded:{...excluded,unassignedOut:dollars(excluded.unassignedOut),unassignedIn:dollars(excluded.unassignedIn),overdueOut:dollars(excluded.overdueOut),dueOut:dollars(excluded.dueOut)}};
+}
+
+/** Consolidated 30/60/90 cash forecast. Account-level daily rows stay in
+ * buildLiquidityTimeline; this view answers when the pooled balance drops
+ * below the protected minimum. Read-only. */
+export function liquidityCashForecast(state, days = 30, weekly, nextNet) {
+  return buildCashForecast(state, { days, weekly, nextNet });
 }

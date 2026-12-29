@@ -1,4 +1,5 @@
 import { readReservation } from "./planReservations.js";
+import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { cleanDebtAccountLinks } from "./debtAccountLink.js";
 /**
@@ -18,6 +19,7 @@ import { normalizePaycheck } from "./paycheckSettings.js";
 import { normalizeRetos } from "./retosSettings.js";
 import { normalizeTopes, pruneTopesAccounts } from "./topesSettings.js";
 import { normalizeReglas } from "./reglasSettings.js";
+import { normalizeLedgerViews } from "./ledgerViewsSettings.js";
 import { optionalMood } from "./txnMood.js";
 import { leerBank } from "./bankTxn.js";
 function fail(message) {
@@ -82,7 +84,7 @@ function assertUniqueIds(rows, label) {
 const TXN_SECTIONS = new Set([...SECTIONS, "transferencia"]);
 const KNOWN_SETTINGS = new Set([
   "householdName", "monthChoice", "extraPayment", "strategy", "windowDays", "emergencyFund",
-  "paycheck", "retos", "topes", "reglas", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts",
+  "paycheck", "retos", "topes", "reglas", "ledgerViews", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts",
 ]);
 const TRANSFER_LEGS = new Set(["out", "in"]);
 
@@ -148,6 +150,7 @@ export function normalizeImportModel(raw) {
     ...(normalizeRetos(settingsIn.retos, fail) ? { retos: normalizeRetos(settingsIn.retos, fail) } : {}),
     ...(normalizeTopes(settingsIn.topes, fail) ? { topes: normalizeTopes(settingsIn.topes, fail) } : {}),
     ...(normalizeReglas(settingsIn.reglas, fail) ? { reglas: normalizeReglas(settingsIn.reglas, fail) } : {}),
+    ...(normalizeLedgerViews(settingsIn.ledgerViews, fail) ? { ledgerViews: normalizeLedgerViews(settingsIn.ledgerViews, fail) } : {}),
     ...(settingsIn.installmentHistory != null ? { installmentHistory: normalizeInstallmentHistory(settingsIn.installmentHistory, fail) } : {}),
     ...(settingsIn.reconciliationReviews != null ? { reconciliationReviews: normalizeReviewEvents(settingsIn.reconciliationReviews, fail) } : {}),
     ...(settingsIn.planConfirmationConflicts!=null?{planConfirmationConflicts:normalizePlanConfirmationConflicts(settingsIn.planConfirmationConflicts,fail)}:{}),
@@ -187,11 +190,7 @@ export function normalizeImportModel(raw) {
       decision: item.decision ?? null,
       overdueOverride: money(item.overdueOverride, "Atraso"),
       overdueMonths: optionalMonths(item.overdueMonths, fail),
-      balanceConfirmedAt: item.balanceConfirmedAt ?? null,
-      balanceConfirmedTxnId: item.balanceConfirmedTxnId == null ? null : Number(item.balanceConfirmedTxnId),
-      balanceConfirmedPayId: item.balanceConfirmedPayId == null ? null : Number(item.balanceConfirmedPayId),
-      balanceConfirmedTxnKeys: Array.isArray(item.balanceConfirmedTxnKeys) ? item.balanceConfirmedTxnKeys.map(String) : null,
-      balanceConfirmedPayKeys: Array.isArray(item.balanceConfirmedPayKeys) ? item.balanceConfirmedPayKeys.map(String) : null,
+      ...normalizeBalanceAnchor(item),
       // Liga opcional con su tarjeta en Cuentas; se revisa cuando ya se leyeron las cuentas.
       ...(item.accountId != null ? { accountId: Number(item.accountId) } : {}),
       sourceRow: Number(item.sourceRow ?? index + 17),

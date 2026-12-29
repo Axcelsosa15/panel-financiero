@@ -18,24 +18,36 @@ export function DeudaSaldoSugerido({ debt, state, save, simple = false }) {
   const alert = simple ? "s-problem" : "credit-alert";
   const hint = simple ? "s-muted" : "hint";
 
+  const confirmar = async () => {
+    if (busy || typeof debt.currentBalance !== "number" || !Number.isFinite(debt.currentBalance) || debt.currentBalance < 0) return;
+    setBusy(true);
+    try {
+      await save(() => api.patchDebt(debt.id, { currentBalance: debt.currentBalance, confirmCurrentBalance: true }));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const confirmButton = typeof debt.currentBalance === "number" && Number.isFinite(debt.currentBalance) && debt.currentBalance >= 0
+    ? <button type="button" className={simple ? "s-primary" : undefined} disabled={busy} onClick={() => { confirmar().catch(() => {}); }}>El saldo guardado coincide con mi estado de cuenta</button> : null;
+
   if (info.reason === "sin-saldo") {
     return <p className={hint}>Anota el saldo del estado de cuenta para sugerir una actualización.</p>;
   }
   if (info.reason === "ambiguo") {
-    return <p className={alert} role="status">Hay más de una deuda o pagos con este nombre. Revisa los movimientos antes de sugerir un saldo.</p>;
+    return <div className={box}><p className={alert} role="status">No se puede confirmar el cálculo con estos datos. Revisa el saldo y los movimientos antes de sugerir un saldo.</p>{confirmButton}</div>;
   }
 
   const aplicar = async () => {
-    if (busy || info.suggested == null) return;
+    if (busy || info.suggested == null || info.implicitAnchor || info.reason) return;
     setBusy(true);
     try {
-      await save(() => api.patchDebt(debt.id, { currentBalance: info.suggested }));
+      await save(() => api.patchDebt(debt.id, { currentBalance: info.suggested, applySuggestedBalance: true }));
     } finally {
       setBusy(false);
     }
   };
 
-  const puedeUsar = info.suggested != null && Math.abs((info.difference ?? 0)) >= 0.005;
+  const puedeUsar = info.suggested != null && !info.implicitAnchor && !info.reason && Math.abs((info.difference ?? 0)) >= 0.005;
 
   return (
     <div className={box} role="group" aria-label={`Saldo sugerido de ${debt.name}`}>
@@ -47,12 +59,14 @@ export function DeudaSaldoSugerido({ debt, state, save, simple = false }) {
         <div><dt>Interés estimado del periodo</dt><dd>{info.interest == null ? "Por confirmar" : money(info.interest, { digits: 2 })}</dd></div>
       </dl>
       <p className={hint}>{diferenciaTexto(info.difference)} El saldo guardado no cambia hasta que uses este saldo.</p>
-      {info.reason === "sin-apr" ? <p className={hint}>Sin APR anotado el interés no entra en la sugerencia.</p> : null}
-      {!cover.ok ? (
+      {info.implicitAnchor ? <><p className={hint}>Estimación desde el mes anterior, sin fecha confirmada. Confirma primero que el saldo guardado coincide con tu estado de cuenta, o edítalo si es distinto.</p>{confirmButton}</> : null}
+      {info.reason === "sin-apr" ? <p className={hint}>Sin APR anotado el interés no entra en la sugerencia. Anota el APR para usar este saldo.</p> : null}
+      {cover.ok === false ? (
         <p className={alert} role="status">
           El pago {cover.paid > 0 ? "registrado" : "esperado"} ({money(cover.expected, { digits: 2 })}) no cubre el interés del periodo ({money(cover.interest, { digits: 2 })}). Faltan {money(cover.shortfall, { digits: 2 })}.
         </p>
       ) : null}
+      {cover.ok === null ? <p className={hint}>Cobertura del interés por confirmar: revisa los pagos registrados.</p> : null}
       {puedeUsar ? (
         <button type="button" className={simple ? "s-primary" : undefined} disabled={busy} onClick={() => { aplicar().catch(() => {}); }}>
           Usar este saldo
@@ -70,11 +84,12 @@ export function TarjetaIntereses({ state, simple = false }) {
   const alert = simple ? "s-problem" : "credit-alert";
   return (
     <section className={box} aria-labelledby={simple ? "s-deudas-intereses" : "deuda-intereses"}>
-      <h2 id={simple ? "s-deudas-intereses" : "deuda-intereses"}>Intereses pagados y estimados</h2>
+      <h2 id={simple ? "s-deudas-intereses" : "deuda-intereses"}>Intereses estimados</h2>
       <p className={simple ? "s-muted" : "hint"}>
         Este mes: {money(data.monthTotal, { digits: 2 })} estimados
         {data.monthMissing ? ` · ${data.monthMissing} sin APR` : ""}.
-        Periodo desde el último saldo confirmado: {money(data.periodTotal, { digits: 2 })}.
+        Periodo desde el saldo de referencia: {money(data.periodTotal, { digits: 2 })} estimados
+        {data.periodMissing ? ` · ${data.periodMissing} por confirmar` : ""}.
       </p>
       {data.uncovered.length ? (
         <p className={alert}>

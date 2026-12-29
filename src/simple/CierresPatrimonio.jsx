@@ -47,7 +47,7 @@ export default function CierresPatrimonio({ state, save }) {
               <li key={cierre.clave}>
                 <span className="s-list-main">
                   <strong>{nombre}</strong>
-                  <small>{cierre.corregido ? "Corregido por ti" : cierre.provisional ? "Provisional: revisa los saldos" : "Cerrado"}</small>
+                  <small>{cierre.provisional ? "Provisional: revisa los saldos" + (cierre.corregido ? " · Corregido por ti" : "") : cierre.corregido ? "Corregido por ti" : "Cerrado"}</small>
                 </span>
                 <span className="s-cierre-neto">{money(cierre.neto)}</span>
                 <button type="button" className="s-ghost" aria-expanded={editando} aria-label={`${editando ? "Cancelar" : "Corregir"} ${nombre}`} onClick={() => { cerrar(); if (!editando) setAbierto(cierre.clave); }}>

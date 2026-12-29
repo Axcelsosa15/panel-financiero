@@ -10,6 +10,7 @@ import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAcco
 import { leerTopes, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
 import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
+import { assertSuggestedBalance } from "./deudasStats.js";
 
 export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId }) {
   const optionalNumber = value => parseOptionalNumber(value, fail);
@@ -60,6 +61,14 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
         return Promise.resolve(mutate((model) => {
           const debt = model.debts.find((row) => row.id === Number(id));
           if (!debt) fail("No encontré esa deuda");
+          if (body.applySuggestedBalance === true) {
+            if (Object.keys(body).some(key => !["currentBalance", "applySuggestedBalance"].includes(key))) fail("Confirma solo el saldo sugerido");
+            assertSuggestedBalance(model, debt.id, optionalAmount(body.currentBalance), new Date(), fail);
+          }
+          if (body.confirmCurrentBalance === true) {
+            if (Object.keys(body).some(key => !["currentBalance", "confirmCurrentBalance"].includes(key))
+              || optionalAmount(body.currentBalance) == null || optionalAmount(body.currentBalance) !== debt.currentBalance) fail("El saldo guardado cambió. Revisa el estado de cuenta.");
+          }
           if ("name" in body) {
             const name = String(body.name || "").trim();
             if (!name) fail("El nombre no puede quedar vacío");
