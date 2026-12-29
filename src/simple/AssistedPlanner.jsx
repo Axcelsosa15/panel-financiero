@@ -42,7 +42,7 @@ function trajectoryInputs(state,entries,period) {
   return {known,uncertain:uncertain+Number(incompleteWindow),incompleteWindow};
 }
 
-export default function AssistedPlanner({state,save,month,week,setWeek}) {
+export default function AssistedPlanner({state,save,month,week,setWeek,leaveGuard}) {
   const scope=plannerScope(state);
   const [open,setOpen]=useState(hasHash);
   const anchorRef=useRef(null);
@@ -63,12 +63,12 @@ export default function AssistedPlanner({state,save,month,week,setWeek}) {
   return <section className="s-ap-launch" id="planificador" ref={anchorRef} aria-label="Planificación asistida">
     <div className="s-ap-launch-row">
       <div><strong>Planificar</strong><small>{recoveredWeek!=null?"Borrador recuperable · continúa cuando quieras":"Prepara una semana o todo el mes"}</small></div>
-      <button type="button" className={open?"s-ghost":"s-primary"} aria-expanded={open} onClick={()=>{if(!open&&recoveredWeek!=null)setWeek(recoveredWeek);setOpen(v=>!v);}}>{open?"Cerrar planificador":recoveredWeek!=null?"Continuar borrador":"Planificar"}</button>
+      <button type="button" className={open?"s-ghost":"s-primary"} aria-expanded={open} onClick={()=>{if(open&&leaveGuard.current&&!leaveGuard.current())return;if(!open&&recoveredWeek!=null)setWeek(recoveredWeek);setOpen(v=>!v);}}>{open?"Cerrar planificador":recoveredWeek!=null?"Continuar borrador":"Planificar"}</button>
     </div>
-    {open?<Planner key={String(scope)+":"+month.id+":"+week} state={state} save={save} month={month} week={week} scope={scope}/>:null}
+    {open?<Planner key={String(scope)+":"+month.id+":"+week} state={state} save={save} month={month} week={week} scope={scope} leaveGuard={leaveGuard}/>:null}
   </section>;
 }
-function Planner({state,save,month,week,scope}) {
+function Planner({state,save,month,week,scope,leaveGuard}) {
   const period=plannerPeriod(month,week),key=plannerDraftKey(scope,month.id,week);
   const initial=useMemo(()=>readPlannerDraft(key),[key]);
   const raw=useRef(initial.raw),writeBlocked=useRef(Boolean(initial.error));
@@ -99,6 +99,10 @@ function Planner({state,save,month,week,scope}) {
 
   const dirty=rows.some(hasPlannerContent)||Boolean(doc.input.trim()||doc.opening.trim());
   useDraftGuard(dirty&&Boolean(storageError),{navigation:true});
+  useEffect(()=>{
+    const canLeave=()=>!busyRef.current&&(!(dirty&&storageError)||window.confirm("Este borrador no se pudo guardar en el dispositivo. ¿Salir y perder lo que solo está en esta pantalla?"));
+    leaveGuard.current=canLeave;return()=>{if(leaveGuard.current===canLeave)leaveGuard.current=null;};
+  },[dirty,storageError,leaveGuard]);
   const currentScope=()=>plannerScope(state)===scope&&getHouseholdGeneration()===generation.current;
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   useEffect(()=>{

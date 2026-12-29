@@ -300,6 +300,8 @@ export default function MesPlan({ state, save, route }) {
   const [openIds, setOpenIds] = useState(() => new Set());
   const todayWeek = current ? weekOf(asDate(state.today), current.year, current.month) : null;
   const [weekPick, setWeekPick] = useState(null);
+  const plannerLeaveGuard=useRef(null);
+  const chooseWeek=next=>{if(!plannerLeaveGuard.current||plannerLeaveGuard.current())setWeekPick(next);};
 
   const accounts = state.accounts?.rows || SIN_CUENTAS;
   const acciones = useRef({});
@@ -589,14 +591,14 @@ export default function MesPlan({ state, save, route }) {
         </div>
 
         <nav className="s-seg s-mes-weeks" aria-label="Semanas del mes">
-          <button type="button" className={week === "all" ? "is-on" : ""} aria-pressed={week === "all"} onClick={() => setWeekPick("all")}>Todo el mes</button>
+          <button type="button" className={week === "all" ? "is-on" : ""} aria-pressed={week === "all"} onClick={() => chooseWeek("all")}>Todo el mes</button>
           {ledger.weeks.map((item) => (
             <button
               key={item.week}
               type="button"
               className={week === item.week ? "is-on" : ""}
               aria-pressed={week === item.week}
-              onClick={() => setWeekPick(item.week)}
+              onClick={() => chooseWeek(item.week)}
             >
               Semana {item.week}{todayWeek === item.week ? " · hoy" : ""}
               <small>{fechaCorta(item.from)} · {money(item.flow)}</small>
@@ -604,7 +606,7 @@ export default function MesPlan({ state, save, route }) {
           ))}
         </nav>
 
-        <AssistedPlanner state={state} save={save} month={current} week={week} setWeek={setWeekPick} />
+        <AssistedPlanner state={state} save={save} month={current} week={week} setWeek={setWeekPick} leaveGuard={plannerLeaveGuard} />
         <div className="s-mes-tools">
           <input type="search" aria-label="Buscar movimientos" placeholder="Buscar nombre, nota, monto…" value={query} onChange={(event) => setQuery(event.target.value)} />
           <SectionFilterChips filters={FILTERS} sectionId={sectionId} setSectionId={setSectionId} />

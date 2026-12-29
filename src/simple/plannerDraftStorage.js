@@ -65,9 +65,12 @@ export function removePlannerTemplate(scope,id) {
 export function hasAssistedDraft(state){
   const scope=plannerScope(state),month=state?.activeMonth;
   if(!scope||!month)return false;
-  return ["all",1,2,3,4].some(week=>readPlannerDraft(plannerDraftKey(scope,month.id,week)).document.rows.some(hasPlannerContent));
+  return assistedDraftWeek(state,month.id)!=null;
 }
 export function assistedDraftWeek(state,monthId=state?.activeMonth?.id){
   const scope=plannerScope(state);
-  return ["all",1,2,3,4].find(week=>readPlannerDraft(plannerDraftKey(scope,monthId,week)).document.rows.some(hasPlannerContent))??null;
+  return ["all",1,2,3,4].find(week=>{
+    const doc=readPlannerDraft(plannerDraftKey(scope,monthId,week)).document;
+    return doc.rows.some(hasPlannerContent)||Boolean(doc.input.trim()||doc.opening.trim());
+  })??null;
 }
