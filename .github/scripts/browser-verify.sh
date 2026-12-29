@@ -125,6 +125,7 @@ suite node server/verify-anchor-continuity-browser.mjs
 suite node server/verify-responsive-layout-browser.mjs
 suite node server/verify-goal-confidence-browser.mjs
 suite node server/verify-habits19-preview-browser.mjs
+suite node server/verify-goal-progress-browser.mjs
 
 suite node server/verify-auto-update-focused-field-browser.mjs
 suite node server/verify-proximos-obligaciones-browser.mjs
