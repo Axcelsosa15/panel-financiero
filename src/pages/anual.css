@@ -29,3 +29,7 @@ main.anual-tower td.name a.anual-report {
   margin-inline-start: 8px;
   font-size: .8rem;
 }
+
+main.anual-tower .anual-evidence { padding: 12px; min-width: 0; }
+main.anual-tower .anual-evidence .traffic-board { flex-wrap: wrap; }
+main.anual-tower .anual-evidence a.traffic-chip { min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

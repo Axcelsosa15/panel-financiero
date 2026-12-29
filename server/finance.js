@@ -12,6 +12,7 @@ import { buildJournal, buildPlans, unlinkDeletedTxns } from "./plansJournal.js";
  */
 
 import { doubleCountRisks } from "./validation.js";
+import { AMOUNT_MAX, SECTIONS } from "./fieldParsers.js";
 import {
   accountsById as mapAccountsById,
   cardPurchasePayoffRisks,
@@ -885,30 +886,62 @@ export function compute(model, todayInput) {
     start,
   });
 
-  // El mes en curso va a medias y los futuros son planes: en promedios, tendencia
-  // y estimación solo cuentan meses cerrados. Con la renta pagada el día 2, el mes
-  // parecía un desastre; recién cobrado, una bonanza. Sin ninguno cerrado, los
-  // promedios enseñan lo que hay.
-  // El eje del ajuste es tiempo civil, no posición de las filas. Incluso
-  // cuando un mes no existe en el plan, ese intervalo de tiempo transcurrió.
+  // El plan registrado se conserva íntegro, pero una previsión no es una
+  // observación. Solo un mes cerrado con fechas civiles del mes y montos
+  // exactos puede sostener promedios, tendencia y estimación. Una fila
+  // material incierta invalida la base del mes, sin borrarla ni reasignarla.
   const monthIndex = month => month.year * 12 + month.month;
   const originIndex = plan.length ? monthIndex(plan[0]) : 0;
-  const closedRows = planTotals
-    .map(row => ({ ...row, x: monthIndex(row.month) - originIndex + 1 }))
-    .filter((row) => row.hasData && new Date(row.month.year, row.month.month, 1) <= today);
-  // Sin meses cerrados, no usar los importes previstos de meses futuros
-  // (ni los movimientos fechados después de hoy dentro del mes actual).
-  // El registro del plan sigue intacto; la base del indicador es distinta.
-  const currentRows = plan
-    .filter(month => month.year === today.getFullYear() && month.month === today.getMonth() + 1)
-    .map(month => ({ month, ...monthTotals((txnsByMonth.get(month.id) || []).filter(txn => actualDate(txn.date)), month.id) }))
-    .filter(row => row.hasData);
-  const baseRows = closedRows.length ? closedRows : currentRows;
+  const currentIndex = today.getFullYear()*12+today.getMonth()+1;
+  const observed = plan.filter(month=>monthIndex(month)<=currentIndex).map(month=>{
+    const key=`${month.year}-${String(month.month).padStart(2,"0")}`;
+    const verified=[];let pending=0;
+    for(const txn of txnsByMonth.get(month.id)||[]){
+      if(isTransfer(txn))continue;
+      // Ignore an entirely empty placeholder, not a named or linked row
+      // whose amount is missing. Intentionally planned dates stay in the plan.
+      if(isBlank(txn.amount)&&!txn.name&&!txn.notes&&txn.accountId==null)continue;
+      if(!validDate(txn.date)||txn.date.slice(0,7)!==key){pending++;continue;}
+      if(!actualDate(txn.date))continue;
+      const cents=exactTransferCents(txn.amount);
+      if(!SECTIONS.has(txn.section)||cents==null||cents<0||cents>AMOUNT_MAX*100||(cents===0&&txn.amount!==0)){pending++;continue;}
+      verified.push(txn);
+    }
+    return {month,x:monthIndex(month)-originIndex+1,...monthTotals(verified,month.id),pending,material:verified.length+pending};
+  });
+  // Two material plan buckets for the same civil month are not two months
+  // of history. Keep their independent records and require clarification.
+  const byCivilMonth=new Map();
+  for(const row of observed)if(row.material){
+    const index=monthIndex(row.month),same=byCivilMonth.get(index)||[];
+    same.push(row);byCivilMonth.set(index,same);
+  }
+  for(const rows of byCivilMonth.values())if(rows.length>1)
+    for(const row of rows)row.pending=row.material;
+  const closedObserved=observed.filter(row=>monthIndex(row.month)<currentIndex);
+  const closedRows=closedObserved.filter(row=>row.hasData&&!row.pending);
+  const hasClosedEvidence=closedObserved.some(row=>row.hasData||row.pending>0);
+  const currentRows=observed.filter(row=>monthIndex(row.month)===currentIndex);
+  const basis=hasClosedEvidence?closedObserved:currentRows;
+  const pendingMonths=basis.filter(row=>row.pending>0).map(row=>({monthId:row.month.id,label:row.month.label,count:row.pending}));
+  const averageProvisional=pendingMonths.length>0;
+  const evidenceByMonth=new Map(observed.map(row=>[row.month.id,row.pending]));
+  const baseRows=hasClosedEvidence?closedRows:currentRows.filter(row=>row.hasData&&!row.pending);
   const average = (key) => (baseRows.length ? baseRows.reduce((sum, row) => sum + centsOf(row[key]), 0) / 100 / baseRows.length : 0);
+  // A streak is measured across consecutive confirmed closed calendar months,
+  // never compressed across missing history or extended by future plans.
+  let observedStreak=0;
+  for(let expectedMonth=currentIndex-1;;expectedMonth--){
+    const candidates=byCivilMonth.get(expectedMonth);
+    if(!candidates||candidates.length!==1)break;
+    const row=candidates[0];
+    if(row.pending||!row.hasData||row.flow<=0)break;
+    observedStreak++;
+  }
   const activeStart = active ? new Date(active.year, active.month - 1, 1) : null;
   const ytdRows = activeStart ? planTotals.filter((row) => new Date(row.month.year, row.month.month - 1, 1) <= activeStart) : [];
   const sumRows = (rows, key) => rows.reduce((sum, row) => sum + centsOf(row[key]), 0)/100;
-  const trendSlope = slope(closedRows.map((row) => row.x), closedRows.map((row) => row.flow));
+  const trendSlope = averageProvisional ? null : slope(closedRows.map((row) => row.x), closedRows.map((row) => row.flow));
   let forecast = null;
   let forecastLabel = null;
   if (trendSlope != null) {
@@ -1020,11 +1053,12 @@ export function compute(model, todayInput) {
   const kpis = {
     savingsRate: income ? activeTotals.ahorro / income : 0,
     debtPayRate: income ? activeTotals.deuda / income : 0,
-    minVsAverageIncome: average("ingreso") ? totalMin / average("ingreso") : null,
-    debtVsAnnualIncome: average("ingreso") ? totalBalance / (average("ingreso") * 12) : null,
+    minVsAverageIncome: !averageProvisional&&average("ingreso") ? totalMin / average("ingreso") : null,
+    debtVsAnnualIncome: !averageProvisional&&average("ingreso") ? totalBalance / (average("ingreso") * 12) : null,
+    averageProvisional,
     emergencyFund: isBlank(emergency) ? null : Number(emergency),
     averageSpend: baseRows.length ? avgSpend : 0,
-    emergencyMonths: isBlank(emergency) ? null : avgSpend ? Number(emergency) / avgSpend : null,
+    emergencyMonths: isBlank(emergency)||averageProvisional ? null : avgSpend ? Number(emergency) / avgSpend : null,
     elapsed,
     remaining,
     daysInMonth,
@@ -1180,6 +1214,7 @@ export function compute(model, todayInput) {
         index: index + 1,
         label: row.month.label,
         monthId: row.month.id,
+        evidencePending:evidenceByMonth.get(row.month.id)||0,
         savingsRate: row.ingreso ? row.ahorro / row.ingreso : null,
         debtRate: row.ingreso ? row.deuda / row.ingreso : null,
         cumulative: planTotals.slice(0, index + 1).reduce((sum, item) => sum + centsOf(item.flow), 0) / 100,
@@ -1213,7 +1248,10 @@ export function compute(model, todayInput) {
         flow: average("flow"),
         months: baseRows.length,
         closed: closedRows.length,
+        provisional:averageProvisional,
       },
+      evidence:{pendingMonths,excludedRows:pendingMonths.reduce((sum,row)=>sum+row.count,0)},
+      observedStreak,
       best: best ? best.month.label : null,
       bestFlow: best?.flow ?? null,
       worst: worst ? worst.month.label : null,

@@ -23,6 +23,7 @@ export default function Anual({ state, inFrame = false }) {
   const hasAccumulatedData = selected >= 0 && annual.rows.slice(0,selected+1).some(row=>row.hasData);
 
   // Los promedios salen de meses cerrados; el primer mes, de lo que lleves.
+  const provisional=Boolean(annual.average.provisional),pendingMonths=annual.evidence?.pendingMonths||[];
   const base = annual.average.closed
     ? cuenta(annual.average.closed, "mes cerrado", "meses cerrados")
     : "Con lo que llevas este mes";
@@ -61,35 +62,40 @@ export default function Anual({ state, inFrame = false }) {
           <div className="ops-value">{hasAccumulatedData ? money(annual.ytd.flow) : "—"}</div>
           <div className="ops-meta">{hasAccumulatedData ? `Ahorrado del plan ${money(annual.ytd.ahorro)}` : "Sin movimientos en ese período"}</div>
         </article>
-        <article className="ops-cell">
+        <article className={`ops-cell${provisional?" ops-caution":""}`}>
           <div className="ops-label">Ingreso promedio</div>
           <div className="ops-value">{annual.average.months ? money(annual.average.ingreso) : "—"}</div>
-          <div className="ops-meta">{annual.average.months ? base : "Sin meses con datos"}</div>
+          <div className="ops-meta">{annual.average.months ? `${base}${provisional?" · base parcial":""}` : provisional ? "Sin meses confirmados" : "Sin meses con datos"}</div>
         </article>
-        <article className={`ops-cell ${annual.average.months && annual.average.flow >= 0 ? "ops-good" : annual.average.months ? "ops-warn" : ""}`}>
+        <article className={`ops-cell ${provisional?"ops-caution":annual.average.months && annual.average.flow >= 0 ? "ops-good" : annual.average.months ? "ops-warn" : ""}`}>
           <div className="ops-label">Sobrante promedio</div>
           <div className="ops-value">{annual.average.months ? money(annual.average.flow) : "—"}</div>
-          <div className="ops-meta">{annual.average.months ? `Ahorras ${savingsRate} del ingreso` : "Sin meses con datos"}</div>
+          <div className="ops-meta">{provisional ? "Base por confirmar" : annual.average.months ? `Ahorras ${savingsRate} del ingreso` : "Sin meses con datos"}</div>
         </article>
-        <article className={`ops-cell ${annual.best && annual.bestFlow < 0 ? "ops-warn" : annual.best && annual.bestFlow > 0 ? "ops-good" : ""}`}>
-          <div className="ops-label">Mejor mes</div>
+        <article className={`ops-cell ${annual.best && annual.bestFlow < 0 ? "ops-warn" : annual.best && annual.bestFlow > 0 && !provisional ? "ops-good" : ""}`}>
+          <div className="ops-label">{provisional?"Mejor mes confirmado":"Mejor mes"}</div>
           <div className="ops-value ops-value-sm">{annual.best || "—"}</div>
           <div className="ops-meta">{annual.best
             ? `${annual.bestFlow != null ? `${signed(annual.bestFlow)} · ` : ""}El más flojo: ${annual.worst}${annual.worstFlow != null ? ` (${signed(annual.worstFlow)})` : ""}`
-            : "Aparece cuando anotes movimientos"}</div>
+            : provisional ? "Historial por confirmar" : "Aparece cuando anotes movimientos"}</div>
         </article>
         <article className={`ops-cell ${annual.negative ? "ops-warn" : ""}`}>
           <div className="ops-label">Meses del plan en negativo</div>
           <div className="ops-value">{annual.negative}</div>
-          <div className="ops-meta">{annual.forecast == null ? "Con 2 meses cerrados estimo el próximo" : `Estimado para ${annual.forecastLabel}: ${money(annual.forecast)}`}</div>
+          <div className="ops-meta">{annual.forecast == null ? (provisional ? "Pronóstico por confirmar" : "Con 2 meses cerrados estimo el próximo") : `Estimado para ${annual.forecastLabel}: ${money(annual.forecast)}`}</div>
         </article>
       </section>
 
+      {provisional&&<section className="panel anual-evidence" aria-label="Evidencia histórica pendiente">
+        <strong>Historial por confirmar</strong>
+        <p className="hint">{cuenta(annual.evidence.excludedRows,"movimiento","movimientos")} con fecha, sección, importe o mes sin confirmar. Los meses afectados no entran en el promedio ni en el pronóstico; el plan registrado conserva sus importes.</p>
+        <div className="traffic-board">{pendingMonths.map(row=><a key={row.monthId} className="traffic-chip traffic-warn" href={`#/mes/${row.monthId}`}>Revisar {mesCorto(row.label)} · {cuenta(row.count,"movimiento","movimientos")}</a>)}</div>
+      </section>}
       <section className="traffic-board" aria-label="Estado del plan">
         <span className={`traffic-chip ${withData ? "traffic-ok" : ""}`}>{cuenta(withData, "mes", "meses")} con datos</span>
         <span className="traffic-chip">Plan de {cuenta(annual.rows.length, "mes", "meses")}</span>
         <span className={`traffic-chip ${annual.negative ? "traffic-warn" : withData ? "traffic-ok" : ""}`}>{!withData ? "Sin registros para evaluar faltantes" : annual.negative ? `${cuenta(annual.negative, "mes", "meses")} del plan en negativo` : "Ningún mes registrado en negativo"}</span>
-        <span className="traffic-chip">{annual.slope == null ? "Tendencia: faltan meses cerrados" : Math.abs(annual.slope) < 0.5 ? "Tendencia: estable" : annual.slope > 0 ? `Tendencia: sube ${money(annual.slope)} al mes` : `Tendencia: baja ${money(-annual.slope)} al mes`}</span>
+        <span className="traffic-chip">{annual.slope == null ? (provisional?"Tendencia: historial por confirmar":"Tendencia: faltan meses cerrados") : Math.abs(annual.slope) < 0.5 ? "Tendencia: estable" : annual.slope > 0 ? `Tendencia: sube ${money(annual.slope)} al mes` : `Tendencia: baja ${money(-annual.slope)} al mes`}</span>
         <span className="traffic-chip">{cuenta(annual.history.length, "mes", "meses")} de historial</span>
       </section>
         </WorkspacePanel>
@@ -120,7 +126,7 @@ export default function Anual({ state, inFrame = false }) {
                 <td className="num" data-label="Deuda">{money(row.deuda)}</td>
                 <td className={`num ${tone(row.flow)}`} data-label="Flujo">{money(row.flow)}</td>
                 <td className={`num ${tone(row.cumulative)}`} data-label="Acumulado">{money(row.cumulative)}</td>
-                <td data-label="Datos">{row.hasData ? isFuture ? "Previsto" : isCurrent ? "En curso" : "Registrado" : "Sin datos"}</td>
+                <td data-label="Datos">{row.evidencePending>0 ? "Por confirmar" : row.hasData ? isFuture ? "Previsto" : isCurrent ? "En curso" : "Registrado" : "Sin datos"}</td>
               </tr>
               );
             })}
