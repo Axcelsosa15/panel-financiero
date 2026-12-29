@@ -136,6 +136,25 @@ assert.deepEqual(franja, { madrugada: [25, 1], manana: [0, 0], tarde: [60, 1], n
 assert.deepEqual(p.promedio, { impulsivo: 75, planeado: 2.73 });
 ok("la hora del gasto impulsivo y el promedio por día impulsivo contra planeado");
 
+// Corrupt rows cannot produce a spending pattern, a mood day or a false spike.
+const malformedPatterns={...state,ledger:[month([
+  txn("2026-12-11","variable","Delivery QA",10.01,"22:15:30"),
+  txn("2026-12-11","variable","Delivery QA","1e2","22:15"),
+  txn("2026-12-11-extra","variable","Delivery QA",30,"22:15"),
+  txn("2026-12-11","variable","Delivery QA",.005,"22:15"),
+  txn("2026-12-11","variable","Transfer QA",500,"22:15",{transfer_group_id:8}),
+  txn("2026-12-11","variable","Duplicado QA",40,"22:15",{id:900}),
+  txn("2026-12-11","variable","Duplicado QA",40,"22:15",{id:"900"}),
+  txn("2026-12-11","variable","Hora QA",4.01,"23:99"),
+  txn("2026-12-20","variable","Futuro QA",900,"22:15")
+])]};
+const knownPatterns=patrones(malformedPatterns);
+assert.deepEqual(knownPatterns.categorias.map(x=>[x.name,x.total]),[["Delivery QA",10.01],["Hora QA",4.01]]);
+assert.equal(knownPatterns.gastosIncompletos,5);
+assert.equal(knownPatterns.franjas.find(x=>x.id==="noche").total,10.01,"hora inválida no inventa franja");
+assert.equal(patrones({...malformedPatterns,journal:{history:[]}}).gastosIncompletos,5,"la advertencia no depende de tener 14 días");
+
+
 const h = habito(state);
 assert.deepEqual(h, { registrados: 14, impulsivos: 3, planeados: 11, racha: 14 });
 assert.deepEqual(habito({ today: TODAY, journal: { streak: "x", history: [] } }), { registrados: 0, impulsivos: 0, planeados: 0, racha: 0 });
@@ -294,6 +313,7 @@ const subida = {
     txn("2026-12-15", "variable", "Super", 30),
     txn("2026-11-25", "variable", "Super", 90),
     txn("2026-12-17", "fijo", "Renta", 900),
+    txn("2026-12-18","variable","Ropa",200.01),
   ])],
   budget: { variable: { lines: [{ name: "Ropa", status: "⚠ Te pasaste", monthlyAmount: 200 }] } },
 };
@@ -303,6 +323,29 @@ assert.deepEqual(sugerenciaReto(yaActivo), { motivo: "pasado", categoria: "Ropa"
 assert.equal(sugerenciaReto({ ...yaActivo, budget: {} }), null);
 assert.equal(sugerenciaReto({ today: TODAY, ledger: [month([txn("2026-12-17", "variable", "Café", 15)])] }), null, "una subida de menos de $20 no es patrón");
 ok("de patrón a reto: la categoría que subió, si no la que ya se pasó, y nada si ya hay reto");
+
+const falseSpike={today:TODAY,ledger:[month([
+ txn("2026-12-14","variable","Delivery QA","1e2"),txn("2026-12-01","variable","Delivery QA",30)
+])]};
+assert.equal(sugerenciaReto(falseSpike),null,"el monto inválido no prueba una subida");
+const uncertainSpike={today:TODAY,ledger:[month([
+ txn("2026-12-14","variable","Delivery QA",90),txn("2026-12-01","variable","Delivery QA",30),
+ txn("2026-12-32","variable","Delivery QA",50)
+])]};
+assert.equal(sugerenciaReto(uncertainSpike),null,"un dato relevante no verificable impide recomendar un tope");
+assert.equal(sugerenciaReto({today:TODAY,ledger:[month([txn("2026-12-14","variable","Sin historial QA",90)])]}),null,"sin base previa no se inventa una semana normal de $0");
+assert.equal(sugerenciaReto({...falseSpike,budget:{variable:{lines:[{name:"Delivery QA",status:"⚠ Te pasaste",monthlyAmount:50}]}}}),null,"no recicla la misma categoría provisional por fallback");
+assert.equal(sugerenciaReto({today:TODAY,budget:{variable:{lines:[{name:"Ropa",status:"⚠ Te pasaste",monthlyAmount:"1e2"}]}}}),null,"límite legado inválido no da sugerencia");
+const fallbackBase={today:TODAY,activeMonth:{kind:"plan",year:2026,month:12},budget:{variable:{lines:[{name:"Ropa",status:"⚠ Te pasaste",monthlyAmount:100}]}}};
+const plannedOnly={...fallbackBase,ledger:[month([txn("2026-12-20","variable","Ropa",110)])]};
+assert.equal(sugerenciaReto(plannedOnly),null,"un gasto previsto no prueba que ya te pasaste");
+const actualOver={...fallbackBase,ledger:[month([txn("2026-12-15","variable","Ropa",100.01)])]};
+assert.equal(sugerenciaReto(actualOver)?.limite,25,"un centavo observado por encima del límite sí prueba el exceso");
+assert.equal(sugerenciaReto({...actualOver,activeMonth:{kind:"plan",year:2026,month:11}}),null,"el estado de otro mes no da consejo de este");
+const split={...actualOver,budget:{variable:{lines:[{name:"Ropa",status:"⚠ Te pasaste",monthlyAmount:100,week:1},{name:"Ropa",status:"",monthlyAmount:20,week:2}]}}};
+assert.equal(sugerenciaReto(split),null,"una línea semanal sobrepasada no significa exceder el límite entero");
+
+
 
 // --- 5. Validación ------------------------------------------------------------------------
 

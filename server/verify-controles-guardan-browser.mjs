@@ -133,6 +133,50 @@ try {
     await cx.close();
     console.log(`ok  ${label}`);
   }
+
+  // Real Patrones/Retos end-to-end: bad legacy spending does not create
+  // a false pattern or a suggested challenge from unverified evidence.
+  const fixed=new Date("2026-12-18T12:00:00-05:00");
+  const patternBase=seedToModel(initialData(fixed));
+  const patternMonth=patternBase.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
+  patternBase.journal=Array.from({length:14},(_,i)=>({id:i+1,date:`2026-12-${String(i+5).padStart(2,"0")}`,mood:i===9?"impulsivo":"planeado",note:null}));
+  const tx=(id,amount,date,time="22:15:30")=>({id,monthId:patternMonth.id,week:2,section:"variable",name:"Delivery QA",amount,date,time,sortOrder:id,mood:id===1?"aburrido":null});
+  patternBase.txns=[tx(1,90,"2026-12-14"),tx(2,30,"2026-12-01")];
+  for(const [daily,width,damaged] of [["v3",320,true],["actual",390,true],["v3",430,true],["actual",430,false]]){
+    const fixture=structuredClone(patternBase);
+    if(damaged)fixture.txns.push(tx(3,100,"2026-12-00"),tx(4,0.005,"2026-12-14"));
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+    await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+    try{
+      const p=await cx.newPage();await p.clock.setFixedTime(fixed);p.setDefaultTimeout(8000);
+      const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));},{fixture,key,daily});
+      await p.goto(base+"/hoy/patrones");
+      const cats=p.getByRole("region",{name:"En qué se va los días impulsivos"});await cats.waitFor();
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      assert.match(await cats.innerText(),/Delivery QA/);
+      assert.match(await cats.innerText(),/\$90(?:\s|$)/);
+      if(damaged){
+        const warning=p.getByRole("region",{name:"Gastos por confirmar"});await warning.waitFor();
+        assert.match(await warning.innerText(),/2 gastos por confirmar/);
+        assert.equal(await cats.getByText(/Un día impulsivo gastas en promedio/).count(),0);
+        assert.ok(await warning.getByRole("link",{name:"Revisar movimientos →"}).evaluate(n=>n.getBoundingClientRect().height>=44));
+        if(width===390){await warning.scrollIntoViewIfNeeded();await p.screenshot({path:"qa-screenshots/patrones-evidence-390.png"});}
+      }else{
+        assert.equal(await p.getByRole("region",{name:"Gastos por confirmar"}).count(),0);
+        assert.ok(await cats.getByText(/Un día impulsivo gastas en promedio/).isVisible());
+      }
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      if(width===320){await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await p.evaluate(()=>document.documentElement.style.fontSize="");}
+      await p.goto(base+"/hoy/retos");await p.getByRole("heading",{name:"Tus retos"}).waitFor();
+      const suggestion=p.getByRole("heading",{name:"Reto sugerido",exact:true});
+      if(damaged)assert.equal(await suggestion.count(),0);
+      else{await suggestion.waitFor();assert.match(await p.locator(".s-reto-sugerido").innerText(),/\$90.*\$10/s);}
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.deepEqual(errors,[]);console.log("PASS Patrones y Retos sin sugerencias de evidencia falsa",daily,width,damaged);
+    }finally{await cx.close();}
+  }
 } finally {
   await browser.close();
 }
