@@ -47,7 +47,7 @@ try{
    for(const id of [2,3,4,5])assert.doesNotMatch(await p.locator("#goal-summary-"+id).innerText(),/Fecha estimada:/);
    assert.match(await p.locator("#goal-summary-5").innerText(),/Superada/);
    const stat=p.locator(".s-stats-main .s-stat").first();
-   const detailBtn=stat.getByRole("button",{name:/Ver detalle de etapa actual/i});await detailBtn.focus();await detailBtn.press("Enter");assert.equal(await detailBtn.getAttribute("aria-expanded"),"true");
+   const detailBtn=stat.getByRole("button",{name:/(?:Ver|Ocultar) detalle de etapa actual/i});await detailBtn.focus();await detailBtn.press("Enter");assert.equal(await detailBtn.getAttribute("aria-expanded"),"true");
    await detailBtn.click();assert.equal(await detailBtn.getAttribute("aria-expanded"),"false");
    await goal.locator(".s-meta19-button").click();
    const detail=goal.locator(".s-goal-history");await detail.waitFor();

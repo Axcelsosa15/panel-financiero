@@ -164,6 +164,7 @@ const SUITES = [
   "server/verify-simulador-escenarios.js",
   "server/verify-assisted-planning.js",
   "server/verify-assisted-planning-sqlite.js",
+  "server/verify-assisted-metadata.js",
   "server/verify-partial-plan-links.js",
   "server/verify-goal-progress.js",
   "server/verify-plan-salida-deudas.js",

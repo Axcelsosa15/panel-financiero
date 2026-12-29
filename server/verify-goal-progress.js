@@ -209,8 +209,8 @@ try{
  const linkedPlan=(await postPlan.json()).plans.rows.find(plan=>plan.name==="Previsto vinculado QA");assert.equal(linkedPlan.investmentGoalId,1);
  const deleted=await fetch(origin+"/api/investment-goals/1",{method:"DELETE"});assert.equal(deleted.status,200);
  const planAfter=(await deleted.json()).plans.rows.find(plan=>plan.id===linkedPlan.id);
- assert.equal(planAfter.investmentGoalId,null);assert.equal(planAfter.amount,27.13);assert.equal(planAfter.saved,5);
+ assert.ok(planAfter.investmentGoalId==null,"deleted goal link cannot survive in the SQLite model");assert.equal(planAfter.amount,27.13);assert.equal(planAfter.saved,5);
  const newGoal=await fetch(origin+"/api/investment-goals",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"Meta nueva QA",targetAmount:10})});
- assert.equal(newGoal.status,200);assert.equal((await newGoal.json()).plans.rows.find(plan=>plan.id===linkedPlan.id).investmentGoalId,null);
+ assert.equal(newGoal.status,200);assert.ok((await newGoal.json()).plans.rows.find(plan=>plan.id===linkedPlan.id).investmentGoalId==null,"reused goal ID cannot inherit a link");
  console.log("PASS SQLite additive migration, exact reopen/import, HTTP CRUD parity, goal deletion/reuse unlinks plans without changing money");
 }finally{if(child&&child.exitCode==null){child.kill();await new Promise(resolve=>child.once("exit",resolve));}fs.rmSync(dir,{recursive:true,force:true});}
