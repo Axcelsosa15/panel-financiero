@@ -109,9 +109,12 @@ export default function Retos({ state, save, onQuickAdd }) {
   const [form,setForm]=useState(()=>emptyForm(state.today));
   const [editId,setEditId]=useState(null);
   const formRef=useRef(null),nameRef=useRef(null),busyRef=useRef(false),editOriginal=useRef(null);
-  const focusForm=()=>requestAnimationFrame(()=>{
-    nameRef.current?.focus({preventScroll:true});formRef.current?.scrollIntoView({block:"nearest"});
-  });
+  const focusForm=()=>{
+    // Focus inside the user's gesture (important for iPhone's keyboard),
+    // then position the editor after React has applied the draft fields.
+    nameRef.current?.focus({preventScroll:true});
+    requestAnimationFrame(()=>formRef.current?.scrollIntoView({block:"nearest"}));
+  };
   const edit= reto=>{
     if(editId===reto.id){focusForm();return;}
     const original=editId==null?emptyForm(state.today):editOriginal.current;
