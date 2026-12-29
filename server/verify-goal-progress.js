@@ -188,7 +188,7 @@ try{
  child=spawn(process.execPath,["server/index.js"],{env:{...process.env,DB_PATH:dbPath,PANEL_BACKUPS_DIR:dir,PORT:String(port),PANEL_HOST:"127.0.0.1"},stdio:["ignore","pipe","pipe"]});
  let started=false;
  const origin=`http://127.0.0.1:${port}`;
- for(let i=0;i<80;i++){try{if((await fetch(origin+"/api/state")).ok){started=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
+ for(let i=0;i<80;i++){try{if((await fetch(origin+"/api/state")).ok){started=true;break;}}catch{/* wait for the disposable server to bind */}await new Promise(resolve=>setTimeout(resolve,100));}
  assert.ok(started,"disposable local server started");
  const request=async(body)=>{const res=await fetch(origin+"/api/investment-goals/1",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return {code:res.status,state:await res.json()}};
  assert.equal((await request({addContribution:extra})).code,200);
@@ -203,4 +203,4 @@ try{
  assert.deepEqual(after.investmentGoals[0].contributions,history.contributions);assert.equal(after.investmentGoals[0].paused,true);assert.equal(after.investmentGoals[0].creationId,id("6"));
  assert.deepEqual(after.txns,normalized.txns);assert.deepEqual(after.investments,normalized.investments);
  console.log("PASS SQLite additive migration, exact reopen/import, HTTP CRUD parity and no financial writes");
-}finally{if(child){child.kill();await new Promise(resolve=>child.once("exit",resolve));}fs.rmSync(dir,{recursive:true,force:true});}
+}finally{if(child&&child.exitCode==null){child.kill();await new Promise(resolve=>child.once("exit",resolve));}fs.rmSync(dir,{recursive:true,force:true});}
