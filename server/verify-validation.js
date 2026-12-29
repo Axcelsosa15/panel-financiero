@@ -20,6 +20,7 @@ import {
 import { clientApi, seedToModel } from "../src/clientStore.js";
 import golden from "./seed-data.json" with { type: "json" };
 import { makeCheck } from "./verify-check.js";
+import { leerAprPorcentaje, aprPorcentaje } from "./fieldParsers.js";
 
 const failures = [];
 const check = makeCheck(failures);
@@ -78,6 +79,14 @@ expectFail("reject negative apr", () => assertApr(-0.01, (msg) => { throw new Er
 expectFail("reject over 100% apr", () => assertApr(1.01, (msg) => { throw new Error(msg); }), aprBoundsMessage());
 expectFail("reject percent-looking apr", () => assertApr(36, (msg) => { throw new Error(msg); }), aprBoundsMessage());
 
+for(const [raw,expected] of [[null,null],["",null],[" ",null],["0",0],["4,25 %",.0425],[".5",.005],["12.3456%",.123456],["100",1]]){
+ const parsed=leerAprPorcentaje(raw);check("APR literal valid "+raw,parsed.error,"");
+ check("APR fraction "+raw,Math.abs((parsed.value??0)-(expected??0))<1e-12&&((parsed.value==null)===(expected==null)),true);
+}
+for(const raw of ["1e1","4%5","-4","101","4.12345","0x10","NaN","Infinity","abc","12 3","4,5.6","4%%",[],{}]){
+ check("APR rejects malformed "+JSON.stringify(raw),Boolean(leerAprPorcentaje(raw).error),true);
+ let rejected=false;try{aprPorcentaje(raw);}catch{rejected=true;}check("APR throw without clearing "+JSON.stringify(raw),rejected,true);
+}
 check("same week null", sameBudgetWeek(null, undefined), true);
 check("same week 1", sameBudgetWeek(1, "1"), true);
 check("diff week", sameBudgetWeek(1, 2), false);

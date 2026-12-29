@@ -1,3 +1,4 @@
+import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { aprInput, cuenta, pct, statusText, money as debtMoney } from "../format";
@@ -173,7 +174,7 @@ function Detalle({ debt, state, save }) {
       <div className="s-pas-campos">
         <Campo label="Nombre" wide><Edit label={`Nombre de ${debt.name}`} value={debt.name} onSave={(value) => patch({ name: value })} /></Campo>
         <Campo label="Saldo"><Edit kind="number" label={`Balance de ${debt.name}`} value={debt.currentBalance} onSave={(value) => patch({ currentBalance: value })} /></Campo>
-        <Campo label="APR %"><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} onSave={(value) => patch({ apr: value == null || value === "" ? null : Number(String(value).replace(",", ".")) / 100 })} /></Campo>
+        <Campo label="APR %"><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} validate={value=>leerAprPorcentaje(value).error} onSave={(value) => patch({ apr: aprPorcentaje(value) })} /></Campo>
         <Campo label="Mínimo"><Edit kind="number" label={`Mínimo de ${debt.name}`} value={debt.minPayment} onSave={(value) => patch({ minPayment: value })} /></Campo>
         <Campo label="Día de pago"><Edit kind="number" label={`Día de ${debt.name}`} value={debt.dueDay} onSave={(value) => patch({ dueDay: value })} /></Campo>
         <Campo label={debt.overdueMonths == null && debt.monthsOverdue ? "Meses atrasados (calculado)" : "Meses atrasados"}>

@@ -142,6 +142,24 @@ export function leerMonto(value) {
   }
 }
 
+/** APR entry is in percent units (4.25 means 0.0425). An invalid
+ * non-empty literal is never a request to clear or reinterpret a rate. */
+export function leerAprPorcentaje(value) {
+  if(value==null||(typeof value==="string"&&!value.trim()))return {value:null,error:""};
+  if(typeof value!=="number"&&typeof value!=="string")return {value:null,error:"APR no válido"};
+  const raw=String(value).trim();
+  if(!/^(?:\d+(?:[.,]\d{1,4})?|[.,]\d{1,4})\s*%?$/.test(raw))
+    return {value:null,error:"Escribe un APR de 0 a 100 %, con hasta 4 decimales"};
+  const number=Number(raw.replace(/\s*%$/,"").replace(",","."));
+  if(!Number.isFinite(number)||number<0||number>100)return {value:null,error:"El APR debe estar entre 0 y 100 %"};
+  return {value:number/100,error:""};
+}
+export function aprPorcentaje(value) {
+  const parsed=leerAprPorcentaje(value);
+  if(parsed.error)throw new Error(parsed.error);
+  return parsed.value;
+}
+
 export function optionalText(value) {
   if (isEmpty(value)) return null;
   return String(value);

@@ -80,4 +80,38 @@ for(const [full,daily,width] of [["actual","actual",320],["actual","v3",390],["p
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
  assert.deepEqual(errors,[]);await cx.close();console.log("PASS capital gains exact cents and partial evidence",full,daily,width);
 }
+
+// Invalid APR must not erase or reinterpret an existing rate. Percentages
+// are typed in percent units, not stored as fractional APRs.
+const aprModel=seedToModel(initialData(now));
+aprModel.savings=[{id:1,name:"Ahorro APR QA",balance:1000,apr:.045,sortOrder:1}];
+aprModel.debts=[{id:1,name:"Deuda APR QA",currentBalance:500,minPayment:50,apr:.12,dueDay:20,sortOrder:1}];
+for(const width of [320,390,430]){
+ const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(now);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({key,aprModel,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(aprModel));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily:width===390?"v3":"actual"}));}},{key,aprModel,width});
+ const stored=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+ const waitModel=async pred=>{for(let i=0;i<80;i++){if(pred(await stored()))return;await p.waitForTimeout(100);}throw Error("model did not update");};
+ try{
+  await p.goto(root+"#/equity");const rate=p.getByLabel("APR de Ahorro APR QA",{exact:true});await rate.waitFor();
+  const initial=await stored();await rate.fill("abc");await rate.press("Enter");await p.waitForTimeout(150);
+  assert.equal((await stored()).savings[0].apr,.045,"invalid APR cannot erase an existing rate");
+  assert.equal(await rate.getAttribute("aria-invalid"),"true");assert.equal(await rate.inputValue(),"abc");
+  for(const raw of ["1e1","4%5","-4","101","4.12345"]){
+   await rate.fill(raw);await rate.press("Enter");assert.equal(await rate.getAttribute("aria-invalid"),"true");assert.equal((await stored()).savings[0].apr,.045);
+  }
+  await rate.fill("4,25 %");await rate.press("Enter");await waitModel(m=>m.savings[0].apr===.0425);
+  const add=p.locator("form.add-form").filter({has:p.getByLabel("Nombre del ahorro")});await add.getByLabel("Nombre del ahorro").fill("Nuevo APR QA");await add.getByLabel("Balance del ahorro").fill("10.01");const addRate=add.getByLabel("APR del ahorro");await addRate.fill("1e1");await add.getByRole("button",{name:"Agregar ahorro"}).click();
+  assert.equal((await stored()).savings.length,1);assert.equal(await addRate.inputValue(),"1e1");assert.equal(await addRate.getAttribute("aria-invalid"),"true");assert.equal(await addRate.evaluate(n=>document.activeElement===n),true);
+  await addRate.fill("0");await add.getByRole("button",{name:"Agregar ahorro"}).click();await waitModel(m=>m.savings.length===2);assert.equal((await stored()).savings[1].apr,0);
+  await p.goto(root+"#/plan/pasivos");await p.getByRole("button",{name:"Detalle de Deuda APR QA"}).click();
+  const debt=p.getByRole("group",{name:"Detalle de Deuda APR QA"}).getByLabel("APR de Deuda APR QA",{exact:true});await debt.waitFor();
+  await debt.fill("1e1");await debt.press("Enter");assert.equal(await debt.getAttribute("aria-invalid"),"true");assert.equal((await stored()).debts[0].apr,.12);
+  await debt.fill("12,34%");await debt.press("Enter");await waitModel(m=>m.debts[0].apr===.1234);
+  assert.deepEqual((await stored()).txns,initial.txns);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  console.log("PASS APR literal, preserved existing rate, exact percent, zero and no ledger writes",width);
+ }finally{await cx.close();}
+}
+
 }finally{await browser.close();}
