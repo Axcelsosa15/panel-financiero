@@ -53,6 +53,7 @@ suite node server/verify-pago-browser.mjs
 suite node server/verify-partial-debt-payment-browser.mjs
 suite node server/verify-deudas-encabezado-browser.mjs
 suite node server/verify-simple-browser.mjs
+suite node server/verify-assisted-planning-browser.mjs
 suite node server/verify-paleta-respaldo-browser.mjs
 suite node server/verify-no-footer-connections-browser.mjs
 suite node server/verify-layout-modes-browser.mjs
@@ -64,6 +65,7 @@ suite node server/verify-budget-links-browser.mjs
 suite node server/verify-categoria-detalle-browser.mjs
 suite node server/verify-reglas-browser.mjs
 suite node server/verify-flujo-dinero-browser.mjs
+suite node server/verify-patrimonio-preview-browser.mjs
 # La fecha de hoy de verdad, sin reloj falso (también la corre uso-diario.yml cada mañana).
 suite node server/verify-hoy-real-browser.mjs
 suite node server/verify-importar-banco-browser.mjs
