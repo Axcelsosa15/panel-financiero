@@ -1,4 +1,5 @@
 import { DEBT_STRATEGIES } from "../server/debtStrategy.js";
+import { addAssistedPlans, linkAssistedExisting, plannerMatchProof } from "../server/assistedPlanning.js";
 import { recordReservation, resetReservation } from "../server/planReservations.js";
 import { seedToModel, migrateModel, nextDebtSourceRow, isBlankHousehold, findDuplicates, renameUses } from "./clientModel.js";
 import { createClientEntityApi } from "./clientEntityApi.js";
@@ -18,7 +19,7 @@ import { applyInstallmentChange } from "../server/installmentChanges.js";
  */
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, weekOf } from "../server/finance.js";
-import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
+import { applyDuplicateReview, invalidateDeletedReviews, resolveExclusions } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos } from "../server/retosSettings.js";
@@ -1214,6 +1215,35 @@ export const clientApi = {
       model.plans = addPlan(livePlans(model), { ...body, accountId }, fail);
       // Only the newly submitted plan receives a new stable operation identity.
       model.plans[model.plans.length - 1].creationId = newCreationId();
+    }));
+  },
+
+  createAssistedPlans(entries, generation = getHouseholdGeneration(), reviewedProof = "") {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate((model) => {
+      if (!Array.isArray(entries) || !entries.length || entries.length > 240) fail("Elige partidas válidas");
+      const validated = entries.map(row => {
+        if (!row || row.newAccount != null) fail("Usa solo una cuenta existente");
+        if(row.accountId!=null&&model.accounts.filter(a=>String(a.id)===String(row.accountId)).length!==1)fail("Identidad de cuenta no confirmada");
+        return { ...row, accountId: txnAccount(model, row) };
+      });
+      const current=livePlans(model);
+      const proof=plannerMatchProof(validated,{storedPlans:current,ledger:[{transactions:resolveExclusions(model).effectiveTxns}]});
+      if(proof!==reviewedProof)fail("Las coincidencias del borrador cambiaron. Revisa los previstos y movimientos antes de confirmar.");
+      model.plans = addAssistedPlans(current, validated, message=>{fail(message);throw new Error(message);});
+    }));
+  },
+
+  linkAssistedExisting(planId, txnId, generation = getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate((model) => {
+      const selected=model.txns.filter(row=>String(row.id)===String(txnId));
+      if(selected.length!==1)fail("Identidad del movimiento no válida");
+      const now=new Date(),today=String(now.getFullYear()).padStart(4,"0")+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+      if(typeof selected[0].date!=="string"|| selected[0].date>today)fail("El movimiento todavía tiene fecha futura");
+      const reviewed=resolveExclusions(model);
+      if(reviewed.excludedIds.has(selected[0].id))fail("El movimiento está excluido en Conciliación");
+      model.plans = linkAssistedExisting(livePlans(model), model.txns, planId, txnId, message=>{fail(message);throw new Error(message);});
     }));
   },
 
