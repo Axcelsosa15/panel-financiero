@@ -18,6 +18,9 @@ import Senales, { ATENCION_TITULO } from "./Senales";
 import { senalesHoy } from "./senales.js";
 import { CORTE_HORA, cierreDefault, cierreOpciones, tarjetaCierre, recuperarCierreAyer, fechaCierreEnlace } from "./cierreDia.js";
 import "./cierre.css";
+import CierreEvidencia from "./CierreEvidencia.jsx";
+import { evidenciaCierre } from "./cierreEvidencia.js";
+import "./habits-preview19.css";
 import { hasNavigationDrafts, useDraftGuard } from "../draftGuard.js";
 import TopesWidget, { SinCategoria } from "./TopesWidget";
 import { topesDe, topesHoy, topesSinCategoria } from "./topes.js";
@@ -953,14 +956,16 @@ function last30Text(last30) {
   return ` En 30 días: ${list}.`;
 }
 
-export function WeekStrip({ week }) {
+export function WeekStrip({ week, onSelect, selected }) {
   return (
     <ol className="s-week" aria-label="Cierres de los últimos 7 días">
       {week.map((day) => (
         <li key={day.date} className={`s-day ${day.mood ? `is-${day.mood}` : day.closed ? "is-note" : ""}`}>
-          <span className="s-day-dot" aria-hidden="true" />
+          {onSelect ? <button className="s-week-select" type="button" aria-pressed={day.date===selected} aria-label={`${shortDate(day.date)}: ${day.mood ? MOOD_LABEL[day.mood] : day.closed ? "con nota" : "sin cierre"}`} onClick={()=>onSelect(day.date)}>
+            <span className="s-day-dot" aria-hidden="true" /><span className="s-day-letter">{weekdayLetter(day.date)}</span>
+          </button> : <><span className="s-day-dot" aria-hidden="true" />
           <span className="s-day-letter">{weekdayLetter(day.date)}</span>
-          <span className="sr-only">{shortDate(day.date)}: {day.mood ? MOOD_LABEL[day.mood] : day.closed ? "con nota" : "sin cierre"}</span>
+          <span className="sr-only">{shortDate(day.date)}: {day.mood ? MOOD_LABEL[day.mood] : day.closed ? "con nota" : "sin cierre"}</span></>}
         </li>
       ))}
     </ol>
@@ -972,6 +977,12 @@ function Cierre({ state, save, initialDay = null }) {
   const options = cierreOpciones(journal.week, state.today);
   const [day, setDay] = useState(() => initialDay || cierreDefault(state.today));
   const picked = options.find((option) => option.date === day) || options[0] || { date: state.today, closed: false };
+  const dayEvidence = evidenciaCierre(state,picked.date);
+  const changeDay = next => {
+    if (next === picked.date) return;
+    if (hasNavigationDrafts() && !window.confirm("Hay cambios sin guardar. ¿Cambiar de día y descartarlos?")) return;
+    setDay(next);
+  };
 
   return (
     <div className="s-stack s-narrow s-cierre">
@@ -980,10 +991,7 @@ function Cierre({ state, save, initialDay = null }) {
         <h2 id="s-cierre-title">¿Cómo fueron tus gastos{picked.date === state.today ? " hoy" : ""}?</h2>
         <label className="s-field" id={`cierre-${picked.date}`}>
           <span>Día del cierre</span>
-          <select value={picked.date} onChange={(event) => {
-            if (hasNavigationDrafts() && !window.confirm("Hay cambios sin guardar. ¿Cambiar de día y descartarlos?")) return;
-            setDay(event.target.value);
-          }}>
+          <select value={picked.date} onChange={(event) => changeDay(event.target.value)}>
             {options.map((option) => (
               <option key={option.date} value={option.date}>
                 {option.label}{option.closed ? " · cerrado" : ""}
@@ -994,12 +1002,13 @@ function Cierre({ state, save, initialDay = null }) {
         {picked.date !== state.today && cierreDefault(state.today) === picked.date ? (
           <p className="s-muted">Antes de las {CORTE_HORA}:00 AM se propone el día anterior, por si cierras tu día después de medianoche.</p>
         ) : null}
-        <CierreForm key={`${picked.date}-${picked.closed}`} date={picked.date} existing={picked.closed ? { mood: picked.mood, note: picked.note } : null} save={save} />
+        <CierreEvidencia key={picked.date} state={state} date={picked.date} />
+        <CierreForm key={`${picked.date}-${picked.closed}`} date={picked.date} existing={picked.closed ? { mood: picked.mood, note: picked.note } : null} save={save} canConfirmNoSpend={dayEvidence.expense===0&&!dayEvidence.pending.length} />
       </section>
 
       <section className="s-card s-soft" aria-labelledby="s-track-title">
         <h2 id="s-track-title">Tu semana</h2>
-        <WeekStrip week={journal.week} />
+        <WeekStrip week={journal.week} onSelect={changeDay} selected={picked.date} />
         <p className="s-muted">
           {journal.streak > 0 ? `Llevas ${journal.streak} ${journal.streak === 1 ? "día" : "días"} seguidos cerrando.` : "Empieza hoy tu racha."}
           {last30Text(journal.last30)}
@@ -1012,37 +1021,38 @@ function Cierre({ state, save, initialDay = null }) {
   );
 }
 
-function CierreForm({ date, existing, save }) {
+function CierreForm({ date, existing, save, canConfirmNoSpend }) {
   const [mood, setMood] = useState(existing?.mood || null);
   const [note, setNote] = useState(existing?.note || "");
   const [showNote, setShowNote] = useState(Boolean(existing?.note));
   const [editing, setEditing] = useState(!existing);
   const [busy, setBusy] = useState(false);
+  const busyRef=useRef(false);
   useDraftGuard(editing && (mood !== (existing?.mood || null) || note.trim() !== (existing?.note || "").trim()));
 
   const submit = async (event) => {
     event.preventDefault();
-    if (busy) return;
-    setBusy(true);
+    if (busyRef.current) return;
+    busyRef.current=true;setBusy(true);
     try {
       await save(() => api.saveJournal({ date, mood, note }));
       setEditing(false);
     } catch {
       // save() enseña el error.
     } finally {
-      setBusy(false);
+      busyRef.current=false;setBusy(false);
     }
   };
 
   const remove = async () => {
-    if (busy || !window.confirm("¿Quitar este cierre del día?")) return;
-    setBusy(true);
+    if (busyRef.current || !window.confirm("¿Quitar este cierre del día?")) return;
+    busyRef.current=true;setBusy(true);
     try {
       await save(() => api.deleteJournal(date));
     } catch {
       // save() enseña el error.
     } finally {
-      setBusy(false);
+      busyRef.current=false;setBusy(false);
     }
   };
 
@@ -1078,6 +1088,8 @@ function CierreForm({ date, existing, save }) {
       {mood && MOODS.find((option) => option.id === mood)?.hint ? (
         <p className="s-muted">{MOODS.find((option) => option.id === mood).hint}.</p>
       ) : null}
+      {mood ? <p className="s-muted">{ {planeado:"Opcional: ¿qué decisión te ayudó hoy?",impulsivo:"Opcional: ¿qué estaba pasando antes de comprar?",ambos:"Opcional: ¿qué quieres repetir o cambiar mañana?"}[mood]}</p> : null}
+      {canConfirmNoSpend?<button type="button" className="s-ghost" onClick={()=>{setShowNote(true);setNote(v=>v.includes("Confirmo que no gasté.")?v:(v.trim()?v.trim()+"\n":"")+"Confirmo que no gasté.");}}>Confirmar que no gasté (nota personal)</button>:null}
       {showNote ? (
         <label className="s-field">
           <span>Nota</span>

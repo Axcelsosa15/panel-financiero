@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { api } from "../api";
 import { Edit } from "../ui";
 import { hrefOf } from "./routes.js";
@@ -8,6 +9,7 @@ import { senalesMetas } from "./senales.js";
 import { financialStages } from "../etapas.js";
 import { toSimpleHref } from "./links.js";
 import "./resumen-metas-criteria.css";
+import "./habits-preview19.css";
 
 /**
  * A dónde se arregla cada criterio. Etapas ya lo trae en cada uno; el resumen
@@ -33,8 +35,15 @@ export default function ResumenMetas({ state, save }) {
   // por las semanas. No sustituir un plan sin confirmar por un promedio.
   const semanalTotal = metas.sharedOpenScope ? null : metas.weeklyRecommendedTotal;
   const enlaces = enlacesDeCriterios(state);
+  const [expanded,setExpanded]=useState(null);
   const pct = (fraction) => `${Math.round((fraction ?? 0) * 100)}%`;
   const goalPct = (goal) => `${goal.done ? 100 : Math.min(99.99, Math.round(goal.progress * 10000) / 100)}%`;
+  const nextHito = goal => {
+    const target = Math.round(goal.target*100), current = Math.round(goal.current*100);
+    const percent = [25,50,75,100].find(p=>BigInt(current)*100n<BigInt(target)*BigInt(p))||100;
+    const amount = Number((BigInt(target)*BigInt(percent)+99n)/100n)/100;
+    return `${percent}% · ${money(amount,{cents:true})}`;
+  };
 
   return (
     <div className="s-stack s-resumen-metas">
@@ -67,6 +76,57 @@ export default function ResumenMetas({ state, save }) {
           </small>
         </div>
       </div>
+
+      <section className="s-card" aria-labelledby="s-rm-metas">
+        <header className="s-card-head">
+          <h2 id="s-rm-metas">Metas de inversión</h2>
+          {metas.count ? <strong>{metas.sharedScope ? "Objetivos individuales" : metas.targetUnknown === metas.count ? "Sin monto" : `${metas.targetUnknown ? "Al menos " : ""}${money(metas.totalTarget)}`}</strong> : null}
+        </header>
+        {metas.count ? (
+          <ul className="s-list">
+            {metas.rows.map((goal) => (
+              <li key={goal.id} className="s-meta19-row">
+                <button type="button" className="s-meta19-button" aria-expanded={expanded===goal.id} aria-controls={`s-meta19-${goal.id}`} onClick={()=>setExpanded(current=>current===goal.id?null:goal.id)}>
+                  <span className="s-meta19-title"><strong>{goal.name}</strong><small>{goal.done ? goal.current>goal.target ? "Superada" : "Cumplida" : goal.late ? "Fecha objetivo vencida" : goal.date ? `Objetivo: ${shortDate(goal.date)}` : "Sin fecha objetivo"} {expanded===goal.id?"⌃":"⌄"}</small></span>
+                  <span className="s-meta19-figures">
+                    <span><small>Actual registrado</small><strong>{goal.current == null || goal.scopeIncomplete ? "Por confirmar" : money(goal.current,{cents:true})}</strong></span>
+                    <span><small>Objetivo</small><strong>{goal.target == null ? "Sin monto" : money(goal.target,{cents:true})}</strong></span>
+                    <span><small>Falta</small><strong>{goal.remaining == null ? "Por confirmar" : money(goal.remaining,{cents:true})}</strong></span>
+                  </span>
+                  {goal.targetInvalid || goal.scopeIncomplete?<small>Provisional · {goal.targetInvalid?"objetivo por confirmar":"inversión sin valorar"}</small>:null}
+                  {goal.progress != null && !goal.scopeIncomplete ? <>
+                    <span className="s-meta19-title"><small>{goalPct(goal)} alcanzado</small><small>{goal.done ? "Objetivo alcanzado" : `Próximo hito: ${nextHito(goal)}`}</small></span>
+                    <span className="s-bar is-thin" role="img" aria-label={`Progreso de ${goal.name}: ${goalPct(goal)}`}>
+                      <span style={{ "--llena": goalPct(goal) }} />
+                    </span>
+                  </>:null}
+                  {goal.weeklyRecommended != null ? (
+                    <small className="s-rm-semana">Aparta {money(goal.weeklyRecommended)} por semana{goal.weeksLeft > 1 ? ` durante ${goal.weeksLeft} semanas` : " esta semana"} para llegar a la fecha.</small>
+                  ) : !goal.scopeIncomplete && !goal.done && !goal.date && goal.remaining > 0 ? (
+                    <small className="s-rm-semana">Ponle fecha en Capital para saber cuánto apartar por semana.</small>
+                  ) : null}
+                </button>
+                {expanded===goal.id?<div id={`s-meta19-${goal.id}`} className="s-meta19-details s-stack-sm">
+                  <h3>Avance y aportes</h3>
+                  <p className="s-muted">El importe actual corresponde a la valoración de {goal.investmentAccountId==null?"la cartera completa":"la cuenta de inversión asociada"}, no a aportes acumulados. No hay un historial de aportes vinculado a esta meta, por lo que no se puede calcular un ritmo, avance mensual ni fecha estimada.</p>
+                  <a className="s-link" href={hrefOf("/metas/apartar")}>Ver Apartar →</a>
+                  <small className="s-muted">Apartar gestiona previstos; no suma automáticamente a la valoración de inversión.</small>
+                </div>:null}
+                <a className="s-rm-ir" href={`${hrefOf(links.capital)}#goal-${goal.id}`} aria-label={`Editar ${goal.name} en Capital`}>Editar en Capital →</a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="s-empty">No tienes metas de inversión todavía. Una meta pone objetivo y fecha a lo que apartas, y aquí verás cuánto falta por semana.</p>
+        )}
+        {metas.sharedOpenScope ? <p className="s-muted">Una misma inversión puede acercarte a varias metas. Revisa los aportes por separado antes de decidir cuánto reservar.</p> : null}
+        <p className="s-rm-links">
+          <a className="s-link s-rm-main" href={hrefOf(links.capital)}>{metas.count ? "Cambiar metas en Capital →" : "Crear una meta en Capital →"}</a>
+          <a className="s-link" href={hrefOf(links.balance)}>Ver en Balance →</a>
+          <a className="s-link" href={hrefOf("/metas/proximos")}>Calendario de próximos movimientos →</a>
+        </p>
+      </section>
+
 
       <Senales state={state} title="Cómo vas" signals={senalesMetas(state)} here="#/metas/resumen" />
 
@@ -145,48 +205,6 @@ export default function ResumenMetas({ state, save }) {
         </p>
       </section>
 
-      <section className="s-card" aria-labelledby="s-rm-metas">
-        <header className="s-card-head">
-          <h2 id="s-rm-metas">Metas de inversión</h2>
-          {metas.count ? <strong>{metas.sharedScope ? "Objetivos individuales" : metas.targetUnknown === metas.count ? "Sin monto" : `${metas.targetUnknown ? "Al menos " : ""}${money(metas.totalTarget)}`}</strong> : null}
-        </header>
-        {metas.count ? (
-          <ul className="s-list">
-            {metas.rows.map((goal) => (
-              <li key={goal.id}>
-                <span className="s-date-chip">{goal.date ? shortDate(goal.date) : "Sin fecha"}</span>
-                <span className="s-list-main">
-                  <a className="s-rm-ir" href={`${hrefOf(links.capital)}#goal-${goal.id}`}><strong>{goal.name} <span aria-hidden="true">→</span></strong></a>
-                  <small>
-                    {goal.targetInvalid ? "Provisional · objetivo por confirmar" : goal.scopeIncomplete ? "Provisional · inversión sin valorar" : goal.done ? "Cumplida" : goal.remaining != null ? `Faltan ${money(goal.remaining)}` : goal.target == null ? "Sin objetivo" : "Saldo actual sin confirmar"}
-                    {goal.late ? " · Ya pasó la fecha" : ""}
-                  </small>
-                  {goal.weeklyRecommended != null ? (
-                    <small className="s-rm-semana">
-                      Aparta {money(goal.weeklyRecommended)} por semana{goal.weeksLeft > 1 ? ` durante ${goal.weeksLeft} semanas` : " esta semana"} para llegar a la fecha.
-                    </small>
-                  ) : !goal.scopeIncomplete && !goal.done && !goal.date && goal.remaining > 0 ? (
-                    <small className="s-rm-semana">Ponle fecha en Capital para saber cuánto apartar por semana.</small>
-                  ) : null}
-                  {goal.progress != null && !goal.scopeIncomplete ? (
-                    <span className="s-bar is-thin" role="img" aria-label={`Progreso de ${goal.name}: ${goalPct(goal)}`}>
-                      <span style={{ "--llena": goalPct(goal) }} />
-                    </span>
-                  ) : null}
-                </span>
-                <strong>{goal.target != null ? money(goal.target) : "—"}</strong>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="s-empty">No tienes metas de inversión todavía. Una meta pone objetivo y fecha a lo que apartas, y aquí verás cuánto falta por semana.</p>
-        )}
-        {metas.sharedOpenScope ? <p className="s-muted">Una misma inversión puede acercarte a varias metas. Revisa los aportes por separado antes de decidir cuánto reservar.</p> : null}
-        <p className="s-rm-links">
-          <a className="s-link s-rm-main" href={hrefOf(links.capital)}>{metas.count ? "Cambiar metas en Capital →" : "Crear una meta en Capital →"}</a>
-          <a className="s-link" href={hrefOf(links.balance)}>Ver en Balance →</a>
-        </p>
-      </section>
 
       {deuda.count ? (
         <p className="s-muted s-rm-deuda">
