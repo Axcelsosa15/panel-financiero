@@ -62,4 +62,44 @@ try {
     assert.deepEqual(errors,[]);
     await cx.close();console.log("PASS neutral signals",daily,width);
   }
+
+  // Metas and Patrones share Anual's observed, closed-month evidence.
+  const rachaDay=new Date("2027-03-05T12:00:00-05:00");
+  const base=seedToModel(initialData(new Date(2026,11,1)));
+  const months=base.months.filter(m=>m.kind==="plan");
+  const txns=[
+    [0,"2026-12-05"],[1,"2027-01-05"],[2,"2027-02-05"],[3,"2027-03-04"],[4,"2027-04-05"]
+  ].map(([i,date])=>({id:i+1,monthId:months[i].id,week:1,section:"ingreso",name:"Sueldo QA",amount:1000,date,sortOrder:i+1}));
+  for(const [daily,width,variant,wanted,value] of [
+    ["actual",320,"clean","ok","3 meses"],["v3",390,"invalid","caution","—"],
+    ["actual",430,"gap","neutral","—"],["v3",430,"clean","ok","3 meses"]]){
+    const fixture=structuredClone(base);
+    fixture.txns=structuredClone(txns);
+    if(variant==="invalid")fixture.txns.push({id:99,monthId:months[1].id,week:2,section:"ingreso",name:"Plan QA",amount:10000,date:"2027-04-12",sortOrder:99});
+    if(variant==="gap")fixture.txns=fixture.txns.filter(t=>t.id!==3);
+    const cx=await b.newContext({viewport:{width,height:844},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(rachaDay);
+    await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));},{fixture,key,daily});
+    const errors=[];p.on("pageerror",e=>errors.push(e.message));
+    try {
+      for(const [path,region] of [["/metas/resumen","Cómo vas"],["/hoy/patrones","Conexiones"]]){
+        await p.goto(root+"#"+path);
+        const row=p.getByRole("region",{name:region}).getByRole("listitem").filter({hasText:"Racha de flujo"});await row.waitFor();
+        const before=await p.evaluate(k=>localStorage.getItem(k),key);
+        assert.match(await row.getAttribute("class"),new RegExp("is-"+wanted));
+        assert.equal(await row.locator(".s-senal-value").innerText(),value);
+        if(variant==="invalid")assert.match(await row.innerText(),/Historial por confirmar/);
+        if(variant==="clean")assert.match(await row.innerText(),/meses cerrados consecutivos/);
+        const link=row.getByRole("link",{name:"Abrir Racha de flujo"});
+        assert.equal(await link.getAttribute("href"),"#/metas/anual");
+        assert.ok(await link.evaluate(e=>e.getBoundingClientRect().height>=44));
+        assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+        if(width===320){await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await p.evaluate(()=>document.documentElement.style.fontSize="");}
+        if(width===390&&path==="/metas/resumen"){await row.scrollIntoViewIfNeeded();await p.screenshot({path:"qa-screenshots/racha-observed-390.png"});}
+      }
+      assert.deepEqual(errors,[]);console.log("PASS racha observada en Metas y Patrones",daily,width,variant);
+    }finally{await cx.close();}
+  }
 }finally{await b.close();}

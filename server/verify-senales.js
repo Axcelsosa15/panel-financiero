@@ -119,6 +119,33 @@ assert.equal(payoutUnknown.level,"caution");
 assert.equal(payoutUnknown.value,"—");
 ok("estado inicial real: Hoy, Resumen de metas, Cheque y Presupuesto reciben señales sin confundir ausencia de datos con éxito");
 
+// Racha de flujo in both linked surfaces must use the actual annual engine:
+// do not count open months, compress gaps, or include plans with bad dates.
+const rachaModel=seedToModel(initialData(new Date(2026,11,1)));
+const rachaMonths=rachaModel.months.filter(m=>m.kind==="plan");
+const rachaTxn=(i,amount,date, id=i+1)=>({id,monthId:rachaMonths[i].id,week:1,section:"ingreso",name:"Sueldo QA",amount,date,sortOrder:id});
+const rachaDay="2027-03-05";
+const observedRacha=rows=>compute({...rachaModel,txns:rows},rachaDay);
+const december=rachaTxn(0,1000,"2026-12-05"),january=rachaTxn(1,1000,"2027-01-05"),february=rachaTxn(2,1000,"2027-02-05"),march=rachaTxn(3,1000,"2027-03-04"),future=rachaTxn(4,9000,"2027-04-05");
+const cleanRacha=observedRacha([december,january,february,march,future]);
+assert.equal(cleanRacha.annual.observedStreak,3);
+assert.deepEqual([rachaFlujo(cleanRacha).value,rachaFlujo(cleanRacha).level],["3 meses","ok"],"mes abierto y plan futuro no cuentan");
+const gapRacha=observedRacha([december,january,march,future]);
+assert.equal(gapRacha.annual.observedStreak,0);
+assert.deepEqual([rachaFlujo(gapRacha).value,rachaFlujo(gapRacha).level],["—","neutral"],"un mes faltante corta la racha");
+const uncertainRacha=observedRacha([december,january,february,march,future,rachaTxn(1,10000,"2027-04-12",99)]);
+assert.equal(uncertainRacha.annual.average.provisional,true);
+assert.deepEqual([rachaFlujo(uncertainRacha).value,rachaFlujo(uncertainRacha).level],["—","caution"],"no se certifica historial provisional");
+const currentRacha=observedRacha([march,future]);
+assert.equal(currentRacha.annual.observedStreak,0);
+assert.deepEqual([rachaFlujo(currentRacha).value,rachaFlujo(currentRacha).level],["—","neutral"]);
+assert.equal(rachaFlujo({annual:{rows:[{hasData:true,flow:9000}]}}).level,"neutral","un estado legado sin evidencia no es éxito");
+const beforeRacha=JSON.stringify(uncertainRacha);
+assert.equal(senalesMetas(uncertainRacha).find(s=>s.id==="racha").level,"caution");
+assert.equal(JSON.stringify(uncertainRacha),beforeRacha);
+ok("racha de flujo: usa meses cerrados observados, huecos, fechas inciertas y estados legados sin certificarlos");
+
+
 // --- 3. Deuda atrasada y vence esta semana, con números conocidos -----------------
 
 const conDeudas = {
