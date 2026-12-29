@@ -28,7 +28,7 @@
 .pf-card-detail-toggle > span:last-child { margin-left:auto; }
 .pf-card-detail-toggle:focus-visible { outline: 3px solid #668c65; outline-offset: 2px; }
 .pf-card-detail { cursor: auto; padding-block: 6px; min-width: 0; overflow-wrap:anywhere; }
-.pf-card-detail[hidden] { display: none; }
+.pf-pressable-card > .pf-card-detail[hidden] { display: none !important; }
 .pf-card-detail > :first-child { margin-top:0; }
 .pf-card-detail > :last-child { margin-bottom:0; }
 .pf-card-toggle-label { position:absolute; width:1px;height:1px;overflow:hidden;clip-path:inset(50%); white-space:nowrap; }

@@ -25,7 +25,7 @@
 .lt-key-min { height:2px; background:var(--warning); }
 .lt-key-risk { border-radius:50%; width:7px;height:7px;background:var(--negative); }
 .lt-snapshot { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr)); gap:8px; padding:10px 0; }
-.lt-snapshot div { display:grid; gap:4px; overflow-wrap:anywhere; }
+.lt-snapshot > div { display:grid; gap:4px; overflow-wrap:anywhere; }
 .lt-snapshot strong { font-size:.95rem; font-variant-numeric:tabular-nums; }
 .lt-risk-banner { background:var(--negative-bg); color:var(--negative); border:1px solid var(--border); border-left:3px solid var(--negative); padding:8px; border-radius:5px; font-size:.8rem; overflow-wrap:anywhere; }
 .lt-details { margin-top:12px; display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:10px; }
