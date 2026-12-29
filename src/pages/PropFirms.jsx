@@ -170,7 +170,7 @@ export default function PropFirms({ state, save }) {
           <div className="ops-label">Pagos recibidos</div>
           <div className="ops-value">{money(cash.payoutsKnown ? cash.payouts : null)}</div>
           <div className="ops-meta">{cash.provisional ? cash.netKnown ? `Neto parcial ${money(cash.net)} · ${propEvidenceReason(cash)}` : "Neto por confirmar" : cash.net >= 0 ? `Ganancia neta ${money(cash.net)}` : `Pérdida neta ${money(-cash.net)}`}</div>
-        </>} details={<KpiRows rows={rows.filter(r=>r.status==="pagada").map(r=>{const e=propCashEvidence([r],state.today);return [r.firmName+(r.label?" · "+r.label:""),e.payoutsKnown?money(e.payouts):"Pago o fecha por confirmar"];})} note="Solo pagos marcados Pagada y con importe y fecha válidos; los pendientes no se presentan como recibidos."/>} />
+        </>} details={<KpiRows rows={rows.filter(r=>r.status==="pagada").map(r=>{const e=propCashEvidence([r],state.today);return [r.firmName+(r.label?" · "+r.label:""),e.payoutsKnown?money(e.payouts):"Pago o fecha por confirmar"];})} note="Solo pagos marcados Pagada. Una fecha futura o inválida queda por confirmar; un pago legado sin fecha es un importe registrado, no un pago recibido hoy."/>} />
       </section>
 
       <section className="traffic-board pf-filter" role="group" aria-label="Filtrar evaluaciones por estado">

@@ -49,3 +49,6 @@
 .pf-inline-trace p { margin-block:6px; }
 .pf-card-detail-toggle { min-width:0; white-space:normal; overflow-wrap:anywhere; }
 .pf-inline-trace dd { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+
+/* Keep neighbouring summary cards compact while one real detail expands. */
+.ops-strip:has(> .pf-pressable-card > .pf-card-detail:not([hidden])) { align-items: start; }
