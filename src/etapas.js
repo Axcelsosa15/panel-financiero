@@ -78,7 +78,7 @@ export function financialStages(state, cash = null) {
   const debtKnown = rows.length > 0 && balances.every(amount => amount != null) && Number.isSafeInteger(debtCents);
   const incomplete = rows.filter((d,i) => d?.incomplete && balances[i] !== 0).length;
   const cardsComplete = tarjetasPorConciliar(state).length === 0;
-  const debtComplete = debtKnown && incomplete === 0;
+  const debtComplete = debtKnown && incomplete === 0 && cardsComplete;
   const total = debtKnown ? debtCents / 100 : null;
   const overdue = countValue(debts.overdueCount);
   const collections = countValue(debts.collections?.count);
@@ -113,7 +113,7 @@ export function financialStages(state, cash = null) {
       name: "Emergencia", description: "Ordenar obligaciones y proteger el próximo cheque.",
       action: "Revisar pagos y saldo antes del viernes.", href: "#/cheque",
       criteria: [
-        criterion("Inventario de pasivos completo", check(debtKnown, debtComplete), debtKnown ? (incomplete === 1 ? "1 deuda incompleta" : incomplete + " deudas incompletas") : "Anota el saldo de cada deuda, o deja en $0 las que ya pagaste", "#/deudas"),
+        criterion("Inventario de pasivos completo", check(debtKnown, debtComplete), !cardsComplete ? "Tarjetas por conciliar con Pasivos" : debtKnown ? (incomplete === 1 ? "1 deuda incompleta" : incomplete + " deudas incompletas") : "Anota el saldo de cada deuda, o deja en $0 las que ya pagaste", "#/deudas"),
         criterion("Presupuesto registrado", check(plan != null && plan > 0, true), fmt(plan), "#/presupuesto"),
         criterion("Sin atrasos registrados", check(debtComplete && overdue != null && !debts.previousCycleUnconfirmedCount, overdue === 0), debts.previousCycleUnconfirmedCount ? "Ciclos anteriores por confirmar en Pasivos" : !debtComplete ? "Completa el inventario para confirmar los atrasos" : overdue == null ? "Sin datos" : overdue === 1 ? "1 atraso" : overdue + " atrasos", "#/deudas"),
         criterion("Saldo para vencimientos de 7 días", check(cashKnown && dueKnown && debtComplete, cash >= due7 && cash >= 0), cashIncomplete ? "Confirma los saldos y concilia movimientos, importes o fechas pendientes" : cash == null ? "Anota tu saldo en Cuentas" : !debtComplete || !dueKnown ? "Vencimientos sin confirmar · revisa pasivos y pagos fijos" : "Tienes " + fmt(cash) + " · vencen " + fmt(due7), "#/cheque"),

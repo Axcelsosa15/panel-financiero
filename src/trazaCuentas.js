@@ -398,7 +398,7 @@ export function tarjetasPorConciliar(state) {
   const calidad = calidadSaldos(state);
   return cuentas.filter(isCardAccount).filter(cuenta => {
     if (!uniqueNumericIdentity(cuentaIndex, cuenta.id) || calidad.get(cuenta.id)?.length) return true;
-    const saldo = balanceHoy(cuenta);
+    const saldo = Object.hasOwn(cuenta,"balanceToday")?cuenta.balanceToday:cuenta.balance;
     if (!centavosValidos(saldo) || !centavosValidos(cuenta.openingBalance)) return true;
     const links = deudas.filter(row => numericIdentityKey(row.accountId) === cuenta.id);
     if (!links.length) return saldo !== 0;

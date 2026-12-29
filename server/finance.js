@@ -1,6 +1,6 @@
 import { projectAssistedTransfers } from "./assistedMetadata.js";
 import { resolveExclusions, activeReviewIndex, pairKey } from "./reconciliationReviews.js";
-import { observedPaymentsIntact, leerAncla, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla } from "../src/debtBalanceAnchor.js";
+import { observedPaymentsIntact, hasBalanceAnchor, leerAncla, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla } from "../src/debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "../src/transferEvidence.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { partsFor, applyCredit, planContractIssue } from "./installments.js";
@@ -561,7 +561,13 @@ export function compute(model, todayInput) {
   const manualByDebt = groupByAssignment(actualManual, manualAssignment);
   const recordedManualByDebt = groupByAssignment(recordedManual, manualAssignment);
   const actualEarlyByDebt = groupByAssignment(actualPaymentTxns.filter(txn => txn.cycle), assignment);
-  const actualCyclesByDebt = groupByAssignment(actualPaymentTxns, assignment);
+  const lastMonth = new Date(today.getFullYear(),today.getMonth()-1,1);
+  const lastKey = isoDate(lastMonth).slice(0,7);
+  const priorMonths = months.filter(m=>`${m.year}-${String(m.month).padStart(2,"0")}`===lastKey);
+  const reviewPrior = priorMonths.length>0 && model.debts.some(debt=>{
+    const due=cycleDue(today,debt.dueDay);return debt.name && isBlank(debt.overdueMonths) && num(debt.currentBalance)>0 && due && today<=due;
+  });
+  const actualCyclesByDebt = reviewPrior?groupByAssignment(actualPaymentTxns, assignment):new Map();
   const earlyByName = new Map();
   for (const item of early) {
     if (!earlyByName.has(item.name)) earlyByName.set(item.name, new Map());
@@ -570,7 +576,7 @@ export function compute(model, todayInput) {
   }
   const paidEarlyFor = (name, date) =>
     (earlyByName.get(name)?.get(isoDate(date).slice(0, 7)) || 0) / 100;
-  const debtPaymentIdentities = transferEvidenceLookups([], txns);
+  const debtPaymentIdentities = reviewPrior||model.debts.some(hasBalanceAnchor)?transferEvidenceLookups([], txns):null;
   const debtRows = model.debts.map((debt, index) => {
     const paymentAllocationAmbiguous = ambiguousActual.has(debt.name);
     const recordedAllocationAmbiguous = ambiguousRecorded.has(debt.name);
@@ -657,14 +663,12 @@ export function compute(model, todayInput) {
       : { overdue: false, daysOverdue: null, monthsOverdue: 0, overdueAmount: null, cycleDue: null };
     // We cannot infer when an unscheduled debt was opened or historical APR/minimum.
     // At rollover, absent evidence of the last cycle is not evidence of being current.
-    const priorCycle = cycle ? cycleDue(new Date(today.getFullYear(),today.getMonth()-1,1),debt.dueDay) : null;
-    const priorKey = priorCycle ? isoDate(priorCycle).slice(0,7) : null;
-    const priorMonths = priorKey ? months.filter(m=>`${m.year}-${String(m.month).padStart(2,"0")}`===priorKey) : [];
+    const priorKey = cycle ? lastKey : null;
     const priorPayments = priorMonths.length===1 ? (actualCyclesByDebt.get(debt.id)||[]).filter(t=>t.cycle ? t.cycle===priorKey : t.monthId===priorMonths[0].id && t.date?.slice(0,7)===priorKey) : [];
     const priorAmounts = priorPayments.map(t=>exactTransferCents(t.amount));
     const minimumCents = exactTransferCents(debt.minPayment);
     const priorCovered = !paymentAllocationAmbiguous && !doubleCountRisk && minimumCents!=null && minimumCents>0
-      && priorAmounts.every(n=>n!=null&&n>0) && !priorPayments.some(t=>debtPaymentIdentities.duplicateTxn(t))
+      && priorAmounts.every(n=>n!=null&&n>0) && !priorPayments.some(t=>debtPaymentIdentities?.duplicateTxn(t))
       && new Set(priorPayments.map(t=>t.id)).size===priorAmounts.length
       && priorAmounts.reduce((sum,n)=>sum+(n??0),0)>=minimumCents;
     const previousCycleUnconfirmed = Boolean(debt.name && isBlank(debt.overdueMonths) && num(debt.currentBalance)>0
