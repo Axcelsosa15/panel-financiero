@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import {compute} from "./finance.js";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
-const key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
+const key="panel-financiero-model-v1",origin=process.env.CAPTURE_PREVIEW_ORIGIN||"http://127.0.0.1:4173",base=origin+"/panel-financiero/#";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 const wait=async(p,predicate)=>{for(let i=0;i<50;i++){if(await predicate())return;await p.waitForTimeout(80);}throw Error("Expected state did not arrive");};
 try{
 for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",390],["actual","actual",320],["patrimonial","v3",430]]){
  const today=new Date(2026,11,16),m=seedToModel(initialData(today));m.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1},{id:2,name:"Ahorro QA",kind:"banco",openingBalance:500,sortOrder:2}];
  const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
  await p.addInitScript(({key,m,full,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full,daily}));}},{key,m,full,daily});
  const model=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
@@ -29,6 +29,25 @@ for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",39
  await batch.getByLabel("Concepto, fila 2").fill("QA lote dos");await batch.getByLabel("Monto, fila 2").fill("12.35");
  await batch.getByLabel("Cuenta, fila 1").selectOption("1");
  await batch.getByLabel("Cuenta, fila 2").selectOption("2");
+ // A malformed second amount must not change meaning or commit the first valid row.
+ const rawSecond=batch.getByLabel("Monto, fila 2"),beforeInvalid=await p.evaluate(k=>localStorage.getItem(k),key);
+ for(const raw of ["-15","1e3","abc13","$15","1.234"]){
+  await rawSecond.fill(raw);assert.equal(await rawSecond.inputValue(),raw,"preserve literal input");
+  await batch.getByRole("button",{name:"Guardar 2 gastos"}).click();
+  const alert=batch.getByRole("alert");await alert.getByText(/Fila 2:/).waitFor();
+  assert.equal(await rawSecond.getAttribute("aria-invalid"),"true");
+  assert.equal(await rawSecond.getAttribute("aria-describedby"),await alert.getAttribute("id"));
+  assert.equal(await rawSecond.evaluate(el=>document.activeElement===el),true);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeInvalid,"invalid row aborts whole batch, including earlier valid row");
+  assert.equal(await batch.getByLabel("Monto, fila 1").inputValue(),"11.20");
+  assert.equal(await rawSecond.inputValue(),raw);
+ }
+ await batch.getByRole("button",{name:"Quitar fila 2",exact:true}).click();
+ assert.equal(await batch.getByRole("alert").count(),0,"removed error must not point at another row");
+ await batch.getByRole("button",{name:"+ Añadir fila",exact:true}).click();
+ await batch.getByLabel("Concepto, fila 2").fill("QA lote dos");
+ await batch.getByLabel("Monto, fila 2").fill("12,35");
+ await batch.getByLabel("Cuenta, fila 2").selectOption("2");
  // A selected account without an amount is not a disposable empty row.
  await batch.getByLabel("Cuenta, fila 3").selectOption("1");
  const beforeModel=await model();
@@ -44,7 +63,7 @@ for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",39
  await submitTwice(batch);await batch.getByText(/Se guardaron 1 de 2/).waitFor();
  assert.equal((await model()).txns.length,before+1);
  assert.equal(await batch.getByLabel("Concepto, fila 1").inputValue(),"QA lote dos");
- assert.equal(await batch.getByLabel("Monto, fila 1").inputValue(),"12.35");
+ assert.equal(await batch.getByLabel("Monto, fila 1").inputValue(),"12,35");
  assert.equal(await batch.getByLabel("Cuenta, fila 1").inputValue(),"2");
  // The visible weekly totals and list refresh from the confirmed first write.
  assert.ok(await p.getByText(/QA lote uno/).count()>0);
