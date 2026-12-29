@@ -31,7 +31,7 @@ function plural(n, one, many) {
 }
 
 function detalleReto(reto, p) {
-  if(reto.tipo==="manual"&&p.dia!=null)return `Día ${p.dia} de ${p.dias} · ${p.cumplidos} cumplidos · ${p.noCumplidos} no cumplidos · ${p.sinMarca} sin marca · ${p.faltan} pendientes`;
+  if(reto.tipo==="manual"&&p.dia!=null)return `Día ${p.dia} de ${p.dias} · ${p.cumplidos} de ${p.objetivoDias||p.dias} cumplidos · ${p.noCumplidos} no cumplidos · ${p.sinMarca} sin marca · ${p.faltan} pendientes`;
   if (p.estado === "dejado") return `Lo dejaste. Empezó el ${shortDate(reto.inicio)}.`;
   if (p.estado === "sin-datos") {
     if (p.motivo === "gastos-incompletos") return `Terminó el ${shortDate(p.fin)}. Al menos ${money(p.gastado)} registrados; faltan datos de gasto para confirmar el resultado.`;
@@ -58,7 +58,7 @@ function tituloReto(reto) {
     : `${reto.dias} días sin gastos impulsivos`);
 }
 
-const emptyForm=today=>({tipo:"sin-impulsos",dias:7,categoria:"",limite:"",nombre:"",regla:"",inicio:today||"",fin:""});
+const emptyForm=today=>({tipo:"sin-impulsos",dias:7,categoria:"",limite:"",nombre:"",regla:"",inicio:today||"",fin:"",objetivoDias:""});
 const dayLabels={"cumplido":"Cumplido","no-cumplido":"No cumplido","sin-marca":"Sin marca",futuro:"Pendiente","sin-movimientos":"Sin movimientos registrados",registrado:"Registrado","por-confirmar":"Por confirmar"};
 
 function RetoRow({reto,progreso,state,busy,guardar,edit}) {
@@ -110,7 +110,7 @@ export default function Retos({ state, save, onQuickAdd }) {
   const [editId,setEditId]=useState(null);
   const formRef=useRef(null),busyRef=useRef(false);
   const edit= reto=>{
-    setEditId(reto.id);setForm({tipo:reto.tipo,dias:reto.dias,categoria:reto.categoria?`${reto.seccion}:${reto.categoria}`:"",limite:reto.limite==null?"":String(reto.limite),nombre:reto.nombre||"",regla:reto.regla||"",inicio:reto.inicio,fin:""});
+    setEditId(reto.id);setForm({tipo:reto.tipo,dias:reto.dias,categoria:reto.categoria?`${reto.seccion}:${reto.categoria}`:"",limite:reto.limite==null?"":String(reto.limite),nombre:reto.nombre||"",regla:reto.regla||"",inicio:reto.inicio,fin:"",objetivoDias:reto.objetivoDias==null?"":String(reto.objetivoDias)});
     setCapProblem("");requestAnimationFrame(()=>formRef.current?.scrollIntoView({block:"nearest"}));
   };
   const [want, setWant] = useState({ nombre: "", monto: "" });
@@ -142,10 +142,12 @@ export default function Retos({ state, save, onQuickAdd }) {
     setCapProblem("");
     const dias=form.fin&&esDia(form.fin)&&esDia(form.inicio)?diasEntre(form.inicio,form.fin)+1:Number(form.dias);
     if(!esDia(form.inicio)||!Number.isInteger(dias)||dias<1||dias>RETO_MAX_DIAS){setCapProblem("Revisa las fechas o duración del reto");return;}
-    const fields={tipo:form.tipo,dias,inicio:form.inicio,nombre:form.nombre.trim()||undefined,regla:form.regla.trim()||undefined,
+    const objetivoDias=form.tipo==="manual"&&form.objetivoDias!==""?Number(form.objetivoDias):undefined;
+    if(objetivoDias!=null&&(!Number.isInteger(objetivoDias)||objetivoDias<1||objetivoDias>dias)){setCapProblem("El número de días a cumplir debe caber dentro de la duración");return;}
+    const fields={tipo:form.tipo,dias,inicio:form.inicio,objetivoDias,nombre:form.nombre.trim()||undefined,regla:form.regla.trim()||undefined,
       ...(form.tipo==="categoria"?{categoria:picked?.name,seccion:picked?.group||"variable",limite:parsed.value}:{})};
     const current=retos.find(r=>r.reto.id===editId)?.reto;
-    if(current&&(current.tipo!==fields.tipo||current.inicio!==fields.inicio||current.dias!==fields.dias||(current.regla||"")!==(fields.regla||"")||current.categoria!==fields.categoria||current.limite!==fields.limite)
+    if(current&&(current.tipo!==fields.tipo||current.inicio!==fields.inicio||current.dias!==fields.dias||(current.regla||"")!==(fields.regla||"")||current.categoria!==fields.categoria||current.limite!==fields.limite||current.objetivoDias!==fields.objetivoDias)
       &&!window.confirm("Cambiar la regla o el período recalcula el avance automático y reinicia las marcas manuales si cambia su criterio. ¿Guardar?"))return;
     const ok=await guardar(()=>editId!=null?editarReto(state,editId,fields):crearReto(state,fields));
     if(ok){setForm(emptyForm(state.today));setEditId(null);}
@@ -212,7 +214,7 @@ export default function Retos({ state, save, onQuickAdd }) {
             <span>Nombre {form.tipo==="manual"?"":"(opcional)"}</span>
             <input value={form.nombre} maxLength={80} required={form.tipo==="manual"} onChange={e=>set({nombre:e.target.value})} placeholder="Mi reto"/>
           </label>
-          {form.tipo==="manual"?<label className="s-field s-reto19-full"><span>Regla personal (cumplir cada día)</span><textarea rows={2} maxLength={240} value={form.regla} required onChange={e=>set({regla:e.target.value})} placeholder="Ej. Preparar comida en casa"/></label>:null}
+          {form.tipo==="manual"?<label className="s-field s-reto19-full"><span>Regla personal (qué se considera cumplido)</span><textarea rows={2} maxLength={240} value={form.regla} required onChange={e=>set({regla:e.target.value})} placeholder="Ej. Preparar comida en casa"/></label>:null}
           <label className="s-field"><span>Inicio</span><input type="date" value={form.inicio} required onChange={e=>set({inicio:e.target.value})}/></label>
           <label className="s-field">
             <span>Cuántos días</span>
@@ -221,6 +223,10 @@ export default function Retos({ state, save, onQuickAdd }) {
             </select>}
           </label>
           {form.tipo==="manual"||form.nombre.trim()?<label className="s-field"><span>O fecha objetivo</span><input type="date" min={form.inicio} value={form.fin} onChange={e=>set({fin:e.target.value,dias:esDia(e.target.value)&&esDia(form.inicio)?diasEntre(form.inicio,e.target.value)+1:form.dias})}/></label>:null}
+          {form.tipo==="manual"?<>
+            <label className="s-field"><span>Criterio de cumplimiento</span><select value={form.objetivoDias===""?"todos":"conteo"} onChange={e=>set({objetivoDias:e.target.value==="todos"?"":"1"})}><option value="todos">Todos los días</option><option value="conteo">Cantidad de días del período</option></select></label>
+            {form.objetivoDias!==""?<label className="s-field"><span>Días a cumplir</span><input type="number" min="1" max={form.dias} value={form.objetivoDias} onChange={e=>set({objetivoDias:e.target.value||"1"})}/></label>:null}
+          </>:null}
           {form.tipo === "categoria" ? (
             <>
               <label className="s-field">

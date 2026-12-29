@@ -499,3 +499,13 @@ console.log("PASS conducta");
   assert.throws(()=>normalizeRetos({retos:[duplicate]},fail),/Marca/);
   ok("personal challenge lifecycle, date/identity bounds, marks and history without financial writes");
 }
+
+{
+ const state={today:"2026-12-18"};
+ const reto={id:1,tipo:"manual",nombre:"Tres veces",regla:"Hacer ejercicio",inicio:"2026-12-12",dias:5,objetivoDias:2,dejado:false,marcas:[{date:"2026-12-12",cumplido:true},{date:"2026-12-13",cumplido:false},{date:"2026-12-14",cumplido:true}]};
+ assert.equal(progresoReto(reto,state).estado,"logrado","count criteria are not daily streaks");
+ assert.equal(progresoReto({...reto,objetivoDias:5},state).estado,"roto","failed day makes the daily goal impossible");
+ assert.equal(progresoReto({...reto,objetivoDias:4},state).estado,"sin-datos","missing marks don't invent failure or success");
+ assert.throws(()=>normalizeRetos({retos:[{...reto,objetivoDias:6}]},fail),/criterio/);
+ ok("personal challenge frequency threshold and uncertain outcome");
+}

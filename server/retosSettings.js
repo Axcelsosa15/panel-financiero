@@ -87,6 +87,11 @@ function normalizeReto(raw, used, fail, strict) {
   if (nombre) out.nombre = nombre;
   if (regla) out.regla = regla;
   if (raw.tipo === "manual") {
+    if (raw.objetivoDias != null) {
+      if (typeof raw.objetivoDias !== "number" || !Number.isInteger(raw.objetivoDias) || raw.objetivoDias < 1 || raw.objetivoDias > dias)
+        fail("El criterio debe pedir de 1 a la duración del reto en días");
+      out.objetivoDias=raw.objetivoDias;
+    }
     if (raw.marcas != null && !Array.isArray(raw.marcas)) fail("Las marcas del reto no son válidas");
     const marcas = raw.marcas || [];
     const seen = new Set();

@@ -54,8 +54,9 @@ try {
    await p.goto(root+"#/hoy/retos");const form=p.locator("form.s-reto-form");await form.waitFor();
    await form.getByRole("button",{name:"Personal · manual"}).click();
    await form.getByLabel("Nombre",{exact:true}).fill("Comida casera QA");
-   await form.getByLabel("Regla personal (cumplir cada día)").fill("Cocinar en casa");
+   await form.getByLabel("Regla personal (qué se considera cumplido)").fill("Cocinar en casa");
    await form.getByLabel("Cuántos días").fill("5");
+   await form.getByLabel("Criterio de cumplimiento").selectOption("conteo");await form.getByLabel("Días a cumplir").fill("2");
    await form.getByRole("button",{name:"Empezar reto"}).click();
    const row=p.locator(".s-reto19-row").filter({hasText:"Comida casera QA"});await row.waitFor();
    await row.locator(".s-reto19-main").click();
@@ -68,6 +69,7 @@ try {
    await form.getByRole("button",{name:"Guardar cambios"}).click();
    const edited=p.locator(".s-reto19-row").filter({hasText:"Cocinar QA"});await edited.waitFor();
    assert.equal((await model()).settings.retos.retos.find(r=>r.nombre==="Cocinar QA").marcas.length,1);
+   assert.equal((await model()).settings.retos.retos.find(r=>r.nombre==="Cocinar QA").objetivoDias,2);
    p.once("dialog",d=>d.accept());
    await edited.getByRole("button",{name:"Eliminar",exact:true}).click();
    await edited.waitFor({state:"detached"});

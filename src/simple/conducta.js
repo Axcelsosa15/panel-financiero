@@ -338,8 +338,12 @@ export function progresoReto(reto, state, today) {
     const cumplidos=marks.filter(m=>m.cumplido===true).length;
     const noCumplidos=marks.filter(m=>m.cumplido===false).length;
     const sinMarca=dia-cumplidos-noCumplidos;
-    return {...base,dia,faltan,cumplidos,noCumplidos,sinMarca,
-      estado:fin<hoy ? (noCumplidos>0?"roto":sinMarca>0?"sin-datos":"logrado"):"en-curso",
+    const objetivoDias=Number.isInteger(reto.objetivoDias)&&reto.objetivoDias>=1&&reto.objetivoDias<=dias?reto.objetivoDias:dias;
+    // A count rule does not require a daily streak. Unmarked days cannot
+    // prove failure unless the goal is mathematically unreachable.
+    const final= cumplidos>=objetivoDias?"logrado":cumplidos+sinMarca<objetivoDias?"roto":"sin-datos";
+    return {...base,dia,faltan,cumplidos,noCumplidos,sinMarca,objetivoDias,
+      estado:fin<hoy ? final:"en-curso",
       motivo:sinMarca?"marcas-incompletas":null};
   }
   if (reto.tipo === "categoria") {
@@ -516,14 +520,14 @@ function revisa(next) {
   });
 }
 
-export function crearReto(state, { tipo, dias = 7, categoria, seccion = "variable", limite, nombre, regla, inicio }, today) {
+export function crearReto(state, { tipo, dias = 7, categoria, seccion = "variable", limite, nombre, regla, inicio, objetivoDias }, today) {
   const hoy = hoyDe(state, today);
   if (!hoy) throw new Error("No sé qué día es hoy");
   const actual = retosGuardados(state);
   const reto = { id: siguienteId(actual.retos), tipo, inicio: inicio || hoy, dias: Number(dias), dejado: false };
   if(nombre) reto.nombre=nombre;
   if(regla) reto.regla=regla;
-  if(tipo==="manual") reto.marcas=[];
+  if(tipo==="manual") {reto.marcas=[];if(objetivoDias!=null) reto.objetivoDias=objetivoDias;}
   if (tipo === "categoria") Object.assign(reto, { categoria, seccion, limite });
   return revisa({ retos: [...actual.retos, reto], espera: actual.espera });
 }
@@ -535,7 +539,7 @@ export function editarReto(state,id,fields) {
   const retos=actual.retos.map(row=>{
     if(row.id!==id) return row;
     const changed=row.tipo!==fields.tipo || row.inicio!==fields.inicio || row.dias!==Number(fields.dias)
-      || row.regla!==(fields.regla||undefined);
+      || row.regla!==(fields.regla||undefined) || row.objetivoDias!==fields.objetivoDias;
     const next={...row,...fields,dias:Number(fields.dias),id:row.id};
     if(next.tipo==="manual") next.marcas=changed?[]:(row.marcas||[]);
     else delete next.marcas;
