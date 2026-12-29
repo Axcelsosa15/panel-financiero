@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { addAssistedPlans, amountCents, blankPlannerRow, configuredPlannerRows, expandPlannerRows, linkAssistedExisting, parsePlannerText, plannerMatches, plannerMatchProof, plannerPeriod, plannerSummary, plannerTrajectory } from "./assistedPlanning.js";
+import {compute} from "./finance.js";
+import { addAssistedPlans, applyAssistedBatch, amountCents, blankPlannerRow, configuredPlannerRows, expandPlannerRows, linkAssistedExisting, parsePlannerText, plannerMatches, plannerMatchProof, plannerPeriod, plannerSummary, plannerTrajectory } from "./assistedPlanning.js";
 let n=1;const id=()=>String(n++).padStart(32,"0");
 const jan={year:2027,month:1},period=plannerPeriod(jan);
 const rows=parsePlannerText("Cobro 600 cada viernes, renta 900 el día 1 y gasolina 40 por semana",period,id);
@@ -57,3 +58,42 @@ const recurringPlans=addAssistedPlans([],expandPlannerRows(suggestion,period).en
 assert.equal(configuredPlannerRows({recurring:[rule],ledger:[],storedPlans:recurringPlans},period,id).length,0);
 assert.equal(configuredPlannerRows({recurring:[rule],ledger:[],recurringDrafts:[{recurringId:1,status:"confirmed",date:"2027-01-01"}]},period,id).length,4);
 console.log("OK assisted planning — five-Friday month, exact cents, partial input, date rollover, scenario, idempotent operations, independent coincidences, explicit full link");
+
+// Concurrent edits must invalidate a previously reviewed coincidence even
+// when nominal plan amount/date and the actual movement list remain unchanged.
+{
+ const draft={creationId:"b".repeat(32),section:"variable",name:"QA reserva",dueDate:"2027-01-05",amount:100,accountId:1};
+ const candidate={...draft,creationId:"c".repeat(32),id:1,saved:0,paidTxnId:null,paidDate:null};
+ const state=p=>({storedPlans:[p],settings:{},accounts:[{id:1,name:"QA",kind:"banco"}],ledger:[]});
+ const proof=plannerMatchProof([draft],state(candidate));
+ const changed={...candidate,saved:40};
+ assert.notEqual(plannerMatchProof([draft],state(changed)),proof,"reserve changes require review");
+ const model={accounts:state(candidate).accounts,plans:[changed],settings:{},txns:[]};
+ const before=structuredClone(model);
+ assert.throws(()=>applyAssistedBatch(model,[draft],proof),/coincidencias.*cambiaron/);
+ assert.deepEqual(model,before,"rejection leaves model unchanged");
+ const nextProof=plannerMatchProof([draft],state(changed));
+ assert.equal(applyAssistedBatch(model,[draft],nextProof).length,2,"re-reviewed independent plan may be accepted");
+ const event={txnId:2,txnCreationId:"d".repeat(32),cents:4000,date:"2027-01-04",section:"variable",accountId:1,name:"QA reserva",notes:"",paid:1,reviewedRemaining:10000,acceptExcess:false};
+ const linked={...candidate,partialLinks:{["e".repeat(32)]:event}};
+ const withEvidence=plannerMatchProof([draft],state(linked));
+ assert.notEqual(withEvidence,proof,"new partial evidence requires review");
+ assert.notEqual(plannerMatchProof([draft],state({...linked,partialLinks:{["e".repeat(32)]:{...event,revoked:true}}})),withEvidence,"revocation requires review");
+ const reversed=Object.fromEntries(Object.entries(event).reverse());
+ assert.equal(plannerMatchProof([draft],state({...linked,partialLinks:{["e".repeat(32)]:reversed}})),withEvidence,"property order alone is not a financial change");
+ assert.notEqual(plannerMatchProof([draft],state({...candidate,paidDate:"2027-01-05"})),proof,"payment evidence date requires review");
+ assert.notEqual(plannerMatchProof([draft],state({...candidate,investmentGoalId:2})),proof,"changed goal attribution requires review");
+ const actual={id:2,creationId:event.txnCreationId,section:event.section,name:event.name,notes:event.notes,date:event.date,amount:40,accountId:1,paid:1};
+ const actualState=txn=>({...state(linked),ledger:[{transactions:txn?[txn]:[]}]});
+ const reviewed=plannerMatchProof([draft],actualState(actual));
+ assert.notEqual(plannerMatchProof([draft],actualState({...actual,amount:40.01})),reviewed,"off-date linked actual changes require review");
+ assert.notEqual(plannerMatchProof([draft],actualState(null)),reviewed,"excluded or missing actual requires review");
+ const household={household:{id:1,name:"QA"},settings:{monthChoice:"AUTO",strategy:"Avalancha",windowDays:30},categories:[],debts:[],budgetLines:[],months:[{id:1,year:2027,month:1,label:"Ene-2027",kind:"plan"}],accounts:state(candidate).accounts,propEvals:[],investmentAccounts:[],investments:[],investmentGoals:[],savings:[],manualPayments:[],txns:[{...actual,monthId:1,week:1}],plans:[linked]};
+ const computed={...compute(household,"2027-01-05"),storedPlans:household.plans,settings:household.settings};
+ const uiProof=plannerMatchProof([draft],computed);
+ assert.equal(uiProof,plannerMatchProof([draft],actualState({...actual,monthId:1,week:1})),"projected and raw review proof agree");
+ assert.equal(applyAssistedBatch(household,[draft],uiProof).length,2,"the actual UI proof permits reviewed commit");
+
+
+ console.log("PASS assisted review fence: saved amount, partial evidence, revocation, canonical order, paid date, goal and atomic rejection");
+}
