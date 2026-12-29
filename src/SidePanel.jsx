@@ -104,7 +104,7 @@ export default function SidePanel({
       >
         <a className={powerhouse ? "powerhouse-rail-header side-mode-switch" : "side-new-design side-mode-switch"} href={newDesignHref(route)} data-salir-del-marco="" aria-label="P. Finance: abrir Modo diario" title="Abrir Modo diario" onClick={onClose}>
           <span className={powerhouse ? "ph-mark" : "side-mode-mark"} aria-hidden="true">P.</span>
-          <span className={powerhouse ? "ph-title" : "side-mode-title"}><b>P. Finance</b><small>Modo diario ↗</small></span>
+          <span className={powerhouse ? "ph-title" : "side-mode-title"}><b>P. Finance</b><small>Modo diario</small></span>
         </a>
         <div className="side-panel-head">
           <p className="side-panel-title">Menú</p>
