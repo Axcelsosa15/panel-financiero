@@ -85,6 +85,7 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  const libre=()=>heroe.locator(".s-deudas-num").nth(2).innerText(),antes=await libre();
  await (movil?avalancha.tap():avalancha.click());
  const deshacer=heroe.getByRole("button",{name:"Deshacer",exact:true});await deshacer.waitFor();
+ if(movil)await p.waitForFunction(()=>{const e=document.querySelector(".s-deudas-cambio button"),r=e?.getBoundingClientRect(),nav=document.querySelector(".s-flows-bottom")?.getBoundingClientRect(),header=document.querySelector(".s-top")?.getBoundingClientRect();return r&&r.top>=(header?.bottom||0)&&r.bottom<=(nav?.top||innerHeight);});
  assert.equal((await ajustes()).strategy,"Avalancha",label);
  assert.equal(await heroe.getByRole("button",{name:/^Avalancha · la tuya/}).getAttribute("aria-pressed"),"true",label);
  assert.equal((await heroe.getByRole("status").innerText()).trim(),`Guardado: Avalancha · libre en ${await libre()} (antes ${antes})`,label);

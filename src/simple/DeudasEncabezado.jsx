@@ -1,6 +1,6 @@
 import { ExpandableCard } from "./PressableCard.jsx";
 import { CardDetailRows,moneyRecorded } from "./CardDetails.jsx";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { Edit } from "../ui";
 import { activeDebtSummary, asDate, simulate } from "../../server/finance.js";
@@ -94,6 +94,15 @@ function Cifra({ valor, children }) {
   return <dd key={vuelta} className={`s-deudas-num${vuelta ? " is-cambio" : ""}`}>{children}</dd>;
 }
 
+/** Make the inline undo action reachable above fixed mobile navigation.
+ * It runs only after an intentional save; never focuses the action. */
+export function debtUndoScrollDelta(rect, top, bottom, margin = 12) {
+  if (!rect || bottom <= top + margin * 2) return 0;
+  if (rect.bottom > bottom - margin) return rect.bottom - bottom + margin;
+  if (rect.top < top + margin) return rect.top - top - margin;
+  return 0;
+}
+
 export default function DeudasEncabezado({ state, save }) {
   const h = useMemo(() => encabezadoDeudas(state), [state]);
   const impacto = useMemo(() => (save ? impactoExtra(state, h) : null), [save, state, h]);
@@ -101,6 +110,23 @@ export default function DeudasEncabezado({ state, save }) {
   // Lo que había antes del último cambio hecho aquí, para compararlo y volver.
   const [cambio, setCambio] = useState(null);
   const [ocupado, setOcupado] = useState(false);
+  const undoRef = useRef(null);
+  useEffect(() => {
+    if (!cambio || ocupado || !window.matchMedia("(max-width: 760px)").matches) return;
+    // The status appears after the saved model re-renders. Wait for layout,
+    // then only scroll the amount required to clear the sticky chrome.
+    const frame = requestAnimationFrame(() => {
+      const button = undoRef.current;
+      if (!button) return;
+      const header = document.querySelector(".s-top")?.getBoundingClientRect();
+      const footer = document.querySelector(".s-flows-bottom")?.getBoundingClientRect();
+      const top = header?.height ? Math.max(0,header.bottom) : 0;
+      const bottom = footer?.height ? Math.min(window.innerHeight,footer.top) : window.innerHeight;
+      const delta = debtUndoScrollDelta(button.getBoundingClientRect(),top,bottom);
+      if (delta) window.scrollBy({top:delta,behavior:"instant"});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [cambio, ocupado]);
   const guardado = (campo) => (campo === "strategy" ? h.estrategia : h.extra);
   const cambiar = async (campo, valor) => {
     const antes = { campo, crudo: campo === "strategy" ? h.estrategia : state?.settings?.extraPayment ?? null, valor: guardado(campo), libre: h.libre };
@@ -264,7 +290,7 @@ export default function DeudasEncabezado({ state, save }) {
             Guardado: {cambio.campo === "strategy" ? h.estrategia : h.extra > 0 ? `${money(h.extra)} de extra al mes` : "sin pago extra"}
             {" · "}libre en {plazo(h.libre)} (antes {plazo(cambio.libre)})
           </p>
-          <button type="button" className="s-ghost" disabled={ocupado} onClick={deshacer}>Deshacer</button>
+          <button ref={undoRef} type="button" className="s-ghost" disabled={ocupado} onClick={deshacer}>Deshacer</button>
         </div>
       ) : null}
 

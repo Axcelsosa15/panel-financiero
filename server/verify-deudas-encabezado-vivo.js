@@ -84,6 +84,9 @@ try {
   assert.doesNotMatch(html, /<button[^>]*aria-pressed=/,"sin save no hay controles de estrategia o extra");
   assert.doesNotMatch(html, /s-deudas-impacto/, "sin save no hay línea de impacto");
   ok("sin save, el encabezado sigue siendo solo lectura");
+  assert.equal(mod.debtUndoScrollDelta({top:620,bottom:664},120,624),52,"undo under the footer requires minimum positive scroll");
+  assert.equal(mod.debtUndoScrollDelta({top:80,bottom:124},120,624),-52,"undo under header needs minimum negative scroll");
+  assert.equal(mod.debtUndoScrollDelta({top:300,bottom:344},120,624),0,"already reachable consumes no scroll");
 
   const css = readFileSync(new URL("../src/simple/deudas.css", import.meta.url), "utf8");
   const vivo = css.slice(css.indexOf("Encabezado de Deudas vivo"));
