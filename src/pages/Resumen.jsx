@@ -31,7 +31,7 @@ function PanoramaCardDetail({state,kpi}) {
     return <div className="pf-inline-trace">
       {kpi.provisional||flow?.incompleto?<p className="hint">Importes registrados por confirmar.</p>:null}
       {rows.length?<dl>{rows.map(([label,cents])=><div key={label}><dt>{label}</dt><dd>{cents==null?"Sin confirmar":money(cents/100,{digits:2})}</dd></div>)}</dl>:<p className="hint">{kpi.provisional||flow?.incompleto?"Hay movimientos, pero sus importes no se pueden confirmar.":"Sin movimientos registrados para desglosar."}</p>}
-      <a href="#/patrimonio/flujo">Ver Flujo →</a>
+      <a href="#/mes">Ver movimientos →</a>
     </div>;
   }
   if(kpi.id==="plan"){

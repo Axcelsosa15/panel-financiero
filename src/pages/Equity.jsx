@@ -134,7 +134,7 @@ export default function Equity({ state, save }) {
           <div className="ops-label">Metas</div>
           <div className="ops-value">{equity.goalsOnTrack}/{equity.goalsCount}</div>
           <div className="ops-meta">{equity.goalsCount ? "cumplidas" : "Sin metas todavía"} · ahorraste {money(equity.monthAhorro)} este mes</div>
-        </>} details={<KpiRows rows={goals.map(r=>[r.name,r.targetAmount==null?"Objetivo sin monto":`Objetivo ${money(r.targetAmount)} · valoración registrada ${money(r.scopeValue)}`])} note="La valoración no equivale a aportes acumulados." href="#/metas/resumen" link="Ver metas"/>} />
+        </>} details={<KpiRows rows={goals.map(r=>[r.name,r.targetAmount==null?"Objetivo sin monto":`Objetivo ${money(r.targetAmount)} · valoración registrada ${money(r.scopeValue)}`])} note="La valoración no equivale a aportes acumulados." href="#/equity#metas" link="Ver metas"/>} />
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="savings" label="Ahorros" minSpan={6}>
@@ -494,7 +494,7 @@ export default function Equity({ state, save }) {
       )}
         </WorkspacePanel>
         <WorkspacePanel id="goals" label="Metas" minSpan={6}>
-      <h2>Metas</h2>
+      <h2 id="metas">Metas</h2>
       <form
         className="add-form"
         onSubmit={(event) => {
