@@ -52,3 +52,10 @@
 
 /* Keep neighbouring summary cards compact while one real detail expands. */
 .ops-strip:has(> .pf-pressable-card > .pf-card-detail:not([hidden])) { align-items: start; }
+
+/* Layout editing uses the existing drag handles, not card disclosures. Keep
+   compact card geometry until Listo and restore disclosure state afterwards. */
+.pw-workspace[data-layout-editing=true] .pf-card-detail-toggle,
+.pw-workspace[data-layout-editing=true] .pf-card-detail { display:none; }
+.pw-workspace[data-layout-editing=true] .pf-pressable-card { cursor:default; transform:none; box-shadow:none; }
+.pw-workspace[data-layout-editing=true] .pf-pressable-card::after { opacity:0; }

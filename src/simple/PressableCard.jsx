@@ -10,7 +10,7 @@ export function PressableSurface({ as: Tag = "section", action, className = "", 
   const gesture = useRef(null);
   function isBackground(event) {
     const root = event.currentTarget;
-    return root.contains(event.target) && !event.target.closest?.(INTERACTIVE);
+    return !root.closest("[data-layout-editing=true]") && root.contains(event.target) && !event.target.closest?.(INTERACTIVE);
   }
   function clear(event) {
     delete event.currentTarget.dataset.cardPressed;
@@ -26,7 +26,7 @@ export function PressableSurface({ as: Tag = "section", action, className = "", 
     if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) {
       start.moved = true; clear(event);
     }
-    if (event.pointerType !== "mouse") return;
+    if (event.pointerType !== "mouse" || root.closest("[data-layout-editing=true]")) return;
     const rect = root.getBoundingClientRect();
     const x = event.clientX - rect.left, y = event.clientY - rect.top;
     const distances = [Math.abs(x), Math.abs(rect.width - x), Math.abs(y), Math.abs(rect.height - y)];

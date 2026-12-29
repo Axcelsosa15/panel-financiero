@@ -125,7 +125,7 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
   }
 
   return (
-    <section ref={workspace} onClickCapture={alTocar} className="pw-workspace" data-page-layout={page} aria-label={title}>
+    <section ref={workspace} onClickCapture={alTocar} className="pw-workspace" data-page-layout={page} data-layout-editing={editing?"true":undefined} aria-label={title}>
       <div className="pw-toolbar">
         {toolbarExtra?<div className="ph-panorama-tools"><div className="pw-label">{title}</div>{toolbarExtra}</div>:<div className="pw-label">{title}</div>}
         <div className="pw-actions">
