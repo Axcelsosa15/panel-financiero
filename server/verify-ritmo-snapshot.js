@@ -206,6 +206,71 @@ check("fase 2: meta, deuda próxima, gasto grande y racha desde el estado", () =
   assert.equal(s.rachaDias,7);
 });
 
+check("ritmo no confirmado conserva el subtotal de mes sin sugerencia diaria", () => {
+  const state={today:"2026-12-22",budgetTotal:100.02,
+    budget:{fijo:{amount:0,lines:[{name:"Renta",monthlyAmount:"80.01"}]},
+      variable:{amount:100.02,lines:[{name:"Comida",monthlyAmount:100.02}]}},
+    ledger:[{month:{kind:"plan",year:2026,month:12},variable:5.04,
+      transactions:[{id:1,name:"Comida",date:"2026-12-22",section:"variable",amount:5.04}]}]};
+  const snap=ritmoSnapshotDeEstado(state);
+  assert.equal(snap.mes.restante,94.98);
+  assert.equal(snap.hoy.presupuesto,null);
+  assert.equal(snap.semana.presupuesto,null);
+  assert.equal(snap.manana.presupuesto,null);
+  assert.equal(snap.rachaDias,null);
+  assert.equal(snap.estado,"sin-presupuesto");
+  state.budget.fijo.lines[0].monthlyAmount=0;
+  assert.ok(ritmoSnapshotDeEstado(state).hoy.presupuesto>0);
+});
+check("snapshot no recomienda con identidades de creación repetidas",()=>{
+ const op="000000000000000000000000000000a1";
+ const state={today:"2026-12-22",budgetTotal:100.02,ledger:[{month:{kind:"plan",year:2026,month:12},variable:5.04,transactions:[
+  {id:1,creationId:op,name:"Comida",date:"2026-12-21",section:"variable",amount:5.03},
+  {id:2,creationId:op,name:"Comida",date:"2026-12-22",section:"variable",amount:.01}]}]};
+ const before=JSON.stringify(state),snap=ritmoSnapshotDeEstado(state);
+ assert.equal(snap.mes.restante,94.98);assert.equal(snap.hoy.presupuesto,null);assert.equal(snap.semana.presupuesto,null);assert.equal(snap.rachaDias,null);
+ assert.equal(JSON.stringify(state),before);
+ state.ledger[0].transactions[1].creationId="000000000000000000000000000000a2";
+ assert.ok(ritmoSnapshotDeEstado(state).hoy.presupuesto>0);
+});
+check("racha: no se inventa observación histórica por fechas, transferencias o importes inválidos", () => {
+  const s={today:"2026-12-02",budgetTotal:310,ledger:[
+    {month:{kind:"plan",year:2026,month:12},variable:0,transactions:[]},
+    {month:{kind:"plan",year:2026,month:11},transactions:[]},
+  ]};
+  const txns=s.ledger[1].transactions;
+  for (const txn of [
+    {section:"variable",amount:5,date:"2026-11-00"},
+    {section:"variable",amount:5,date:"2026-11-31"},
+    {section:"variable",amount:5,date:"2026-11-01",transfer_group_id:8},
+    {section:"transferencia",amount:5,date:"2026-11-01"},
+    {section:"variable",amount:"5",date:"2026-11-01"},
+    {section:"variable",amount:5.005,date:"2026-11-01"},
+    {section:"variable",amount:-5,date:"2026-11-01"},
+  ]) {
+    txns.splice(0,txns.length,txn);
+    assert.equal(ritmoSnapshotDeEstado(s).rachaDias,null,JSON.stringify(txn));
+  }
+  txns.splice(0,txns.length,{section:"variable",amount:1,date:"2026-11-30"});
+  assert.equal(ritmoSnapshotDeEstado(s).rachaDias,3,"observación válida conserva la racha");
+  txns.unshift({section:"variable",amount:1,date:"2026-11-28"});
+  txns.push({section:"variable",amount:"5",date:"2026-11-29"});
+  assert.equal(ritmoSnapshotDeEstado(s).rachaDias,3,"el día incierto no cuenta como día de cero gastos");
+});
+
+check("snapshot no presenta vencimiento civil imposible como próxima obligación", () => {
+  const s={today:"2026-12-22",budgetTotal:100,ledger:[],debts:{rows:[
+    {name:"Fecha inválida",currentBalance:10,minPayment:1,nextDue:"2026-12-32"},
+    {name:"Fecha confirmada",currentBalance:20,minPayment:2,nextDue:"2027-01-05"}
+  ]}};
+  const snap=ritmoSnapshotDeEstado(s);
+  assert.equal(snap.deudaProxima.nombre,"Fecha confirmada");
+  assert.equal(snap.deudaProxima.fecha,"2027-01-05");
+  assert.equal(snap.deudaProxima.dias,14);
+  s.debts.rows.pop();
+  assert.equal(ritmoSnapshotDeEstado(s).deudaProxima,null);
+});
+
 check("fase 2: sin datos, extras en null y racha no se inventa", () => {
   const s=ritmoSnapshotDeEstado({today:"2026-12-20",budgetTotal:0,ledger:[]},new Date());
   assert.equal(s.meta,null); assert.equal(s.deudaProxima,null);

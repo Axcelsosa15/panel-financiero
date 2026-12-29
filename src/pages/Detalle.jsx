@@ -1,7 +1,7 @@
 import { actualMonth, interestMonthDisplay } from "../debtPaymentDisplay.js";
 import {immersiveHref} from "../master/immersiveRoutes.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Review } from "../Review";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { api } from "../api";
@@ -16,6 +16,7 @@ import {
   filterTxns,
   ledgerFilterIsActive,
   ledgerFilterTotals,
+  ledgerAmountCents,
   ledgerMonths,
   ledgerTxnRows,
   normalizeLedgerFilter,
@@ -40,6 +41,7 @@ function avisoIdsOf(state) {
     ...(findings.withoutAccount || []).map((txn) => txn.id),
     ...(findings.withoutDate || []).map((txn) => txn.id),
     ...(findings.duplicateIds || []),
+    ...ledgerTxnRows(state).filter(txn => ledgerAmountCents(txn) == null).map(txn => txn.id),
   ]);
   return ids;
 }
@@ -76,16 +78,26 @@ export default function Detalle({ state, save, anchor }) {
     [state.settings?.ledgerViews],
   );
 
+  // Apply an intentional URL navigation once. A refresh of settings is
+  // not a request to replace the reader's currently edited filter.
+  const anchorApplied = useRef(null);
   useEffect(() => {
     const id = ledgerViewIdFromAnchor(anchor);
-    if (id == null) return;
+    if (id == null) { anchorApplied.current = null; return; }
+    if (anchorApplied.current === id) return;
+    anchorApplied.current = id;
     const view = savedViews.find((row) => row.id === id);
-    if (view) setFilter(normalizeLedgerFilter(view.filter));
+    if (view) {
+      setFilter(normalizeLedgerFilter(view.filter));
+      setMostrarTodos(false);
+    }
   }, [anchor, savedViews]);
 
   function applyFilter(next) {
-    const merged = { ...filter, ...next, query: next.query ?? filter.query, sectionId: next.sectionId ?? filter.sectionId };
-    setFilter(leerLedgerFilter(merged) || merged);
+    setFilter(current => {
+      const merged = { ...current, ...next, query: next.query ?? current.query, sectionId: next.sectionId ?? current.sectionId };
+      return leerLedgerFilter(merged) || merged;
+    });
     setMostrarTodos(false);
   }
 
@@ -103,7 +115,7 @@ export default function Detalle({ state, save, anchor }) {
         </p>
       </header>
       <WorkflowBar />
-      {vacio ? (
+      {vacio && !rows.length && !savedViews.length ? (
         <section className="panel detalle-vacio" aria-label="Sin movimientos todavía">
           <h2>Todavía no hay movimientos</h2>
           <p>Anota el primero y aquí verás tu flujo, los ratios y la tendencia mes a mes, sin paneles en $0.</p>
@@ -113,7 +125,7 @@ export default function Detalle({ state, save, anchor }) {
           </p>
         </section>
       ) : (<>
-      <section className="ledger-filter-panel" aria-label="Filtros de movimientos">
+      <section className="panel ledger-filter-panel" aria-label="Filtros de movimientos">
         <div className="ledger-filter-totals" role="status" aria-live="polite">
           <article>
             <div className="ops-label">En este filtro</div>
@@ -121,15 +133,15 @@ export default function Detalle({ state, save, anchor }) {
             <div className="ops-meta">{filtering ? `${totals.count} de ${rows.length}` : `${rows.length} movimientos`}</div>
           </article>
           <article>
-            <div className="ops-label">Ingresos</div>
+            <div className="ops-label">{totals.unknown ? "Ingresos conocidos" : "Ingresos"}</div>
             <div className="ops-value">{money(totals.income)}</div>
           </article>
           <article>
-            <div className="ops-label">Salidas</div>
+            <div className="ops-label">{totals.unknown ? "Salidas conocidas" : "Salidas"}</div>
             <div className="ops-value">{money(totals.outflow)}</div>
           </article>
           <article>
-            <div className="ops-label">Neto del filtro</div>
+            <div className="ops-label">{totals.unknown ? "Neto conocido" : "Neto del filtro"}</div>
             <div className="ops-value">{money(totals.net)}</div>
             {totals.unknown ? <div className="ops-meta">{totals.unknown} sin monto confirmado</div> : null}
           </article>
@@ -153,6 +165,7 @@ export default function Detalle({ state, save, anchor }) {
           filter={filter}
           onApply={(view) => { setFilter(normalizeLedgerFilter(view.filter)); setMostrarTodos(false); }}
         />
+        {normalizeLedgerFilter(filter).invalid ? <p role="alert">Revisa los filtros: algún valor o rango no es válido.</p> : null}
         {visible.length ? (
           <>
             <ul className="ledger-filter-list" aria-label="Movimientos del filtro">
@@ -160,9 +173,9 @@ export default function Detalle({ state, save, anchor }) {
                 <li key={txn.id} id={`mov-${txn.id}`}>
                   <a href={`#/mes/${txn.monthId}#mov-${txn.id}`}>
                     <strong>{txn.notes || txn.name || (txn.section === "ingreso" ? "Ingreso" : "Movimiento")}</strong>
-                    <small>{[txn.monthLabel, txn.date ? fechaCorta(txn.date) : "Sin fecha", txn.method, txn.section].filter(Boolean).join(" · ")}</small>
+                    <small>{[txn.monthLabel, txn.date ? fechaCorta(txn.date) : "Sin fecha", typeof txn.method === "string" ? txn.method : null, txn.section].filter(Boolean).join(" · ")}</small>
                   </a>
-                  <span className="ledger-filter-amount">{txn.amount == null ? "Sin monto" : money(txn.amount)}</span>
+                  <span className="ledger-filter-amount">{ledgerAmountCents(txn) == null ? "Sin monto confirmado" : money(txn.amount)}</span>
                 </li>
               ))}
             </ul>

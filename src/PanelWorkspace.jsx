@@ -47,18 +47,35 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
 
   function update(transform, message) {
     // Al estirar con el dedo el panel sigue al dedo; lo demás se desliza a su lugar.
-    if (!resize.current) reacomodar();
-    setPreviousLayout(current);
+    const gesture = resize.current;
+    if (!gesture) {
+      reacomodar();
+      setPreviousLayout(current);
+    } else if (!gesture.changed) {
+      // A drag generates many pointermove updates. The complete gesture is
+      // one undoable action, not just the latest rendered intermediate size.
+      gesture.changed = true;
+      setPreviousLayout(gesture.before);
+    }
     setLayout(previous => savePanelLayout(page, specs, transform(normalizePanelLayout(specs, previous)), store));
     if (message) setAnnouncement(message);
   }
   const patch = (id, changes, message) => update(previous => patchPanelLayout(specs, previous, id, changes), message);
   const move = (id, to) => update(previous => movePanelLayout(specs, previous, id, to), `${byId.get(id)?.label} reordenado.`);
+  // Any presentation operation that hides a currently visible editor must
+  // respect its drafts; undoing a recent Add is another such operation.
+  const confirmHiding = () => !hasNavigationDrafts() ||
+    window.confirm("Hay cambios sin guardar. Quitar un panel puede cerrar el editor. ¿Continuar?");
   const hide = (id, hidden) => {
-    // Hiding may unmount an editor; never discard a real draft silently.
-    if (hidden && hasNavigationDrafts() && !window.confirm("Hay cambios sin guardar. Quitar un panel puede cerrar el editor. ¿Continuar?")) return;
+    if (hidden && !confirmHiding()) return;
     update(previous => setPanelHidden(specs, previous, id, hidden), `${byId.get(id)?.label} ${hidden ? "quitado de la vista" : "agregado"}.`);
   };
+  function undoLayout() {
+    if (!previousLayout) return;
+    if (previousLayout.some(row => row.hidden && visibleIndex.has(row.id)) && !confirmHiding()) return;
+    update(() => previousLayout, "Último cambio revertido.");
+    setPreviousLayout(null);
+  }
   const stopDrag = () => { drag.current = null; setTarget(null); };
 
   function dragIntoGap(event) {
@@ -90,6 +107,7 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
       id: item.id, x: event.clientX, y: event.clientY, span: item.span,
       height: panel.getBoundingClientRect().height, minHeight: item.minHeight,
       step: (gridBounds.width + gap) / GRID_COLUMNS,
+      before: current, changed: false,
     };
   }
 
@@ -100,7 +118,10 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
     const dy = event.clientY - active.y;
     const span = active.span + Math.round(dx / active.step);
     const minHeight = Math.abs(dy) < 20 ? active.minHeight : Math.round((active.height + dy) / 40) * 40;
-    patch(item.id, { span, minHeight });
+    const changes = { span, minHeight };
+    const normalized = patchPanelLayout(specs, current, item.id, changes).find(row => row.id === item.id);
+    if (!normalized || (normalized.span === item.span && normalized.start === item.start && normalized.minHeight === item.minHeight)) return;
+    patch(item.id, changes);
   }
 
   return (
@@ -126,7 +147,7 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
         <div className="pw-actions" role="group" aria-label="Acciones de distribución">
           <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:12,minHeight:0})),"Una columna.")}>Una columna</button>
           <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:Math.max(6,byId.get(row.id).minSpan||4),minHeight:0})),"Dos columnas donde haya espacio.")}>Dos columnas</button>
-          <button type="button" className="ghost" disabled={!previousLayout} onClick={()=>{update(()=>previousLayout,"Último cambio revertido.");setPreviousLayout(null);}}>Deshacer diseño</button>
+          <button type="button" className="ghost" disabled={!previousLayout} onClick={undoLayout}>Deshacer diseño</button>
           <button type="button" className="ghost" onClick={() => update(() => normalizePanelLayout(specs, null), "Distribución restaurada.")}>Restaurar layout</button>
         </div>
       </div>}

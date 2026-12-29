@@ -3,13 +3,19 @@
  * an additional account-switch guard. Only an explicitly absent RPC permits
  * legacy writes while the additive DB migration has not been deployed.
  */
+function isExpectedRevision(revision, expected) {
+  const n = typeof revision === "number" ? revision
+    : typeof revision === "string" && /^(?:0|[1-9][0-9]*)$/.test(revision) ? Number(revision) : NaN;
+  return Number.isSafeInteger(n) && n >= 0 && n === expected;
+}
+
 export async function commitPanelModel(supabase, ownerId, model, expectedRev, device) {
   const { data, error } = await supabase.rpc("panel_commit", {
     p_owner_id: ownerId, p_expected_rev: expectedRev, p_model: model, p_device: device,
   });
   if (!error) {
     if (typeof data?.applied !== "boolean" ||
-        (data.applied && Number(data.revision) !== expectedRev + 1)) {
+        (data.applied && !isExpectedRevision(data.revision, expectedRev + 1))) {
       throw new Error("Respuesta inválida del backend; no se confirmó el guardado.");
     }
     return data.applied;
@@ -28,7 +34,15 @@ export async function commitPanelModel(supabase, ownerId, model, expectedRev, de
     .update({ model, rev: expectedRev + 1, device })
     .eq("user_id", ownerId).eq("rev", expectedRev).select("rev");
   if (legacyError) throw legacyError;
-  return Array.isArray(legacyData) && legacyData.length > 0;
+  // Zero rows means the expected revision has already changed. Anything
+  // other than one row with exactly the new revision is an ambiguous reply,
+  // not a confirmed save and not permission to retry blindly.
+  if (Array.isArray(legacyData) && legacyData.length === 0) return false;
+  if (!Array.isArray(legacyData) || legacyData.length !== 1 ||
+      !isExpectedRevision(legacyData[0]?.rev, expectedRev + 1)) {
+    throw new Error("Respuesta inválida del backend; no se confirmó el guardado.");
+  }
+  return true;
 }
 
 /** Read-only metadata; the same identity and RLS as the regular sync. */
@@ -71,7 +85,7 @@ export async function restorePanelRevision(supabase, ownerId, expectedRev, sourc
   });
   if (error) throw error;
   if (typeof data?.applied !== "boolean" ||
-      (data.applied && Number(data.revision) !== expectedRev + 1)) {
+      (data.applied && !isExpectedRevision(data.revision, expectedRev + 1))) {
     throw new Error("Respuesta inválida al restaurar.");
   }
   return data;

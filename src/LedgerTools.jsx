@@ -39,6 +39,10 @@ export default function LedgerTools({
   const setFilter = advanced?.onFilterChange;
   const months = advanced ? ledgerMonths(advanced.state) : [];
   const methods = advanced ? ledgerMethods(advanced.txns) : [];
+  const methodSelected = filter.methodLiteral || !["all", "none"].includes(filter.method)
+    ? `method:${filter.method}` : filter.method;
+  const methodOptions = methods.includes(filter.method) || !methodSelected.startsWith("method:")
+    ? methods : [...methods, filter.method];
   const accounts = advanced?.state?.accounts?.rows || [];
 
   return (
@@ -117,12 +121,17 @@ export default function LedgerTools({
             <select
               className="edit"
               aria-label="Filtrar por método"
-              value={filter.method}
-              onChange={(event) => setFilter({ ...filter, method: event.target.value })}
+              value={methodSelected}
+              onChange={(event) => {
+                const choice = event.target.value;
+                const literal = choice.startsWith("method:");
+                const method = literal ? choice.slice(7) : choice;
+                setFilter({ ...filter, method, methodLiteral: literal && ["all", "none"].includes(method) });
+              }}
             >
               <option value="all">Todos</option>
               <option value="none">Sin método</option>
-              {methods.map((method) => <option key={method} value={method}>{method}</option>)}
+              {methodOptions.map((method) => <option key={method} value={`method:${method}`}>{methods.includes(method) ? method : `${method} (no disponible)`}</option>)}
             </select>
           </label>
           <label>

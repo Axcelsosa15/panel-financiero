@@ -1,4 +1,6 @@
 import { normalizeReviewEvents } from "../server/reconciliationReviews.js";
+import { batchTransfer, batchIdentityIndex } from "./batch.js";
+import { exactTransferCents } from "./transferEvidence.js";
 
 // Method and note are normally metadata, but both are part of review evidence.
 // Protect even stale historical pairs: restoring their evidence can change totals.
@@ -14,7 +16,7 @@ const validMethod = value => value === null || (typeof value === "string" && val
 const validExistingNote = value => value === null || (typeof value === "string" && value.length <= 6000);
 const validAddition = value => typeof value === "string" && value === value.trim() && value.length > 0 && value.length <= 500;
 export const appendNote = (previous, addition) => previous ? previous + "\n" + addition : addition;
-const allowedRow = (row, protectedIds) => row.transferGroupId == null && row.section !== "transferencia" &&
+const allowedRow = (row, protectedIds) => !batchTransfer(row) &&
   row.amount != null && !protectedIds.has(row.id);
 export const canBatchMethod = (row, protectedIds) => allowedRow(row, protectedIds) && validMethod(row.method ?? null);
 export const canBatchNote = (row, protectedIds) => allowedRow(row, protectedIds) && validExistingNote(row.notes ?? null);
@@ -41,7 +43,7 @@ export function batchCategoryContext(model) {
 }
 const blankCategory = value => value === null || value === "";
 export const canBatchCategory = (row, protectedIds, context) => allowedRow(row, protectedIds) &&
-  row.section === "variable" && typeof row.amount==="number" && Number.isFinite(row.amount) && row.amount>0 &&
+  row.section === "variable" && (exactTransferCents(row.amount)??0)>0 &&
   !row.paid && !context.linked.has(row.id) &&
   (blankCategory(row.name ?? null) || context.namesSet.has(row.name));
 
@@ -65,7 +67,7 @@ export function applyBatchMethod(model, entries, fail = message => { throw Error
       new Set(entries.map(e => e.id)).size !== entries.length)
     fail("Selección o edición no válida.");
   const protectedIds = protectedMethodIds(model.settings);
-  const lookup = new Map(model.txns.map(row => [row.id,row]));
+  const lookup = batchIdentityIndex(model.txns);
   const context = categories ? batchCategoryContext(model) : null;
   const changes = entries.map(entry => {
     const row = lookup.get(entry.id);

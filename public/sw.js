@@ -207,18 +207,26 @@ async function matchCached(request) {
 }
 
 async function responder(request) {
-  const cache = await caches.open(CACHE);
   if (request.mode === "navigate") {
     try {
       return await fetch(request);
     } catch {
-      return (await matchCached(request))
-        || (await cache.match("./index.html"))
-        || (await cache.match(new URL("./", self.registration.scope)))
-        || Response.error();
+      try {
+        const cache = await caches.open(CACHE);
+        return (await matchCached(request))
+          || (await cache.match("./index.html"))
+          || (await cache.match(new URL("./", self.registration.scope)))
+          || Response.error();
+      } catch {
+        return Response.error();
+      }
     }
   }
-  const cached = await matchCached(request);
-  if (cached) return cached;
+  // A temporary CacheStorage read failure must not block an otherwise
+  // healthy network. The network receives the exact original request.
+  try {
+    const cached = await matchCached(request);
+    if (cached) return cached;
+  } catch { /* Cache unavailable: try the original resource on the network. */ }
   return fetch(request);
 }

@@ -8,6 +8,8 @@
  * al guardar y se ignora al leer una base local rota.
  */
 
+import { AMOUNT_MAX } from "./fieldParsers.js";
+
 export const MAX_LEDGER_VIEWS = 24;
 export const LEDGER_VIEW_NAME_MAX = 40;
 export const LEDGER_VIEW_QUERY_MAX = 80;
@@ -22,14 +24,16 @@ function failDefault(message) {
 
 function asId(value) {
   if (value == null || value === "") return null;
+  if (typeof value !== "number" && (typeof value !== "string" || !/^[1-9]\d*$/.test(value))) return null;
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 function asAmount(value) {
   if (value == null || value === "") return null;
+  if (typeof value !== "number" && (typeof value !== "string" || !/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value))) return null;
   const number = Number(value);
-  if (!Number.isFinite(number) || number < 0) return null;
+  if (!Number.isFinite(number) || number < 0 || number > AMOUNT_MAX) return null;
   const cents = Math.round(number * 100);
   if (!Number.isSafeInteger(cents) || Math.abs(number * 100 - cents) > 1e-5) return null;
   return cents / 100;
@@ -50,6 +54,8 @@ function asText(value, max) {
  *   toMonthId: number | null,
  *   accountId: "all" | "none" | number,
  *   method: string,
+ *   methodLiteral?: boolean,
+ *   invalid?: boolean,
  *   minAmount: number | null,
  *   maxAmount: number | null,
  *   paid: string,
@@ -81,7 +87,8 @@ export function leerLedgerFilter(raw) {
   if (raw == null) return emptyLedgerFilter();
   if (typeof raw !== "object" || Array.isArray(raw)) return null;
   const src = /** @type {Record<string, unknown>} */ (raw);
-  const query = asText(src.query ?? "", LEDGER_VIEW_QUERY_MAX);
+  if (src.invalid || (src.methodLiteral !== undefined && typeof src.methodLiteral !== "boolean")) return null;
+  const query = typeof (src.query ?? "") === "string" ? asText(src.query ?? "", LEDGER_VIEW_QUERY_MAX) : null;
   if (query == null) return null;
   const sectionId = src.sectionId == null || src.sectionId === "" ? "all" : String(src.sectionId);
   if (!SECTIONS.has(sectionId)) return null;
@@ -105,8 +112,12 @@ export function leerLedgerFilter(raw) {
       accountId = id;
     }
   }
+  const methodLiteral = src.methodLiteral === true;
   let method = "all";
-  if (src.method != null && src.method !== "" && src.method !== "all") {
+  if (methodLiteral) {
+    if (src.method !== "all" && src.method !== "none") return null;
+    method = src.method;
+  } else if (src.method != null && src.method !== "" && src.method !== "all") {
     if (src.method === "none") method = "none";
     else {
       // El libro admite métodos de pago de cualquier longitud.
@@ -134,6 +145,7 @@ export function leerLedgerFilter(raw) {
     toMonthId,
     accountId,
     method,
+    ...(methodLiteral ? {methodLiteral:true} : {}),
     minAmount,
     maxAmount,
     paid,

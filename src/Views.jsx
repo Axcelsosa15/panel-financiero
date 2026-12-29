@@ -1,8 +1,8 @@
-import {useState} from "react";
-import {capture,restore,readViewRecovery,recoverView,discardViewRecovery,leerLedgerViews,ledgerViewAnchor,nextLedgerViewId} from "./views";
+import {useState,useRef} from "react";
+import {capture,restore,readViewRecovery,recoverView,discardViewRecovery,leerLedgerViews,leerLedgerFilter,ledgerViewAnchor,nextLedgerViewId} from "./views";
 import {useMaster} from "./master/Master.jsx";
 import {api} from "./api";
-import {normalizeLedgerFilter} from "./ledgerFilter";
+import {getHouseholdGeneration} from "./clientStore.js";
 export default function Views(){
   const {powerhouse}=useMaster();
   const scope=powerhouse?"patrimonial":"actual";
@@ -67,12 +67,35 @@ export function LedgerViews({ state, save, filter, onApply }) {
   const views = leerLedgerViews(state?.settings?.ledgerViews) || [];
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  async function persist(next) {
+  const [pending, setPending] = useState(false);
+  const saving = useRef(false);
+  async function persist(mutation) {
+    if (saving.current) return false;
+    saving.current = true;
+    const generation = api.isClientStore ? getHouseholdGeneration() : null;
+    const assertCurrent = () => {
+      if (api.isClientStore && getHouseholdGeneration() !== generation) throw new Error("El hogar cambió. Vuelve a abrir la vista.");
+    };
+    setPending(true);
     try {
-      await save(() => api.patchSettings({ ledgerViews: next.length ? next : null }));
+      // Compute each write within App's save queue against the current
+      // household, not the rendered snapshot from an earlier action.
+      await save(async () => {
+        assertCurrent();
+        const current = leerLedgerViews((await api.state()).settings?.ledgerViews) || [];
+        assertCurrent();
+        const next = mutation(current);
+        if (next === null) throw new Error("La vista cambió. Revisa las vistas e inténtalo de nuevo.");
+        return api.patchSettings({ ledgerViews: next.length ? next : null });
+      });
       setError("");
+      return true;
     } catch (err) {
       setError(err?.message || "No se pudo guardar la vista.");
+      return false;
+    } finally {
+      saving.current = false;
+      setPending(false);
     }
   }
   return (
@@ -84,20 +107,25 @@ export function LedgerViews({ state, save, filter, onApply }) {
           maxLength={40}
           placeholder="Tarjeta sin revisar"
           value={name}
+          disabled={pending}
           onChange={(event) => setName(event.target.value)}
         />
         <button
           type="button"
-          disabled={!name.trim()}
+          disabled={pending || !name.trim() || !leerLedgerFilter(filter)}
           onClick={() => {
             const trimmed = name.trim();
-            const current = normalizeLedgerFilter(filter);
+            const filterSnapshot = leerLedgerFilter(filter);
+            if (!filterSnapshot || saving.current) return;
             const existing = views.find((view) => view.name.toLowerCase() === trimmed.toLowerCase());
             if (existing && !confirm("¿Reemplazar la vista guardada?")) return;
-            const next = existing
-              ? views.map((view) => (view.id === existing.id ? { ...view, name: trimmed, filter: current } : view))
-              : [...views, { id: nextLedgerViewId(views), name: trimmed, filter: current }];
-            persist(next).then(() => setName(""));
+            persist(current => {
+              const found = current.find(view => view.name.toLowerCase() === trimmed.toLowerCase());
+              if (existing ? !found || JSON.stringify(found) !== JSON.stringify(existing) : Boolean(found)) return null;
+              return found
+                ? current.map(view => view.id === found.id ? { ...view, name: trimmed, filter: filterSnapshot } : view)
+                : [...current, { id: nextLedgerViewId(current), name: trimmed, filter: filterSnapshot }];
+            }).then(ok => { if (ok) setName(""); });
           }}
         >
           Guardar vista
@@ -113,10 +141,15 @@ export function LedgerViews({ state, save, filter, onApply }) {
               <button
                 type="button"
                 className="ghost"
+                disabled={pending}
                 aria-label={`Quitar vista ${view.name}`}
                 onClick={() => {
-                  if (!confirm(`¿Quitar ${view.name}?`)) return;
-                  persist(views.filter((row) => row.id !== view.id));
+                  if (saving.current || !confirm(`¿Quitar ${view.name}?`)) return;
+                  persist(current => {
+                    const found = current.find(row => row.id === view.id);
+                    if (found && JSON.stringify(found) !== JSON.stringify(view)) return null;
+                    return current.filter(row => row.id !== view.id);
+                  });
                 }}
               >
                 Quitar

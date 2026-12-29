@@ -78,7 +78,8 @@ function quePago(ref) {
 /** Una parte de un renglón. Lleva los centavos para sumar sin redondeos de más. */
 export function parte(label, value, signo, extra = {}) {
   const c = centsOf(value);
-  return { label, cents: c == null ? null : signo * c, monto: c == null ? null : dollars(signo * c), ...(c == null ? { ilegible: true } : {}), ...extra };
+  const signed = c == null ? null : signo * c || 0;
+  return { label, cents: signed, monto: signed == null ? null : dollars(signed), ...(c == null ? { ilegible: true } : {}), ...extra };
 }
 
 /** Un renglón con sus partes. `signo` −1 para lo que se resta. */

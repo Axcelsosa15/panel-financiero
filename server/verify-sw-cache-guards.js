@@ -41,6 +41,28 @@ for(const mode of ["reload","no-cache"]){
   assert.ok(handled,"hashed resource handled in offline reload");assert.equal(await handled,cachedResponse);
  }
 }
+// CacheStorage can become temporarily unavailable while the network is healthy.
+const healthyNetwork = new Response("network bytes", { status: 200 });
+for (const fail of ["open", "match"]) {
+  ctx.caches = {open: async () => {
+    if (fail === "open") throw Error("temporary cache open error");
+    return {match: async () => { throw Error("temporary cache read error"); }};
+  }};
+  let networkCalls = [];
+  ctx.fetch = async request => { networkCalls.push(request.url); return healthyNetwork; };
+  for (const url of [asset, scope]) {
+    const request = url === scope ? {url, mode:"navigate"} : new Request(url);
+    assert.equal(await ctx.responder(request), healthyNetwork, "healthy network survives cache " + fail);
+  }
+  assert.deepEqual(networkCalls, [asset, scope], "network receives identical requested URL");
+  networkCalls = [];
+  ctx.fetch = async request => { networkCalls.push(request.url); throw Error("network unavailable"); };
+  await assert.rejects(ctx.responder(new Request(asset)), /network unavailable/, "asset cannot fabricate success");
+  const navigation = await ctx.responder({url:scope, mode:"navigate"});
+  assert.equal(navigation.type, "error", "navigation cannot fabricate offline content");
+  assert.equal(navigation.status, 0);
+  assert.deepEqual(networkCalls, [asset, scope], "failed network tried exactly once per original URL");
+}
 // Full offline contract remains unchanged. A new build can *reuse* safe
 // hash-identical assets instead of downloading them again, including Excel.
 const viteConfig=readFileSync(new URL("../vite.config.js",import.meta.url),"utf8");

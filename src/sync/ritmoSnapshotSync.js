@@ -8,7 +8,7 @@
  * panel sigue como si nada. El snapshot es un espejo para fuera de la app;
  * jamás debe romper un guardado ni la sincronización.
  */
-import { clientApi } from "../clientStore.js";
+import { clientApi, getHouseholdGeneration } from "../clientStore.js";
 import { ritmoSnapshotDeEstado, snapshotCambioMaterial } from "../ritmoSnapshot.js";
 
 let publicando = false;
@@ -16,6 +16,12 @@ let publicando = false;
 // Sin esto, el segundo de dos gastos seguidos no llegaba al widget.
 let pendiente = null;
 let ultimoPublicado = null;
+let contexto = null;
+let generacion = 0;
+
+function vigente(turno) {
+  return turno.generacion === generacion && turno.hogar === getHouseholdGeneration();
+}
 
 /**
  * Sube el snapshot si cambió algo material y avisa a la Edge Function
@@ -25,17 +31,23 @@ let ultimoPublicado = null;
  */
 export async function publicarSnapshotRitmo(supabase, ownerId) {
   if (!supabase || !ownerId) return false;
+  // El caché y los turnos pendientes nunca pertenecen a otro usuario/proyecto.
+  if (contexto?.supabase !== supabase || contexto?.ownerId !== ownerId) {
+    olvidarSnapshotPublicado();
+    contexto = { supabase, ownerId };
+  }
+  const pedido = { supabase, ownerId, generacion, hogar: getHouseholdGeneration() };
   if (publicando) {
-    pendiente = [supabase, ownerId];
+    pendiente = pedido;
     return false;
   }
   publicando = true;
   let subio = false;
   try {
-    let turno = [supabase, ownerId];
+    let turno = pedido;
     while (turno) {
       pendiente = null;
-      subio = (await publicarUna(...turno)) || subio;
+      subio = (await publicarUna(turno)) || subio;
       turno = pendiente;
     }
   } finally {
@@ -44,9 +56,12 @@ export async function publicarSnapshotRitmo(supabase, ownerId) {
   return subio;
 }
 
-async function publicarUna(supabase, ownerId) {
+async function publicarUna(turno) {
+  const { supabase, ownerId } = turno;
   try {
+    if (!vigente(turno)) return false;
     const state = await clientApi.state();
+    if (!vigente(turno)) return false;
     const snapshot = ritmoSnapshotDeEstado(state);
     if (!snapshotCambioMaterial(ultimoPublicado, snapshot)) return false;
 
@@ -55,7 +70,7 @@ async function publicarUna(supabase, ownerId) {
       .select("snapshot")
       .eq("user_id", ownerId)
       .maybeSingle();
-    if (errorLectura) return false; // tabla sin aplicar o sin red: silencio
+    if (errorLectura || !vigente(turno)) return false; // tabla sin aplicar o sin red: silencio
     if (!snapshotCambioMaterial(fila?.snapshot, snapshot)) {
       ultimoPublicado = snapshot;
       return false;
@@ -70,7 +85,9 @@ async function publicarUna(supabase, ownerId) {
       },
       { onConflict: "user_id" },
     );
-    if (error) return false;
+    // El envío ya iniciado no se puede retirar, pero su respuesta tardía
+    // no debe contaminar el caché ni disparar una notificación de otra sesión.
+    if (error || !vigente(turno)) return false;
     ultimoPublicado = snapshot;
 
     // Evaluación de notificaciones por cruce de umbral. Sin función
@@ -90,6 +107,8 @@ async function publicarUna(supabase, ownerId) {
 
 /** Al cerrar sesión, el próximo usuario no hereda el «ya publicado». */
 export function olvidarSnapshotPublicado() {
+  generacion += 1;
+  contexto = null;
   ultimoPublicado = null;
   pendiente = null;
 }

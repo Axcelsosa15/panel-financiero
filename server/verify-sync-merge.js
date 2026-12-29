@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { mergeModels, modelCounts, sameValue } from "../src/sync/merge.js";
+import { guardarChoques, leerChoques } from "../src/sync/choques.js";
 
 const txn = (id, name, amount = 10) => ({ id, date: "2026-12-17", section: "gastos", name, amount, accountId: null });
 const base = {
@@ -203,6 +204,41 @@ const clone = (value) => structuredClone(value);
   assert.equal(removed.manualPayments.length,1);assert.equal(paid(removed),7.25);
   console.log("ok  pagos sueltos: $14.50 exactos, mismos campos y reloj, reintento, edición/borrado tras rekey");
   setIdFloor(null);
+}
+
+// Transfer legs share an amount, note and date, but their accounts are independent.
+{
+  const common = { ...clone(base), accounts: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: `Cuenta ${i + 1}` })),
+    txns: [
+      { ...txn(1, null, 20), section:"transferencia", accountId:1, transferGroupId:1, transferLeg:"out", notes:null },
+      { ...txn(2, null, 20), section:"transferencia", accountId:2, transferGroupId:1, transferLeg:"in", notes:null },
+    ] };
+  const local = clone(common), remote = clone(common);
+  local.txns[0].accountId = 3; local.txns[1].accountId = 4;
+  remote.txns[0].accountId = 5; remote.txns[1].accountId = 6;
+  local.txns.forEach(row => { row.amount = 25.01; row.notes = "nota aquí"; });
+  remote.txns.forEach(row => { row.amount = 30.02; row.notes = "nota allá"; });
+  const changes = [];
+  const merged = mergeModels(common, local, remote, changes);
+  assert.equal(changes.filter(c => c.ruta[0] === "accountId").length, 2, "la unión detectó las dos cuentas");
+  const reviewed = leerChoques(guardarChoques(merged, changes).settings);
+  assert.deepEqual(reviewed.filter(c => c.ruta[0] === "accountId").map(c => [c.fila,c.descartado]), [[1,5],[2,6]], "los dos cambios independientes de cuenta sobreviven");
+  assert.equal(reviewed.filter(c => c.ruta[0] === "amount").length, 1, "monto idéntico de ambas patas da un solo aviso");
+  assert.equal(reviewed.filter(c => c.ruta[0] === "notes").length, 1, "nota idéntica de ambas patas da un solo aviso");
+  const unequal = changes.map(c => c.fila === 2 && c.ruta[0] === "amount" ? {...c, descartado:31.03}:c);
+  assert.deepEqual(leerChoques(guardarChoques(merged, unequal).settings).filter(c => c.ruta[0] === "amount").map(c => c.descartado), [30.02,31.03], "datos contradictorios no se descartan como eco");
+  const malformed = {...merged,txns:[...merged.txns,{...merged.txns[1],id:7}]};
+  assert.equal(leerChoques(guardarChoques(malformed, changes).settings).filter(c => c.ruta[0] === "amount").length, 2, "un grupo ambiguo no autoriza compactar avisos");
+  // A typed or legacy alias is ambiguous evidence, not another valid pair.
+  for (const invalidModel of [
+    {...merged, txns:[...merged.txns,{...merged.txns[1],id:7,transferGroupId:null,transfer_group_id:"01"}]},
+    {...merged, txns:[...merged.txns,{...merged.txns[0],id:"01",transferGroupId:null,section:"variable"}]},
+    {...merged, txns:merged.txns.map((row,i)=>i===0?{...row,transfer_group_id:"1e0"}:row)},
+    {...merged, accounts:[...merged.accounts,{...merged.accounts.find(a=>a.id===merged.txns[0].accountId),id:String(merged.txns[0].accountId).padStart(2,"0")}]},
+  ]) {
+    assert.equal(leerChoques(guardarChoques(invalidModel, changes).settings).filter(c=>c.ruta[0]==="amount").length,2,"identidad ambigua no compacta avisos");
+  }
+  console.log("ok  transferencias: conflictos por lado y valores contradictorios conservados, ecos exactos compactados");
 }
 
 console.log("\nPASS sincronización");

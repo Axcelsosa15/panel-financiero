@@ -13,7 +13,8 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
 import { ledgerDayHref, shiftedLedgerDayHref, adjacentLedgerWeek } from "../ledgerDayRoute.js";
-import { asDate, weekOf } from "../../server/finance.js";
+import { asDate, weekOf, isTransfer, ledgerFlowTotals, sumCents } from "../../server/finance.js";
+import { importesPendientesHoy, importesProvisionalesHoy } from "./hoyResumen.js";
 import { SectionFilterChips, TransferRow, TxnRow } from "./MesPlan.jsx";
 import { suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
 import { mesLegible, money } from "./simpleModel.js";
@@ -28,17 +29,14 @@ import { mesLegible, money } from "./simpleModel.js";
  */
 
 const FILTERS = [{ id: "all", title: "Todo" }, ...SECTIONS, TRANSFER_SECTION];
-const SPEND_IDS = ["fijo", "variable", "deuda"];
-const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
-const isTransfer = (txn) => txn.section === "transferencia" || txn.transferGroupId != null;
-const sum = (rows) => rows.reduce((total, txn) => total + num(txn.amount), 0);
+const sum = (rows) => sumCents(rows, txn => txn.amount);
 
 function useLedger(state, items, allTxns) {
   const [query, setQuery] = useState("");
   const [sectionId, setSectionId] = useState("all");
   const [selected, setSelected] = useState(() => clearSelection());
   const [openIds, setOpenIds] = useState(() => new Set());
-  const visible = useMemo(() => filterTxns(items, { query, sectionId }), [items, query, sectionId]);
+  const visible = useMemo(() => filterTxns(items, { query }).filter(txn => sectionId === "all" || (isTransfer(txn) ? sectionId === "transferencia" : txn.section === sectionId)), [items, query, sectionId]);
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
   const selectedVisible = useMemo(() => [...selected].filter((id) => visibleIds.has(id)), [selected, visibleIds]);
   const accounts = state.accounts?.rows || [];
@@ -60,11 +58,12 @@ function useLedger(state, items, allTxns) {
 function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfers, batchKey }) {
   const { query, setQuery, sectionId, setSectionId, selected, setSelected, openIds, setOpenIds, visible, selectedVisible, accounts, guard, filtering } = ledgerState;
   const methods = (state.categories || []).filter((category) => category.group === "metodo").map((category) => category.name);
-  const canMarkPaid = selectedVisible.some((id) => items.find((row) => row.id === id)?.section === "fijo");
   const toggle = (id) => setSelected((prev) => toggleId(prev, id));
   const toggleOpen = (id) => setOpenIds((prev) => toggleId(prev, id));
   const filters = showTransfers ? FILTERS : FILTERS.filter((item) => item.id !== "transferencia");
   const flow = visible.filter((txn) => !isTransfer(txn));
+  const payableIds = flow.filter(txn => selected.has(txn.id) && txn.section === "fijo").map(txn => txn.id);
+  const canMarkPaid = payableIds.length > 0;
   const transfers = showTransfers ? visible.filter(isTransfer) : [];
 
   async function bulkDelete() {
@@ -81,9 +80,8 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
   }
 
   async function bulkMarkPaid() {
-    const ids = selectedVisible.filter((id) => items.find((row) => row.id === id)?.section === "fijo");
-    if (!ids.length) return;
-    await save(async () => { for (const id of ids) await api.patchTxn(id, { paid: true }); });
+    if (!payableIds.length) return;
+    await save(async () => { for (const id of payableIds) await api.patchTxn(id, { paid: true }); });
     setSelected(clearSelection());
   }
 
@@ -263,12 +261,14 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
   );
 }
 
-function Totals({ label, eyebrow, flow, ingreso, gasto, ahorro, extra }) {
+function Totals({ label, eyebrow, flow, ingreso, gasto, ahorro, extra, items }) {
+  const pendientes = importesPendientesHoy(items);
+  const provisionales = importesProvisionalesHoy(items);
   return (
     <section className={`s-hero s-mes-hero${flow < 0 ? " is-over" : ""}`} aria-label={label}>
       <div className="s-mes-hero-top">
         <div>
-          <p className="s-eyebrow">{eyebrow}</p>
+          <p className="s-eyebrow">{pendientes || provisionales ? eyebrow.replace(/ · (va bien|en alerta)$/, "") + " · provisional" : eyebrow}</p>
           <p className="s-hero-number">{money(flow)}</p>
           <p className="s-hero-foot">Entra {money(ingreso)} · sale {money(gasto)}</p>
         </div>
@@ -279,6 +279,10 @@ function Totals({ label, eyebrow, flow, ingreso, gasto, ahorro, extra }) {
         <li className="is-variable"><span>Gastos</span><strong>{money(gasto)}</strong></li>
         <li className="is-ahorro"><span>Ahorro</span><strong>{money(ahorro)}</strong></li>
       </ul>
+      {pendientes || provisionales ? <p className="s-hint">{[
+        pendientes ? (pendientes === 1 ? "1 importe no numérico o sin monto no incluido" : `${pendientes} importes no numéricos o sin monto no incluidos`) : "",
+        provisionales ? (provisionales === 1 ? "1 importe legado requiere revisión" : `${provisionales} importes legados requieren revisión`) : "",
+      ].filter(Boolean).join(" · ")}.</p> : null}
     </section>
   );
 }
@@ -317,7 +321,7 @@ export function SemanaPlan({ state, save, route }) {
 
   const todayWeek = weekOf(asDate(state.today), current.year, current.month);
   const flowItems = items.filter((txn) => !isTransfer(txn));
-  const gasto = SPEND_IDS.reduce((total, id) => total + num(week[id]), 0);
+  const gasto = week.spent;
   const prev = adjacentLedgerWeek(all, current, week, -1, "#/plan/mes");
   const next = adjacentLedgerWeek(all, current, week, 1, "#/plan/mes");
   const todayHref = ledgerDayHref(all, current, state.today, "#/plan/mes");
@@ -356,6 +360,7 @@ export function SemanaPlan({ state, save, route }) {
       </nav>
 
       <Totals
+        items={flowItems}
         label="Totales de la semana"
         eyebrow={`Sobrante de la semana · ${week.flow >= 0 ? "va bien" : "en alerta"}`}
         flow={week.flow}
@@ -426,9 +431,7 @@ export function DiaPlan({ state, save, route }) {
   const weekNum = parsed ? weekOf(parsed, current.year, current.month) : 0;
   const outside = !weekNum;
   const effectiveWeek = weekNum || 1;
-  const ingreso = sum(items.filter((txn) => txn.section === "ingreso"));
-  const gasto = sum(items.filter((txn) => SPEND_IDS.includes(txn.section)));
-  const ahorro = sum(items.filter((txn) => txn.section === "ahorro"));
+  const { ingreso, spent: gasto, ahorro, flow } = ledgerFlowTotals(items);
   const hrefFor = date => ledgerDayHref(all,current,date,"#/plan/mes");
   const prevHref = shiftedLedgerDayHref(all,current,day,-1,"#/plan/mes");
   const nextHref = shiftedLedgerDayHref(all,current,day,1,"#/plan/mes");
@@ -464,9 +467,10 @@ export function DiaPlan({ state, save, route }) {
 
       {dayProblem ? <p className="s-problem" role="alert">{dayProblem}</p> : null}
       <Totals
+        items={items}
         label="Totales del día"
         eyebrow={day === state.today ? "Neto de hoy" : "Neto del día"}
-        flow={ingreso - gasto - ahorro}
+        flow={flow}
         ingreso={ingreso}
         gasto={gasto}
         ahorro={ahorro}

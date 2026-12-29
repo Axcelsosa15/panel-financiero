@@ -64,10 +64,13 @@ function ConfirmarFijo({ item, inicial, accounts, ocupado, onConfirmar, onCancel
   );
 }
 
-const TONO = { vencido: "is-bad", hoy: "is-warn", parcial: "is-warn", pendiente: "", pagado: "is-good" };
+const TONO = { vencido: "is-bad", revisar:"is-warn", programado:"is-warn", hoy: "is-warn", parcial: "is-warn", pendiente: "", pagado: "is-good" };
 
 function cuando(item) {
-  if (item.estado === "pagado") return "Ya está anotado";
+  if (item.estado === "pagado") return item.adelantoPrimerCiclo ? "Próximo ciclo pagado por adelantado" : "Ya está anotado";
+  if (item.estado === "revisar") return "Revisa el importe o movimiento antes de repetir el pago";
+  if (item.estado === "programado") return `Previsto ${money(item.programado,{cents:true})} · aún no confirmado`;
+  if (item.requiereDetalle) return "Revisa la cuota en Próximos: el pago podría asignarse a otro vencimiento";
   if (item.dias == null) return "";
   if (item.dias === 0) return "Vence hoy";
   if (item.dias < 0) return `Venció hace ${-item.dias} ${-item.dias === 1 ? "día" : "días"}`;
@@ -122,19 +125,19 @@ export default function PagosFijos({ state, save }) {
       {data.items.length ? (
       <div className="s-stats">
         <div className="s-stat">
-          <span>Este mes</span>
+          <span>{data.primerosAdelantos ? "Ciclos mostrados" : data.porConfirmar ? "Este mes · conocido" : "Este mes"}</span>
           <strong>{money(data.total)}</strong>
           <small>{data.items.length} {data.items.length === 1 ? "pago" : "pagos"}</small>
         </div>
         <div className="s-stat">
-          <span>Ya pagado</span>
+          <span>{data.porConfirmar ? "Ya pagado · conocido" : "Ya pagado"}</span>
           <strong>{money(data.pagado)}</strong>
           <small>{data.items.filter((item) => item.estado === "pagado").length} completos</small>
         </div>
         <div className={data.vencidos ? "s-stat is-warn" : "s-stat"}>
-          <span>Falta</span>
+          <span>{data.porConfirmar ? "Falta según registro" : "Falta"}</span>
           <strong>{money(data.falta)}</strong>
-          <small>{data.vencidos ? `${data.vencidos} ${data.vencidos === 1 ? "vencido" : "vencidos"}` : data.hoyCount ? `${data.hoyCount} vence hoy` : "Nada vencido"}</small>
+          <small>{data.porConfirmar ? `${data.porConfirmar} por confirmar` : data.programados ? `${data.programados} previstos` : data.vencidos ? `${data.vencidos} ${data.vencidos === 1 ? "vencido" : "vencidos"}` : data.hoyCount ? `${data.hoyCount} vence hoy` : "Nada vencido"}</small>
         </div>
       </div>
       ) : null}
@@ -156,17 +159,17 @@ export default function PagosFijos({ state, save }) {
                     <small>{item.tipo === "deuda" ? "Deuda" : "Fijo"} · {cuando(item)}{item.estado === "parcial" ? ` · faltan ${money(item.falta)}` : ""}</small>
                   </span>
                   <span className={`s-pill ${TONO[item.estado]}`}>{ESTADO_LABEL[item.estado]}</span>
-                  <span className="s-amount-out">{money(item.monto)}</span>
-                  {item.estado !== "pagado" ? (
+                  <span className="s-amount-out">{item.montoIncierto ? "—" : money(item.monto)}</span>
+                  {!["pagado","revisar","programado"].includes(item.estado) ? (
                     <span className="s-pf-action">
-                      {debt ? <PagarButton debt={debt} state={state} save={save} /> : item.tipo === "fijo" && item.falta > 0 ? (
+                      {debt ? <PagarButton debt={debt} state={state} save={save} /> : item.tipo === "fijo" && item.falta > 0 && !item.requiereDetalle ? (
                         <BotonAccion id={`s-pf-pagar-${item.id}`} aria-expanded={accounts.length ? confirmando === item.key : undefined} className="s-ghost s-pf-pay" ocupado={busy === item.key && confirmando !== item.key} textoOcupado="Anotando…" disabled={busy != null} onClick={() => { if (accounts.length) setConfirmando(confirmando === item.key ? null : item.key); else pagarFijo(item); }} aria-label={`Marcar pagado ${item.nombre} por ${money(item.falta)}`}>
                           Marcar pagado
                         </BotonAccion>
                       ) : null}
                     </span>
                   ) : null}
-                  {confirmando === item.key && item.estado !== "pagado" ? (
+                  {confirmando === item.key && !item.requiereDetalle && !["pagado","revisar","programado"].includes(item.estado) ? (
                     <ConfirmarFijo
                       item={item}
                       inicial={pagoFijoTxn(item, data.today, state)?.account?.accountId ?? ""}

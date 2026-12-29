@@ -99,6 +99,23 @@ check("filter totals do not mutate", JSON.stringify(ledgerRows), snapshot);
 
 check("incomplete amount keeps other filters", normalizeLedgerFilter({ query: "cafe", minAmount: "1." }).query, "cafe");
 
+// Incomplete amounts never become confirmed zero or a rounded/negative value.
+const uncertainRows = [
+  ...ledgerRows,
+  ...[null, "12.34", .005, -2, 100_000_001].map((amount, i) => ({ ...ledgerRows[3], id: 10 + i, amount })),
+  { ...ledgerRows[3], id: 15, amount: 20, accountId: "03" },
+  { ...ledgerRows[3], id: 16, amount: 2, transfer_group_id: 8 },
+];
+check("monto acotado excluye provisional", filterTxns(uncertainRows,{ accountId:3, minAmount:0, maxAmount:50 },{months}).map(r=>r.id), [4,16]);
+check("totales sin importes provisionales ni transferencia legada", ledgerFilterTotals(uncertainRows), {count:11,income:1000,outflow:470.2,net:529.8,unknown:5});
+check("cuenta alias no se vuelve canónica", filterTxns(uncertainRows,{accountId:3},{months}).map(r=>r.id),[4,10,11,12,13,14,16]);
+check("método inválido no amplía el recorte", filterTxns(ledgerRows,{accountId:3,sectionId:"variable",method:["Tarjeta"]},{months}).length,0);
+check("monto inválido no amplía el recorte", filterTxns(ledgerRows,{accountId:3,sectionId:"variable",minAmount:"1e1"},{months}).length,0);
+const methodRows=[{...ledgerRows[3],id:20,method:"all"},{...ledgerRows[3],id:21,method:"none"},{...ledgerRows[3],id:22,method:null},{...ledgerRows[3],id:23,method:{label:"Tarjeta"}}];
+check("método literal all no abre todas", filterTxns(methodRows,{method:"all",methodLiteral:true},{months}).map(r=>r.id),[20]);
+check("método literal none no equivale a vacío", filterTxns(methodRows,{method:"none",methodLiteral:true},{months}).map(r=>r.id),[21]);
+check("sin método no incluye un valor roto", filterTxns(methodRows,{method:"none"},{months}).map(r=>r.id),[22]);
+
 let selected = clearSelection();
 check("clear empty", selected.size, 0);
 selected = toggleId(selected, 2);

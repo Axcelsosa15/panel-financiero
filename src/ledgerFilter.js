@@ -1,6 +1,8 @@
 /** Client-only Mes / Semana / Día txn filter helpers. */
 
 import { exactTransferCents } from "./transferEvidence.js";
+import { AMOUNT_MAX } from "../server/fieldParsers.js";
+import { isTransfer, FLOW_SECTIONS } from "../server/ledgerRules.js";
 import { emptyLedgerFilter, leerLedgerFilter } from "../server/ledgerViewsSettings.js";
 
 export { emptyLedgerFilter };
@@ -18,7 +20,7 @@ export function txnMatchesQuery(txn, query) {
 export function txnMatchesSection(txn, sectionId) {
   if (!sectionId || sectionId === "all") return true;
   if (sectionId === "transferencia") {
-    return txn.section === "transferencia" || txn.transferGroupId != null;
+    return isTransfer(txn) || txn.transferLeg != null || txn.transfer_leg != null;
   }
   return txn.section === sectionId;
 }
@@ -47,19 +49,26 @@ function inMonthRange(txn, filter, ranks) {
 function matchesAccount(txn, accountId) {
   if (accountId == null || accountId === "all") return true;
   if (accountId === "none") return txn.accountId == null;
-  return Number(txn.accountId) === Number(accountId);
+  return txn.accountId === accountId;
 }
 
-function matchesMethod(txn, method) {
-  if (method == null || method === "all") return true;
-  const value = String(txn.method || "").trim();
-  if (method === "none") return !value;
+function matchesMethod(txn, method, literal) {
+  if (method == null || (method === "all" && !literal)) return true;
+  if (txn.method != null && typeof txn.method !== "string") return false;
+  const value = (txn.method ?? "").trim();
+  if (method === "none" && !literal) return !value;
   return value.toLowerCase() === String(method).trim().toLowerCase();
+}
+
+/** An unconfirmed legacy amount is never filtered or tallied as a cent value. */
+export function ledgerAmountCents(txn) {
+  const cents = exactTransferCents(txn.amount);
+  return cents != null && cents >= 0 && cents <= AMOUNT_MAX * 100 ? cents : null;
 }
 
 function matchesAmount(txn, minAmount, maxAmount) {
   if (minAmount == null && maxAmount == null) return true;
-  const cents = exactTransferCents(txn.amount);
+  const cents = ledgerAmountCents(txn);
   if (cents == null) return false;
   const abs = Math.abs(cents);
   if (minAmount != null && abs < Math.round(minAmount * 100)) return false;
@@ -84,31 +93,19 @@ export function normalizeLedgerFilter(raw) {
   if (parsed) return parsed;
   const empty = emptyLedgerFilter();
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return empty;
-  // Mientras se escribe un monto o una búsqueda larga, no se tira el resto del filtro.
-  const looseAmount = (value) => {
-    if (value == null || value === "") return null;
-    const number = Number(value);
-    return Number.isFinite(number) && number >= 0 ? number : null;
-  };
-  const retry = leerLedgerFilter({
-    ...empty,
-    ...raw,
-    query: String(raw.query ?? "").slice(0, 80),
-    minAmount: null,
-    maxAmount: null,
-  }) || empty;
-  return {
-    ...retry,
-    query: String(raw.query ?? retry.query ?? ""),
-    minAmount: looseAmount(raw.minAmount),
-    maxAmount: looseAmount(raw.maxAmount),
-  };
+  // Una búsqueda de más de 80 caracteres puede usarse en directo, pero
+  // no se guarda truncada. Un filtro inválido no amplía el resultado.
+  if (typeof raw.query === "string") {
+    const retry = leerLedgerFilter({ ...raw, query: raw.query.slice(0,80) });
+    if (retry) return { ...retry, query: raw.query };
+  }
+  return { ...empty, ...raw, query: typeof raw.query === "string" ? raw.query : "", invalid: true };
 }
 
 export function ledgerFilterIsActive(filter) {
   const current = normalizeLedgerFilter(filter);
   const empty = emptyLedgerFilter();
-  return Object.keys(empty).some((key) => current[key] !== empty[key]);
+  return Boolean(current.invalid || current.methodLiteral || Object.keys(empty).some((key) => current[key] !== empty[key]));
 }
 
 /**
@@ -117,12 +114,12 @@ export function ledgerFilterIsActive(filter) {
  */
 export function txnMatchesFilter(txn, filter = {}, context = {}) {
   const current = normalizeLedgerFilter(filter);
-  if (!txnMatchesSection(txn, current.sectionId)) return false;
+  if (current.invalid || !txnMatchesSection(txn, current.sectionId)) return false;
   if (!txnMatchesQuery(txn, current.query)) return false;
   const ranks = context.monthRanks || monthRank(context.months);
   if (!inMonthRange(txn, current, ranks)) return false;
   if (!matchesAccount(txn, current.accountId)) return false;
-  if (!matchesMethod(txn, current.method)) return false;
+  if (!matchesMethod(txn, current.method, current.methodLiteral)) return false;
   if (!matchesAmount(txn, current.minAmount, current.maxAmount)) return false;
   if (!matchesPaid(txn, current.paid)) return false;
   if (!matchesAvisos(txn, current.avisos, context.avisoIds)) return false;
@@ -144,12 +141,13 @@ export function ledgerFilterTotals(txns) {
   let unknown = 0;
   for (const txn of txns || []) {
     count += 1;
-    const cents = exactTransferCents(txn.amount);
+    const cents = ledgerAmountCents(txn);
     if (cents == null) {
       unknown += 1;
       continue;
     }
-    if (txn.section === "transferencia" || txn.transferGroupId != null) continue;
+    if (isTransfer(txn) || txn.transferLeg != null || txn.transfer_leg != null) continue;
+    if (!FLOW_SECTIONS.has(txn.section)) { unknown += 1; continue; }
     if (txn.section === "ingreso") income += cents;
     else outflow += cents;
   }
@@ -180,7 +178,7 @@ export function ledgerTxnRows(state) {
 export function ledgerMethods(txns) {
   const names = new Set();
   for (const txn of txns || []) {
-    const method = String(txn.method || "").trim();
+    const method = typeof txn.method === "string" ? txn.method.trim() : "";
     if (method) names.add(method);
   }
   return [...names].sort((a, b) => a.localeCompare(b, "es"));

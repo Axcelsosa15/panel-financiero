@@ -64,4 +64,115 @@ try{
   console.log("PASS bank trace",width,daily,glass,geometry);
   await cx.close();
  }
+ // Account-level confidence must remain provisional even when the
+ // recorded arithmetic matches. Another account with clean evidence is not
+ // downgraded just because it shares the same institution.
+ for(const width of [320,390,430]){
+  const fixture=structuredClone(m);fixture.accounts=fixture.accounts.slice(0,2);
+  fixture.txns=[t(1,"variable",.01,1,{date:null})];
+  fixture.settings.bankDirectory={version:1,institutions:[{id:"inst-a",name:"Banco QA"}],assignments:[{accountId:1,institutionId:"inst-a"},{accountId:2,institutionId:"inst-a"}],cards:[]};
+  const cx=await b.newContext({viewport:{width,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+  await p.addInitScript(({key,fixture})=>{localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));},{key,fixture});
+  await p.goto(root+"#/patrimonio/mapa-bancario");const page=p.locator(".s-mapa-bancario");await page.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  const bank=page.getByRole("region",{name:"Banco QA",exact:true});await bank.locator(".mb-group-toggle").click();
+  const affected=bank.locator(".mb-account").filter({hasText:"Cuenta corriente principal"}),clean=bank.locator(".mb-account").filter({hasText:"Ahorro de emergencia"});
+  assert.match(await affected.locator(".mb-account-balance").innerText(),/\$99\.99[\s\S]*Provisional/);
+  assert.equal(await clean.locator(".mb-account-balance").getByText(/Provisional/).count(),0);
+  await affected.getByRole("button",{name:/Ver origen del saldo/}).click();
+  const trace=affected.locator(".mb-balance-trace");
+  assert.match(await trace.innerText(),/Saldo calculado desde el libro[\s\S]*\$99\.99[\s\S]*Provisional/);
+  assert.equal(await trace.getByText(/Los importes coinciden/).count(),0);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await cx.close();console.log("PASS undated cent balance remains provisional by account",width);
+ }
+ // A third snake_case leg must invalidate the apparent $7.25 route, never
+ // hide an original balance record or downgrade an unrelated 1¢ transfer.
+ for(const width of [320,390,430]){
+  const fixture=structuredClone(m);fixture.accounts=[1,2,3,4].map(id=>({id,name:"Banco grupo QA "+id,kind:"banco",openingBalance:100,sortOrder:id}));
+  fixture.settings.bankDirectory={version:1,institutions:[{id:"inst-a",name:"Banco QA"}],assignments:fixture.accounts.map(a=>({accountId:a.id,institutionId:"inst-a"})),cards:[]};
+  fixture.txns=[t(101,"transferencia",7.25,1,{transferGroupId:1,transferLeg:"out"}),t(102,"transferencia",7.25,2,{transferGroupId:1,transferLeg:"in"}),t(103,"transferencia",0.01,1,{transfer_group_id:width===320?1:width===390?"01":"1e0",transferLeg:"out"}),t(201,"transferencia",0.01,3,{transferGroupId:2,transferLeg:"out"}),t(202,"transferencia",0.01,4,{transferGroupId:2,transferLeg:"in"})];
+  const cx=await b.newContext({viewport:{width,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+   await p.addInitScript(({key,fixture,width})=>{localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"actual":"v3",full:"patrimonial"}));},{key,fixture,width});
+   await p.goto(root+"#/patrimonio/mapa-bancario");const page=p.locator(".s-mapa-bancario");await page.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const bank=page.getByRole("region",{name:"Banco QA",exact:true});await bank.locator(".mb-group-toggle").click();
+   for(const [id,amount,ids] of [[1,"$92.74",[101,103]],[2,"$107.25",[102]]]){
+    const affected=bank.locator(".mb-account").filter({hasText:"Banco grupo QA "+id});
+    assert.match(await affected.locator(".mb-account-balance").innerText(),new RegExp(amount.replace("$","\\$").replace(".","\\.")+".*Provisional","s"));
+    await affected.getByRole("button",{name:/Ver origen del saldo/}).click();const trace=affected.locator(".mb-balance-trace");assert.match(await trace.innerText(),/Provisional/);assert.equal(await trace.getByText(/Los importes coinciden/).count(),0);
+    await trace.getByRole("button",{name:/Ver registros que afectan el saldo/}).click();assert.equal(await trace.locator(".mb-movements li").count(),ids.length);
+    for(const row of ids){const item=trace.locator(".mb-movements li").filter({hasText:"Registro QA "+row});assert.match(await item.innerText(),/transferencia por revisar/);assert.equal(await item.getByRole("link",{name:new RegExp("Abrir registro "+row+" →$")}).getAttribute("href"),"#/plan/mes/1#mov-"+row);assert.equal(await item.locator(".mb-counterpart").count(),0);}
+   }
+   for(const id of [3,4]){const clean=bank.locator(".mb-account").filter({hasText:"Banco grupo QA "+id});assert.equal(await clean.locator(".mb-account-balance").getByText(/Provisional/).count(),0);}
+   await page.getByRole("button",{name:"Por cuenta",exact:true}).click();const edges=page.locator(".mb-edges").first();assert.equal(await edges.locator(":scope > li").count(),1);assert.match(await edges.innerText(),/Banco grupo QA 3[\s\S]*Banco grupo QA 4[\s\S]*\$0\.01/);assert.doesNotMatch(await edges.innerText(),/\$7\.25/);
+   await edges.getByRole("button",{name:/Ver transferencias de esta ruta/i}).click();const edge=edges.locator(".mb-edge-trace");assert.match(await edge.innerText(),/Transferencia verificada/);const hrefs=await edge.locator("a[href*='#mov-']").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href")).sort());assert.deepEqual(hrefs,["#/plan/mes/1#mov-201","#/plan/mes/1#mov-202"]);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+   console.log("PASS legacy alias: 3 ambiguous legs preserved, independent 1¢ route only",width);
+  }finally{await cx.close();}
+ }
+ // Duplicate immutable identity stays visible solely as recorded evidence,
+ // never a verified flow or an ambiguous direct edit link.
+ for(const width of [320,390,430]){
+  const fixture=structuredClone(m), repeated="a".repeat(32),independent=["b".repeat(32),"c".repeat(32)];
+  fixture.accounts=[{id:1,name:"Cuenta provisional QA",kind:"banco",openingBalance:100,sortOrder:1},{id:2,name:"Cuenta confirmada QA",kind:"banco",openingBalance:100,sortOrder:2}];
+  fixture.settings.bankDirectory={version:1,institutions:[{id:"inst-a",name:"Banco QA"}],assignments:fixture.accounts.map(a=>({accountId:a.id,institutionId:"inst-a"})),cards:[]};
+  fixture.txns=[t(101,"variable",7.25,1,{creationId:repeated}),t(102,"variable",7.25,1,{creationId:repeated}),t(201,"variable",0.01,2,{creationId:independent[0]}),t(202,"variable",0.01,2,{creationId:independent[1]})];
+  const cx=await b.newContext({viewport:{width,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+   await p.addInitScript(({key,fixture,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"actual":"v3",full:"patrimonial"}));}},{key,fixture,width});
+   await p.goto(root+"#/patrimonio/mapa-bancario");const page=p.locator(".s-mapa-bancario");await page.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const bank=page.getByRole("region",{name:"Banco QA",exact:true});await bank.locator(".mb-group-toggle").click();
+   const affected=bank.locator(".mb-account").filter({hasText:"Cuenta provisional QA"}),clean=bank.locator(".mb-account").filter({hasText:"Cuenta confirmada QA"});
+   assert.match(await affected.locator(".mb-account-balance").innerText(),/\$85\.50[\s\S]*Provisional/);assert.match(await clean.locator(".mb-account-balance").innerText(),/\$99\.98/);assert.doesNotMatch(await clean.locator(".mb-account-balance").innerText(),/Provisional/);
+   await affected.getByRole("button",{name:/Ver origen del saldo/}).click();const trace=affected.locator(".mb-balance-trace");assert.match(await trace.innerText(),/Saldo calculado desde el libro[\s\S]*\$85\.50[\s\S]*Provisional/);assert.equal(await trace.getByText(/Los importes coinciden/).count(),0);
+   await trace.getByRole("button",{name:/Ver registros que afectan el saldo/}).click();assert.equal(await trace.locator(".mb-movements li").count(),2);
+   for(const id of [101,102]){const item=trace.locator(".mb-movements li").filter({hasText:"Registro QA "+id});assert.match(await item.innerText(),/Registro sin enlace disponible/);assert.equal(await item.locator("a").count(),0);}
+   if(evidence&&width===390)await affected.screenshot({path:`${evidence}/creation-identity-provisional-390.png`});
+   const flow=clean.locator(".mb-flow-disclosure");await flow.getByRole("button",{name:/Desglose del periodo/}).click();await flow.getByRole("button",{name:/Ver movimientos de salidas externas.*realizados/i}).click();const verified=flow.locator(".mb-trace");assert.equal(await verified.locator(".mb-movements li").count(),2);
+   for(const id of [201,202]){const item=verified.locator(".mb-movements li").filter({hasText:"Registro QA "+id});assert.match(await item.innerText(),/\$0\.01/);assert.equal(await item.locator("a").getAttribute("href"),"#/plan/mes/1#mov-"+id);}
+   assert.doesNotMatch(await page.innerText(),/[a-f0-9]{32}/);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await p.goto(root+"#/patrimonio");const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();assert.match(await detail.locator(".aw-detail-summaries").innerText(),/Salidas[\s\S]*\$0\.02/);assert.match(await detail.innerText(),/Lectura provisional/);
+   await detail.getByRole("button",{name:"Ver 1 más",exact:true}).click();
+   for(const id of [101,102]){const item=detail.locator(".aw-detail-list li").filter({hasText:"Registro QA "+id});assert.match(await item.innerText(),/Por confirmar/);assert.ok(["#/detalle","#/plan/movimientos"].includes(await item.locator("a").getAttribute("href")));}
+   for(const id of [201,202]){const item=detail.locator(".aw-detail-list li").filter({hasText:"Registro QA "+id});assert.match(await item.innerText(),/\$0\.01/);assert.ok(["#/mes/1#mov-"+id,"#/plan/mes/1#mov-"+id].includes(await item.locator("a").getAttribute("href")));}
+   assert.doesNotMatch(await detail.innerText(),/[a-f0-9]{32}/);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+   console.log("PASS immutable creation identity provisional $85.50, independent 2¢, ambiguous links withheld",width);
+  }finally{await cx.close();}
+ }
+ // Ambiguous account identity cannot save a bank or card alias to a
+ // different row, while a valid independent account remains editable.
+ for(const width of [320,390,430]){
+  const fixture=structuredClone(m);fixture.accounts=[{id:1,name:"Banco identidad QA",kind:"banco",openingBalance:100,sortOrder:1},{id:"01",name:"Banco alias QA",kind:"banco",openingBalance:10,sortOrder:2},{id:2,name:"Banco independiente QA",kind:"banco",openingBalance:25,sortOrder:3}];fixture.txns=[];
+  fixture.settings.bankDirectory={version:1,institutions:[{id:"inst-a",name:"Banco de prueba"}],assignments:[{accountId:1,institutionId:"inst-a"},{accountId:2,institutionId:"inst-a"}],cards:[]};
+  const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);
+   await p.addInitScript(({key,fixture})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));}},{key,fixture});
+   await p.goto(root+"#/mapa-bancario");await p.getByRole("button",{name:"Expandir todos",exact:true}).click();
+   const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   for(const name of ["Banco identidad QA","Banco alias QA"]){
+    const account=p.locator(".mb-account").filter({has:p.getByRole("heading",{name,exact:true})});await account.waitFor();
+    assert.match(await account.innerText(),/Identidad de cuenta por confirmar/);
+    assert.equal(await account.getByRole("button",{name:"Agregar tarjeta a "+name,exact:true}).isEnabled(),false);
+    assert.equal(await account.getByRole("button",{name:"Cambiar institución de "+name,exact:true}).isEnabled(),false);
+   }
+   const independent=p.locator(".mb-account").filter({has:p.getByRole("heading",{name:"Banco independiente QA",exact:true})});
+   assert.equal(await independent.getByRole("button",{name:"Agregar tarjeta a Banco independiente QA",exact:true}).isEnabled(),true);
+   assert.equal(await independent.getByRole("button",{name:"Cambiar institución de Banco independiente QA",exact:true}).isEnabled(),true);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await p.goto(root+"#/cuentas");const tree=p.locator(".ec-tree");await tree.waitFor();
+   const group=tree.getByText("Banco de prueba",{exact:true}).first();if(!await tree.getByLabel("Banco de Banco independiente QA").isVisible())await group.click();
+   for(const name of ["Banco identidad QA","Banco alias QA"]){const select=tree.getByLabel("Banco de "+name,{exact:true});await select.waitFor({state:"attached"});assert.equal(await select.isEnabled(),false);}
+   assert.equal(await tree.getByLabel("Banco de Banco independiente QA",{exact:true}).isEnabled(),true);
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS bank directory ambiguous account association and valid independent account",width);
+  }finally{await cx.close();}
+ }
 }finally{await b.close();}

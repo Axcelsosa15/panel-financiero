@@ -7,8 +7,10 @@
  */
 
 import { isTransfer } from "../../server/ledgerRules.js";
-import { sumCents } from "../../server/financePrimitives.js";
+import { sumCents, centsOf, num as montoRegistro } from "../../server/financePrimitives.js";
 import { validDate } from "../financialMap.js";
+import { exactTransferCents } from "../transferEvidence.js";
+import { budgetLineEvidence } from "../presupuestoStats.js";
 
 const SPENDING = ["fijo", "variable", "ahorro", "deuda"];
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -44,7 +46,8 @@ export function longDate(iso) {
 
 /** «17 dic» */
 export function shortDate(iso) {
-  if (!iso) return "Sin fecha";
+  if (iso == null || iso === "") return "Sin fecha";
+  if (!validDate(iso)) return "Fecha inválida";
   const date = parseIso(iso);
   return `${date.getDate()} ${MONTHS[date.getMonth()].slice(0, 3)}`;
 }
@@ -78,7 +81,7 @@ export function simpleSummary(state) {
     budget,
     spent,
     left,
-    usedPct: budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0,
+    usedPct: budget > 0 ? Math.round((spent / budget) * 100) : null,
     over: left < 0,
     income: ledger ? num(ledger.ingreso) : 0,
   };
@@ -126,7 +129,7 @@ export function categoriasFrecuentes(state, opciones, cuantas = 4) {
   for (const row of state?.ledger || []) {
     if (!planIds.has(row.month.id)) continue;
     for (const txn of realTxns(row.transactions)) {
-      if (!txn.name || !txn.date || txn.date > state.today || parseIso(txn.date) < desde) continue;
+      if (!txn.name || !validDate(txn.date) || txn.date > state.today || parseIso(txn.date) < desde) continue;
       const clave = `${txn.section}:${txn.name}`;
       veces.set(clave, (veces.get(clave) || 0) + 1);
     }
@@ -152,10 +155,11 @@ export function plantillasFrecuentes(state, opciones, cuantas = 3) {
   for (const row of state?.ledger || []) {
     if (!planIds.has(row.month.id)) continue;
     for (const txn of realTxns(row.transactions)) {
-      if (!txn.name || !txn.date || txn.date > state.today || parseIso(txn.date) < desde) continue;
+      if (!txn.name || !validDate(txn.date) || txn.date > state.today || parseIso(txn.date) < desde) continue;
       const category = porClave.get(`${txn.section}:${txn.name}`);
-      const amount = Math.round(num(txn.amount) * 100) / 100;
-      if (!category || !(amount > 0)) continue;
+      const exact = exactTransferCents(txn.amount);
+      if (!category || exact == null || exact <= 0) continue;
+      const amount = exact / 100;
       const notes = String(txn.notes || "").trim();
       const clave = `${txn.section}:${txn.name}:${amount}:${notes.toLowerCase()}`;
       const previa = vistas.get(clave);
@@ -182,12 +186,16 @@ export function plantillasFrecuentes(state, opciones, cuantas = 3) {
 export function categoryBars(state, scope = "monthly") {
   const groups = ["variable", "fijo"];
   const bars = [];
+  const identityUncertain = budgetLineEvidence(state);
   for (const group of groups) {
     for (const line of state?.budget?.[group]?.lines || []) {
       const week = line.week == null || line.week === "" ? null : Number(line.week);
       if ((scope === "monthly" && week != null) || (scope === "weekly" && week == null)) continue;
-      const limit = num(line.monthlyAmount);
-      const spent = num(line.spent);
+      const limit = centsOf(montoRegistro(line.monthlyAmount)) / 100;
+      const spent = centsOf(montoRegistro(line.spent)) / 100;
+      const identityProvisional = identityUncertain(line);
+      const provisional = identityProvisional || (line.monthlyAmount != null && line.monthlyAmount !== "" &&
+        (exactTransferCents(line.monthlyAmount) == null || line.monthlyAmount < 0));
       bars.push({
         id: line.id,
         group,
@@ -195,9 +203,11 @@ export function categoryBars(state, scope = "monthly") {
         week,
         limit,
         spent,
+        ...(provisional ? { limitProvisional: true } : {}),
+        ...(identityProvisional ? { identityProvisional: true } : {}),
         left: Math.round((limit - spent) * 100) / 100,
         pct: limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0,
-        over: limit > 0 && spent > limit,
+        over: !provisional && limit > 0 && spent > limit,
       });
     }
   }
