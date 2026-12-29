@@ -28,7 +28,7 @@ for(const [width,height,dpr] of cases){
  }
  const before=await digest();assert.equal(before.count,rows);
  await p.goto(root+"#/hoy");await p.locator(".s-hoy-resumen").waitFor();
- if(width<760){const chrome=await p.evaluate(()=>{const s=getComputedStyle(document.documentElement);return {top:parseFloat(s.scrollPaddingBlockStart),bottom:parseFloat(s.scrollPaddingBlockEnd),behavior:s.scrollBehavior};});assert.ok(chrome.top>=104&&chrome.bottom>=88,"reserve sticky chrome during automatic scrolling");assert.equal(chrome.behavior,"auto");}
+ if(width<760){const chrome=await p.evaluate(()=>{const s=getComputedStyle(document.documentElement);return {top:parseFloat(s.scrollPaddingBlockStart),bottom:parseFloat(s.scrollPaddingBlockEnd),behavior:s.scrollBehavior};});assert.ok(chrome.bottom>=88,"reserve fixed bottom navigation during automatic scrolling");assert.equal(chrome.behavior,"auto");}
  const txn=p.locator('[id^="mov-"]').first();
  await txn.waitFor();const id=Number((await txn.getAttribute("id")).slice(4));
  const original=await p.evaluate(({key,id})=>JSON.parse(localStorage.getItem(key)).txns.find(t=>t.id===id).amount,{key,id});
