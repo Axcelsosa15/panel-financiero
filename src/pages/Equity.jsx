@@ -1,6 +1,7 @@
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useId } from "react";
+import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import { api } from "../api";
 import { aprInput, money, pct, cuenta } from "../format";
 import { Edit } from "../ui";
@@ -16,13 +17,6 @@ const CLASSES = [
   ["crypto", "Crypto"],
   ["otro", "Otro"],
 ];
-
-/** "4,5", "4.5 %", "4.5%" → 0.045; vacío o ilegible → null (no guarda NaN). */
-function aprFromInput(value) {
-  if (value == null || String(value).trim() === "") return null;
-  const number = Number(String(value).replace(/[%\s]/g, "").replace(",", "."));
-  return Number.isFinite(number) ? number / 100 : null;
-}
 
 function formatPct(value) {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -85,6 +79,8 @@ export default function Equity({ state, save }) {
   const [savingName, setSavingName] = useState("");
   const [savingBalance, setSavingBalance] = useState("");
   const [savingApr, setSavingApr] = useState("");
+  const [savingAprProblem,setSavingAprProblem]=useState("");
+  const savingAprRef=useRef(null),savingAprProblemId=useId();
 
   return (
     <main className="tower equity-tower">
@@ -150,10 +146,13 @@ export default function Equity({ state, save }) {
           event.preventDefault();
           const next = savingName.trim();
           if (!next) return;
+          const apr=leerAprPorcentaje(savingApr);
+          if(apr.error){setSavingAprProblem(apr.error);savingAprRef.current?.focus();return;}
+          setSavingAprProblem("");
           save(() => api.createSaving({
             name: next,
             balance: savingBalance === "" ? null : savingBalance,
-            apr: aprFromInput(savingApr),
+            apr: apr.value,
           })).then(() => {
             setSavingName("");
             setSavingBalance("");
@@ -178,13 +177,17 @@ export default function Equity({ state, save }) {
         />
         <input
           className="edit"
+          ref={savingAprRef}
           aria-label="APR del ahorro"
+          aria-invalid={Boolean(savingAprProblem)}
+          aria-describedby={savingAprProblem?savingAprProblemId:undefined}
           placeholder="APR %"
           inputMode="decimal"
           value={savingApr}
-          onChange={(event) => setSavingApr(event.target.value)}
+          onChange={(event) => {setSavingAprProblem("");setSavingApr(event.target.value);}}
         />
         <button type="submit">Agregar ahorro</button>
+        {savingAprProblem?<small id={savingAprProblemId} className="hint cta-warn" role="alert">{savingAprProblem}</small>:null}
       </form>
 
       {savings.rows.length === 0 ? (
@@ -224,7 +227,8 @@ export default function Equity({ state, save }) {
                     <Edit
                       label={`APR de ${row.name}`}
                       value={aprInput(row.apr)}
-                      onSave={(value) => save(() => api.patchSaving(row.id, { apr: aprFromInput(value) }))}
+                      validate={value=>leerAprPorcentaje(value).error}
+                      onSave={(value) => save(() => api.patchSaving(row.id, { apr: aprPorcentaje(value) }))}
                     />
                   </td>
                   <td className="num calc" data-label="Yield/año">
