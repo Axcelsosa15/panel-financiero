@@ -271,6 +271,9 @@ try {
 
   for (const width of [320, 430]) {
     const compact = await open({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true }, ny("2026-12-18T13:00:00"));
+    // This case checks compact layout at exactly 13:00, not timer progression.
+    // Freeze Date before navigation so runner load cannot tick into 10h59m.
+    await compact.page.clock.setFixedTime(ny("2026-12-18T13:00:00"));
     await compact.page.goto(`${base}/herramientas/todas`);
     const timer = compact.page.locator(".s-top .day-clock");
     await timer.waitFor();
