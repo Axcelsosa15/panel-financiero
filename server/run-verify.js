@@ -90,6 +90,7 @@ const SUITES = [
   "server/verify-patrimonio-hoy.js",
   "server/verify-calendar-move.js",
   "server/verify-liquidity-timeline.js",
+  "server/verify-cash-forecast.js",
   "server/verify-liquidez.js",
   "server/verify-mapa.js",
   "server/verify-sync-merge.js",
@@ -136,6 +137,7 @@ const SUITES = [
   "server/verify-buscador.js",
   "server/verify-guia-respaldo.js",
   "server/verify-ayuda.js",
+  "server/verify-data-health.js",
   "server/verify-ensayo-restauracion.js",
   "server/verify-anotar-reglas.js",
   "server/verify-cierre-noche.js",
@@ -151,6 +153,7 @@ const SUITES = [
   "server/verify-ajustes-junto.js",
   "server/verify-deudas-encabezado-vivo.js",
   "server/verify-deudas-detalle.js",
+  "server/verify-saldo-sugerido.js",
   "server/verify-hoy-widgets.js",
   "server/verify-disponibilidad.js",
   "server/verify-trazabilidad.js",
@@ -158,6 +161,7 @@ const SUITES = [
   "server/verify-traza-patrimonio.js",
   "server/verify-simulador.js",
   "server/verify-simulador-escenarios.js",
+  "server/verify-plan-salida-deudas.js",
   "server/verify-hoy-catalogo.js",
   "server/verify-hoy-habitos.js",
   "server/verify-hoy-resumen.js",
@@ -171,6 +175,7 @@ const SUITES = [
   "server/verify-widgets-iphone.js",
   "server/verify-avisos-reglas.js",
   "server/verify-anual-mes.js",
+  "server/verify-month-report.js",
   "server/verify-proyeccion-anual.js",
   "server/verify-categorias.js",
   "server/verify-categorias-centavos.js",
@@ -210,6 +215,7 @@ const SUITES = [
   "server/verify-migration-guard.js",
   "server/verify-carga-diferida.js",
   "server/verify-browser-shard-plan.js",
+  "server/verify-recurring.js",
 ];
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
