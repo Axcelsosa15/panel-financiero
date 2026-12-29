@@ -7,7 +7,7 @@
 //                                             evalúa 80 % / 100 % / mes-exceso.
 //   { "modo": "reloj" }                     — lo llama pg_cron cada hora con
 //                                             la service role key; resumen
-//                                             8 AM (reintenta 9 y 10), cierre 9 PM y mes-exceso
+//                                             hora local elegida (defecto 8 AM; reintenta 2 h), cierre configurable y mes-exceso
 //                                             diferido tras el silencio.
 //   { "modo": "prueba", "user_id": "..." }  — botón «Enviar prueba» del panel.
 //
@@ -122,10 +122,14 @@ async function evaluar(
   if (enSilencio(hora)) candidatas = cierreNocturno ? candidatas.filter(c=>c.regla==="manana-baja") : [];
   let enviadas = 0;
   const disponibles = candidatas.filter(c=>reglaEncendida(sub.reglas,c.regla));
-  // If one expense crosses the limit and the large-spend rule together,
-  // report the higher-priority pace signal, not two competing alerts.
+  // One expense can cross two pace-related conditions. Preserve existing
+  // priority: monthly/daily overrun first, then large expense, then 80%.
+  // At precisely 100% the budget is exhausted, not exceeded; the existing
+  // body stays truthful and a matching large-spend alert is not duplicated.
   const ritmo = disponibles.some(c=>c.regla==="mes-exceso"||c.regla==="umbral-100");
-  for (const {regla,body} of ordenarPorPrioridad(disponibles.filter(c=>!ritmo||c.regla!=="gasto-grande"), disponibles.length)) {
+  const gasto = !ritmo&&disponibles.some(c=>c.regla==="gasto-grande");
+  const relevantes=disponibles.filter(c=>!(ritmo&&c.regla==="gasto-grande")&&!(gasto&&c.regla==="umbral-80"));
+  for (const {regla,body} of ordenarPorPrioridad(relevantes, relevantes.length)) {
     const {data: key} = await leer(supabase.rpc("ritmo_reservar_aviso_aparato", {
       p_user_id:userId,p_subscription_id:sub.id,p_regla:regla,p_fecha:fecha,
     }));

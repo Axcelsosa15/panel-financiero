@@ -173,6 +173,10 @@ const pruebas = {
     assert.deepEqual(await f.llamar("2026-12-22T18:01:00Z",request,"authenticated"),[]);
     f.tablas.push_subscriptions[0].id="s-renewed";
     assert.deepEqual(await f.llamar("2026-12-22T18:02:00Z",request,"authenticated"),[]);
+    const exact=montar({snapshot:{...el22(30),gastoGrandeHoy:{monto:30,pctDia:100}},anterior:el22(0)});
+    assert.deepEqual(await exact.llamar("2026-12-22T18:00:00Z",request,"authenticated"),["gasto-grande"]);
+    assert.match(exact.avisos[0].body,/Te quedan \$0/);
+    assert.doesNotMatch(exact.avisos[0].body,/Te pasaste/);
   },
   "TTL locales, cambio horario DST y resultado de red ambiguo sin duplicado": async () => {
     const f=montar({snapshot:{...el22(15),cierreCompletado:false}});
