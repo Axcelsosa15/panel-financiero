@@ -50,4 +50,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/verify_state_integrity.sql
           psql -v ON_ERROR_STOP=1 -f supabase/verify_transaction_fields.sql
           psql -v ON_ERROR_STOP=1 -f supabase/verify_ritmo.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/verify_partial_evidence_guard.sql
           bash supabase/verify_backend_concurrency.sh
