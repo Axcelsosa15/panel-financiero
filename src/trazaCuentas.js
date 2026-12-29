@@ -7,6 +7,7 @@ import { ambiguousAccountLabels, AMOUNT_MAX } from "../server/fieldParsers.js";
  * aquí tampoco se calcula ninguna cifra. Se toma la que enseña la pantalla y
  * las listas con las que se sumó; si algo no suma, sale la diferencia.
  */
+import { numericIdentityIndex, numericIdentityKey, uniqueNumericIdentity } from "../server/debtAccountLink.js";
 import { accountEffect, assignToBudget } from "../server/finance.js";
 import { centsOf as centavosRegistro, num as numeroRegistro } from "../server/financePrimitives.js";
 import { FLOW_SECTIONS, isCardAccount, isTransfer } from "../server/ledgerRules.js";
@@ -389,7 +390,25 @@ export function calidadPatrimonioDetalle(state) {
   return { capital, deudas };
 }
 
+/** Un saldo de tarjeta es una evidencia de pasivo, no otro pasivo para sumar.
+ * Sólo se confirma si la identidad, saldo al corte y vínculo explícito cuadran. */
+export function tarjetasPorConciliar(state) {
+  const cuentas = state?.accounts?.rows || [], deudas = state?.debts?.rows || [];
+  const cuentaIndex = numericIdentityIndex(cuentas), deudaIndex = numericIdentityIndex(deudas);
+  const calidad = calidadSaldos(state);
+  return cuentas.filter(isCardAccount).filter(cuenta => {
+    if (!uniqueNumericIdentity(cuentaIndex, cuenta.id) || calidad.get(cuenta.id)?.length) return true;
+    const saldo = balanceHoy(cuenta);
+    if (!centavosValidos(saldo) || !centavosValidos(cuenta.openingBalance)) return true;
+    const links = deudas.filter(row => numericIdentityKey(row.accountId) === cuenta.id);
+    if (!links.length) return saldo !== 0;
+    const deuda = links[0];
+    return links.length !== 1 || deuda.accountId !== cuenta.id || !uniqueNumericIdentity(deudaIndex, deuda.id)
+      || !centavosValidos(deuda.currentBalance) || centsOf(saldo) !== centsOf(deuda.currentBalance);
+  });
+}
+
 function patrimonioIncompleto(state) {
   const {capital, deudas} = calidadPatrimonioDetalle(state);
-  return [...capital,...deudas];
+  return [...capital,...deudas,...tarjetasPorConciliar(state).map(row=>`${row.name || "Tarjeta sin nombre"}: tarjeta por conciliar con Pasivos; no se confirma el patrimonio`)];
 }

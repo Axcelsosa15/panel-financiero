@@ -3,7 +3,7 @@ import { validDate } from "./financialMap.js";
 import { FLOW_SECTIONS, isTransfer } from "../server/ledgerRules.js";
 import { AMOUNT_MAX } from "../server/fieldParsers.js";
 import { exactTransferCents } from "./transferEvidence.js";
-import { calidadSaldos } from "./trazaCuentas.js";
+import { calidadSaldos, tarjetasPorConciliar } from "./trazaCuentas.js";
 const DAY = 86400000;
 const dateKey = (time) => new Date(time).toISOString().slice(0, 10);
 const moneyValue = (raw, { nonnegative = false, single = false } = {}) => {
@@ -77,6 +77,7 @@ export function financialStages(state, cash = null) {
   const debtCents = balances.reduce((sum, amount) => sum + Math.round(Math.max(0, amount ?? 0) * 100), 0);
   const debtKnown = rows.length > 0 && balances.every(amount => amount != null) && Number.isSafeInteger(debtCents);
   const incomplete = rows.filter((d,i) => d?.incomplete && balances[i] !== 0).length;
+  const cardsComplete = tarjetasPorConciliar(state).length === 0;
   const debtComplete = debtKnown && incomplete === 0;
   const total = debtKnown ? debtCents / 100 : null;
   const overdue = countValue(debts.overdueCount);
@@ -131,7 +132,7 @@ export function financialStages(state, cash = null) {
       name: "Liberación de deuda", description: "Reducir el principal y cerrar obligaciones.",
       action: "Comparar estrategias y actualizar saldos después de cada pago.", href: "#/simulador",
       criteria: [
-        criterion("Sin saldo de deuda registrado", check(debtComplete, total === 0), fmt(total), "#/deudas"),
+        criterion("Sin saldo de deuda registrado", check(debtComplete && cardsComplete, total === 0), cardsComplete ? fmt(total) : "Tarjetas por conciliar con Pasivos", "#/deudas"),
         criterion("Sin cuentas en colección registradas", check(debtComplete && collections != null, collections === 0), collections == null ? "Sin datos" : collections === 1 ? "1 cuenta" : collections + " cuentas", "#/deudas"),
       ],
     },
@@ -146,7 +147,7 @@ export function financialStages(state, cash = null) {
       name: "Crecimiento", description: "Acumular patrimonio y capital de largo plazo.",
       action: "Revisar patrimonio y objetivos de capital.", href: "#/equity",
       criteria: [
-        criterion("Patrimonio neto positivo", check(debtComplete && cashKnown && capitalComplete && net != null, net > 0), capitalComplete ? fmt(net) : "Patrimonio provisional: confirma valoraciones y ahorros", "#/balance"),
+        criterion("Patrimonio neto positivo", check(debtComplete && cashKnown && capitalComplete && cardsComplete && net != null, net > 0), !cardsComplete ? "Patrimonio provisional: tarjetas por conciliar" : capitalComplete ? fmt(net) : "Patrimonio provisional: confirma valoraciones y ahorros", "#/balance"),
         criterion("Capital invertido registrado", check(investmentsComplete && invested != null && investmentRows.length > 0, invested > 0), investmentsComplete ? fmt(invested) : "Valor de inversiones por confirmar", "#/equity"),
       ],
     },

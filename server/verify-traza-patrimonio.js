@@ -51,7 +51,9 @@ check("neto: cuentas sin tarjeta + inversiones + ahorro − deudas, cada parte c
   // 1650 + 250 + 1200.55 + 800 − 3000 = 900.55
   assert.equal(c(cifra(state)), c(900.55));
   cuadra(t, 900.55, "a mano");
-  assert.equal(t.cuadra, true);
+  assert.equal(t.cuadra, false,"tarjeta de $400 sin vínculo impide certificar el neto");
+  assert.equal(t.cuadraRegistro,true,"aritmética del registro permanece exacta");
+  assert.ok(t.provisional.some(reason=>reason.includes("Tarjeta: tarjeta por conciliar")));
   assert.deepEqual(t.filas.map((row) => [row.label, row.monto]), [["Cuentas sin tarjeta", 1900], ["Inversiones", 1200.55], ["Ahorro registrado", 800], ["Menos lo que debes", -3000]]);
   assert.deepEqual(t.filas[0].hijos.map((h) => h.label), ["Banco", "Efectivo"], "la tarjeta no entra en las cuentas");
   const auto = t.filas[3].hijos.find((h) => h.label === "Auto");
@@ -188,3 +190,14 @@ check("300 hogares al azar: el neto cuadra al centavo con la cifra de Patrimonio
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("verify-traza-patrimonio: FALLÓ");
 else console.log("PASS el patrimonio neto dice de dónde sale");
+
+// Una tarjeta explícitamente conciliada se resta una sola vez, y una discrepancia de un centavo bloquea certeza.
+{
+  const exact=leer(base({debts:[{...deuda(1,"Tarjeta",400),accountId:3}]}));
+  assert.equal(trazaPatrimonio(exact).total,1500);
+  assert.equal(trazaPatrimonio(exact).cuadra,true);
+  const diff=leer(base({debts:[{...deuda(1,"Tarjeta",399.99),accountId:3}]}));
+  assert.equal(trazaPatrimonio(diff).total,1500.01);
+  assert.equal(trazaPatrimonio(diff).cuadra,false);
+  assert.ok(trazaPatrimonio(diff).provisional.some(reason=>reason.includes("tarjeta por conciliar")));
+}
