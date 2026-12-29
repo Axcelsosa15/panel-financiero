@@ -202,5 +202,15 @@ try{
  db=openDb(dbPath);const after=loadModel(db);db.close();
  assert.deepEqual(after.investmentGoals[0].contributions,history.contributions);assert.equal(after.investmentGoals[0].paused,true);assert.equal(after.investmentGoals[0].creationId,id("6"));
  assert.deepEqual(after.txns,normalized.txns);assert.deepEqual(after.investments,normalized.investments);
- console.log("PASS SQLite additive migration, exact reopen/import, HTTP CRUD parity and no financial writes");
+ // The plan lane installs the explicit FK. This integrated regression must
+ // not silently skip the column or preserve a dangling/reused goal ID.
+ const postPlan=await fetch(origin+"/api/plans",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"Previsto vinculado QA",amount:27.13,saved:5,dueDate:TODAY,section:"variable",investmentGoalId:1})});
+ assert.equal(postPlan.status,200);
+ const linkedPlan=(await postPlan.json()).plans.rows.find(plan=>plan.name==="Previsto vinculado QA");assert.equal(linkedPlan.investmentGoalId,1);
+ const deleted=await fetch(origin+"/api/investment-goals/1",{method:"DELETE"});assert.equal(deleted.status,200);
+ const planAfter=(await deleted.json()).plans.rows.find(plan=>plan.id===linkedPlan.id);
+ assert.equal(planAfter.investmentGoalId,null);assert.equal(planAfter.amount,27.13);assert.equal(planAfter.saved,5);
+ const newGoal=await fetch(origin+"/api/investment-goals",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"Meta nueva QA",targetAmount:10})});
+ assert.equal(newGoal.status,200);assert.equal((await newGoal.json()).plans.rows.find(plan=>plan.id===linkedPlan.id).investmentGoalId,null);
+ console.log("PASS SQLite additive migration, exact reopen/import, HTTP CRUD parity, goal deletion/reuse unlinks plans without changing money");
 }finally{if(child&&child.exitCode==null){child.kill();await new Promise(resolve=>child.once("exit",resolve));}fs.rmSync(dir,{recursive:true,force:true});}
