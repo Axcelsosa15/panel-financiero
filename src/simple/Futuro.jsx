@@ -11,6 +11,7 @@ import BotonAccion from "../BotonAccion.jsx";
 import { hrefOf } from "./routes.js";
 import { ExpandableCard } from "./PressableCard.jsx";
 import ResumenMetas from "./ResumenMetas.jsx";
+import GoalLinkMarker from "./GoalLinkMarker.jsx";
 import { DebtExitPlan } from "../PaymentPlan";
 import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
 import { automaticBillSummary, expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
@@ -336,7 +337,7 @@ function Proximos({ state, save }) {
         {plans.unknownExpectedIncomeAmounts > 0 ? <p className="s-muted">{textoImportes(plans.unknownExpectedIncomeAmounts)}.</p> : null}
         {(plans.incoming || []).length ? <ul className="s-list">{plans.incoming.map((plan) => <li key={plan.id} id={`plan-${plan.id}`}>
           <span className="s-date-chip">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
-          <span className="s-list-main"><strong>{plan.name}</strong><small>{hora12(plan.dueTime) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small></span>
+          <span className="s-list-main"><strong>{plan.name}</strong><small>{hora12(plan.dueTime) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small><GoalLinkMarker plan={plan} state={state}/></span>
           <strong className="s-amount-in">{plan.amount == null ? "Sin monto" : `+${money(plan.amount)}`}</strong>
           <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={(event) => pay(plan, event)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
           {editId === plan.id ? <PlanEdit key={plan.id} plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
@@ -377,6 +378,7 @@ function Proximos({ state, save }) {
                     <span className="s-list-main">
                       <strong>{plan.name}</strong>
                       <small>{plan.amount == null ? "Sin monto" : plan.saved == null ? `Apartado sin confirmar de ${money(plan.amount)}` : `${money(plan.saved)} de ${money(plan.amount)} apartado`}{plan.category ? ` · ${plan.category}` : ""} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.dueTime ? ` · ${hora12(plan.dueTime)}` : ""}</small>
+                      <GoalLinkMarker plan={plan} state={state}/>
                     </span>
                     <span className={`s-pill ${status.tone}`}>{status.label}</span>
                     <span className="s-row-actions">
@@ -449,7 +451,7 @@ function Proximos({ state, save }) {
               {plans.paid.map((plan) => (
                 <li key={plan.id} id={`plan-${plan.id}`}>
                   <span className="s-date-chip">{shortDate(plan.paidDate)}</span>
-                  <span className="s-list-main"><strong>{plan.name}</strong><small>Ya está en Movimientos</small></span>
+                  <span className="s-list-main"><strong>{plan.name}</strong><small>Ya está en Movimientos</small><GoalLinkMarker plan={plan} state={state}/></span>
                   <span className="s-amount-out">{plan.amount == null ? "Sin monto previsto" : money(plan.amount)}</span>
                 </li>
               ))}
@@ -507,6 +509,7 @@ function Apartar({ state, save }) {
               <h2 id={`s-apartar-${plan.id}`} tabIndex={-1}>{plan.name}</h2>
               <span className="s-muted">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
             </header>
+            <GoalLinkMarker plan={plan} state={state}/>
             <p className="s-big">{money(plan.saved)} <span className="s-muted">de {money(plan.amount)}</span></p>
             <div className="s-bar is-thin"><span style={{ "--llena": `${pct}%` }} /></div>
             <p className="s-muted">{plan.missing > 0 ? `Faltan ${money(plan.missing)}.` : "Ya tienes todo apartado."}</p>

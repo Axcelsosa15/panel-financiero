@@ -11,6 +11,7 @@ import { anchorRecordId } from "../hashRoute.js";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
 import "./patrimonio.css";
+import "../simple/goal-progress.css";
 
 const CLASSES = [
   ["efectivo_broker", "Efectivo en broker"],
@@ -582,6 +583,9 @@ export default function Equity({ state, save }) {
                       value={goal.name}
                       onSave={(value) => save(() => api.patchInvestmentGoal(goal.id, { name: value }))}
                     />
+                    {goal.paused===true?<small className="muted">Pausada</small>:null}
+                    {Object.hasOwn(goal,"paused")&&typeof goal.paused!=="boolean"?<small className="muted">Pausa por confirmar</small>:null}
+                    <a className="s-goal-link-marker" href={`#/metas/resumen#goal-summary-${goal.id}`} aria-label={`Ver avance y aportes de ${goal.name}`}>Avance y aportes →</a>
                   </td>
                   <td data-label="Alcance">
                     <select
@@ -635,7 +639,7 @@ export default function Equity({ state, save }) {
                       className="danger"
                       type="button"
                       onClick={() => {
-                        if (window.confirm(`¿Eliminar meta ${goal.name}?`)) {
+                        if (window.confirm(`¿Eliminar meta ${goal.name}? Se quitará su historial de aportes y se desvincularán sus previstos. No se borran movimientos ni saldos.`)) {
                           save(() => api.deleteInvestmentGoal(goal.id));
                         }
                       }}
