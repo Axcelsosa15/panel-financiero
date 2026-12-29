@@ -22,7 +22,8 @@ export function noticeForSignal(signal,state){
   semana:()=>[state.today,upcoming(state),debts(state),budget(state)],atraso:()=>debts(state),avalanche:()=>debts(state),
   buffer:()=>[state.settings?.emergencyFund,budget(state),accounts(state)],liquidez:()=>[state.today,accounts(state),upcoming(state),state.settings?.paycheck,rowsOf(state).map(t=>[t.id,t.accountId,t.date,t.amount,t.section,t.transferGroupId,t.transferLeg])],
   etapa:()=>[state.settings?.emergencyFund,accounts(state),debts(state),upcoming(state),state.weekly],racha:()=>[state.history,state.kpis],fondeo:()=>state.propFirms,evaluaciones:()=>state.propFirms,habit:()=>[budget(state),state.journal?.counts]}[signal.id]?.()??null)};
- return makeNotice({id:"signal:"+signal.id,title:signal.label,detail:signal.status,href:signal.href,level:signal.level,policy:state?"compact":"never",evidence});
+ const notice=makeNotice({id:"signal:"+signal.id,title:signal.label,detail:signal.status,href:signal.href,level:signal.level,policy:state?"compact":"never",evidence});
+ return notice?{...notice,items:list(signal.items),value:signal.value}:null;
 }
 export function noticeForPendingPlans(state,plan,payday){
  const p=plan?.pendingPlans;if(!p||!(p.count||p.undatedCount))return null;
@@ -123,8 +124,8 @@ export function NoticeProvider({state,demo=false,children}){
  const {notices:catalog,resolvedIds}=useMemo(()=>overlaySyncNotice(financial,syncState,bankReview),[financial,syncState,bankReview]);
  const descriptors=useMemo(()=>{const merged=new Map(catalog.map(n=>[n.id,n]));for(const item of registry.values())if(item.store===store)merged.set(item.notice.id,item.notice);return [...merged.values()];},[catalog,registry,store]);
  useEffect(()=>{store.reconcile(descriptors,resolvedIds)},[store,descriptors,resolvedIds]);
- const notices=useMemo(()=>descriptors.map(n=>({...n,...store.visibility(n)})),[store,descriptors,version]);
- const api=useMemo(()=>({notices,hide:store.hide,restore:store.restore,restoreAll:store.restoreAll,hideAll:(mode,ids)=>store.hideAll(ids?descriptors.filter(n=>ids.has(n.id)):descriptors,mode),activeCount:notices.filter(n=>!n.hidden).length,hiddenCount:notices.filter(n=>n.hidden).length,store,register}),[notices,store,register,descriptors]);
+ const notices=useMemo(()=>descriptors.map(n=>({...n,...store.visibility(n),read:store.isRead(n)})),[store,descriptors,version]);
+ const api=useMemo(()=>({notices,hide:store.hide,restore:store.restore,restoreAll:store.restoreAll,hideAll:(mode,ids)=>store.hideAll(ids?descriptors.filter(n=>ids.has(n.id)):descriptors,mode),activeCount:notices.filter(n=>!n.hidden).length,hiddenCount:notices.filter(n=>n.hidden).length,store,register,lastHidden:store.lastHidden(),displayPrefs:store.displayPrefs(),saveDisplayPrefs:store.saveDisplayPrefs,markRead:store.markRead}),[notices,store,register,descriptors]);
  return React.createElement(Context.Provider,{value:api},children);
 }
 export function useNoticeCenter(state){

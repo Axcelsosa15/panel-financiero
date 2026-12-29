@@ -1,0 +1,72 @@
+/** In-app tray and capsule: synthetic data, no push permission, no network. */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+import {mkdir} from "node:fs/promises";
+import {initialData} from "./initial.js";
+import {seedToModel} from "../src/clientStore.js";
+const root=process.env.BASE_URL||"http://127.0.0.1:4173/panel-financiero/",date=new Date("2026-12-24T12:00:00-05:00"),key="panel-financiero-model-v1",fixture=seedToModel(initialData(date));
+fixture.accounts=[{id:1,name:"Cuenta QA",kind:"banco",openingBalance:0,sortOrder:1}];
+fixture.debts=[{id:1,name:"Deuda atrasada QA",currentBalance:1000,minPayment:100,apr:.14,dueDay:5,sortOrder:1}];
+fixture.budgetLines=[...(fixture.budgetLines||[]),{id:9001,name:"Renta QA",group:"fijo",monthlyAmount:950,dueDay:26,sortOrder:99}];
+const out=process.env.EVIDENCE_DIR;
+if(out)await mkdir(out,{recursive:true});
+const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
+try{for(const [daily,width,height] of [["actual",320,650],["v3",390,844],["v3",430,900],["v3",1280,900]]){
+  const cx=await b.newContext({viewport:{width,height},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce",hasTouch:width<760});await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(date);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));window.qaWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return set.call(this,k,v);};},{fixture,key,daily});
+  await p.goto(root+"#/hoy");const tray=p.getByRole("region",{name:"Avisos de Hoy"});const trigger=tray.locator(".pf-hoy-notice-trigger"),island=p.locator(".pf-island-trigger");
+  await trigger.waitFor();const read=()=>p.evaluate(k=>localStorage.getItem(k),key),before=await read(),writes=await p.evaluate(()=>window.qaWrites);
+  const y=await p.evaluate(()=>scrollY);await trigger.click();assert.equal(await p.evaluate(()=>scrollY),y);assert.equal(await trigger.getAttribute("aria-expanded"),"true");assert.ok(await trigger.evaluate(e=>document.activeElement===e));
+  const urg=tray.getByRole("region",{name:"Urgentes"}),rows=urg.locator(".pf-daily-notice");
+  assert.ok(await rows.count()>=2,"fixture must include two urgent notices");const ids=await rows.evaluateAll(els=>els.map(e=>e.dataset.noticeId));console.log("urgentes",width,ids);
+  if(out)await p.screenshot({path:`${out}/after-inline-${width}.png`});
+  const first=rows.first(),firstId=ids[0];await first.getByRole("button",{name:"Marcar leído"}).click();assert.match(await tray.locator(`[data-notice-id="${firstId}"]`).innerText(),/Leído/);
+  await first.getByRole("button",{name:/^Ocultar /}).click();await tray.locator(`[data-notice-id="${firstId}"]`).waitFor({state:"detached"});await tray.getByRole("button",{name:"Deshacer",exact:true}).click();await tray.locator(`[data-notice-id="${firstId}"]`).waitFor();
+  // Hide each urgent, then open the global capsule to recover them.
+  for(const id of ids){const row=tray.locator(`[data-notice-id="${id}"]`);await row.getByRole("button",{name:/^Ocultar /}).click();}
+  assert.equal(await rows.count(),0);await trigger.click();assert.equal(await trigger.getAttribute("aria-expanded"),"false");
+  assert.equal(await p.evaluate(()=>scrollY),y,"closing must not jump the page");
+  assert.equal(await read(),before);assert.equal(await p.evaluate(()=>window.qaWrites),writes);
+  await p.reload();await trigger.waitFor();await trigger.click();await tray.getByRole("button",{name:/^Ocultas/}).click();
+  for(const id of ids)await tray.locator(`[data-notice-id="${id}"]`).waitFor();
+  const box=await island.boundingBox();assert.ok(box.height>=44);
+  if(width<760){const header=await p.locator(".s-top").boundingBox();assert.ok(header.height<=64,JSON.stringify({width,header}));}
+  // Capsule shares state: restore first here, then verify inline changed too.
+  await island.click();const popup=p.getByRole("region",{name:"Avisos del panel"});await popup.waitFor();await popup.getByRole("button",{name:/^Ocultas/}).click();const item=popup.locator(`[data-notice-id="${firstId}"]`);await item.getByRole("button",{name:/^Restaurar/}).click();
+  assert.equal(await tray.locator(`[data-notice-id="${firstId}"]`).count(),0);await tray.getByRole("button",{name:/^Activas/}).evaluate(e=>e.click());assert.match(await tray.locator(`[data-notice-id="${firstId}"]`).innerText(),/Leído/);
+  await popup.getByRole("button",{name:/^Activas/}).click();assert.ok(await popup.locator(`[data-notice-id="${firstId}"]`).isVisible());
+  if(out)await p.screenshot({path:`${out}/after-island-${width}.png`});
+  assert.ok(await popup.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}));
+  await p.keyboard.press("Escape");await popup.waitFor({state:"detached"});assert.ok(await island.evaluate(e=>document.activeElement===e));
+  await island.click();await popup.waitFor();await p.locator(".day-clock.is-simple").click();await popup.waitFor({state:"detached"});
+  await p.goto(root+"#/mas");const settings=p.getByRole("region",{name:"Notificaciones y widget"});await settings.waitFor();
+  await settings.getByRole("button",{name:"Revisar estado",exact:true}).click();assert.ok(await settings.locator(".pf-device-status").isVisible());
+  await settings.getByRole("button",{name:/Solo lo urgente/}).click();assert.equal(await settings.getByRole("button",{name:/Solo lo urgente/}).getAttribute("aria-pressed"),"true");
+  await settings.getByRole("button",{name:/Resumen diario/}).click();assert.equal(await settings.getByRole("button",{name:/Resumen diario/}).getAttribute("aria-pressed"),"true");
+  const privacy=settings.getByRole("checkbox",{name:"Ocultar importes"});assert.equal(await privacy.isChecked(),true);await privacy.uncheck();assert.match(await settings.locator(".pf-device-widget-example").innerText(),/\$42\.70/);
+  await p.reload();await settings.waitFor();assert.equal(await settings.getByRole("button",{name:/Resumen diario/}).getAttribute("aria-pressed"),"true");assert.equal(await privacy.isChecked(),false);
+  await privacy.check();assert.doesNotMatch(await settings.locator(".pf-device-widget-example").innerText(),/\$42/);assert.equal(await settings.getByText("Llaves VAPID",{exact:true}).isVisible(),false);
+  if(out){await settings.getByRole("heading",{name:"Notificaciones y widget"}).scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/after-settings-${width}.png`});await settings.locator(".pf-device-preview").scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/after-widget-${width}.png`});}
+  assert.equal(await read(),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  await p.goto(root+"#/hoy");await island.waitFor();
+  // A second isolated tab changes synthetic evidence. The capsule announces
+  // the new revision once, without moving focus, sibling controls or scroll.
+  if(width===390){
+    const clockBefore=await p.locator(".day-clock.is-simple").boundingBox();
+    await p.getByRole("heading",{name:"Hoy",exact:true}).focus();
+    const beforeY=await p.evaluate(()=>scrollY);
+    const other=await cx.newPage();await other.goto(root+"#/hoy");await other.locator(".s-hoy-resumen").waitFor();
+    await other.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.debts.push({id:2,name:"Nueva deuda QA",currentBalance:500,minPayment:20,apr:.1,dueDay:2,sortOrder:2});localStorage.setItem(k,JSON.stringify(m));},key);
+    await p.locator(".pf-island-trigger.is-pulse").waitFor();
+    assert.ok((await p.locator(".pf-island-wrap [aria-live='polite']").innerText()).length>0);
+    assert.deepEqual(await p.locator(".day-clock.is-simple").boundingBox(),clockBefore);
+    assert.equal(await p.evaluate(()=>scrollY),beforeY);
+    if(out)await p.screenshot({path:`${out}/after-arrival-${width}.png`});
+    await other.close();await p.locator(".pf-island-trigger.is-pulse").waitFor({state:"detached",timeout:6000});
+  }
+  await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await island.click();await popup.waitFor();assert.ok(await popup.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+2;}));
+  await cx.close();console.log("PASS daily tray, shared capsule and preferences",daily,width);
+}}finally{await b.close();}

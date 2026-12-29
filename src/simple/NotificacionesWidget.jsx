@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { clienteSupabase, getConfig, usuarioActualId, SYNC_EVENT } from "../sync/cloud.js";
 import { leerPushPorDentro } from "../herramientas/porDentroContext.js";
 import { leerResumenHorarioAviso } from "./resumenHorarioAviso.js";
+import { useNoticeCenter } from "../noticeCenter.js";
+import { estadoDispositivo, MODOS_AVISOS, modoDeReglas, reglasDelModo } from "./deviceNoticePrefs.js";
+import "./daily-notices.css";
 import {
   REGLAS,
+  reglasPorDefecto,
   activarNotificaciones,
   clavePublicaGuardada,
   desactivarNotificaciones,
@@ -29,6 +33,9 @@ import {
  * Guía completa en docs/notificaciones-ritmo.md.
  */
 export default function NotificacionesWidget() {
+  const center=useNoticeCenter();
+  const draftRules=center.displayPrefs?.draftRules;
+  const [customOpen,setCustomOpen]=useState(false);
   // La tarjeta se ve desde el primer render: el estado inicial se calcula
   // en síncrono y refrescar() solo lo completa (suscripción y sesión). Antes
   // nacía en null y no aparecía hasta que terminaba el refresco asíncrono:
@@ -186,14 +193,18 @@ export default function NotificacionesWidget() {
     const supabase = await clienteSupabase();
     guardarClavePublica(clave);
     return run(
-      () => activarNotificaciones(supabase, usuarioActualId(), clave.trim()),
+      () => activarNotificaciones(supabase, usuarioActualId(), clave.trim(), draftRules),
       "Notificaciones activadas en este aparato.",
     );
   }
 
-  async function cambiarRegla(id, encendida) {
+  async function cambiarReglas(nuevas) {
+    setErrorReglas("");
+    if(!reglas||!estado.conSesion||estado.permiso!=="granted"){
+      if(!center.saveDisplayPrefs?.({draftRules:nuevas}))setErrorReglas("No se pudo guardar el borrador en este dispositivo.");
+      return;
+    }
     const antes = reglas;
-    const nuevas = { ...reglas, [id]: encendida };
     setReglas(nuevas);
     setErrorReglas("");
     setBusy(true);
@@ -274,16 +285,39 @@ export default function NotificacionesWidget() {
   }
 
   const faltaInstalar = estado.esIOS && !estado.instalado;
+  const status=estadoDispositivo(estado,reglas,reglasSinLeer);
+  const rules=reglas||draftRules||reglasPorDefecto(),mode=modoDeReglas(rules);
+  const editingConfirmed=Boolean(reglas&&estado.conSesion&&estado.permiso==="granted");
+  const cambiarModo=id=>{
+    setCustomOpen(id==="custom");
+    if(id!=="custom")void cambiarReglas(reglasDelModo(id,rules));
+  };
+  const showAmounts=Boolean(center.displayPrefs?.showAmounts);
+  const previewPrivacy=()=>{
+    if(!center.saveDisplayPrefs?.({showAmounts:!showAmounts}))setErrorReglas("No se pudo guardar la preferencia de privacidad.");
+  };
 
   return (
     <section className="s-card" aria-labelledby="s-notif-title">
       <header className="s-card-head">
         <h2 id="s-notif-title">Notificaciones y widget</h2>
       </header>
-      <p className="s-muted">
-        Avisos de tu ritmo con el panel cerrado (80% y 100% de tu día, resumen de mañana) y tu
-        presupuesto de hoy en la pantalla de inicio con Scriptable.
-      </p>
+      <div className="pf-device-status" data-tone={status.tone}>
+        <strong>{status.label}</strong><p>{status.detail}</p>
+        <button type="button" className="s-ghost" disabled={busy} onClick={()=>refrescar().catch(()=>setError("No se pudo revisar el estado. Intenta de nuevo."))}>Revisar estado</button>
+      </div>
+      <p className="s-muted">Los avisos de la app están disponibles sin activar avisos del sistema. Elige qué recibe este aparato.</p>
+      <fieldset className="pf-device-modes">
+        <legend>Modo de avisos</legend>
+        {MODOS_AVISOS.map(m=><button key={m.id} type="button" aria-pressed={m.id===(customOpen?"custom":mode)} disabled={busy||(!editingConfirmed&&!center.store?.scope)} onClick={()=>cambiarModo(m.id)}><strong>{m.title}</strong><small>{m.detail}</small></button>)}
+      </fieldset>
+      {!editingConfirmed?<p className="s-muted">Borrador local: estas reglas todavía no están confirmadas en la suscripción. Se aplican al crear un registro nuevo; las preferencias existentes no se sobrescriben.</p>:null}
+      {customOpen||mode==="custom"?<fieldset className="s-notif-reglas"><legend>Qué avisos quieres</legend>{REGLAS.map(regla=><div key={regla.id} className="pf-device-rule">
+        <label className="s-notif-regla"><input type="checkbox" checked={Boolean(rules[regla.id])} disabled={busy||(!editingConfirmed&&!center.store?.scope)} onChange={event=>cambiarReglas({...rules,[regla.id]:event.target.checked})}/>
+        <span>{regla.id==="manana-baja"?"Recordatorio de cierre pendiente":regla.label}</span></label>
+        {regla.id==="manana"?<small>8:00 AM · horario actual del servicio</small>:regla.id==="manana-baja"?<a className="s-link" href="#/herramientas/ajustes#ajustes-cierre">Ajustar hora del cierre →</a>:null}
+      </div>)}</fieldset>:null}
+      {errorReglas ? <p className="s-error" role="alert">{errorReglas}</p> : null}
 
       {!estado.soportado ? (
         <p className="s-muted">
@@ -299,27 +333,7 @@ export default function NotificacionesWidget() {
       ) : estado.suscrito === true ? (
         <div className="s-stack">
           <p className="s-muted">{estado.permiso === "denied" ? "Permiso bloqueado; queda una suscripción local." : reglas ? "Suscripción registrada en este aparato. La entrega no está comprobada." : "Suscripción local; registro en la nube sin confirmar."}</p>
-          {reglas ? (
-            <fieldset className="s-notif-reglas">
-              <legend>Qué avisos quieres</legend>
-              {REGLAS.map((regla) => (
-                <label key={regla.id} className="s-notif-regla">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(reglas[regla.id])}
-                    disabled={busy || !estado.conSesion || estado.permiso !== "granted"}
-                    onChange={(event) => cambiarRegla(regla.id, event.target.checked)}
-                  />
-                  <span>{regla.label}</span>
-                </label>
-              ))}
-            </fieldset>
-          ) : reglasSinLeer ? (
-            <p className="s-muted">
-              No se pudo confirmar el registro del aparato ni leer tus reglas. Revisa tu conexión o desactiva y vuelve a activar.
-            </p>
-          ) : null}
-          {errorReglas ? <p className="s-error" role="alert">{errorReglas}</p> : null}
+          {reglasSinLeer?<p className="s-muted">No se pudo confirmar el registro del aparato ni leer tus reglas. Revisa tu conexión o desactiva y vuelve a activar.</p>:null}
           <div className="s-actions-inline">
             <button
               className="s-ghost"
@@ -327,10 +341,11 @@ export default function NotificacionesWidget() {
               disabled={busy || !reglas || !estado.conSesion || estado.permiso !== "granted"}
               onClick={async () => {
                 const supabase = await clienteSupabase();
-                await run(() => enviarPrueba(supabase, usuarioActualId()), "Prueba enviada. Debe llegar en segundos.");
+                const resultado=await run(() => enviarPrueba(supabase, usuarioActualId()));
+                if(resultado?.ok)setMensaje(resultado.enviadas>0?"Solicitud aceptada por el servicio push. No confirma entrega en este aparato.":"Solicitud enviada; ningún servicio push confirmó aceptación.");
               }}
             >
-              Enviar prueba
+              Enviar aviso de prueba
             </button>
             <button
               className="s-ghost"
@@ -347,13 +362,13 @@ export default function NotificacionesWidget() {
         </div>
       ) : estado.suscrito == null ? (
         <div className="s-stack">
-          <p className="s-muted">No se pudo confirmar la suscripción de este aparato.</p>
-          <button className="s-ghost" type="button" disabled={busy} onClick={() => refrescar().catch(() => {})}>Revisar estado</button>
+          <p className="s-muted">No se pudo confirmar la suscripción de este aparato. Puedes usar Revisar estado arriba.</p>
         </div>
       ) : !estado.conSesion ? (
         <p className="s-muted">Entra a tu cuenta (tarjeta de sincronización, arriba) para activarlas.</p>
       ) : (
         <div className="s-stack">
+          <details className="pf-device-advanced"><summary>Clave pública · configuración</summary>
           <label className="s-field">
             <span>Clave pública VAPID</span>
             <input
@@ -362,8 +377,8 @@ export default function NotificacionesWidget() {
               placeholder="Genera las llaves abajo o pégala aquí"
               autoComplete="off"
             />
-          </label>
-          <button className="s-primary" type="button" disabled={busy || !clave.trim()} onClick={activar}>
+          </label></details>
+          <button className="s-primary" type="button" disabled={busy || !clave.trim() || estado.permiso==="denied"} onClick={activar}>
             Activar notificaciones
           </button>
           {estado.permiso === "denied" ? (
@@ -383,6 +398,17 @@ export default function NotificacionesWidget() {
         </div>
       </div>
 
+      <div className="pf-device-preview">
+        <div className="pf-device-preview-head"><h3>Vista previa del widget</h3><label><input type="checkbox" checked={!showAmounts} onChange={previewPrivacy} disabled={!center.store?.scope}/> Ocultar importes</label></div>
+        <div className="pf-device-widget-example" aria-label="Widget simulado, sin datos reales">
+          <span>P. FINANCE · EJEMPLO</span><strong>Para hoy</strong><b>{showAmounts?"$42.70":"••••"}</b><small>Presupuesto de muestra · no saldo bancario</small>
+          <div className="pf-device-example-bar" aria-hidden="true"><i/></div>
+        </div>
+        <p className="s-muted">Esta vista de prueba usa cifras ficticias. También respeta la privacidad de los avisos dentro del panel. Para ocultar importes en el widget externo, configura el parámetro "privado" en Scriptable. El ajuste de esta vista no modifica el widget instalado.</p>
+        <p className="s-muted">{estado.esIOS?"En iPhone: instala Scriptable, agrega un widget a inicio y elige el script del panel.":"Desde este navegador puedes consultar la tarjeta Hoy; el widget de inicio requiere Scriptable en otro dispositivo compatible."}</p>
+        <a className="s-link" href="#/hoy">Ver Hoy dentro del panel →</a>
+      </div>
+      <details className="pf-device-advanced"><summary>Opciones avanzadas · llaves, token y conexión</summary>
       <div className="s-notif-widget">
         <h3>Llaves VAPID</h3>
         <p className="s-muted">
@@ -519,6 +545,7 @@ export default function NotificacionesWidget() {
         </div>
       </div>
 
+      </details>
       {mensaje ? <p className="s-muted" role="status">{mensaje}</p> : null}
       {error ? <p className="s-error" role="alert">{error}</p> : null}
     </section>

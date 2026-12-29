@@ -9,6 +9,7 @@ import Futuro from "./Futuro";
 import GastoRapido, { borradorVigente } from "./GastoRapido";
 import { useDialogFocusTrap } from "../master/useDialogFocusTrap.js";
 import Hoy from "./Hoy";
+import { DailyNoticeIsland } from "./DailyNoticeTray.jsx";
 import Mas from "./Mas";
 import MesPlan from "./MesPlan";
 import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
@@ -395,6 +396,7 @@ export default function SimpleApp({
         <div className="s-top-inner">
           <a className="s-logo" href={hrefOf("/hoy")} aria-label="Inicio: Hoy">P.</a>
           {layoutV3 ? <span className="s-v3-brand-copy" aria-hidden="true"><strong>Modo diario</strong><small>Control financiero semanal</small></span> : null}
+          {state?<DailyNoticeIsland state={state} route={route}/>:null}
           <nav className="s-flows s-flows-top" aria-label="Flujos">
             {layoutV3 ? <><a className="s-v3-rail-brand s-mode-switch" href={fullPanelLogoHref(current, master.actualPowerhouse)} data-salir-del-marco="" aria-label="P. Finance: abrir Panel completo" title="Abrir Panel completo"><span className="s-v3-mark" aria-hidden="true">P.</span><span><strong>P. Finance</strong><small>Panel completo ↗</small></span></a>
             <span className="s-v3-rail-caption" aria-hidden="true">Panel</span></> : null}

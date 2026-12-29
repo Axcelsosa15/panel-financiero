@@ -77,4 +77,15 @@ test('silent replacement failure cannot leave stale pause silently effective',()
  assert.equal(model.restore(x.id),false);assert.equal(hidden(model,x),false);
  assert.equal(hidden(model,y),true,'unrelated preference still valid');
 });
+test("read marks and display settings are scoped, private, independently restored",()=>{
+ const l=mem(),s=mem(),a=createNoticeStore({local:l,session:s,scope:"read-A",now:()=>now}),b=createNoticeStore({local:l,session:mem(),scope:"read-B",now:()=>now}),x=n("read-A");
+ assert.equal(a.isRead(x),false);assert.equal(a.markRead(x),true);assert.equal(a.isRead(x),true);assert.equal(b.isRead(x),false);
+ assert.equal(a.hide(x,"24h"),true);assert.equal(a.restore(x.id),true);assert.equal(a.isRead(x),true,"read is not hide");
+ assert.equal(a.isRead(n("read-A",{new:1})),false,"changed evidence becomes unread");
+ assert.equal(a.saveDisplayPrefs({showAmounts:true,draftRules:{"umbral-100":false}}),true);assert.deepEqual(a.displayPrefs(),{showAmounts:true,draftRules:{"umbral-100":false}});
+ assert.deepEqual(b.displayPrefs(),{showAmounts:false,draftRules:null});
+ assert.doesNotMatch(l.entries().map(v=>v[1]).join(" "),/QA sensitive|10001|2027-03-13|metas/);
+ a.reconcile([],new Set([x.id]));assert.equal(a.isRead(x),false,"resolved notice returning with same evidence is unread");
+ a.markRead(x);assert.equal(a.reset(),true);assert.equal(a.isRead(x),false);assert.deepEqual(a.displayPrefs(),{showAmounts:false,draftRules:null});
+});
 console.log(checks.join('\n'));console.log(`${checks.length-failures}/${checks.length} passed; ${failures} failed`);if(failures)process.exitCode=1;

@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { mkdir } from "node:fs/promises";
-const root="http://127.0.0.1:4173/panel-financiero/",key="panel-financiero-model-v1";
+const root=process.env.BASE_URL||"http://127.0.0.1:4173/panel-financiero/",key="panel-financiero-model-v1";
 const today=new Date("2026-12-24T12:00:00-05:00"),m=seedToModel(initialData(today));
 m.accounts=[{id:1,name:"Cuenta QA",kind:"banco",openingBalance:0,sortOrder:1}];
 // Un pago que la cuenta no cubre: la única diferencia es que hay algo urgente.
@@ -43,15 +43,21 @@ try {
       assert.ok(m.select<=Math.max(200,m.fila*.7)&&m.altos.every(h=>h>=44)&&m.cifra!=="—",JSON.stringify(m));
     }
     assert.match(await needs.locator(".s-alerta-pie a").first().getAttribute("aria-label"),/^Ver .+: .+/);
-    // La línea de arriba sale solo si algo es urgente, y lleva a la tarjeta.
+    // La línea de arriba sale solo si algo es urgente, y abre ahí mismo.
     const linea=p.locator(".s-aviso-urgente"),urgentes=await needs.locator(".s-alerta.is-warn").count();
     assert.equal(urgentes,esperados);
     assert.equal(await linea.count(),urgentes?1:0);
     if(urgentes){
       assert.ok((await linea.boundingBox()).height>=44);
+      const scroll=await p.evaluate(()=>scrollY);
       await linea.click();
-      const t=await needs.getByRole("heading",{name:"Necesita atención"}).evaluate(h=>{const r=h.getBoundingClientRect(),e=document.elementFromPoint(r.left+4,r.top+r.height/2);return {visible:h.contains(e),foco:document.activeElement===h};});
-      assert.deepEqual(t,{visible:true,foco:true},"se ve el título, sin quedar tapado por la barra");
+      const panel=p.getByRole("region",{name:"Avisos de Hoy"});
+      assert.equal(await linea.getAttribute("aria-expanded"),"true");
+      await panel.getByRole("region",{name:"Urgentes"}).waitFor();
+      assert.equal(await p.evaluate(()=>scrollY),scroll,"abrir no baja a la tarjeta");
+      assert.ok(await linea.evaluate(e=>document.activeElement===e),"el foco queda en Ver/Ocultar");
+      await linea.click();
+      assert.equal(await p.evaluate(()=>scrollY),scroll,"cerrar recupera el espacio sin salto");
     }
     const more=p.locator("details[aria-label='De otras pestañas']");
     await more.waitFor();
