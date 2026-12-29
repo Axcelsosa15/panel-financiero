@@ -115,7 +115,7 @@ export function financialStages(state, cash = null) {
       criteria: [
         criterion("Inventario de pasivos completo", check(debtKnown, debtComplete), debtKnown ? (incomplete === 1 ? "1 deuda incompleta" : incomplete + " deudas incompletas") : "Anota el saldo de cada deuda, o deja en $0 las que ya pagaste", "#/deudas"),
         criterion("Presupuesto registrado", check(plan != null && plan > 0, true), fmt(plan), "#/presupuesto"),
-        criterion("Sin atrasos registrados", check(debtComplete && overdue != null, overdue === 0), !debtComplete ? "Completa el inventario para confirmar los atrasos" : overdue == null ? "Sin datos" : overdue === 1 ? "1 atraso" : overdue + " atrasos", "#/deudas"),
+        criterion("Sin atrasos registrados", check(debtComplete && overdue != null && !debts.previousCycleUnconfirmedCount, overdue === 0), debts.previousCycleUnconfirmedCount ? "Ciclos anteriores por confirmar en Pasivos" : !debtComplete ? "Completa el inventario para confirmar los atrasos" : overdue == null ? "Sin datos" : overdue === 1 ? "1 atraso" : overdue + " atrasos", "#/deudas"),
         criterion("Saldo para vencimientos de 7 días", check(cashKnown && dueKnown && debtComplete, cash >= due7 && cash >= 0), cashIncomplete ? "Confirma los saldos y concilia movimientos, importes o fechas pendientes" : cash == null ? "Anota tu saldo en Cuentas" : !debtComplete || !dueKnown ? "Vencimientos sin confirmar · revisa pasivos y pagos fijos" : "Tienes " + fmt(cash) + " · vencen " + fmt(due7), "#/cheque"),
       ],
     },

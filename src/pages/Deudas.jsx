@@ -118,12 +118,13 @@ function CreditorDetail({ debt, save, today, state }) {
       {Number(debt.scheduledPaidInDueMonth) > 0 ? <p className="hint">Programado para el vencimiento: {money(debt.scheduledPaidInDueMonth)} · aún no pagado.</p> : null}
       {debt.overdue && (
         <p className="credit-alert">
-          Venció el {fecha(debt.cycleDue)} · {debt.daysOverdue ?? "—"} días de atraso ·
+          Venció el {fecha(debt.arrearsDue||debt.cycleDue)} · {debt.daysOverdue ?? "—"} días de atraso ·
           {debt.monthsOverdue > 1 ? ` ${debt.monthsOverdue} meses sin pagar ·` : ""}
           {" "}Abonado en el ciclo {money(debt.paidInCycle)}
           {debt.overdueOverride != null ? " · Atraso ajustado manualmente" : ""}
         </p>
       )}
+      {debt.previousCycleUnconfirmed ? <p className="credit-alert" role="status">Ciclo anterior por confirmar. Revisa el estado de cuenta y anota los meses de atraso; no se inventa un importe.</p> : null}
       {offerNote && <p className="credit-alert" role="status">{offerNote} Oferta: {money(debt.settlementOffer)}.</p>}
       <h3>Datos y cobranza</h3>
       <div className="credit-fields">
@@ -367,7 +368,7 @@ export default function Deudas({ state, save }) {
                       <span className="credit-chevron" aria-hidden="true">›</span>
                       <span className="credit-mobile">
                         <strong>{debt.name}</strong>
-                        <small className={debt.overdue ? "caution-text" : ""}>{debt.overdue ? "Atrasado" : payAmbiguous(debt) ? "Revisar pagos" : debt.incomplete ? "Incompleto" : statusText(debt.paymentStatus)} · {fecha(debt.overdue ? debt.cycleDue : debt.nextDue)}</small>
+                        <small className={debt.overdue ? "caution-text" : ""}>{debt.overdue ? "Atrasado" : payAmbiguous(debt) ? "Revisar pagos" : debt.incomplete ? "Incompleto" : statusText(debt.paymentStatus)} · {fecha(debt.overdue ? (debt.arrearsDue||debt.cycleDue) : debt.nextDue)}</small>
                       </span>
                       <strong className="credit-mobile">{money(debt.currentBalance)}</strong>
                     </button>

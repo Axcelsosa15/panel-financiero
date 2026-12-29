@@ -201,3 +201,29 @@ if (failures.length) {
   process.exit(1);
 }
 console.log("\nPASS meses de atraso");
+
+// R04: the calendar transition cannot silently certify an unrecorded old cycle.
+// The stored model has no opening date per debt, so absence of payment is
+// provisional rather than inventing a historical obligation or due amount.
+{
+  const debt={id:1,name:"Deuda QA",currentBalance:1000,originalBalance:1000,apr:12,minPayment:100,dueDay:10,overdueMonths:null};
+  const model={...base,debts:[debt],manualPayments:[],txns:[],budgetLines:[],months:[
+    {id:1,year:2026,month:12,label:"Dic-2026",kind:"plan"},
+    {id:2,year:2027,month:1,label:"Ene-2027",kind:"plan"},
+  ]};
+  const at=(changes={})=>compute({...model,...changes},"2027-01-01").debts;
+  assert.equal(at().previousCycleUnconfirmedCount,1);
+  assert.equal(at().rows[0].previousCycleUnconfirmed,true);
+  assert.equal(at().rows[0].overdueAmount,null,"no invented historical minimum");
+  const manual=at({debts:[{...debt,overdueMonths:1}]});
+  assert.equal(manual.rows[0].overdue,true);
+  assert.equal(manual.rows[0].arrearsDue,"2026-12-10");
+  assert.equal(manual.rows[0].cycleDue,"2027-01-10","new-cycle ledger scope stays unchanged");
+  assert.equal(manual.rows[0].daysOverdue,22);
+  assert.equal(manual.rows[0].overdueAmount,100);
+  assert.equal(at({debts:[{...debt,overdueMonths:0}]}).previousCycleUnconfirmedCount,0);
+  const paid={id:1,name:debt.name,section:"deuda",amount:100,date:"2026-12-10",monthId:1,week:2,sortOrder:1};
+  assert.equal(at({txns:[paid]}).previousCycleUnconfirmedCount,0);
+  assert.equal(at({txns:[{...paid,amount:99.99}]}).previousCycleUnconfirmedCount,1);
+  assert.equal(at({txns:[{...paid,date:"2027-01-02",monthId:2}]}).previousCycleUnconfirmedCount,1);
+}
