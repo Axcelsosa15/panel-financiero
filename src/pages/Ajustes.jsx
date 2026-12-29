@@ -36,6 +36,7 @@ import {
 // No se graba una preferencia en el hogar ni en el perfil del usuario.
 const conexionesAbiertas = new Set();
 function conexionesEntry() {
+  if (typeof window === "undefined") return null;
   const native = window.navigation?.currentEntry?.key;
   if (native) return `native:${native}`;
   const marker = window.history.state?.panelFinancieroScrollEntry;
