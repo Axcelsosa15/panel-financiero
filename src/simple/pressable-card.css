@@ -64,3 +64,9 @@
 .pf-inline-trace dt { min-width:0; overflow-wrap:anywhere; max-width:100%; }
 .pf-pressable-card .pf-card-detail-toggle { margin-block-start: 4px; }
 .pat-summary,.cf-kpis,.lt-kpis,.cf-horizon-grid,.lt-snapshot,.s-stats { align-items:start; }
+/* Generic primary-button hover styling must not repaint a secondary disclosure
+   with its inherited dark foreground on dark green (or the inverse in dark heroes). */
+.pf-pressable-card .pf-card-detail-toggle:is(:hover,:focus-visible,:active) {
+  color:inherit;
+  background:color-mix(in srgb, currentColor 8%, transparent);
+}
