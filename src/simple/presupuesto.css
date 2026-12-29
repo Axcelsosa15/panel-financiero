@@ -180,3 +180,15 @@
   .s-varios .s-table .s-tr > :nth-child(6) { grid-column: 3; grid-row: 1; }
   .s-varios .s-table .s-tr > select { min-height: 44px; }
 }
+
+.s-budget-cheque-link { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* Recovery and paycheck links inside the budget hero must stay readable
+   against both the dark V3 gradient and its over-budget background. */
+.s-budget-full .s-hero .s-hero-foot .s-link {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.simple.s-v3-layout .s-budget-full .s-hero .s-hero-foot .s-link {
+  color: var(--s-lime) !important;
+}

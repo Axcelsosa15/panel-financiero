@@ -79,6 +79,12 @@ export default function MonthReport({ state, route, inFrame = false }) {
 
       <section className="month-report-summary" aria-label="Resumen del mes">
         <h2>Resumen del mes</h2>
+        {report.unknownMovementAmounts || report.provisionalMovementAmounts ? (
+          <p className="hint">Importes provisionales: {[
+            report.unknownMovementAmounts ? `${report.unknownMovementAmounts} sin importe numérico no incluidos` : "",
+            report.provisionalMovementAmounts ? `${report.provisionalMovementAmounts} legados por revisar` : "",
+          ].filter(Boolean).join(" · ")}.</p>
+        ) : null}
         <div className="month-report-figures">
           <Figure label="Ingreso" value={summary.ingreso} />
           <Figure label="Fijos" value={summary.fijo} />
@@ -127,8 +133,10 @@ export default function MonthReport({ state, route, inFrame = false }) {
       <section className="month-report-section" aria-labelledby="reporte-presupuesto">
         <h2 id="reporte-presupuesto">Presupuesto contra real</h2>
         <p className="hint">
-          Planeado {money(budget.planned)} · Gastado {money(budget.spent)} · {budget.left < 0 ? `te pasaste ${money(-budget.left)}` : `quedan ${money(budget.left)}`}
+          Planeado {money(budget.planned)} · Gastado {money(budget.spent)} · {budget.unknownAmounts || report.unknownMovementAmounts || report.provisionalMovementAmounts ? `margen conocido ${money(budget.left)} · por confirmar` : budget.left < 0 ? `te pasaste ${money(-budget.left)}` : `quedan ${money(budget.left)}`}
         </p>
+        {!report.isActive ? <p className="hint">El presupuesto actual se compara con lo registrado en el mes seleccionado; no es una copia histórica del presupuesto.</p> : null}
+        {budget.unknownAmounts ? <p className="hint">{budget.unknownAmounts} líneas sin importe numérico · plan provisional.</p> : null}
         <p className="hint">
           Ingreso planeado {money(budget.incomePlanned)} · Recibido {money(budget.incomeActual)}
         </p>
@@ -177,6 +185,7 @@ export default function MonthReport({ state, route, inFrame = false }) {
       <section className="month-report-section" aria-labelledby="reporte-deudas">
         <h2 id="reporte-deudas">Estado de pagos de deudas</h2>
         <p className="hint">Pagado este mes {money(report.debtsPaidThisMonth)}</p>
+        {!report.isActive ? <p className="hint">Pagos atribuidos al mes seleccionado. Saldos, mínimos y estado corresponden a la situación actual.</p> : null}
         <div className="table-wrap">
           <table>
             <thead>

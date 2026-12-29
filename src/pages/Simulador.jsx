@@ -9,6 +9,7 @@ import { simulatorOrderTotals } from "../../server/finance.js";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
 import { extraScenarios, parseDraftExtra, previewSimulation, simulationDataQuality } from "../simuladorScenarios";
+import { DebtExitPlan } from "../PaymentPlan";
 import SimuladorEscenarios from "./SimuladorEscenarios.jsx";
 import "./simulador.css";
 
@@ -215,6 +216,15 @@ export default function Simulador({ state, save }) {
           secondaryLabel="Ir a Presupuesto"
         />
       ) : null}
+        </WorkspacePanel>
+        <WorkspacePanel id="salida" label="Plan de salida" enabled={sim.count > 0} minSpan={6}>
+          <DebtExitPlan
+            state={state}
+            debts={state.debts.rows}
+            today={state.today}
+            strategy={shownSettings.strategy}
+            extra={Number(shownSettings.extraPayment) || 0}
+          />
         </WorkspacePanel>
         <WorkspacePanel id="whatif" label="¿Y si pagas más?" enabled={scenarios.length > 0} minSpan={6}>
           <h2>¿Y si pagas más?</h2>

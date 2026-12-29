@@ -203,11 +203,35 @@ try {
   }));
   console.log("ok  cada parte abre su cuenta, límite o movimiento");
 
-  // Por semana la cifra es otra: no se ofrece el desglose del mes.
-  const semana = await abrir("/plan/presupuesto/completo/2");
-  await semana.p.locator(".s-hero").waitFor();
-  assert.equal(await semana.p.locator(".s-hero .cifra-traza").count(), 0);
-  await semana.cx.close();
+  // Por semana la cifra es otra: el desglose usa solo sus propios
+  // límites/asignaciones, no el presupuesto mensual completo.
+  for(const [width,route,daily,full] of [[320,"/plan/presupuesto/completo/1","v3","actual"],[390,"/plan/presupuesto/completo/1","actual","actual"],[430,"/presupuesto/1","v3","actual"],[1280,"/presupuesto/1","v3","patrimonial"]]){
+    const model=hogar();model.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:100,week:1,sortOrder:1},{id:2,group:"fijo",name:"Renta QA",monthlyAmount:200,week:null,sortOrder:2}];
+    model.txns=[
+      {id:1,monthId:1,week:1,section:"variable",name:"Comida QA",amount:20.01,date:"2026-12-02",accountId:1,sortOrder:1},
+      {id:2,monthId:1,week:1,section:"fijo",name:"Renta QA",amount:8.06,date:"2026-12-03",accountId:1,sortOrder:2},
+    ];
+    const semana=await abrir(route,{model,width,daily,full});
+    try{
+      const scope=semana.p.locator(route.startsWith("/plan")?".s-hero":".ops-strip");
+      await scope.waitFor();const before=await semana.modelo();
+      const button=scope.locator(".cifra-traza");await button.click();
+      await semana.hoja.waitFor();assert.match(await semana.hoja.innerText(),/Margen del plan · Semana 1/);
+      assert.equal(await semana.hoja.locator("[data-traza-total]").innerText(),"$79.99");
+      await desplegar(semana.hoja);assert.deepEqual(await sumas(semana.hoja),[]);
+      const simple=route.startsWith("/plan");
+      const moveHref=simple?"#/plan/mes/1#mov-1":"#/mes/1#mov-1";
+      assert.deepEqual(await semana.hoja.locator("a.disp-traza-parte").evaluateAll(a=>a.map(e=>e.getAttribute("href")).sort()),simple?[moveHref,"#/plan/presupuesto/completo/1#budget-line-1"]:[moveHref,"#/presupuesto/1#budget-line-1"]);
+      assert.equal(await semana.hoja.getByText("Renta QA",{exact:true}).count(),0);
+      assert.deepEqual(await rotos(semana.hoja),[]);assert.equal(await semana.modelo(),before);assert.deepEqual(semana.errores,[]);
+      await semana.p.keyboard.press("Escape");await semana.hoja.waitFor({state:"detached"});
+      await button.click();await semana.hoja.waitFor();await desplegar(semana.hoja);
+      await semana.hoja.locator(`a[href="${moveHref}"]`).click();
+      await semana.p.waitForURL(u=>u.hash===(route.startsWith("/plan")?"#/plan/mes/1#mov-1":"#/mes/1#mov-1"));
+      assert.equal(await semana.modelo(),before);
+      console.log("PASS traza semanal exacta y enlaces",width,route);
+    }finally{await semana.cx.close();}
+  }
   const lote = await abrir("/patrimonio", { model: hogar({ muchos: 90 }) });
   await lote.p.locator("#cuenta-1 .cifra-traza").click();
   await desplegar(lote.hoja);
@@ -216,7 +240,42 @@ try {
   await lote.p.mouse.click(195, 10);
   await lote.hoja.waitFor({ state: "detached" });
   await lote.cx.close();
-  console.log("ok  semana sin desglose del mes; 92 movimientos; tocar fuera cierra");
+  console.log("ok  semana con desglose propio; 92 movimientos; tocar fuera cierra");
+  // Hogares con miles de micropagos: cada parte sigue siendo accesible,
+  // sin materializar miles de enlaces en el modal de móvil.
+  for(const width of [320,390]){
+    const t=await abrir("/patrimonio",{width,daily:width===390?"actual":"v3",model:hogar({muchos:4000})});
+    try{
+      const before=await t.modelo();await t.p.locator("#cuenta-1 .cifra-traza").click();await t.hoja.waitFor();
+      const grupo=t.hoja.locator(".disp-traza-filas > li").filter({hasText:/Anotado en Movimientos/}).first();
+      await grupo.locator("summary").click();
+      const nav=grupo.getByRole("group",{name:"Paginación de partes"});
+      await nav.waitFor();
+      const selector=nav.getByRole("combobox",{name:"Página de partes"});
+      const len=await selector.locator("option").count();assert.ok(len>1);
+      const rowCents=await grupo.locator(".disp-traza-renglon .disp-traza-monto").first().evaluate(el=>Math.round(Number(el.textContent.replace(/[\u2060$,]/g,"").replace("−","-"))*100));
+      let total=0;const seen=new Set();
+      for(let i=0;i<len;i++){
+        await selector.selectOption(String(i));
+        const parts=await grupo.locator("a.disp-traza-parte").evaluateAll(els=>els.map(el=>({href:el.getAttribute("href"),cents:Math.round(Number(el.querySelector(".disp-traza-monto").textContent.replace(/[\u2060$,]/g,"").replace("−","-"))*100)})));
+        assert.ok(parts.length<=100,"DOM acotado por página");
+        for(const part of parts){assert.ok(!seen.has(part.href),"no duplica links entre páginas");seen.add(part.href);total+=part.cents;}
+      }
+      assert.equal(seen.size,4002);assert.equal(total,rowCents,"las páginas explican el total, no solo la primera");
+      await selector.selectOption("0");assert.ok(await nav.getByRole("button",{name:"Página anterior"}).isDisabled());
+      await nav.getByRole("button",{name:"Página siguiente"}).click();assert.equal(await selector.inputValue(),"1");
+      assert.deepEqual(await rotos(t.hoja),[]);assert.equal(await t.modelo(),before);assert.deepEqual(t.errores,[]);
+      if(width===320){
+        await t.p.evaluate(()=>{document.documentElement.style.fontSize="200%";});
+        assert.ok(await nav.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"paginación a 200% no desborda");
+        assert.ok((await selector.boundingBox()).height>=44);
+        await t.p.evaluate(()=>{document.documentElement.style.fontSize="";});
+      }
+      if(process.env.CAPTURAS){await nav.scrollIntoViewIfNeeded();await t.p.screenshot({path:`${process.env.CAPTURAS}/trace-pagination-${width}.png`});}
+      await t.p.keyboard.press("Escape");await t.hoja.waitFor({state:"detached"});
+      console.log("PASS 4002 partes en páginas de 100, enlaces únicos y centavos exactos",width);
+    }finally{await t.cx.close();}
+  }
   // Dos saldos registrados que cuadran aritméticamente pero no tienen
   // evidencia suficiente: un saldo inicial ausente y un importe legado subcentavo.
   for (const [ruta, prefs, width] of [
@@ -334,6 +393,115 @@ try {
     await cx.close();
   }
   console.log("ok transferencia histórica sin conciliar: saldo registrado provisional en tres anchos móviles");
+  // Monthly plan and spend evidence: text never becomes financial cents,
+  // subcent legacy uses engine rounding, and the sheet says provisional.
+  for(const [ruta,prefs,width,sel] of [
+    ["/plan/presupuesto/completo",{daily:"actual"},320,".s-hero"],
+    ["/hoy",{daily:"v3"},390,".s-hoy-hero"],
+    ["/presupuesto",{full:"patrimonial"},430,".ops-strip"],
+  ]){
+    const model=hogar();
+    model.budgetLines=[
+      {...model.budgetLines[2],monthlyAmount:100.01},
+      {...model.budgetLines[2],id:4,name:"Plan texto QA",monthlyAmount:"80.01"},
+      {...model.budgetLines[2],id:5,name:"Plan subcentavo QA",monthlyAmount:.005}
+    ];
+    model.txns=[
+      {...model.txns[0],amount:5.03},
+      {...model.txns[0],id:2,amount:.005},
+      {...model.txns[0],id:3,name:"Gasto texto QA",amount:"60.03"},
+      {...model.txns[0],id:4,amount:99,transfer_group_id:7}
+    ];
+    const {cx,p,hoja,errores,modelo}=await abrir(ruta,{...prefs,width,model});
+    try{
+      const boton=p.locator(sel).first().locator(".cifra-traza");await boton.waitFor();const antes=await modelo();
+      await boton.click();await hoja.waitFor();
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$94.98");
+      assert.match(await hoja.locator("[data-traza-provisional]").innerText(),/límites.*precisión/i);
+      assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");
+      await desplegar(hoja);
+      assert.deepEqual(await sumas(hoja),[]);assert.deepEqual(await rotos(hoja),[]);
+      assert.match(await hoja.innerText(),/Importe no numérico · no suma/);
+      assert.doesNotMatch(await hoja.innerText(),/Diferencia sin explicar/);
+      await p.keyboard.press("Escape");await hoja.waitFor({state:"detached"});
+      assert.equal(await modelo(),antes);assert.deepEqual(errores,[]);
+      console.log("PASS traza presupuesto mensual legacy",width,ruta);
+    }finally{await cx.close();}
+  }
+  // Duplicate identities make a registered balance provisional even when
+  // the cent equation is exact; never expose an ambiguous edit destination.
+  for(const [ruta,prefs,width] of [
+    ["/patrimonio",{daily:"actual"},320],["/patrimonio",{daily:"v3"},390],["/cuentas",{full:"patrimonial"},430],
+  ]){
+    const model=hogar();model.txns=[
+      {...model.txns[0],name:"Identidad A QA",amount:7.25},
+      {...model.txns[0],name:"Identidad B QA",amount:2.05},
+      {...model.txns[0],id:3,name:"Clasificación QA",section:"sin-clasificar",amount:80}
+    ];
+    const {cx,p,hoja,errores,modelo}=await abrir(ruta,{...prefs,width,model});
+    try{
+      const row=p.locator("#cuenta-1"),boton=row.locator(".cifra-traza");await boton.waitFor();const antes=await modelo();
+      assert.match(await row.locator("[data-saldo-provisional]").innerText(),/identidad[\s\S]*clasific/i);
+      await boton.click();await hoja.waitFor();
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$1,390.70");
+      assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");
+      assert.match(await hoja.locator("[data-traza-provisional]").innerText(),/identidad[\s\S]*clasific/i);
+      await desplegar(hoja);
+      assert.deepEqual(await sumas(hoja),[]);assert.deepEqual(await rotos(hoja),[]);
+      assert.equal(await hoja.locator("a[href$='#mov-1']").count(),0);
+      await p.keyboard.press("Escape");await hoja.waitFor({state:"detached"});
+      assert.equal(await p.locator("#cuenta-2 [data-saldo-provisional]").count(),0);
+      assert.equal(await modelo(),antes);assert.deepEqual(errores,[]);
+      console.log("PASS traza saldo identidad y clasificación provisional",width);
+    }finally{await cx.close();}
+  }
+  // A canonical account must not look confirmed when a numerical alias or
+  // malformed imported debit exists. Its displayed arithmetic stays intact.
+  for(const [ruta,prefs,width] of [["/patrimonio",{daily:"actual"},320],["/patrimonio",{daily:"v3"},390],["/cuentas",{full:"patrimonial"},430]]){
+    const model=hogar();model.accounts.push({...model.accounts[0],id:"01",name:"Alias cuenta QA",openingBalance:10,sortOrder:4});
+    model.txns=[{...model.txns[0],id:11,name:"Compra QA",amount:24.50},
+      {...model.txns[0],id:12,name:"Cargo alias QA",amount:.01,accountId:"01"},
+      {...model.txns[0],id:13,name:"Importe legado QA",amount:-.01}];
+    const {cx,p,hoja,errores,modelo}=await abrir(ruta,{...prefs,width,model});
+    try{
+      const row=p.locator("#cuenta-1"),boton=row.locator(".cifra-traza");await boton.waitFor();const before=await modelo();
+      const reason=row.locator("[data-saldo-provisional]");await reason.waitFor();
+      assert.match(await reason.innerText(),/identidad[\s\S]*referencia de cuenta[\s\S]*precisión/i);
+      await boton.click();await hoja.waitFor();
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$1,375.51");
+      assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");
+      assert.match(await hoja.locator("[data-traza-provisional]").innerText(),/referencia de cuenta/i);
+      await desplegar(hoja);assert.deepEqual(await sumas(hoja),[]);
+      assert.doesNotMatch(await hoja.innerText(),/Cargo alias QA/,"do not move the alias penny into the canonical account");
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await p.keyboard.press("Escape");await hoja.waitFor({state:"detached"});
+      assert.equal(await p.locator("#cuenta-2 [data-saldo-provisional]").count(),0);
+      assert.equal(await modelo(),before);assert.deepEqual(errores,[]);
+      console.log("PASS canonical account alias trace remains provisional",width,ruta);
+    }finally{await cx.close();}
+  }
+  // A typed numerical alias can make both edit targets ambiguous even
+  // though the registered read-only traces remain useful.
+  for(const width of [320,390,430]){
+    const model=hogar();
+    model.accounts.push({...model.accounts[0],id:"01",name:"Cuenta alias QA",openingBalance:10,sortOrder:4});
+    const {cx,p,errores,modelo}=await abrir("/cuentas",{full:width===390?"patrimonial":"actual",width,model});
+    try{
+      const before=await modelo(),canonical=p.locator("#cuenta-1"),alias=p.locator("#cuenta-01"),valid=p.locator("#cuenta-2");
+      await canonical.waitFor();
+      for(const row of [canonical,alias]){
+        assert.match(await row.innerText(),/Identidad de cuenta por confirmar/i);
+        assert.equal(await row.locator("input,select").count(),0,"ambiguous account cannot be edited");
+        assert.equal(await row.getByRole("button",{name:/Quitar/}).isEnabled(),false);
+      }
+      assert.ok(await canonical.locator(".cifra-traza").isVisible(),"read-only registered trace remains available");
+      assert.ok(await valid.locator("input,select").count()>0);
+      assert.equal(await valid.getByRole("button",{name:/Quitar/}).isEnabled(),true);
+      assert.equal(await modelo(),before);assert.deepEqual(errores,[]);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      console.log("PASS canonical account alias cannot target inline edits",width);
+    }finally{await cx.close();}
+  }
   console.log("PASS saldos y presupuesto dicen de dónde salen");
 } finally {
   await browser.close();

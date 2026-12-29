@@ -68,4 +68,34 @@ for(const width of [1440,390]){
  assert.deepEqual(final.txns,before.txns);assert.deepEqual(errors,[]);await cx.close();
  console.log("PASS calendar move, no pre-confirmation write/cancel, keyboard/touch date editor, exact cents and unchanged ledger",width);
 }
+// Imported aliases must not silently move the first matching obligation.
+for(const width of [320,390,430]){
+ const today=new Date(2026,11,16,12),model=seedToModel(initialData(today));
+ model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
+ const plan={id:1,name:"Seguro previsto QA",section:"variable",amount:100.01,saved:17,dueDate:"2026-12-16",dueTime:"10:30:00",accountId:1,paidTxnId:null,paidDate:null,category:null,notes:"Sin confirmar",sortOrder:1};
+ model.plans=[plan,{...plan,id:"01",name:"Otro previsto QA",sortOrder:2}];
+ const debt={id:1,name:"Deuda contractual QA",currentBalance:500,minPayment:50,apr:.1,dueDay:16,sortOrder:1};
+ model.debts=[debt,{...debt,id:"01",name:"Otra deuda QA",sortOrder:2}];
+ model.txns=[];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",'{"daily":"v3","full":"patrimonial"}');}},{key,model});
+  await p.goto(base+"/mapa-financiero");await p.getByRole("region",{name:"Días del calendario"}).waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  const debtEvent=p.locator(".fm-agenda-event").filter({hasText:"Deuda contractual QA"});await debtEvent.waitFor();
+  assert.equal(await debtEvent.locator(".fm-drag-handle").count(),0);
+  assert.equal(await debtEvent.getByRole("button",{name:"Mover saldo"}).count(),0);
+  const planEvent=p.locator(".fm-agenda-event").filter({hasText:"Seguro previsto QA"});await planEvent.waitFor();
+  await planEvent.getByRole("button",{name:"Mover",exact:true}).click();
+  await planEvent.getByLabel("Nueva fecha de Seguro previsto QA").fill("2026-12-20");
+  await planEvent.getByRole("button",{name:"Guardar fecha"}).click();
+  await planEvent.getByRole("alert").filter({hasText:/identidad.*ambigua/i}).waitFor();
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
+  if(process.env.EVIDENCE_DIR&&width===390)await planEvent.screenshot({path:process.env.EVIDENCE_DIR+"/calendar-ambiguous-390.png"});
+  console.log("PASS calendar aliases block debt move and reject planned move without writes",width);
+ }finally{await cx.close();}
+}
 }finally{await browser.close();}

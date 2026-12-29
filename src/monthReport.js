@@ -6,6 +6,9 @@
  */
 import { assignToBudget } from "../server/finance.js";
 import { isTransfer } from "../server/ledgerRules.js";
+import { num, centsOf } from "../server/financePrimitives.js";
+import { importesPendientesHoy, importesProvisionalesHoy } from "./simple/hoyResumen.js";
+import { validDate } from "./financialMap.js";
 import { actualMonth, payAmbiguous } from "./debtPaymentDisplay.js";
 import { money, statusText } from "./format.js";
 import { SECTIONS } from "./ledgerSections.js";
@@ -34,10 +37,9 @@ export function monthPageHref(monthId, inFrame = false) {
   return inFrame ? `#/plan/mes/${monthId}` : `#/mes/${monthId}`;
 }
 
-function cents(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? Math.round(number * 100) : 0;
-}
+const knownAmount = value => typeof value === "number" && Number.isFinite(value);
+const cents = value => centsOf(num(value));
+const reportName = (value, fallback) => typeof value === "string" && value.trim() ? value : fallback;
 
 function fromCents(value) {
   return value / 100;
@@ -51,8 +53,9 @@ function monthPrefix(month) {
 function resolveReportMonth(state, route) {
   const all = [...(state?.months?.plan || []), ...(state?.months?.history || [])];
   const parts = String(route || "").split("/").filter(Boolean);
+  const explicitMonth = parts.length === 3 && /^\d+$/.test(parts[1]);
   const requested = Number(parts[1]);
-  const current = all.find((month) => month.id === requested) || state?.activeMonth || all[0] || null;
+  const current = explicitMonth ? all.find(month => month.id === requested) || null : state?.activeMonth || all[0] || null;
   const ledger = (state?.ledger || []).find((item) => item.month?.id === current?.id) || null;
   return { current, ledger };
 }
@@ -61,8 +64,8 @@ function sectionRows(transactions, sectionId) {
   const totals = new Map();
   for (const txn of transactions || []) {
     if (!txn || isTransfer(txn) || txn.section !== sectionId) continue;
-    if (txn.amount == null || txn.amount === "") continue;
-    const name = String(txn.name || "").trim() || "Sin categoría";
+    if (!knownAmount(txn.amount)) continue;
+    const name = reportName(txn.name, "Sin categoría");
     const prev = totals.get(name) || { name, amountCents: 0, count: 0 };
     prev.amountCents += cents(txn.amount);
     prev.count += 1;
@@ -84,11 +87,11 @@ function budgetFromState(state) {
       difference: bucket.difference == null ? (Number(bucket.amount) || 0) - (Number(bucket.spent) || 0) : Number(bucket.difference),
       lines: (bucket.lines || []).map((line) => ({
         id: line.id,
-        name: line.name || "Sin nombre",
+        name: reportName(line.name, "Sin nombre"),
         week: line.week ?? null,
-        amount: line.monthlyAmount,
+        amount: knownAmount(line.monthlyAmount) ? line.monthlyAmount : null,
         spent: line.spent,
-        difference: line.difference,
+        difference: knownAmount(line.monthlyAmount) ? line.difference : null,
         status: line.status || "",
       })),
     };
@@ -101,6 +104,7 @@ function budgetFromState(state) {
     spent: Number(state?.budgetSpent) || 0,
     left: state?.kpis?.budgetLeft == null ? (Number(state?.budgetTotal) || 0) - (Number(state?.budgetSpent) || 0) : Number(state.kpis.budgetLeft),
     unplanned: state?.budgetUnplanned || { total: 0, rows: [] },
+    unknownAmounts: groups.flatMap(group=>group.lines).filter(line=>line.amount==null).length,
     groups,
   };
 }
@@ -120,10 +124,10 @@ function budgetFromMonth(state, ledger) {
       .filter((line) => line.group === id)
       .map((line) => {
         const spent = (spentByLine.get(line.id) || 0) / 100;
-        const amount = line.monthlyAmount;
+        const amount = knownAmount(line.monthlyAmount) ? line.monthlyAmount : null;
         return {
           id: line.id,
-          name: line.name || "Sin nombre",
+          name: reportName(line.name, "Sin nombre"),
           week: line.week ?? null,
           amount,
           spent,
@@ -146,6 +150,7 @@ function budgetFromMonth(state, ledger) {
     spent,
     left: fromCents(cents(planned) - cents(spent)),
     unplanned: budgetUnplanned,
+    unknownAmounts: groups.flatMap(group=>group.lines).filter(line=>line.amount==null).length,
     groups,
   };
 }
@@ -193,8 +198,7 @@ function pendingForMonth(state, current, ledger) {
   const plans = (state?.plans?.pending || [])
     .filter((plan) => {
       if (!plan || plan.paid || plan.paidTxnId != null) return false;
-      if (!plan.dueDate) return false;
-      return prefix && String(plan.dueDate).startsWith(prefix);
+      return prefix && validDate(plan.dueDate) && plan.dueDate.startsWith(prefix);
     })
     .map((plan) => ({
       kind: "previsto",
@@ -215,7 +219,7 @@ function notesForMonth(state, current, ledger) {
       kind: "movimiento",
       id: txn.id,
       date: txn.date || null,
-      title: txn.name || "Movimiento",
+      title: reportName(txn.name, "Movimiento"),
       text,
     });
   }
@@ -225,7 +229,7 @@ function notesForMonth(state, current, ledger) {
   const seen = new Set();
   for (const day of journalDays) {
     const text = String(day?.note || "").trim();
-    if (!text || !day?.date || seen.has(day.date)) continue;
+    if (!text || !validDate(day?.date) || seen.has(day.date)) continue;
     if (prefix && !String(day.date).startsWith(prefix)) continue;
     seen.add(day.date);
     notes.push({ kind: "cierre", id: day.date, date: day.date, title: "Cierre del día", text });
@@ -275,6 +279,8 @@ export function buildMonthReport(state, route) {
     month: current,
     isActive,
     summary,
+    unknownMovementAmounts: importesPendientesHoy(ledger.transactions),
+    provisionalMovementAmounts: importesProvisionalesHoy(ledger.transactions),
     sections,
     budget: isActive ? budgetFromState(state) : budgetFromMonth(state, ledger),
     debts,

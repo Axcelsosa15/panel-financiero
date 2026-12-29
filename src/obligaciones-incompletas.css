@@ -14,4 +14,4 @@
 .obligaciones-incompletas li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; padding-block: 8px; border-top: 1px solid var(--s-line, var(--border, currentColor)); }
 .obligaciones-incompletas li > div { display: grid; gap: 3px; min-width: 0; }
 .obligaciones-incompletas li small { font-size: .85em; }
-.obligaciones-incompletas li > a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; white-space: normal; }
+.obligaciones-incompletas li > a { display: inline-flex; align-items: center; min-height: 45px; max-width: 100%; white-space: normal; }

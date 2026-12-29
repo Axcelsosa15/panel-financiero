@@ -22,6 +22,8 @@ const labels={
   "invalid-transfer":"Hay transferencias con patas, importes o fechas inconsistentes.",
   "possible-duplicate":"Hay posibles movimientos duplicados sin revisar.",
   "duplicate-transaction-id":"Hay identificadores repetidos en el libro.",
+  "invalid-account-id":"El identificador de cuenta no es válido.",
+  "invalid-transaction-id":"Hay identificadores de movimiento no válidos.",
   "duplicate-account-id":"Hay identificadores de cuenta repetidos.",
   "unassigned-account":"Hay movimientos sin cuenta que podrían afectar este saldo.",
   "orphan-account":"Hay movimientos con una cuenta no disponible.",
@@ -70,6 +72,7 @@ export function reviewBankStatements(state={},observations={}) {
     if(duplicateAccountIds.has(accountKey)){
       row.status="incomplete";row.issues=[makeIssue("duplicate-account-id")];continue;
     }
+    if(!Number.isSafeInteger(account.id)||account.id<=0){row.status="incomplete";row.issues=[makeIssue("invalid-account-id")];continue;}
     const issues=new Set(), relevant=txn=>!validDate(txn?.date)||txn.date<=row.date;
     const evidence=byAccount.get(account.id);
     if(!flow||!evidence){issues.add("missing-ledger");}

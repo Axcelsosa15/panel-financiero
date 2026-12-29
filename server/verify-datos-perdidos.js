@@ -64,7 +64,7 @@ globalThis.window = { addEventListener: noop, removeEventListener: noop, dispatc
 globalThis.document = { addEventListener: noop, visibilityState: "hidden" };
 
 const { STORAGE_KEY, BACKUP_KEY, readDamagedText, readModel } = await import("../src/storageSafety.js");
-const { HISTORY_KEY } = await import("../src/backupHistory.js");
+const { HISTORY_KEY, recordDailyCopy, listDailyCopies, readDailyCopiesStatus, clearHistoryKey } = await import("../src/backupHistory.js");
 const { clientApi } = await import("../src/clientStore.js");
 const { mergeModels } = await import("../src/sync/merge.js");
 const { guardarChoques, leerChoques, MAX_CHOQUES } = await import("../src/sync/choques.js");
@@ -215,6 +215,31 @@ await check("si lo que llega choca con la foto, no se ofrece deshacer", async ()
   await clientApi.patchTxn(2, { amount: 99 });
   const llega = cambiar(clientApi.exportModel(), (m) => { m.txns[0].amount = 77; });
   assert.equal(clientApi.applySyncedModel(llega, { conservarDeshacer: true }).undo, null);
+});
+
+/* Una entrada vieja parcialmente dañada puede contener datos rescatables. */
+await check("una copia diaria nueva no borra las entradas históricas parcialmente dañadas", () => {
+  store.clear();
+  const valid = { day: "2026-12-20", savedAt: "2026-12-20T10:00:00.000Z", model: base };
+  const partial = { day: "2026-12-21", model: { household: base.household, txns: base.txns } };
+  const raw = JSON.stringify({ copies: [valid, partial] });
+  store.set(HISTORY_KEY, raw);
+  assert.equal(readDailyCopiesStatus().incomplete, true);
+  assert.equal(listDailyCopies().length, 1);
+  assert.equal(recordDailyCopy(base, { now: new Date("2026-12-22T12:00:00.000Z") }).status, "kept-unreadable");
+  assert.equal(store.get(HISTORY_KEY), raw, "mantener el dato parcialmente rescatable");
+});
+await check("la migración a IndexedDB conserva el historial local parcialmente dañado", () => {
+  store.clear();
+  const valid = { day: "2026-12-20", savedAt: "2026-12-20T10:00:00.000Z", model: base };
+  const partial = { day: "2026-12-21", model: { household: base.household, txns: base.txns } };
+  const raw = JSON.stringify({ copies: [valid, partial] });
+  store.set(HISTORY_KEY, raw);
+  clearHistoryKey();
+  assert.equal(store.get(HISTORY_KEY), raw, "migrar las entradas válidas no autoriza eliminar las demás");
+  store.set(HISTORY_KEY, JSON.stringify({ copies: [valid] }));
+  clearHistoryKey();
+  assert.equal(store.has(HISTORY_KEY), false, "la migración completa sí puede liberar espacio");
 });
 
 /* ---------- 12 · restaurar copia antes lo de ahora ---------- */

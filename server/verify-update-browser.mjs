@@ -141,6 +141,33 @@ async function offlineShell() {
     return cached.some((request) => request.url.includes("index.html")) && cached.length > 3;
   }, null, 20000);
 
+  // Un fallo transitorio SELECTIVO de lectura de CacheStorage no debe
+  // dejar el HTML vacío si el archivo original sigue disponible en la red.
+  const worker = context.serviceWorkers()[0];
+  assert.ok(worker, "la prueba ocurre con un service worker activo");
+  await worker.evaluate(() => {
+    globalThis.__qaOriginalMatch = Cache.prototype.match;
+    globalThis.__qaFailedMatches = 0;
+    Cache.prototype.match = function (request, ...rest) {
+      if (/\/assets\/index-[^/]+\.js$/.test(request.url || String(request))) {
+        globalThis.__qaFailedMatches++;
+        return Promise.reject(new DOMException("QA: CacheStorage temporalmente no disponible", "UnknownError"));
+      }
+      return globalThis.__qaOriginalMatch.call(this, request, ...rest);
+    };
+  });
+  try {
+    const [entry] = await Promise.all([
+      page.waitForResponse(response => /\/assets\/index-[^/]+\.js$/.test(response.url())),
+      page.reload(),
+    ]);
+    assert.equal(entry.status(), 200, "el módulo original se consigue por red");
+    assert.equal(entry.fromServiceWorker(), true, "la recuperación pasa por el worker");
+    await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+    assert.ok(await worker.evaluate(() => globalThis.__qaFailedMatches > 0), "se provocó el fallo de caché real");
+  } finally {
+    await worker.evaluate(() => { Cache.prototype.match = globalThis.__qaOriginalMatch; });
+  }
   const push = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
     const script = await (await fetch(registration.active.scriptURL, { cache: "reload" })).text();

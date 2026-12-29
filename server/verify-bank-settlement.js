@@ -77,4 +77,90 @@ assert.equal(cents(state,a),-725,'nominal amount is not observed balance');
 state=await api.importBank({accountId:a,rows:[{...rowNew,ref:'b1:ded:1',centavos:-1}],bankBalance:-7.26});
 assert.equal(api.exportModel().accounts.find(x=>x.id===a).openingBalance,0,'explicit matching bank balance confirms zero');
 assert.equal(cents(state,a),-726);count++;
+// UI concurrency validation must also cross the atomic save boundary. A
+// second edit can arrive after the checked preview but before the save.
+{
+ const old=await load([txn(1,{accountId:null}),txn(2,{accountId:a,date:"2026-12-01"})]);
+ const account=old.accounts.rows.find(x=>x.id===a),choice=review(old),target=8000;
+ const sig=(st,link,delta)=>JSON.stringify([a,st.openingBalance,st.balanceToday,date,target,delta,[[row.ref,"enlazar:1",[link.bank?.ref??null,link.accountId??null,link.date??null,link.amount,link.section,link.transferGroupId??null,link.transferLeg??null]]]]);
+ const approved=sig(account,choice.candidatos.find(x=>x.id===1),-1234);
+ const next=api.exportModel();next.txns.find(x=>x.id===1).accountId=a;next.txns.find(x=>x.id===2).accountId=null;
+ const changed=await api.importModel(next,{replace:true});
+ assert.equal(cents(changed,a),cents(old,a),"same balance can conceal changed selected link");
+ const snapshot=JSON.stringify(api.exportModel());
+ const request={...body(row,1,a),bankBalance:80,bankBalanceApproval:approved};
+ await assert.rejects(async()=>api.importBank(request),/revisa la lista|cambió/i,"stale approval must not alter opening balance");
+ assert.equal(JSON.stringify(api.exportModel()),snapshot,"stale approval must preserve every row");
+ const fresh=sig(changed.accounts.rows.find(x=>x.id===a),review(changed).candidatos.find(x=>x.id===1),0);
+ const saved=await api.importBank({...request,bankBalanceApproval:fresh});
+ assert.equal(cents(saved,a),8000);assert.equal(api.exportModel().accounts.find(x=>x.id===a).openingBalance,92.34);
+ assert.equal(api.exportModel().txns.length,2);count++;
+}
 console.log(`PASS bank settlement: ${count} targeted fixtures; future/orphan review + atomic reject; correction, double-sided link, credit payoff, exact observed balance, genuinely separate explicit movement`);
+
+
+// Source identity must be textual at the CSV write boundary. A previous
+// version admitted coercible arrays, so an old backup can have one.
+state=await load([]);
+const cleanSnapshot=JSON.stringify(api.exportModel());
+for(const ref of [["b1:fee:1"],[["b1:fee:1"]]]){
+ await assert.rejects(async()=>api.importBank({accountId:a,rows:[{...rowNew,ref,centavos:-1}]}),/fila.*no es válida/);
+ assert.equal(JSON.stringify(api.exportModel()),cleanSnapshot);
+}
+for(const ref of [["b1:fee:1"],[["b1:fee:1"]]]){
+ const legacy=txn(1,{amount:.01,bank:{ref,text:"QA"}});
+ state=await load([legacy]);
+ const snapshot=JSON.stringify(api.exportModel());
+ assert.deepEqual(api.exportModel().txns[0].bank.ref,ref,"backup must preserve legacy raw metadata");
+ const canonical={...rowNew,centavos:-1,ref:"b1:fee:1"};
+ const candidate=review(state,canonical);
+ assert.equal(candidate.grupo,"fuera");
+ assert.equal(candidate.sugerida,"omitir");
+ assert.equal(candidate.referenciaDudosa,true);
+ assert.match(candidate.motivo,/referencia.*no válida/);
+ assert.deepEqual(candidate.candidatos,[]);
+ await assert.rejects(async()=>api.importBank({accountId:a,rows:[{...canonical,ref:"b1:abc:1"},canonical]}),/referencia.*no válida/i);
+ assert.equal(JSON.stringify(api.exportModel()),snapshot,"mixed batch rollback");
+ // A different ref may be imported, but cannot overwrite the original raw
+ // ref via a direct link even if the caller supplies that malformed value.
+ await assert.rejects(async()=>api.importBank({accountId:a,rows:[{...canonical,ref:"b1:aaa:1",accion:"enlazar:1",antes:ref}]}));
+ assert.equal(JSON.stringify(api.exportModel()),snapshot);
+ state=await api.importBank({accountId:a,rows:[{...canonical,ref:"b1:aaa:1"}]});
+ assert.equal(cents(state,a),9998);
+ assert.deepEqual(api.exportModel().txns.find(t=>t.id===1).bank.ref,ref);
+}
+state=await load([]);
+const good={...rowNew,centavos:-1,ref:"b1:fee:1"};
+state=await api.importBank({accountId:a,rows:[good]});
+const once=JSON.stringify(api.exportModel());
+assert.equal(cents(state,a),9999);
+await assert.rejects(async()=>api.importBank({accountId:a,rows:[good]}),/cambió/);
+assert.equal(JSON.stringify(api.exportModel()),once);
+// A canonical reference appearing on two retained movements is not a
+// confirmed match. A numeric account alias also cannot prove identity.
+{
+ const {referenciasDudosas}=await import('../src/banco/clasificar.js');
+ const repeated={...good,ref:"b1:fed:1"};
+ state=await load([txn(1,{amount:.01,bank:{ref:repeated.ref,text:"QA"}}),txn(2,{amount:.01,bank:{ref:repeated.ref,text:"QA"}})]);
+ const before=JSON.stringify(api.exportModel());
+ const candidate=review(state,repeated);
+ assert.equal(candidate.referenciaDudosa,true);assert.equal(candidate.sugerida,"omitir");
+ await assert.rejects(async()=>api.importBank({accountId:a,rows:[repeated]}),/referencia.*no válida/i);
+ await assert.rejects(async()=>api.importBank({accountId:a,rows:[{...repeated,ref:"b1:beef:1",accion:"enlazar:1",antes:repeated.ref}]}),/referencia.*no válida/i);
+ assert.equal(JSON.stringify(api.exportModel()),before);
+ const unrelated={...repeated,ref:"b1:aaaa:1",fecha:"2026-12-10",centavos:-1000,texto:"QA",crudo:"QA"};
+ assert.equal(clasificar({filas:[unrelated],cuentaId:a,state,opciones:new Set(["nuevo:variable:QA","nuevo:variable:"])})[0].sugerida,"nuevo:variable:","uncertain provenance cannot train merchant category memory");
+ assert.ok(referenciasDudosas([{id:3,accountId:"0"+a,bank:{ref:repeated.ref,text:"QA"}}],a).has(repeated.ref));
+ assert.equal(referenciasDudosas([{id:3,accountId:b,bank:{ref:repeated.ref}}],a).size,0,"other account is not a same-account collision");
+}
+console.log("PASS bank reference boundary: arrays reject, legacy collisions held without rewrite, other row saves and canonical replay remains idempotent");
+
+
+// Two numerical ledger rows with the same immutable operation identity are
+// not safe CSV link targets even when cent/date/account evidence matches.
+await blocked('repeated immutable operation ID',[
+ txn(1,{creationId:'a'.repeat(32)}),txn(2,{creationId:'a'.repeat(32)})
+],/identidad.*no confirmada/i);
+state=await load([txn(1,{creationId:'a'.repeat(32)}),txn(2,{creationId:'b'.repeat(32)})]);
+assert.deepEqual(review(state).candidatos.map(t=>t.id).sort(),[1,2]);
+state=await api.importBank({accountId:a,rows:body().rows});assert.equal(api.exportModel().txns.length,2);assert.equal(cents(state,a),7532);

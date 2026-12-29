@@ -92,14 +92,35 @@ fixture.months.push(nextMonth);
 const firstId = Math.max(0,...fixture.txns.map(t=>t.id))+1;
 fixture.txns.push({id:firstId,monthId:nextMonth.id,week:1,section:"ingreso",name:targetDebt.name,date:"2027-01-02",amount:200,sortOrder:1});
 fixture.txns.push({id:firstId+1,monthId:nextMonth.id,week:1,section:"deuda",name:targetDebt.name,date:"2027-01-03",amount:100,sortOrder:2});
-fixture.journal = [{id:1,date:"2026-12-01",note:"Nota anterior"},{id:2,date:"2026-12-16",note:"Nota reciente"}];
+const previousMonth = {id:nextMonth.id+1,kind:"history",label:"QA Nov 2026",year:2026,month:11};
+fixture.months.push(previousMonth);
+fixture.accounts.push({id:987654,name:"Tarjeta QA",kind:"tarjeta",openingBalance:0,sortOrder:1});
+fixture.txns.push(
+  {id:firstId+2,monthId:previousMonth.id,week:1,section:"deuda",name:targetDebt.name,date:"2026-11-02",amount:14.51,sortOrder:1},
+  {id:firstId+3,monthId:previousMonth.id,week:1,section:"ingreso",name:targetDebt.name,date:"2026-11-03",amount:200,sortOrder:2},
+  {id:firstId+4,monthId:previousMonth.id,week:1,section:"variable",name:targetDebt.name,date:"2026-11-04",accountId:987654,amount:20,sortOrder:3},
+  {id:firstId+5,monthId:previousMonth.id,week:1,section:"variable",name:"Legacy QA",date:"2026-11-05",amount:"91.02",sortOrder:4}
+);
+fixture.budgetLines.push({id:987654,group:"variable",name:"Legacy QA",monthlyAmount:"31.01",sortOrder:1});
+fixture.journal = [{id:1,date:"2026-12-01",note:"Nota anterior"},{id:2,date:"2026-12-16",note:"Nota reciente"},{id:3,date:"2026-11-02",note:"Nota histórica"},{id:4,date:"2026-11-31",note:"Fecha inválida"},{id:5,date:"2026-12-18",note:"Nota futura"}];
 const withEntries = compute(fixture,today);
 const futureReport = buildMonthReport(withEntries,`/mes/${nextMonth.id}/reporte`);
 assert.equal(futureReport.debts.find(d=>d.id===targetDebt.id).paidThisMonth,0);
 assert.equal(futureReport.debtsPaidThisMonth,0);
 const notesReport = buildMonthReport(withEntries,`/mes/${month.id}/reporte`);
 assert.deepEqual(notesReport.notes.filter(n=>n.kind==="cierre").map(n=>n.text),["Nota anterior","Nota reciente"]);
-console.log("ok  no confunde ingresos ni pagos futuros con deuda pagada; conserva notas del mes completo");
+const historyReport = buildMonthReport(withEntries,`/mes/${previousMonth.id}/reporte`);
+assert.equal(historyReport.debts.find(d => d.id === targetDebt.id).paidThisMonth,14.51);
+assert.deepEqual(historyReport.notes.filter(n=>n.kind==="cierre").map(n=>n.text),["Nota histórica"]);
+const variable = historyReport.sections.find(s=>s.id==="variable");
+assert.equal(variable.total,20);
+assert.equal(variable.rows.reduce((sum,r)=>sum+Math.round(r.amount*100),0),2000,"No convertir importes legados de texto en dinero");
+assert.equal(historyReport.budget.groups.find(g=>g.id==="variable").amount,withEntries.budget.variable.amount);
+assert.equal(historyReport.budget.groups.find(g=>g.id==="variable").lines.find(l=>l.id===987654).amount,null);
+assert.equal(historyReport.unknownMovementAmounts,1);
+assert.equal(historyReport.budget.unknownAmounts,1);
+assert.equal(buildMonthReport(withEntries,"/mes/999999/reporte").empty,true,"No imprimir el mes activo por un enlace inválido");
+console.log("ok  no confunde ingresos ni pagos futuros ni compras con deuda pagada; conserva notas del mes completo y no inventa importes");
 
 const share = monthReportShareText(report);
 assert.match(share, new RegExp(month.label));

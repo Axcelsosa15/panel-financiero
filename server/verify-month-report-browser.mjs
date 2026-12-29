@@ -44,9 +44,12 @@ async function open(width, height) {
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await page.addInitScript(({ key, model }) => {
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
-  }, { key, model });
+  await page.addInitScript(({ key, model, daily }) => {
+    if (!localStorage.getItem(key)) {
+      localStorage.setItem(key, JSON.stringify(model));
+      localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
+    }
+  }, { key, model, daily: width===320 || width===430 ? "v3" : "actual" });
   return { context, page, errors };
 }
 
@@ -55,7 +58,7 @@ async function textOf(page, selector) {
 }
 
 try {
-  for (const [width, height] of [[390, 844], [1280, 800]]) {
+  for (const [width, height] of [[320, 844], [390, 844], [430, 844], [1280, 800]]) {
     const { context, page, errors } = await open(width, height);
     try {
       await page.goto(`${base}/mes/${monthId}`);
@@ -150,7 +153,30 @@ try {
       const tableFit = await page.evaluate(() => [...document.querySelectorAll("main.month-report table")].every((table) => table.scrollWidth <= table.clientWidth + 2));
       assert.equal(tableFit, true, "las tablas del reporte caben sin recortar columnas");
       assert.deepEqual(errors, []);
-      console.log("PASS month-report browser", width);
+      // Reporte visible desde el Mes nativo, no solo desde la tabla clásica.
+      await page.goto(`${base}/plan/mes/${monthId}`);
+      const nativeLink = page.getByRole("link", { name: "Reporte del mes", exact: true });
+      await nativeLink.waitFor();
+      const touch = await nativeLink.boundingBox();
+      assert.ok(touch.height >= 44 && touch.width >= 44, "enlace reporte >=44px");
+      const bytes = await page.evaluate(modelKey => localStorage.getItem(modelKey), key);
+      await nativeLink.click();
+      const main = page.locator("main.month-report");
+      await main.waitFor();
+      assert.match(page.url(), new RegExp(`/plan/mes/${monthId}/reporte$`));
+      assert.equal(await textOf(page, '[data-report-section="deuda"]'), mesDeuda);
+      assert.equal(await main.getByRole("link", { name: "Volver al mes" }).getAttribute("href"), `#/plan/mes/${monthId}`);
+      await page.emulateMedia({ media:"print" });
+      assert.equal(await page.locator("button:visible, nav:visible").count(),0,"impresión nativa sin controles");
+      assert.ok(await main.isVisible());
+      await page.emulateMedia({media:"screen"});
+      if(width===320){
+        await page.evaluate(()=>{ document.documentElement.style.fontSize = "200%"; });
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"reporte nativo a 200% sin desborde");
+      }
+      assert.equal(await page.evaluate(modelKey => localStorage.getItem(modelKey),key),bytes,"solo lectura");
+      assert.deepEqual(errors, []);
+      console.log("PASS month-report browser + native report/print", width);
     } finally {
       await context.close();
     }
