@@ -381,11 +381,23 @@ function Presupuesto({ state, save }) {
   const [caps, setCaps] = useState({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState("");
+  const [amountProblem,setAmountProblem]=useState(null);
+  const errorId=useId();
+  const fieldId=(id,field)=>`${errorId}-${id}-${field}`;
+  const invalid=(id,field)=>amountProblem?.id===id&&amountProblem?.field===field;
+  const clearAmountProblem=(id,field)=>setAmountProblem(current=>current?.id===id&&current?.field===field?null:current);
+  const flagAmount=(id,field,message)=>{
+    setAmountProblem({id,field,message});
+    document.getElementById(fieldId(id,field))?.focus();
+  };
   const saved = useMemo(() => topesGuardados(state), [state]);
   const capKey = (bar) => `${bar.group}:${bar.name.trim().toLocaleLowerCase("es")}`;
   const savedCap = (bar) => bar.nameProvisional ? null : saved.find((row) => `${row.seccion}:${row.categoria.toLocaleLowerCase("es")}` === capKey(bar)) || null;
   const capValue = (bar, field) => caps[bar.id]?.[field] ?? (savedCap(bar)?.[field] ?? "");
-  const setCap = (bar, field, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], [field]: value.replace(/[^0-9.,]/g, "") } }));
+  const setCap = (bar, field, value) => {
+    clearAmountProblem(bar.id,field);
+    setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], [field]: value } }));
+  };
   const accounts = state.accounts?.rows || [];
   const cuentaValue = (bar) => caps[bar.id]?.cuentaId ?? (savedCap(bar)?.cuentaId ?? "");
   const setCuenta = (bar, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], cuentaId: value } }));
@@ -425,10 +437,22 @@ function Presupuesto({ state, save }) {
     setEditing(false);
     setLimits({});
     setCaps({});
+    setAmountProblem(null);
   };
 
   const saveLimits = async () => {
     if (blockedDraft) return;
+    // Validate literal drafts before any write and focus the precise error.
+    for(const bar of changed){
+      const {error}=leerMonto(limits[bar.id]);
+      if(error){flagAmount(bar.id,"mes",`${bar.name} · mes: ${error}`);return;}
+    }
+    for(const bar of cappedBars)for(const field of ["dia","semana"]){
+      if(!Object.hasOwn(caps[bar.id],field))continue;
+      const {error}=leerMonto(caps[bar.id][field]);
+      if(error){flagAmount(bar.id,field,`${bar.name} · ${field==="dia"?"día":"semana"}: ${error}`);return;}
+    }
+    setAmountProblem(null);
     const capChanges = cappedBars.map((bar) => ({ categoria: bar.name, seccion: bar.group, ...caps[bar.id] }));
     setBusy(true);
     try {
@@ -470,6 +494,9 @@ function Presupuesto({ state, save }) {
     event.preventDefault();
     const [group, ...rest] = newLine.category.split(":");
     if (!group || !newLine.amount) return;
+    const {error}=leerMonto(newLine.amount);
+    if(error){flagAmount("new","mes",error);return;}
+    setAmountProblem(null);
     setBusy(true);
     try {
       await save(() => api.createBudget({ group, name: rest.join(":"), monthlyAmount: newLine.amount }));
@@ -523,8 +550,11 @@ function Presupuesto({ state, save }) {
                         <span className="sr-only">Límite de {bar.name}</span>
                         $<input
                           inputMode="decimal"
+                          id={fieldId(bar.id,"mes")}
+                          aria-invalid={invalid(bar.id,"mes")}
+                          aria-describedby={invalid(bar.id,"mes")?errorId:undefined}
                           value={limits[bar.id] ?? (bar.limit || "")}
-                          onChange={(event) => setLimits((current) => ({ ...current, [bar.id]: event.target.value.replace(/[^0-9.,]/g, "") }))}
+                          onChange={(event) => { const value=event.target.value;clearAmountProblem(bar.id,"mes");setLimits((current) => ({ ...current, [bar.id]: value })); }}
                         />
                       </label>
                       <button
@@ -546,6 +576,7 @@ function Presupuesto({ state, save }) {
                     <span>{money(bar.spent)} <span className="s-muted">{bar.limitProvisional ? "límite por confirmar" : "sin límite"}</span></span>
                   )}
                 </div>
+                {!blocked(bar) && invalid(bar.id,"mes") ? <p className="s-problem" id={errorId} role="alert">{amountProblem.message}</p> : null}
                 {!blocked(bar) ? <div
                   className={`s-bar is-thin${nivel ? ` is-${nivel}` : ""}`}
                   role="img"
@@ -559,11 +590,11 @@ function Presupuesto({ state, save }) {
                   <span className="s-actions-inline s-topes-inputs">
                     <label className="s-inline-input">
                       <span>Día</span>
-                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de día de ${bar.name}`} value={capValue(bar, "dia")} onChange={(event) => setCap(bar, "dia", event.target.value)} />
+                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de día de ${bar.name}`} id={fieldId(bar.id,"dia")} aria-invalid={invalid(bar.id,"dia")} aria-describedby={invalid(bar.id,"dia")?errorId:undefined} value={capValue(bar, "dia")} onChange={(event) => setCap(bar, "dia", event.target.value)} />
                     </label>
                     <label className="s-inline-input">
                       <span>Semana</span>
-                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de semana de ${bar.name}`} value={capValue(bar, "semana")} onChange={(event) => setCap(bar, "semana", event.target.value)} />
+                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de semana de ${bar.name}`} id={fieldId(bar.id,"semana")} aria-invalid={invalid(bar.id,"semana")} aria-describedby={invalid(bar.id,"semana")?errorId:undefined} value={capValue(bar, "semana")} onChange={(event) => setCap(bar, "semana", event.target.value)} />
                     </label>
                     <label className="s-inline-input">
                       <span>Sale de</span>
@@ -593,6 +624,7 @@ function Presupuesto({ state, save }) {
                     <span aria-hidden="true">{detalleId === bar.id ? "▴" : "▾"}</span>
                   </button>
                 )}
+                {!blocked(bar) && (invalid(bar.id,"dia")||invalid(bar.id,"semana")) ? <p className="s-problem" id={errorId} role="alert">{amountProblem.message}</p> : null}
                 {!editing && !blocked(bar) && detalleId === bar.id ? (
                   <CategoriaDetalle id={`s-cat-detalle-${bar.id}`} categoria={bar} state={state} save={save} />
                 ) : null}
@@ -611,8 +643,9 @@ function Presupuesto({ state, save }) {
                 <option key={`${option.group}:${option.name}`} value={`${option.group}:${option.name}`}>{option.name}{option.group === "fijo" ? " (fijo)" : ""}</option>
               ))}
             </select>
-            <input aria-label="Límite al mes" inputMode="decimal" placeholder="Límite al mes" value={newLine.amount} onChange={(event) => setNewLine((current) => ({ ...current, amount: event.target.value.replace(/[^0-9.,]/g, "") }))} />
+            <input aria-label="Límite al mes" inputMode="decimal" placeholder="Límite al mes" id={fieldId("new","mes")} aria-invalid={invalid("new","mes")} aria-describedby={invalid("new","mes")?errorId:undefined} value={newLine.amount} onChange={(event) => {const value=event.target.value;clearAmountProblem("new","mes");setNewLine((current) => ({ ...current, amount:value }));}} />
             <button type="submit" className="s-ghost" disabled={busy || !newLine.category || !newLine.amount}>Añadir</button>
+            {invalid("new","mes") ? <p className="s-problem" id={errorId} role="alert" style={{flexBasis:"100%"}}>{amountProblem.message}</p> : null}
           </form>
         ) : null}
         {semanales.length ? (
