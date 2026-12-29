@@ -274,6 +274,7 @@ function Cambio({ state, cambio, onCambio, onQuitar }) {
             <select className="edit" value={cambio.estrategia} onChange={(event) => onCambio({ estrategia: event.target.value })}>
               <option>Avalancha</option>
               <option>Bola de nieve</option>
+              <option>Híbrida</option>
             </select>
           </label>
         ) : null}

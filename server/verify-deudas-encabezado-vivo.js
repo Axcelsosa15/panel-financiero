@@ -1,8 +1,8 @@
 /**
  * Encabezado de Deudas vivo (26 dic 2026).
  *
- * - Avalancha y Bola de nieve se eligen también tocando su tarjeta; Híbrida
- *   solo compara. El selector «Tu estrategia» sigue.
+ * - Las tres estrategias se eligen también tocando su tarjeta.
+ *   El selector «Tu estrategia» sigue.
  * - Cada estrategia lleva una barra de plazo y lo que gana o pierde frente a la tuya.
  * - El pago extra trae atajos y una línea de impacto calculada con el mismo
  *   simulate() del Simulador.
@@ -48,7 +48,7 @@ try {
   assert.match(html, /aria-label="Tu estrategia"/, "el selector sigue");
   assert.match(html, /<button[^>]*class="s-deudas-opcion"[^>]*aria-pressed="true"[^>]*>[\s\S]*?Bola de nieve · la tuya/, "tu estrategia sale marcada en su tarjeta");
   assert.match(html, /<button[^>]*class="s-deudas-opcion"[^>]*aria-pressed="false"[^>]*>[\s\S]*?Avalancha/, "Avalancha se puede elegir tocando su tarjeta");
-  assert.match(html, /<div class="s-deudas-opcion"><span>Híbrida · solo para comparar<\/span>/, "Híbrida solo compara: no es un botón");
+  assert.match(html, /<button[^>]*class="s-deudas-opcion"[^>]*aria-pressed="false"[^>]*><span>Híbrida<\/span>/, "Híbrida también se elige");
   assert.equal((html.match(/class="s-deudas-barra"/g) || []).length, 3, "una barra de plazo por estrategia");
   assert.match(html, /class="s-deudas-frente"/, "las otras dicen qué ganan o pierden frente a la tuya");
   ok("las tarjetas eligen la estrategia y comparan su plazo");

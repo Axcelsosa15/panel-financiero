@@ -59,7 +59,7 @@ export default function Ayuda({ state, save, inFrame = false }) {
         <li><a href="#/mes">Mes</a>: anota cada movimiento con el mismo nombre que la deuda o categoría, así se cuenta en el lugar correcto.</li>
         <li><a href="#/presupuesto">Presupuesto</a>: planea el mes completo o cada semana (1 a 4). Si un gasto fijo tiene día de pago, aparece en Próximos.</li>
         <li><a href="#/cheque">Cheque</a>: calcula cuánto puedes gastar por semana hasta tu próximo cobro. Es una prueba: no cambia tus datos.</li>
-        <li><a href="#/simulador">Simulador</a>: prueba un pago extra al mes con Avalancha (primero el interés más alto) o Bola de nieve (primero el saldo más chico).</li>
+        <li><a href="#/simulador">Simulador</a>: prueba un pago extra al mes con Avalancha (primero el interés más alto) Bola de nieve (primero el saldo más chico) o Híbrida (saldo más chico y luego APR, con los saldos actuales).</li>
         <li>En Panorama, «Automático» usa el mes de hoy. Los meses viejos están en Mes y en Anual.</li>
         <li>El menú lateral agrupa las páginas en Flujo, Patrimonio y Herramientas, con atajos a páginas relacionadas. La lista completa de atajos está en <a href="#/ajustes">Ajustes</a>. El orden y lo que ocultas se guarda solo en este navegador.</li>
         <li>Atajos: <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd> buscar página · <kbd className="kbd">n</kbd> ir a hoy · <kbd className="kbd">f</kbd> filtrar · <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">Z</kbd> deshacer la última baja.</li>

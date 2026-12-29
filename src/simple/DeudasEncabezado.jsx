@@ -4,7 +4,7 @@ import { Edit } from "../ui";
 import { activeDebtSummary, asDate, simulate } from "../../server/finance.js";
 import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
-import { encabezadoDeudas } from "./deudasEncabezado.js";
+import { encabezadoDeudas, ESTRATEGIAS } from "./deudasEncabezado.js";
 import { TarjetaIntereses } from "../DeudaSaldoSugerido.jsx";
 import "./deudas.css";
 
@@ -139,7 +139,7 @@ export default function DeudasEncabezado({ state, save }) {
   // La barra de cada estrategia: su plazo frente al más largo de las tres.
   const masLargo = Math.max(0, ...h.opciones.map((o) => o.meses || 0));
   const largo = (o) => (o.meses && masLargo ? Math.max(0.06, o.meses / masLargo) : 1);
-  const elegible = (o) => Boolean(save) && o.strategy !== "Híbrida";
+  const elegible = Boolean(save);
 
   return (
     <>
@@ -166,23 +166,24 @@ export default function DeudasEncabezado({ state, save }) {
         <p className="s-hero-foot">Con los datos y pagos introducidos, el escenario no termina dentro de 30 años. Compara otros pagos en el Simulador.</p>
       ) : null}
 
+      {h.estrategia === "Híbrida" ? <p className="s-hero-foot">Con los saldos actuales, Híbrida empieza por la deuda más pequeña y luego prioriza el APR. El orden se vuelve a calcular si cambian los saldos.</p> : null}
       {h.opciones.length ? (
         <ul className="s-deudas-estrategias" aria-label="Las tres estrategias con el mismo pago">
           {h.opciones.map((o) => {
             const frente = frenteATuya(o, tuya);
             const contenido = (
               <>
-                <span>{o.strategy}{o.elegida ? " · la tuya" : o.strategy === "Híbrida" ? " · solo para comparar" : ""}</span>
+                <span>{o.strategy}{o.elegida ? " · la tuya" : ""}</span>
                 <strong>{o.libre || "Más de 30 años"}</strong>
                 <small>{o.interes == null ? "interés sin calcular" : `${money(o.interes)} de interés estimado`}</small>
                 {frente ? <small className="s-deudas-frente">{frente}</small> : null}
                 <i className="s-deudas-barra" aria-hidden="true" style={{ "--largo": largo(o) }} />
               </>
             );
-            const clase = [o.elegida && "is-elegida", o.strategy === "Híbrida" && "is-comparar"].filter(Boolean).join(" ");
+            const clase = o.elegida ? "is-elegida" : undefined;
             return (
               <li key={o.strategy} className={clase || undefined}>
-                {elegible(o) ? (
+                {elegible ? (
                   <button
                     type="button"
                     className="s-deudas-opcion"
@@ -207,12 +208,11 @@ export default function DeudasEncabezado({ state, save }) {
             <span>Tu estrategia</span>
             <select
               aria-label="Tu estrategia"
-              value={state?.settings?.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha"}
+              value={h.estrategia}
               disabled={ocupado}
               onChange={({ target: { value } }) => { cambiar("strategy", value).catch(() => {}); }}
             >
-              <option>Avalancha</option>
-              <option>Bola de nieve</option>
+              {ESTRATEGIAS.map(name => <option key={name}>{name}</option>)}
             </select>
           </label>
           <label className="s-field">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { money, cuenta } from "./format";
 import { PAYOFF_STRATEGIES, payoffCalendar } from "./debtScenarios";
+import { normalizeDebtStrategy } from "../server/debtStrategy.js";
 import { extraPayoffCompare, simulationDataQuality } from "./simuladorScenarios";
 import "./debtExitPlan.css";
 
@@ -30,7 +31,7 @@ export default function DebtExitPlan({
   const when = today || state?.today;
   const shownStrategy = PAYOFF_STRATEGIES.includes(strategy)
     ? strategy
-    : state?.settings?.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha";
+    : normalizeDebtStrategy(state?.settings?.strategy);
   const shownExtra = extraOf(extra ?? state?.settings?.extraPayment);
   const [picked, setPicked] = useState(null);
   const [open, setOpen] = useState(false);
@@ -85,7 +86,7 @@ export default function DebtExitPlan({
       <p className="hint">
         {active}: {provisional ? "estimación provisional de salida" : "libre de deudas"} {plan.monthsCount == null ? "en más de 30 años" : `en ${plan.freeLabel}`}
         {plan.interest != null && plan.monthsCount != null && !plan.sim.centPrecisionLimited ? ` · interés ${money(plan.interest)}` : ""}.
-        Híbrida liquida primero el saldo más chico y después sigue el interés más alto.
+        Híbrida, con los saldos actuales, liquida primero el saldo más chico y después sigue el interés más alto.
       </p>
 
       <h3>Cuándo queda en cero cada acreedor</h3>

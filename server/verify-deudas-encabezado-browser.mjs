@@ -37,7 +37,7 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  const avalancha=heroe.getByRole("button",{name:/^Avalancha/});
  await avalancha.waitFor();
  assert.equal(await heroe.getByRole("button",{name:/^Bola de nieve · la tuya/}).getAttribute("aria-pressed"),"true",label);
- assert.equal(await heroe.getByRole("button",{name:/^Híbrida/}).count(),0,label+": Híbrida solo compara");
+ assert.equal(await heroe.getByRole("button",{name:/^Híbrida/}).getAttribute("aria-pressed"),"false",label+": Híbrida seleccionable");
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": no se sale");
 
  // Lo que se toca mide al menos 44 px de alto.
@@ -54,6 +54,32 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
 
  const transicion=await avalancha.evaluate(e=>getComputedStyle(e.closest("li")).transitionProperty);
  if(reducedMotion==="reduce")assert.equal(transicion,"none",label+": quieto con reducir movimiento");else assert.match(transicion,/background-color/,label);
+
+ // P19-7: Híbrida es elegible, no solo una vista comparativa. Persistir
+ // cambia únicamente estrategia, nunca los movimientos ni las deudas.
+ const datos=()=>p.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));return {txns:m.txns,debts:m.debts};},key);
+ const beforeHybrid=await datos();
+ const hybrid=heroe.getByRole("button",{name:/^Híbrida/});
+ await (movil?hybrid.tap():hybrid.click());
+ await heroe.getByRole("button",{name:/^Híbrida · la tuya/}).waitFor();
+ assert.equal((await ajustes()).strategy,"Híbrida",label);
+ assert.equal(await heroe.getByLabel("Tu estrategia").inputValue(),"Híbrida");
+ assert.equal(await hybrid.getAttribute("aria-pressed"),"true");
+ assert.match(await p.getByRole("region",{name:"Qué pagar primero"}).innerText(),/Híbrida[\s\S]*primero el saldo más chico; luego, el APR más alto/);
+ assert.deepEqual(await datos(),beforeHybrid);
+ await p.reload();await hybrid.waitFor();
+ assert.equal(await hybrid.getAttribute("aria-pressed"),"true");
+ await p.goto(base+"/plan/simulador");
+ const sim=p.locator(".simulador-tower");await sim.waitFor();
+ assert.equal(await sim.getByLabel("Estrategia",{exact:true}).inputValue(),"Híbrida");
+ assert.equal(await sim.locator(".debt-exit").getByRole("button",{name:"Híbrida",exact:true}).getAttribute("aria-pressed"),"true");
+ assert.deepEqual(await datos(),beforeHybrid);
+ await p.goto(base+"/plan/pasivos");await hybrid.waitFor();
+ assert.equal(await hybrid.getAttribute("aria-pressed"),"true");
+ if(width===390||width===1280)await heroe.screenshot({path:`qa-screenshots/p19-hibrida-${daily}-${width}-${reducedMotion}.png`});
+ const nieve=heroe.getByRole("button",{name:/^Bola de nieve/});await (movil?nieve.tap():nieve.click());
+ await heroe.getByRole("button",{name:/^Bola de nieve · la tuya/}).waitFor();
+ assert.deepEqual(await datos(),beforeHybrid);
 
  // Tocar Avalancha la elige, dice el antes y el después, y Deshacer vuelve.
  const libre=()=>heroe.locator(".s-deudas-num").nth(2).innerText(),antes=await libre();

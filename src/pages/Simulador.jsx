@@ -6,6 +6,7 @@ import { api } from "../api";
 import EmptyState from "../EmptyState";
 import { money, pct, cuenta } from "../format";
 import { simulatorOrderTotals } from "../../server/finance.js";
+import { DEBT_STRATEGIES, normalizeDebtStrategy } from "../../server/debtStrategy.js";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
 import { extraScenarios, parseDraftExtra, previewSimulation, simulationDataQuality } from "../simuladorScenarios";
@@ -31,7 +32,7 @@ export default function Simulador({ state, save }) {
   const actual = state.settings;
   const extraText = draftExtra ?? String(actual.extraPayment ?? "");
   const { value: parsedExtra, error: invalidExtra } = parseDraftExtra(extraText);
-  const strategy = draftStrategy ?? actual.strategy;
+  const strategy = draftStrategy ?? normalizeDebtStrategy(actual.strategy);
   const extraChanged = draftExtra !== null && (invalidExtra || parsedExtra !== (actual.extraPayment == null ? null : Number(actual.extraPayment)));
   const strategyChanged = draftStrategy !== null && strategy !== actual.strategy;
   const dirty = Boolean(extraChanged || strategyChanged);
@@ -131,11 +132,10 @@ export default function Simulador({ state, save }) {
             <span className="muted">Estrategia</span>
             <select className="edit" aria-label="Estrategia" value={strategy} disabled={busy}
               onChange={event => { setDraftStrategy(event.target.value); setProblem(""); setNotice(""); }}>
-              <option>Avalancha</option>
-              <option>Bola de nieve</option>
+              {DEBT_STRATEGIES.map(name => <option key={name}>{name}</option>)}
             </select>
           </label>
-          <p className="hint herramientas-hint" id="sim-draft-help">Avalancha empieza por el interés más alto y Bola de nieve por el saldo más pequeño. Vacío cuenta como $0. Cambiar valores aquí no modifica Deudas ni el plan real hasta aplicar. Cancelar o salir descarta el escenario.</p>
+          <p className="hint herramientas-hint" id="sim-draft-help">Avalancha empieza por el interés más alto; Bola de nieve por el saldo más pequeño; Híbrida primero por el saldo más pequeño y luego por el interés más alto, según los saldos actuales. Vacío cuenta como $0. Cambiar valores aquí no modifica Deudas ni el plan real hasta aplicar. Cancelar o salir descarta el escenario.</p>
         </div>
         {invalidExtra ? <p id="sim-extra-error" className="warn-text hint" role="alert">{invalidExtra} Se muestran los resultados guardados.</p> : null}
         {dirty && !invalidExtra ? <div className="sim-draft-compare" aria-label="Comparación del plan real y el escenario">

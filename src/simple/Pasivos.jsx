@@ -104,9 +104,9 @@ function pasaFiltro(debt, filtro) {
 }
 
 /** Por qué va en ese turno, con el dato que decide en cada estrategia. */
-function razon(debt, estrategia) {
+function razon(debt, estrategia, index) {
   const apr = debt.apr == null || debt.apr === "" ? null : Number(debt.apr);
-  if (estrategia === "Bola de nieve") return `Saldo ${money(debt.currentBalance)}${apr != null ? ` · APR ${pct(apr, 1)}` : ""}`;
+  if (estrategia === "Bola de nieve" || (estrategia === "Híbrida" && index === 0)) return `Saldo ${money(debt.currentBalance)}${apr != null ? ` · APR ${pct(apr, 1)}` : ""}`;
   return apr == null ? `Sin APR anotado · saldo ${money(debt.currentBalance)}` : `APR ${pct(apr, 1)} · saldo ${money(debt.currentBalance)}`;
 }
 
@@ -398,7 +398,7 @@ export default function Pasivos({ state, save }) {
           ) : null}
           <p className="s-muted">
             {atrasadas.length ? "Después, paga" : "Paga"} el mínimo de todas y lo que sobre a <strong>{primero.name}</strong>.{" "}
-            {estrategia === "Bola de nieve" ? "Va primero el saldo más chico: cierras deudas antes." : "Va primero el APR más alto: es la que más interés te cobra."}
+            {estrategia === "Híbrida" ? "Con los saldos actuales va primero el saldo más chico; luego, el APR más alto. Si cambian los saldos, se recalcula el orden." : estrategia === "Bola de nieve" ? "Va primero el saldo más chico: cierras deudas antes." : "Va primero el APR más alto: es la que más interés te cobra."}
           </p>
           <ol className="s-list s-pas-orden">
             {mostrados.map((debt, index) => (
@@ -406,7 +406,7 @@ export default function Pasivos({ state, save }) {
                 <span className="s-date-chip">{index + 1}º</span>
                 <span className="s-list-main">
                   <strong>{debt.name}</strong>
-                  <small>{razon(debt, estrategia)}</small>
+                  <small>{razon(debt, estrategia, index)}</small>
                 </span>
                 <span className="s-amount-out">{debt.minPayment == null ? "Sin mín." : `${money(debt.minPayment)}/mes`}</span>
               </li>

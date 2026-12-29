@@ -54,8 +54,8 @@ for(const daily of ["actual","v3"])for(const width of [320,390]){
  await estrategia.waitFor();
  const libre=()=>heroe.locator(".s-deudas-num").nth(2).innerText(),antes=await libre();
  assert.equal(await aviso.count(),0,label+": sin cambios no dice nada");
- await heroe.getByText("Híbrida · solo para comparar",{exact:true}).waitFor();
- assert.deepEqual(await estrategia.locator("option").allInnerTexts(),["Avalancha","Bola de nieve"]);
+ await heroe.getByRole("button",{name:/^Híbrida/}).waitFor();
+ assert.deepEqual(await estrategia.locator("option").allInnerTexts(),["Avalancha","Bola de nieve","Híbrida"]);
  await estrategia.selectOption("Bola de nieve");await deshacer.waitFor();
  assert.equal((await ajustes()).strategy,"Bola de nieve");
  assert.equal((await aviso.innerText()).trim(),`Guardado: Bola de nieve · libre en ${await libre()} (antes ${antes})`,label);
