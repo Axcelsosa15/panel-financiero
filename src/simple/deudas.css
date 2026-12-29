@@ -106,7 +106,9 @@
 .s-pas-pagos > li { display: grid; gap: 6px; }
 .s-pas-total { display: flex; justify-content: space-between; margin: 0; padding-top: 10px; border-top: 1px solid var(--s-line); }
 @media (max-width: 600px) {
-  .s-pas-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Keep the native selected option readable; the search still spans the
+     entire row, and the filters sit side by side only when both fit. */
+  .s-pas-filtros { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
   .s-pas-filtros > .s-field:first-child { grid-column: 1 / -1; }
   .s-pas-crear { grid-template-columns: 1fr; }
   /* Give the creditor its own full line, as in Pagos fijos. Date and
