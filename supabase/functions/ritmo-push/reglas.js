@@ -204,9 +204,10 @@ export function horaYFechaEnZona(zonaHoraria, ahora = new Date()) {
       fecha: `${get("year")}-${get("month")}-${get("day")}`,
       hora: Number(get("hour")) % 24,
       segundoDeHora: Number(get("minute")) * 60 + Number(get("second")),
+      zonaValida: true,
     };
   } catch {
-    return { fecha: ahora.toISOString().slice(0, 10), hora: ahora.getUTCHours(), segundoDeHora: ahora.getUTCMinutes()*60+ahora.getUTCSeconds() };
+    return { fecha: ahora.toISOString().slice(0, 10), hora: ahora.getUTCHours(), segundoDeHora: ahora.getUTCMinutes()*60+ahora.getUTCSeconds(), zonaValida:false };
   }
 }
 

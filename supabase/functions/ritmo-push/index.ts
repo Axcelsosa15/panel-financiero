@@ -269,7 +269,8 @@ async function atender(req: Request): Promise<Response> {
     const candidatas=reglasQueCruzan(fila.anterior,fila.snapshot);
     for(const sub of await subsDe(supabase,userId)){
       try{
-        const {fecha,hora,segundoDeHora}=horaYFechaEnZona(sub.zona_horaria||"America/New_York");
+        const {fecha,hora,segundoDeHora,zonaValida}=horaYFechaEnZona(sub.zona_horaria||"America/New_York");
+        if(!zonaValida){fallos++;continue;}
         // A stale snapshot from a different device-local date cannot prove a
         // current-day threshold. Monthly overrun remains eligible via cron.
         if(fila.snapshot.fecha!==fecha)continue;
@@ -292,7 +293,8 @@ async function atender(req: Request): Promise<Response> {
       try {
         for(const sub of await subsDe(supabase,fila.user_id)){
           try{
-            const {fecha,hora,segundoDeHora}=horaYFechaEnZona(sub.zona_horaria||"America/New_York");
+            const {fecha,hora,segundoDeHora,zonaValida}=horaYFechaEnZona(sub.zona_horaria||"America/New_York");
+            if(!zonaValida){fallos++;continue;}
             const candidatas=[];
             const horaManana=horaMananaAparato(sub.reglas);
             if(hora>=horaManana&&hora<=horaManana+2){

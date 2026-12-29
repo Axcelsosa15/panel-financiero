@@ -224,6 +224,14 @@ const pruebas = {
     f.caidas.add("s1:manana");
     assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z",undefined,undefined,500),["deuda-vence"]);
   },
+  "zona explícita inválida no utiliza UTC para saltar el silencio":async()=>{
+    const f=montar({snapshot:el22(15)}), first=f.tablas.push_subscriptions[0];
+    first.zona_horaria="Mars/Olympus";
+    f.tablas.push_subscriptions.push({...first,id:"s2",endpoint:"https://push.example/2",zona_horaria:"America/New_York"});
+    assert.deepEqual(await f.llamar("2026-12-23T08:05:00Z",undefined,undefined,500),[]);
+    assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z",undefined,undefined,500),["manana"]);
+    assert.deepEqual(f.destinos,["https://push.example/2"]);
+  },
   "8 AM sin abrir el panel hoy: sale el resumen con lo de ayer, una vez": async () => {
     const f = montar({ snapshot: el22(15) });
     assert.deepEqual(await f.llamar("2026-12-23T12:05:00Z"), [], "7 AM: todavía no");
