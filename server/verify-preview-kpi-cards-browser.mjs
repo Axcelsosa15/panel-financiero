@@ -42,7 +42,8 @@ try{
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`${region} 1 ${width}`);
       await toggle.click();assert.equal(await toggle.getAttribute("aria-expanded"),"false");
     }
-    const chosen=cards.filter({has:p.getByRole("button",{name:new RegExp("Ver detalle de "+detail)})});
+    const chosen=cards.filter({has:p.locator(".pf-card-toggle-label").filter({hasText:`de ${detail}`})});
+    assert.equal(await chosen.count(),1,detail);
     await chosen.locator(".ops-label").click();
     assert.match(await chosen.locator(".pf-card-detail").innerText(),expected);
     if(width===320){await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`${region} 200%`);await p.evaluate(()=>document.documentElement.style.fontSize="");}
