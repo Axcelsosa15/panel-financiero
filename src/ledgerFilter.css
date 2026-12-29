@@ -93,3 +93,10 @@
 @media (max-width: 380px) {
   .ledger-filter-grid, .ledger-filter-list li { grid-template-columns: minmax(0,1fr); }
 }
+
+/* Movimientos conserva el buscador y el encabezado dentro del viewport
+   cuando el usuario aumenta el texto: no imponer mínimos en rem al móvil. */
+main.detalle-tower .tower-head > div { min-width: 0; max-width: 100%; }
+main.detalle-tower .tower-head h1 { overflow-wrap: anywhere; }
+main.detalle-tower .ledger-tools-row .ledger-search { min-width: 0; max-width: 100%; }
+main.detalle-tower .ledger-search-hint { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }

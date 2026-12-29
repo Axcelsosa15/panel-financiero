@@ -181,4 +181,23 @@ const mes = (indice, ingreso, fijo) => [[indice, "ingreso", ingreso], [indice, "
  assert.equal(r.average.provisional,true,"strictly positive sub-cent is not real zero");
 }
 
+
+// Daily expenditure is observed spending, not a future plan or an
+// unknown recorded date. Keep the original monthly totals.
+{
+ const rows=[[0,"variable",50.01,"2026-12-05"],[0,"fijo",500.05,"2026-12-25"]];
+ const r=anual("2026-12-10",rows);casi(r.kpis.dailySpend,5.001,"actual spend through day ten");
+ casi(r.rows[0].spent,550.06,"registered plan not rewritten");assert.equal(r.kpis.dailySpendProvisional,false);
+ const bad=anual("2026-12-10",[...rows,[0,"variable",100.07,"2026-12-32"]]);
+ assert.equal(bad.kpis.dailySpend,null);assert.equal(bad.kpis.dailySpendProvisional,true);
+ casi(bad.rows[0].spent,650.13,"uncertain record remains in plan");
+ const income=anual("2026-12-10",[...rows,[0,"ingreso",100,null]]);
+ casi(income.kpis.dailySpend,5.001,"unknown income alone does not change expense evidence");
+ const onlyFuture=anual("2026-12-10",[[0,"fijo",500.05,"2026-12-25"]]);
+ assert.equal(onlyFuture.kpis.dailySpend,null);assert.equal(onlyFuture.kpis.dailySpendProvisional,false);
+ const knownZero=anual("2026-12-10",[[0,"ingreso",100,"2026-12-05"]]);assert.equal(knownZero.kpis.dailySpend,0);
+ const past=anual("2027-01-05",[[0,"variable",31.00,"2026-12-05"]],{monthChoice:"Dic-2026"});casi(past.kpis.dailySpend,1,"closed month uses its own 31 days");
+ const future=anual("2026-12-10",[[1,"variable",100,"2027-01-05"]],{monthChoice:"Ene-2027"});assert.equal(future.kpis.dailySpend,null);
+}
+
 console.log("PASS proyección anual: solo meses cerrados, con resultados hechos a mano");

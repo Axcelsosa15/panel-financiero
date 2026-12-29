@@ -266,10 +266,10 @@ export default function Detalle({ state, save, anchor }) {
         </div>
         <p className="hint">También se edita en Metas › Resumen de metas.</p>
         <Metric label="Meses que cubre el fondo" value={k.emergencyMonths == null ? (k.emergencyFund == null ? "Sin fondo" : k.averageProvisional ? "Por confirmar" : "Sin gasto medio") : String(Math.round(k.emergencyMonths * 10) / 10) + " meses"} />
-        <Metric label="Gasto por día" value={money(k.dailySpend)} />
+        <Metric label="Gasto real por día" value={k.dailySpendProvisional?"Por confirmar":k.dailySpend==null?"Sin datos":money(k.dailySpend,{digits:2})} />
         <Metric label="Le queda al presupuesto" value={money(k.budgetLeft)} />
-        <Metric label="Puedes gastar por día" value={k.dailyBudget == null ? (k.remaining <= 0 ? "Mes cerrado" : "Sin plan") : money(k.dailyBudget)} />
-        <Metric label="Libre por día" value={k.dailyFree == null ? "Mes cerrado" : money(k.dailyFree)} />
+        <Metric label="Presupuesto diario del plan" value={k.dailyBudget == null ? (k.remaining <= 0 ? "Mes cerrado" : "Sin plan") : money(k.dailyBudget)} />
+        <Metric label="Margen diario del plan" value={k.dailyFree == null ? "Mes cerrado" : money(k.dailyFree)} />
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="trends" label="Tendencia" minSpan={6}>
