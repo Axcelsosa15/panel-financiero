@@ -60,7 +60,7 @@ export default function FondeoRapido({ state, save, amountInicial = "", onCancel
       </div>
       <label className="s-field">
         <span>{tipo === "payout" ? "Monto del payout" : "Costo de la cuenta"}</span>
-        <input inputMode="decimal" autoComplete="off" placeholder="0" value={amount} onChange={(event) => { setProblema(""); setAmount(event.target.value.replace(/[^0-9.,]/g, "")); }} />
+        <input inputMode="decimal" autoComplete="off" placeholder="0" value={amount} aria-invalid={Boolean(errorMonto)} onChange={(event) => { setProblema(""); setAmount(event.target.value); }} />
       </label>
       {tipo === "payout" ? (
         pendientes.length ? (

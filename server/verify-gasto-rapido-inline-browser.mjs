@@ -217,4 +217,53 @@ for(const width of [320,390,430])for(const daily of ["actual","v3"])for(const un
  const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.deepEqual(after.budgetLines,before.budgetLines);assert.deepEqual(after.txns,before.txns);
  await cx.close();console.log("PASS incomplete budget no affirmative recommendation",width,daily,uncertain);
 }
+// Quick Fondeo must preserve what was typed instead of laundering an invalid
+// amount into a different positive purchase or payout before validation.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+ const key="panel-financiero-model-v1",m=seedToModel(initialData(today));m.propEvals=[];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);
+  await p.addInitScript(({m,key,daily})=>{
+   if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(m));
+   localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));
+   window.qaWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return set.call(this,k,v);};
+  },{m,key,daily});
+  const hoja=p.getByRole("dialog",{name:"Gasto rápido"}),openFondeo=async()=>{
+   await p.goto(root+"#/hoy/anotar");await hoja.waitFor();
+   await hoja.getByRole("button",{name:/Añadir detalles/}).click();
+   await hoja.getByRole("button",{name:/¿Es de fondeo\?/}).click();
+   await hoja.getByRole("form",{name:"Fondeo"}).waitFor();
+  };
+  await openFondeo();
+  await hoja.getByRole("group",{name:"Tipo de fondeo"}).getByRole("button",{name:"Compra de cuenta",exact:true}).click();
+  await hoja.getByLabel("Prop firm").fill("Firma QA");
+  const stored=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),writes=()=>p.evaluate(()=>window.qaWrites);
+  const rejects=async(input,save)=>{
+   const before=await stored(),baseline=await writes();
+   assert.equal(await input.getAttribute("inputmode"),"decimal","preserva teclado decimal");
+   for(const text of ["-15","1e3","abc13","$15","1.234"]){
+    await input.fill(text);
+    assert.equal(await input.inputValue(),text,"conserva borrador inválido, no lo convierte en monto distinto");
+    await save.click();await hoja.getByRole("alert").waitFor();
+    assert.equal(await input.inputValue(),text);assert.deepEqual(await stored(),before);assert.equal(await writes(),baseline);
+   }
+  };
+  const txns=(await stored()).txns;
+  const compra=hoja.getByLabel("Costo de la cuenta"),guardarCompra=hoja.getByRole("button",{name:"Guardar compra",exact:true});
+  await rejects(compra,guardarCompra);
+  await compra.fill("1,234.56");await guardarCompra.click();await hoja.waitFor({state:"detached"});
+  const comprado=(await stored()).propEvals.find(r=>r.firmName==="Firma QA");assert.equal(comprado.cost,1234.56);assert.equal(comprado.status,"activa");
+  await openFondeo();
+  await hoja.getByRole("group",{name:"Tipo de fondeo"}).getByRole("button",{name:"Payout",exact:true}).click();
+  await hoja.getByLabel("Evaluación").selectOption(String(comprado.id));
+  const payout=hoja.getByLabel("Monto del payout"),guardarPayout=hoja.getByRole("button",{name:"Guardar payout",exact:true});
+  await rejects(payout,guardarPayout);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await payout.fill("12,34");await guardarPayout.click();await hoja.waitFor({state:"detached"});
+  const after=await stored();assert.equal(after.propEvals.length,1);assert.equal(after.propEvals[0].payoutAmount,12.34);assert.equal(after.propEvals[0].status,"pagada");assert.deepEqual(after.txns,txns);assert.deepEqual(errors,[]);
+  console.log("PASS Fondeo raw amount rejects malformed purchase/payout, valid localized writes only",width,daily);
+ }finally{await cx.close();}
+}
 }finally{await browser.close();}
