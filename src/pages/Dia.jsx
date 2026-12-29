@@ -5,7 +5,9 @@ import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { fecha, money, cuenta } from "../format";
-import { asDate, weekOf } from "../../server/finance.js";
+import { asDate, weekOf, isTransfer, ledgerFlowTotals } from "../../server/finance.js";
+import { validDate } from "../financialMap.js";
+import { importesPendientesHoy, importesProvisionalesHoy } from "../simple/hoyResumen.js";
 import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { ledgerDayHref, shiftedLedgerDayHref } from "../ledgerDayRoute.js";
@@ -32,7 +34,7 @@ export default function Dia({ state, save, route }) {
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const dayItems = useMemo(
     () => allTxns.filter(
-      (txn) => txn.date === day && txn.section !== "transferencia" && !txn.transferGroupId,
+      (txn) => txn.date === day && !isTransfer(txn),
     ),
     [allTxns, day],
   );
@@ -63,12 +65,14 @@ export default function Dia({ state, save, route }) {
   const outside = !weekNum;
   const effectiveWeek = weekNum || 1;
   const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
-  const ingreso = dayItems.filter((txn) => txn.section === "ingreso").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
-  const gasto = dayItems.filter((txn) => ["fijo", "variable", "deuda"].includes(txn.section)).reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
-  const ahorro = dayItems.filter((txn) => txn.section === "ahorro").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
-  const monthToDate = allTxns
-    .filter((txn) => txn.date && txn.date <= day && ["fijo", "variable", "deuda"].includes(txn.section) && !txn.transferGroupId)
-    .reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
+  const { ingreso, spent: gasto, ahorro } = ledgerFlowTotals(dayItems);
+  const monthExpenses = allTxns.filter(txn => !isTransfer(txn) && ["fijo", "variable", "deuda"].includes(txn.section));
+  const monthToDateItems = monthExpenses.filter(txn => validDate(txn.date) && txn.date.slice(0, 7) === day.slice(0, 7) && txn.date <= day);
+  const monthToDate = ledgerFlowTotals(monthToDateItems).spent;
+  const pendingDay = importesPendientesHoy(dayItems), legacyDay = importesProvisionalesHoy(dayItems);
+  const pendingMonth = importesPendientesHoy(monthToDateItems), legacyMonth = importesProvisionalesHoy(monthToDateItems);
+  const invalidDates = monthExpenses.filter(txn => !validDate(txn.date) || txn.date.slice(0, 7) !== day.slice(0, 7)).length;
+  const provisional = pendingDay || legacyDay || pendingMonth || legacyMonth || invalidDates;
   const hrefFor = date => ledgerDayHref(all,current,date);
   const prevHref = shiftedLedgerDayHref(all,current,day,-1);
   const nextHref = shiftedLedgerDayHref(all,current,day,1);
@@ -187,7 +191,7 @@ export default function Dia({ state, save, route }) {
         <article className="ops-cell">
           <div className="ops-label">Gastado en el mes</div>
           <div className="ops-value">{money(monthToDate)}</div>
-          <div className="ops-meta">Hasta este día, sin transferencias</div>
+          <div className="ops-meta">Hasta este día, sin transferencias{pendingMonth || legacyMonth || invalidDates ? " · provisional" : ""}</div>
         </article>
       </section>
 
@@ -197,7 +201,17 @@ export default function Dia({ state, save, route }) {
         </span>
         <span className="traffic-chip">{dayItems.length ? cuenta(dayItems.length, "movimiento", "movimientos") : "Sin movimientos"}</span>
         {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
+        {provisional ? <span className="traffic-chip traffic-warn">Totales provisionales</span> : null}
       </section>
+      {pendingDay || legacyDay ? <p className="hint">{[
+        pendingDay ? (pendingDay === 1 ? "1 importe no numérico o sin monto no incluido" : `${pendingDay} importes no numéricos o sin monto no incluidos`) : "",
+        legacyDay ? (legacyDay === 1 ? "1 importe legado requiere revisión" : `${legacyDay} importes legados requieren revisión`) : "",
+      ].filter(Boolean).join(" · ")}.</p> : null}
+      {pendingMonth || legacyMonth || invalidDates ? <p className="hint">Acumulado del mes: {[
+        pendingMonth ? `${cuenta(pendingMonth, "importe sin confirmar", "importes sin confirmar")} no incluido${pendingMonth === 1 ? "" : "s"}` : "",
+        legacyMonth ? cuenta(legacyMonth, "importe legado por revisar", "importes legados por revisar") : "",
+        invalidDates ? `${cuenta(invalidDates, "movimiento sin fecha válida", "movimientos sin fecha válida")} para este mes no incluido${invalidDates === 1 ? "" : "s"}` : "",
+      ].filter(Boolean).join(" · ")}.</p> : null}
         </WorkspacePanel>
         <WorkspacePanel id="capture" label="Agregar movimiento" minSpan={6}>
       <h2>Agregar</h2>

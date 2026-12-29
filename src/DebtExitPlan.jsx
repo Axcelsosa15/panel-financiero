@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { money, cuenta } from "./format";
 import { PAYOFF_STRATEGIES, payoffCalendar } from "./debtScenarios";
-import { extraPayoffCompare } from "./simuladorScenarios";
+import { extraPayoffCompare, simulationDataQuality } from "./simuladorScenarios";
 import "./debtExitPlan.css";
 
 const PAGE = 12;
+
+function projectedMoney(value, exactCents) {
+  if (exactCents == null) return money(value);
+  const cents = BigInt(exactCents);
+  const fraction = String(cents % 100n).padStart(2, "0");
+  return `$${(cents / 100n).toLocaleString("en-US")}${fraction === "00" ? "" : `.${fraction}`}`;
+}
 
 function extraOf(value) {
   const n = Number(value);
@@ -38,11 +45,13 @@ export default function DebtExitPlan({
     [rows, active, shownExtra, when],
   );
 
+  const quality = simulationDataQuality({ debts: { rows } });
+  const provisional = quality.provisional || plan.sim.omitted > 0;
   if (plan.empty) {
-    return compact ? null : (
+    return compact && !provisional ? null : (
       <section className="debt-exit" aria-labelledby="debt-exit-title">
         <h2 id="debt-exit-title">Plan de salida de deudas</h2>
-        <p className="hint">No hay deudas con saldo para armar el calendario.</p>
+        <p className="hint">{provisional ? "Faltan datos por confirmar para armar el calendario." : "No hay deudas con saldo para armar el calendario."}</p>
       </section>
     );
   }
@@ -55,10 +64,11 @@ export default function DebtExitPlan({
       <h2 id={headingId}>Plan de salida de deudas</h2>
       <p className="hint">
         Calendario de solo lectura con el pago extra actual ({money(shownExtra)}).
-        Empieza el mes que viene. La fecha final es la misma que calcula el Simulador
-        {plan.monthsCount != null ? ` · ${plan.freeLabel}` : ""}.
+        Empieza el mes que viene y usa el mismo motor del Simulador para la estrategia elegida.
         No mueve pagos ni cambia Deudas.
       </p>
+      {provisional ? <p className="hint warn-text">Resultado provisional por datos faltantes. Revisa los saldos, APR y mínimos antes de usar estas fechas.</p> : null}
+      {plan.sim.centPrecisionLimited ? <p className="hint warn-text">Los importes de saldo y pago del calendario conservan sus centavos exactos; los totales del Simulador tienen precisión limitada.</p> : null}
       <div className="debt-exit-strategies" role="group" aria-label="Estrategia del plan de salida">
         {PAYOFF_STRATEGIES.map((name) => (
           <button
@@ -73,8 +83,8 @@ export default function DebtExitPlan({
         ))}
       </div>
       <p className="hint">
-        {active}: libre de deudas {plan.monthsCount == null ? "en más de 30 años" : `en ${plan.freeLabel}`}
-        {plan.interest != null && plan.monthsCount != null ? ` · interés ${money(plan.interest)}` : ""}.
+        {active}: {provisional ? "estimación provisional de salida" : "libre de deudas"} {plan.monthsCount == null ? "en más de 30 años" : `en ${plan.freeLabel}`}
+        {plan.interest != null && plan.monthsCount != null && !plan.sim.centPrecisionLimited ? ` · interés ${money(plan.interest)}` : ""}.
         Híbrida liquida primero el saldo más chico y después sigue el interés más alto.
       </p>
 
@@ -144,7 +154,7 @@ export default function DebtExitPlan({
       ) : null}
 
       {compact ? (
-        <p className="hint"><a href="#/simulador">Ver el calendario mes a mes en el Simulador →</a></p>
+        <p className="hint"><a href="#/plan/simulador">Ver el calendario mes a mes en el Simulador →</a></p>
       ) : (
         <>
           <h3>Mes a mes</h3>
@@ -167,8 +177,8 @@ export default function DebtExitPlan({
                     <td data-label="Mes">{month.month}</td>
                     <td className="name" data-label="Fecha">{month.label}</td>
                     <td data-label="Acreedor">{row.name}</td>
-                    <td className="num" data-label="Pago">{money(row.payment)}</td>
-                    <td className="num" data-label="Saldo">{row.paidOff ? `${money(row.balance)} · saldada` : money(row.balance)}</td>
+                    <td className="num" data-label="Pago">{projectedMoney(row.payment, row.paymentExactCents)}</td>
+                    <td className="num" data-label="Saldo">{row.paidOff ? `${projectedMoney(row.balance, row.balanceExactCents)} · saldada` : projectedMoney(row.balance, row.balanceExactCents)}</td>
                   </tr>
                 )))}
               </tbody>

@@ -46,4 +46,64 @@ try{for(const width of mode==="before"?[390]:[320,390,430,1280]){
  await p.evaluate(()=>{const s=document.querySelector('[data-panel="transfer"] button[type="submit"]');s.click();s.click();});await waitForPageState(p, k=>JSON.parse(localStorage.getItem(k)).txns.filter(t=>t.section==="transferencia").length===2, key, 30000);
  const after=await model(),trans=after.txns.filter(t=>t.section==="transferencia");assert.equal(trans.length,2);assert.equal(trans[0].transferGroupId,trans[1].transferGroupId);assert.deepEqual(trans.map(t=>t.amount),[1250.5,1250.5]);assert.deepEqual(trans.map(t=>t.monthId),[2,2]);assert.deepEqual(trans.map(t=>t.date),["2027-01-07","2027-01-07"]);assert.deepEqual(trans.map(t=>t.transferLeg),["out","in"]);assert.ok(trans.every(t=>/^[a-f0-9]{32}$/.test(t.creationId)));assert.notEqual(trans[0].creationId,trans[1].creationId);
  assert.deepEqual(errors,[]);console.log("PASS transfer detail",width,"correct month, exact cents, no duplicate","date",trans[0].date);await c.close();
-}}finally{await b.close();}
+}
+if(mode==="after")for(const [width,full,daily] of [[320,"actual","actual"],[390,"patrimonial","v3"],[430,"actual","v3"]]){
+ const fixture=structuredClone(m);
+ fixture.accounts.push({id:"01",name:"Banco identidad ambigua QA",kind:"banco",openingBalance:20,sortOrder:3},
+  {id:2,name:"Efectivo identidad ambigua QA",kind:"efectivo",openingBalance:5,sortOrder:4},
+  {id:3,name:"Banco válido QA",kind:"banco",openingBalance:100,sortOrder:5},
+  {id:4,name:"Efectivo válido QA",kind:"efectivo",openingBalance:25,sortOrder:6});
+ const c=await b.newContext({viewport:{width,height:width===320?568:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());const p=await c.newPage();await p.clock.setFixedTime(now);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({fixture,key,full,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));},{fixture,key,full,daily});
+  await p.goto(base+"#/patrimonio");const panel=p.locator('[data-panel="transfer"]');await panel.waitFor();
+  const from=panel.getByLabel("Cuenta origen"),to=panel.getByLabel("Cuenta destino"),amt=panel.getByLabel("Monto a transferir"),submit=panel.getByRole("button",{name:"Transferir",exact:true});
+  const snapshot=()=>p.evaluate(k=>localStorage.getItem(k),key),before=await snapshot();
+  await from.selectOption("1");await to.selectOption("3");await amt.fill("7.25");
+  assert.equal(await submit.isEnabled(),false,"ambiguous source cannot move money from coerced ID");
+  assert.equal(await from.getAttribute("aria-invalid"),"true");assert.match(await panel.locator('[role="status"]').innerText(),/identidad.*origen/i);
+  await submit.evaluate(el=>el.form.requestSubmit());assert.equal(await snapshot(),before);
+  await from.selectOption("3");await to.selectOption("2");
+  assert.equal(await submit.isEnabled(),false);assert.equal(await to.getAttribute("aria-invalid"),"true");assert.match(await panel.locator('[role="status"]').innerText(),/identidad.*destino/i);
+  await submit.evaluate(el=>el.form.requestSubmit());assert.equal(await snapshot(),before);
+  await to.selectOption("4");assert.equal(await submit.isEnabled(),true,"unrelated valid pair remains usable");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await submit.click();await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).txns.length===2,key,30000);
+  const legs=JSON.parse(await snapshot()).txns;
+  assert.deepEqual(legs.map(t=>[t.accountId,t.amount,t.transferLeg]),[[3,7.25,"out"],[4,7.25,"in"]]);
+  assert.deepEqual(errors,[]);console.log("PASS transfer identity guard",width,full,daily,"only unique valid accounts can transfer");
+ }finally{await c.close();}
+}
+if(mode==="after")for(const [width,full,daily] of [[320,"actual","actual"],[390,"patrimonial","v3"],[430,"actual","v3"]]){
+ const fixture=structuredClone(m);
+ const leg=(id,groupId,side,accountId,amount=7.25,extra={})=>({id,monthId:1,week:4,section:"transferencia",name:"Transferencia QA",date:"2026-12-24",amount,accountId,transferGroupId:groupId,transferLeg:side,...extra});
+ fixture.txns=[leg(11,1,"out",1),leg(12,1,"in",2),leg(13,1,"out",1,0.01,{monthId:999}),
+  leg(21,2,"out",1,8.25),leg(22,2,"in",2,8.25),leg(23,null,"out",1,0.01,{transfer_group_id:"02"}),
+  leg(31,3,"out",1,9.25),leg(32,3,"in",2,9.25),
+  leg(41,4,"out",1,10.25,{date:null}),leg(42,4,"in",2,10.25,{date:null})];
+ const c=await b.newContext({viewport:{width,height:width===320?568:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());const p=await c.newPage();await p.clock.setFixedTime(now);let dialogs=[],acceptDelete=false;p.on("dialog",d=>{dialogs.push(d.message());if(acceptDelete)d.accept();else d.dismiss();});
+  await p.addInitScript(({fixture,key,full,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));},{fixture,key,full,daily});
+  await p.goto(base+"#/patrimonio");const history=p.locator('[data-panel="history"]');await history.waitFor();
+  const snapshot=()=>p.evaluate(k=>localStorage.getItem(k),key),before=await snapshot();
+  assert.equal(await history.getByRole("button",{name:"Quitar",exact:true}).count(),2,"do not offer destructive action on colliding transfer identities");
+  assert.equal(await history.getByText("Identidad por confirmar",{exact:true}).count(),2);
+  assert.equal(await history.getByRole("link",{name:"Revisar en mapa bancario"}).count(),2);
+  assert.equal(await history.getByText("Monto por confirmar",{exact:true}).count(),3);
+  assert.match(await history.locator("tr.table-total").innerText(),/\$9\.25/);
+  assert.match(await history.locator("tr.table-total").innerText(),/subtotal confirmado/i);
+  const validRow=history.locator("tbody tr").filter({hasText:"$9.25"});
+  const remove=validRow.getByRole("button",{name:"Quitar",exact:true});
+  await remove.click();assert.equal(dialogs.length,1);assert.equal(await snapshot(),before,"cancel keeps every original leg");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  acceptDelete=true;await remove.click();
+  await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).txns.length===8,key,30000);
+  assert.deepEqual(JSON.parse(await snapshot()).txns.map(t=>t.id),[11,12,13,21,22,23,41,42],"only the verified pair is removed");
+  await history.getByText("Sin importes confirmados",{exact:true}).waitFor();
+  assert.match(await history.locator("tr.table-total").innerText(),/—/);
+  console.log("PASS transfer history",width,full,daily,"2 ambiguous groups blocked, $9.25 confirmed only");
+ }finally{await c.close();}
+}
+}finally{await b.close();}

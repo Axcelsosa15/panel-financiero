@@ -41,4 +41,33 @@ try{
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));
   await cx.close();console.log("PASS overview historical, partial data, negative/unknown safety and direct account anchor",width);
  }
+ // No missing amount, date or opening balance: repeated account names
+ // still prevent a verified net. Keep the aggregate cent value untouched.
+ for(const width of [320,390,430]){
+  const model=seedToModel(initialData());
+  model.household.name="Patrimonio evidencia QA";
+  model.accounts=[{id:1,name:"Banco repetido QA",kind:"banco",openingBalance:1000,sortOrder:1},{id:2,name:"Banco repetido QA",kind:"banco",openingBalance:375.51,sortOrder:2}];
+  model.txns=[];model.debts=[];model.savings=[];model.investments=[];
+  const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce"});
+  await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({key,model,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"v3":"actual",full:"patrimonial"}));}},{key,model,width});
+  try{
+   await p.goto(base+"/panorama");await p.locator(".pat-overview").waitFor();
+   const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const net=p.locator(".pat-metric").filter({hasText:"Patrimonio neto"});
+   assert.equal(await net.locator("strong").innerText(),"$1,375.51");
+   assert.match(await net.locator("small").innerText(),/Provisional/);
+   assert.match(await p.locator(".pat-data-warning").innerText(),/2 cuentas con evidencia de identidad o clasificación por confirmar/);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await p.goto(base+"/patrimonio");await p.locator(".s-patrimonio-head").waitFor();
+   const card=p.locator(".s-stat.is-neto");
+   assert.equal(await card.locator("strong").innerText(),"$1,375.51");
+   assert.match(await card.locator("small").innerText(),/Provisional/);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+   assert.deepEqual(errors,[]);
+   console.log("PASS repeated account identity makes net provisional in both layouts at",width);
+  }finally{await cx.close();}
+ }
 }finally{await browser.close();}

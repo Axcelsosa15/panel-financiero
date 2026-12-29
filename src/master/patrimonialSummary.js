@@ -15,6 +15,11 @@ export function patrimonialSummary(state = {}){
  const amountMissing=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("sin importe"))).length;
  const transferPending=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("transferencia sin conciliar"))).length;
  const saldoProvisional=cashRows.some(a=>saldoCalidad.get(a.id)?.length);
+ // Every account reason not already classified above must reach the net
+ // summary, including legacy identity aliases and unclassified movements.
+ // Avoid treating an arithmetically consistent balance as verified evidence.
+ const categorizedReason=/saldo inicial|precisión|sin fecha|fecha inválida|sin importe|transferencia sin conciliar/i;
+ const otherEvidence=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(reason=>!categorizedReason.test(reason))).length;
  const missingInvestments=investments.filter(a=>!known(a.currentValue)).length;
  const missingSavings=savings.filter(a=>!known(a.balance)).length;
  const calidadPatrimonio = calidadPatrimonioDetalle(state);
@@ -29,6 +34,7 @@ export function patrimonialSummary(state = {}){
   [dateInvalid,"cuentas con fechas inválidas","/cuentas"],
   [amountMissing,"cuentas con movimientos sin importe","/cuentas"],
   [transferPending,"cuentas con transferencias sin conciliar","/cuentas"],
+  [otherEvidence,"cuentas con evidencia de identidad o clasificación por confirmar","/cuentas"],
   [missingInvestments,"inversiones sin valoración","/equity"],
   [missingSavings,"ahorros sin saldo","/equity"],
   [errores(calidadPatrimonio.capital),"inversiones o ahorros con importes por revisar","/equity"],

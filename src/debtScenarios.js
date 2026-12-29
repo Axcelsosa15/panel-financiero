@@ -2,6 +2,14 @@ import { addMonths, asDate, isoDate, monthLabel, orderDebts, roundHalfAway, simu
 import { centsOf, num } from "../server/financePrimitives.js";
 
 const toCents = n => Math.round(roundHalfAway(n,2)*100);
+
+/** Preserve the exact cents when a Number cannot carry a displayed amount. */
+function exactWhenLimited(cents) {
+  const number = Number(cents) / 100;
+  const rounded = Math.round(number * 100);
+  return Number.isSafeInteger(rounded) && BigInt(rounded) === cents ? null : cents.toString();
+}
+
 const strategies = ["Avalancha","Bola de nieve","Híbrida"];
 
 export function compareDebts(rows, today, payment) {
@@ -134,15 +142,25 @@ export function payoffCalendar(debts, { strategy = "Avalancha", extra = 0, today
         payment: Number(paidMin[index] + extraPaid[index]) / 100,
         interest: Number(fees[index]) / 100,
         balance: Number(balances[index]) / 100,
+        balanceExactCents: balances[index].toString(),
+        paymentExactCents: (paidMin[index] + extraPaid[index]).toString(),
+        interestExactCents: fees[index].toString(),
         paidOff: balances[index] === 0n,
       };
     });
+    const totalBalance = balances.reduce((sum, value) => sum + value, 0n);
+    const totalPaid = paidMin.reduce((sum, value) => sum + value, 0n) + extraPaid.reduce((sum, value) => sum + value, 0n);
+    const totalInterest = fees.reduce((sum, value) => sum + value, 0n);
     months.push({
       month,
       label: monthLabel(date.getFullYear(), date.getMonth() + 1),
       date: isoDate(date),
-      totalBalance: Number(balances.reduce((sum, value) => sum + value, 0n)) / 100,
-      totalPaid: rows.reduce((sum, row) => sum + centsOf(row.payment), 0) / 100,
+      totalBalance: Number(totalBalance) / 100,
+      totalBalanceExactCents: exactWhenLimited(totalBalance),
+      totalPaid: Number(totalPaid) / 100,
+      totalPaidExactCents: exactWhenLimited(totalPaid),
+      totalInterest: Number(totalInterest) / 100,
+      totalInterestExactCents: exactWhenLimited(totalInterest),
       rows,
     });
     if (balances.every((balance) => balance === 0n)) break;
@@ -164,9 +182,9 @@ export function payoffCalendar(debts, { strategy = "Avalancha", extra = 0, today
     .slice()
     .sort((a, b) => a.payoff - b.payoff || String(a.name).localeCompare(b.name, "es"));
   const last = months.at(-1);
-  const chartAgrees = sim.centPrecisionLimited || months.every((row, index) => {
+  const chartAgrees = months.every((row, index) => {
     const point = sim.projection[index];
-    return !point || point.strategy === row.totalBalance;
+    return !point || (point.strategy === row.totalBalance && point.paid === row.totalPaid && point.interest === row.totalInterest);
   });
   const matchesEngine = creditors.every((row) => row.payoff === row.simPayoff)
     && chartAgrees

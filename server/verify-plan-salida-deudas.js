@@ -74,6 +74,18 @@ assert.ok(hugePlan.months[258].rows[0].interest > 0, "el interés sigue después
 assert.ok(hugePlan.months[258].totalBalance > hugePlan.months[257].totalBalance);
 assert.ok(hugePlan.months.at(-1).totalBalance > hugePlan.months[258].totalBalance);
 assert.equal(hugePlan.creditors[0].payoff, null);
+let exact = 10_000_000n;
+for(const month of hugePlan.months){
+  const fee=(exact*2n+12n)/24n;
+  exact += fee - 1000n;
+  assert.equal(month.rows[0].balanceExactCents,exact.toString());
+  assert.equal(month.rows[0].interestExactCents,fee.toString());
+  assert.equal(month.rows[0].paymentExactCents,"1000");
+}
+assert.ok(exact>BigInt(Number.MAX_SAFE_INTEGER));
+assert.equal(hugePlan.months.at(-1).totalBalanceExactCents,exact.toString());
+assert.equal(hugePlan.sim.centPrecisionLimited,true);
+
 
 const two = [
   { id: 1, name: "Chica", currentBalance: 200, apr: 0.1, minPayment: 25 },

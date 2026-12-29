@@ -9,7 +9,12 @@ import {
   orphanedAfterDelete,
   unmatchedLedgerNames,
 } from "../server/ledgerRules.js";
-import { reconciliationHealth } from "./reconciliation.js";
+import { reconciliationIndex } from "./reconciliation.js";
+import { AMOUNT_MAX } from "../server/fieldParsers.js";
+import { validDate } from "./financialMap.js";
+import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
+
+const DUPLICATE_PREVIEW = 24;
 
 function monthHref(txn) {
   const monthId = txn.monthId;
@@ -24,16 +29,48 @@ function pushGroup(groups, seen, group) {
     items.push(item);
   }
   if (!items.length) return;
-  groups.push({ ...group, count: items.length, items, href: items[0].href });
+  groups.push({ ...group, count: group.totalCount ?? items.length, items, href: group.href || items[0].href });
 }
 
 /**
- * @returns {{ total: number, groups: Array<{ id: string, title: string, count: number, explain: string, href: string, items: Array<{ key: string, text: string, href: string, link: string }> }> }}
+ * @returns {{ total: number, groups: Array<{ id: string, title: string, count: number, explain: string, href: string, moreLink?: string, items: Array<{ key: string, text: string, href: string, link: string }> }> }}
  */
-export function collectDataHealth(state) {
+export function collectDataHealth(state, {duplicateLimit = DUPLICATE_PREVIEW, reviewLimit = DUPLICATE_PREVIEW} = {}) {
   const groups = [];
   const seen = new Set();
-  const recon = reconciliationHealth(state || {});
+  const recon = reconciliationIndex(state || {});
+
+  // Older stored data can bypass the current input guards. An exact total
+  // does not make a text, subcent, impossible date or ambiguous ID reliable.
+  // Never deep-link an ambiguous ID to a particular writable movement.
+  const { duplicateTxn } = transferEvidenceLookups([], recon.rows);
+  const knownIdentity = row => !duplicateTxn(row);
+  const label = row=>row.name||"Sin nombre";
+  const reviewRows = (id,title,explain,rows,describe) => pushGroup(groups,seen,{
+    id,title,explain,totalCount:rows.length,moreLink:"Abrir Movimientos",href:"#/detalle",
+    items:rows.slice(0,reviewLimit).map(({row,index})=>({
+      key:id+":"+index,text:label(row)+" · "+describe(row),
+      href:knownIdentity(row)?monthHref(row):"#/detalle",link:"Revisar movimiento"
+    }))
+  });
+  const indexed=recon.rows.map((row,index)=>({row,index}));
+  reviewRows("identidades-movimiento","Identidades de movimientos por revisar",
+    "Hay identificadores inválidos o compartidos. No se indica una fila para editar hasta aclarar cuál corresponde.",
+    indexed.filter(({row})=>!knownIdentity(row)),row=>"ID "+String(row.id??"sin ID"));
+  reviewRows("importes-invalidos","Importes por confirmar",
+    "El importe guardado no es un número exacto de centavos admitido. Un monto vacío o cero registrado no se confunde con este problema.",
+    indexed.filter(({row})=>row.amount!=null&&row.amount!==""&&(exactTransferCents(row.amount)==null||row.amount<0||row.amount>AMOUNT_MAX)),
+    row=>"importe por confirmar · #"+String(row.id??"sin ID"));
+  const dateIssue = row=>{
+    if(row.date==null||row.date==="")return false;
+    if(!validDate(row.date))return true;
+    if(Number.isInteger(row.monthYear)&&Number.isInteger(row.monthNum)&&row.monthNum>=1&&row.monthNum<=12)
+      return row.date.slice(0,7)!==String(row.monthYear).padStart(4,"0")+"-"+String(row.monthNum).padStart(2,"0");
+    return false;
+  };
+  reviewRows("fechas-inconsistentes","Fechas por corregir",
+    "La fecha no existe en el calendario o no corresponde al mes registrado. No se mueve nada automáticamente.",
+    indexed.filter(({row})=>dateIssue(row)),row=>String(row.date)+" · #"+String(row.id??"sin ID"));
 
   const incomplete = (state?.debts?.rows || []).filter((debt) => debt.incomplete);
   pushGroup(groups, seen, {
@@ -51,8 +88,9 @@ export function collectDataHealth(state) {
   pushGroup(groups, seen, {
     id: "duplicados",
     title: "Posibles duplicados",
-    explain: "Hay movimientos que coinciden en fecha, nombre, monto y sección; Conciliación los deja para que tú decidas.",
-    items: recon.duplicatePairs.map(([a, b]) => ({
+    explain: "El contador indica pares posibles, no movimientos duplicados confirmados. Coinciden en fecha, nombre, monto y sección; tú decides en Conciliación.",
+    totalCount: recon.duplicateCount,
+    items: recon.page("duplicate", 0, duplicateLimit).map(([a, b]) => ({
       key: `duplicate:${Math.min(a.id, b.id)}:${Math.max(a.id, b.id)}`,
       text: `${a.name || "Sin nombre"} · #${a.id} y #${b.id}`,
       href: "#/detalle#duplicados",
@@ -176,5 +214,6 @@ export function collectDataHealth(state) {
 }
 
 export function dataHealthIssueKeys(state) {
-  return collectDataHealth(state).groups.flatMap((group) => group.items.map((item) => item.key));
+  // Explicit full enumeration for diagnostics; the interactive summary never calls this.
+  return collectDataHealth(state, {duplicateLimit: Infinity, reviewLimit: Infinity}).groups.flatMap((group) => group.items.map((item) => item.key));
 }

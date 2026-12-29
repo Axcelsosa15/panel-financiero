@@ -282,4 +282,28 @@ try{
     await context.close();
   }
   console.log("PASS annual current/selected/anticipated and no-data evidence, 320/390/430");
+  // Día clásico y diseño diario: el mismo motor de centavos y transferencias.
+  for(const width of [320,390,430,1280]){
+    const model=seedToModel(initialData(fixedToday));const month=model.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12),day="2026-12-03";
+    const txn=(id,section,name,amount,extra={})=>({id,monthId:month.id,week:1,section,name,amount,date:day,sortOrder:id,...extra});
+    model.txns=[txn(801,"ingreso","Sueldo QA",100.01),txn(802,"variable","Gasto QA",5.03),txn(803,"variable","Importe texto QA","80.01"),txn(804,"ingreso","Transferencia legado QA",25.02,{transfer_group_id:123}),txn(805,"variable","Subcentavo A QA",.005),txn(806,"variable","Subcentavo B QA",.005),txn(807,"ahorro","Ahorro QA",.01),txn(808,"fijo","Antes QA",3.02,{date:"2026-12-01"}),txn(809,"fijo","Fecha imposible QA",33.33,{date:"2026-12-00"}),txn(810,"variable","Transferencia legado salida QA",15.02,{transfer_group_id:123}),txn(811,"variable","Futuro QA",12.04,{date:"2026-12-04"})];
+    const cx=await browser.newContext({viewport:{width,height:844},hasTouch:width<760,isMobile:width<760,reducedMotion:"reduce",serviceWorkers:"block"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith(base.split("#")[0])?r.continue():r.abort());
+      const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(fixedToday);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({model,dataKey})=>{if(!localStorage.getItem(dataKey)){localStorage.setItem(dataKey,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));}},{model,dataKey});
+      await p.goto(base+`/mes/${month.id}/dia/${day}`);const totals=p.locator('.ops-strip[aria-label="Totales del día"]');await totals.waitFor();
+      const got=await totals.locator(".ops-value").allTextContents();assert.deepEqual(got,["$100.01","$5.05","$0.01","$8.07"],`Día clásico ${width}`);
+      assert.match(await p.locator('.traffic-board[aria-label="Estado del día"]').innerText(),/provisional/i);
+      assert.match(await p.locator('[data-panel="metrics"]').innerText(),/1 importe no numérico o sin monto no incluido/);
+      assert.match(await p.locator('[data-panel="metrics"]').innerText(),/2 importes legados requieren revisión/);
+      assert.match(await p.locator('[data-panel="metrics"]').innerText(),/1 movimiento sin fecha válida/);
+      assert.equal(await p.getByRole('checkbox',{name:/Seleccionar Transferencia legado/}).count(),0);
+      const before=await p.evaluate(k=>localStorage.getItem(k),dataKey);
+      await p.goto(base+`/plan/mes/${month.id}/dia/${day}`);const simple=p.getByRole("region",{name:"Totales del día"});await simple.waitFor();assert.equal(await simple.locator(".s-hero-number").innerText(),"$94.95");
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),dataKey),before);
+      assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      console.log("PASS Día clásico/daily centavos, fechas, transferencias",width);
+    }finally{await cx.close();}
+  }
 }finally{await browser.close()}

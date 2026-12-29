@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import "./verify-presupuesto.js";
 import { compute } from "./finance.js";
+import { paycheckCashConfidence } from "../src/paycheckConfidence.js";
 import { paycheckDefaults, planPaycheck } from "../src/paycheck.js";
 import { createServer } from "vite";
 import { createElement } from "react";
@@ -454,6 +455,29 @@ function blankModel(over = {}) {
   assert.ok(p.warnings.some((w) => w.includes("venció el") && w.includes("Gastos hasta cobrar")));
 }
 
+// Confirm exact registered cash but withhold certainty for ambiguous
+// immutable identity. Future-only uncertainty affects projection, not today.
+{
+ const m=fixture(),op="000000000000000000000000000000a1";
+ m.accounts=[{id:1,kind:"banco",openingBalance:100,name:"Banco QA",sortOrder:1}];m.debts=[];m.budgetLines=[];
+ m.txns=[1,2].map(id=>({id,creationId:op,monthId:1,week:2,date:"2026-12-15",section:"variable",name:"Cargo QA",amount:.01,accountId:1,sortOrder:id}));
+ const now=new Date(2026,11,16,12),state=compute(m,now);
+ assert.equal(paycheckDefaults(state).cash,"99.98");
+ assert.equal(paycheckCashConfidence(state).provisional,true);
+ assert.match(paycheckCashConfidence(state).reasons.join(" "),/identidad/i);
+ const prestate=JSON.stringify(state);paycheckCashConfidence(state);assert.equal(JSON.stringify(state),prestate);
+ m.txns[1].creationId="000000000000000000000000000000a2";
+ assert.equal(paycheckCashConfidence(compute(m,now)).provisional,false);
+ m.txns[1].creationId=op;m.txns.forEach(t=>t.date="2026-12-19");
+ const future=compute(m,now),confidence=paycheckCashConfidence(future);
+ assert.equal(paycheckDefaults(future).cash,"100");
+ assert.equal(confidence.provisional,false);assert.equal(confidence.projectionProvisional,true);
+ console.log("PASS paycheck evidence: current cash and future projection separate, exact cents unchanged");
+ const noTxns={...future,ledger:[],plans:{rows:[{id:11,creationId:op,paid:true,section:"variable",dueDate:"2026-12-17"},{id:12,creationId:op,paid:false,section:"variable",amount:7.25,dueDate:"2026-12-20"}],pending:[{id:12,creationId:op,paid:false,section:"variable",amount:7.25,dueDate:"2026-12-20"}]}};
+ const plans=paycheckCashConfidence(noTxns);assert.equal(plans.provisional,false);assert.equal(plans.projectionProvisional,true);
+ assert.match(plans.projectionReasons.join(" "),/Identidades de previstos/);
+
+}
 const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true, hmr: false },

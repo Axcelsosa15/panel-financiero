@@ -18,6 +18,14 @@ try{
   for(const simple of [false,true]){
    await p.goto(base+(simple?"/hoy":"/panorama"));await p.locator("h1").first().waitFor();
    const trigger=simple?p.locator(".s-search-btn"):p.getByRole("button",{name:"Salto rápido"});
+   for(const opts of [{isComposing:true},{keyCode:229}]){
+    for(const shortcut of [{key:"k",ctrlKey:true},{key:"/"},...(!simple?[{key:"n"}]:[])]){
+     assert.ok(await trigger.evaluate((el,opts)=>el.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,cancelable:true,...opts})),{...shortcut,...opts}),"IME: global shortcut must not consume composition key");
+     assert.equal(await p.getByRole("dialog",{name:simple?"Buscar en el panel":"Salto rápido"}).count(),0);
+     assert.equal(await p.getByRole("dialog",{name:"Captura rápida"}).count(),0);
+    }
+   }
+
    await trigger.click();const dialog=p.getByRole("dialog",{name:simple?"Buscar en el panel":"Salto rápido"});await dialog.waitFor();
    // El filtro «Todos (1)» también es combobox/option: aquí, el campo y la lista.
    const input=dialog.locator('input[role="combobox"]');await input.waitFor();
@@ -35,6 +43,25 @@ try{
    assert.doesNotMatch(await selected.textContent(),/\$0/);
    await input.fill("Cuenta teclado QA");await selected.waitFor();
    const activeId=await input.getAttribute("aria-activedescendant");assert.equal(await selected.getAttribute("id"),activeId);
+   // An IME uses the same keys to navigate/accept composition candidates.
+   // The search must remain open, without choosing a different item or
+   // consuming the key before the input method has finished.
+   await input.fill("Banco prueba");
+   await selected.waitFor();
+   const composingId=await input.getAttribute("aria-activedescendant");
+   const modelBeforeComposition=await p.evaluate(k=>localStorage.getItem(k),key);
+   for(const opts of [{isComposing:true},{keyCode:229}]){
+    for(const key of ["ArrowDown","ArrowUp","Enter","Escape"]){
+     const unhandled=await input.evaluate((el,{key,opts})=>el.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true,...opts})),{key,opts});
+     assert.ok(unhandled,`${simple?"daily":"complete"}: IME composing ${key} must not be consumed`);
+     assert.ok(await dialog.isVisible(),"IME input must not close search");
+     assert.equal(await input.getAttribute("aria-activedescendant"),composingId,"IME candidate selection must not change panel selection");
+     assert.equal(p.url(),base+(simple?"/hoy":"/panorama"));
+    }
+   }
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),modelBeforeComposition,"IME input must not mutate data");
+   await input.fill("Cuenta teclado QA");await selected.waitFor();
+
    await close.focus();await p.keyboard.press("Enter");await dialog.waitFor({state:"detached"});for(let i=0;i<20;i++){if(await trigger.evaluate(e=>e===document.activeElement))break;await p.waitForTimeout(30);}
    assert.ok(await trigger.evaluate(e=>e===document.activeElement),"close restores trigger focus");
    await trigger.click();await focused();await input.fill("Cuenta teclado QA");await selected.waitFor();await input.press("Enter");

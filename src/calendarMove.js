@@ -1,13 +1,14 @@
 import {validDate} from "./financialMap.js";
-import {editablePlan,installmentKey} from "../server/installmentChanges.js";
+import {editablePlan,installmentKey,uniqueObligationById} from "../server/installmentChanges.js";
 import {splitRemaining,installmentHeads,conflictingInstallmentHeads} from "../server/installments.js";
 import {asDate,weekOf} from "../server/finance.js";
 function fail(message){throw new Error(message);}
 export function calendarDueContext(state,event){
  if(event?.kind!=="due")return null;
- const row=state.upcoming?.rows?.find(r=>"due:"+r.key===event.id);
+ const matches=state.upcoming?.rows?.filter(r=>"due:"+r.key===event.id)??[];
+ const row=matches.length===1?matches[0]:null;
  if(!row||!(row.remaining>0))return null;
- const item=(row.source==="deuda"?state.debts?.rows:state.budget?.fijo?.lines)?.find(t=>t.id===row.id);
+ const item=uniqueObligationById(row.source==="deuda"?state.debts?.rows:state.budget?.fijo?.lines,row.id);
  const plan=editablePlan(item,row);
  if(!plan||conflictingInstallmentHeads(installmentHeads(state.settings?.installmentHistory,row.source,row.id,row.cycle)))return null;
  return {row,item,plan,expected:installmentKey(row)};
@@ -15,7 +16,8 @@ export function calendarDueContext(state,event){
 export function calendarMoveRequest(state,event,target,expectedDue){
  if(!validDate(target))fail("Elige una fecha válida.");
  if(event?.kind==="planned"){
-  const latest=state.plans?.pending?.find(p=>p.id===event.entityId);
+  const latest=uniqueObligationById(state.plans?.rows??state.plans?.pending,event.entityId);
+  if(!latest)fail("La identidad del previsto es ambigua o no válida.");
   // A confirmed or remotely modified plan is no longer the event being moved.
   if(!latest||latest.paid||latest.paidTxnId!=null||(latest.dueDate??null)!==(event.date??null)||(latest.amount??null)!==(event.amount??null))fail("El previsto cambió. Actualiza el calendario antes de moverlo.");
   return {kind:"planned",id:event.entityId,body:{dueDate:target,expectedDueDate:event.date??null,expectedAmount:event.amount??null}};

@@ -22,6 +22,9 @@
  */
 import { normalizarHorarioCierre } from "../supabase/functions/ritmo-push/horarioCierre.js";
 import { esGastoVariable, estadoRitmoHoy, presupuestoRitmo, ritmoDisponible } from "./simple/hoyResumen.js";
+import { validDate } from "./financialMap.js";
+import { exactTransferCents } from "./transferEvidence.js";
+import { isTransfer } from "../server/ledgerRules.js";
 
 const ESTADOS = { bien: "vas-bien", apretado: "apretado", pasado: "pasado" };
 
@@ -40,6 +43,7 @@ function cents(value) {
  * @param {number} input.budgetTotal    Suma de límites mensuales.
  * @param {number} input.gastadoMes     Fijo+variable+ahorro+deuda del mes en curso.
  * @param {number} input.gastadoHoy     Gasto variable de hoy.
+ * @param {boolean} [input.porConfirmar] Importes no confiables; el ritmo no se certifica.
  * @param {number} [input.reservado]     Fijo, deuda y ahorro pendientes del mes.
  * @param {number} input.diasRestantes  Días del mes contando hoy (>= 1).
  * @param {string} input.fecha          "YYYY-MM-DD" local.
@@ -69,7 +73,7 @@ export function ritmoSnapshot(input) {
     rachaDias: input?.rachaDias ?? null,
   };
 
-  if (budget <= 0 || dias < 1) {
+  if (budget <= 0 || dias < 1 || input?.porConfirmar) {
     return {
       ...base,
       mes: { presupuesto: budget, gastado: gastadoMes, restante, diasRestantes: dias >= 1 ? dias : null },
@@ -104,7 +108,7 @@ export function ritmoSnapshot(input) {
 }
 
 
-function isoValida(v){return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:null;}
+function isoValida(v){return validDate(v)?v:null;}
 function diasEntre(a,b){if(!isoValida(a)||!isoValida(b))return null;const [y1,m1,d1]=a.split("-").map(Number);const [y2,m2,d2]=b.split("-").map(Number);return Math.round((Date.UTC(y2,m2-1,d2)-Date.UTC(y1,m1-1,d1))/86400000);}
 
 /** Meta principal: la incompleta más cerca de cumplirse (mayor %). */
@@ -131,15 +135,23 @@ export function deudaProxima(state){
 }
 
 function salidasPorDia(state){
-  const porDia=new Map();
+  const porDia=new Map(), inciertos=new Set();
   for(const mes of state?.ledger||[]){
     if(mes?.month?.kind!=="plan")continue;
     for(const t of mes.transactions||[]){
-      if(!t||t.transferGroupId!=null||t.transferLeg!=null||t.section==="ingreso"||t.amount==null||!isoValida(t.date))continue;
-      porDia.set(t.date,(porDia.get(t.date)||0)+(esGastoVariable(t)?Math.round(num(t.amount)*100):0));
+      if(!t||isTransfer(t)||t.transferLeg!=null||!["variable","fijo","deuda","ahorro"].includes(t.section)
+        ||!isoValida(t.date)||t.date>state.today)continue;
+      const monto=exactTransferCents(t.amount);
+      if(monto==null||monto<0){
+        if(t.section==="variable" && (t.name || (t.amount!=null && t.amount!==""))) inciertos.add(t.date);
+        continue;
+      }
+      const total=(porDia.get(t.date)||0)+(t.section==="variable"?monto:0);
+      if(!Number.isSafeInteger(total)){inciertos.add(t.date);continue;}
+      porDia.set(t.date,total);
     }
   }
-  return porDia;
+  return {porDia,inciertos};
 }
 
 /** Gasto individual mayor de hoy y qué % del día se llevó. */
@@ -167,7 +179,7 @@ export function rachaDias(state){
   if(!hoy||!(budget>0))return null;
   const [y,m]=hoy.split("-").map(Number);
   const ritmoDia=Math.round(budget*100)/new Date(y,m,0).getDate();
-  const porDia=salidasPorDia(state);
+  const {porDia,inciertos}=salidasPorDia(state);
   if(!porDia.size)return null;
   const primerDia=[...porDia.keys()].sort()[0];
   let racha=0; const cursor=new Date(Date.UTC(y,m-1,Number(hoy.slice(8,10))));
@@ -177,7 +189,7 @@ export function rachaDias(state){
     const iso=cursor.toISOString().slice(0,10);
     // Antes del primer movimiento registrado no se inventa racha.
     if(iso<primerDia)break;
-    if((porDia.get(iso)||0)>ritmoDia)break;
+    if(inciertos.has(iso)||(porDia.get(iso)||0)>ritmoDia)break;
     racha++; cursor.setUTCDate(cursor.getUTCDate()-1);
   }
   return racha;
@@ -201,12 +213,13 @@ export function ritmoSnapshotDeEstado(state, ahora = new Date()) {
     gastadoMes: datos.gastadoMes,
     gastadoHoy: datos.gastadoHoy,
     reservado: datos.reservado,
+    porConfirmar: datos.porConfirmar > 0,
     diasRestantes,
     fecha,
     actualizadoEn: ahora.toISOString(),
     meta: metaPrincipal(state),
     deudaProxima: deudaProxima(state),
-    rachaDias: rachaDias(state),
+    rachaDias: datos.porConfirmar > 0 ? null : rachaDias(state),
     cierrePorDia: state?.settings?.cierrePorDia,
   });
   snap.gastoGrandeHoy=gastoGrandeHoy(state,snap.hoy.presupuesto);

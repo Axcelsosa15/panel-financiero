@@ -24,11 +24,12 @@ export function textoDeArchivo(buffer) {
   }
 }
 
-function separarCeldas(texto, separador, maxFilas = Infinity) {
+function separarCeldas(texto, separador, maxFilas = Infinity, estricto = false) {
   const filas = [];
   let celdas = [];
   let celda = "";
   let comillas = false;
+  let cerrada = false;
   let linea = 1;
   let inicio = 1;
   const cerrarFila = () => {
@@ -36,16 +37,19 @@ function separarCeldas(texto, separador, maxFilas = Infinity) {
     if (celdas.some(Boolean)) filas.push({ linea: inicio, celdas });
     celdas = [];
     celda = "";
+    cerrada = false;
   };
   for (let i = 0; i < texto.length; i += 1) {
     const c = texto[i];
     if (c === "\n") linea += 1;
     if (comillas) {
       if (c === '"' && texto[i + 1] === '"') { celda += '"'; i += 1; }
-      else if (c === '"') comillas = false;
+      else if (c === '"') { comillas = false; cerrada = true; }
       else celda += c;
-    } else if (c === '"' && !celda.trim()) { comillas = true; celda = ""; }
-    else if (c === separador) { celdas.push(celda.trim()); celda = ""; }
+    } else if (estricto && cerrada && c !== separador && c !== "\n" && !/^\s$/.test(c)) {
+      throw new Error(`La línea ${inicio} tiene texto después de cerrar las comillas. Descarga otra vez el CSV.`);
+    } else if (c === '"' && !celda.trim() && !cerrada) { comillas = true; celda = ""; }
+    else if (c === separador) { celdas.push(celda.trim()); celda = ""; cerrada = false; }
     else if (c === "\n") { cerrarFila(); inicio = linea; if (filas.length >= maxFilas) return filas; }
     else if (c !== "\r") celda += c;
   }
@@ -105,7 +109,7 @@ export function leerCsv(texto) {
   if (otro && mejor.conocido === otro.conocido && mejor.puntos === otro.puntos) {
     throw new Error("No queda claro qué separa las columnas. Descarga el archivo otra vez como CSV.");
   }
-  const filas = separarCeldas(limpio, mejor.separador);
+  const filas = separarCeldas(limpio, mejor.separador, Infinity, true);
   if (filas.length > MAX_FILAS) throw new Error(`El archivo trae más de ${MAX_FILAS.toLocaleString("en-US")} filas. Descarga un periodo más corto.`);
   return filas;
 }
@@ -168,7 +172,12 @@ export function reconocer(filas) {
     const antes = filas[primera - 1];
     if (antes && antes.celdas.filter(Boolean).length >= 3 && !antes.celdas.some((celda) => /\d/.test(celda))) encabezado = primera - 1;
   }
-  const datos = filas.slice(encabezado + 1);
+  // An unquoted thousands separator or misplaced delimiter may shift the
+  // amount cell and leave extra data. Never read a truncated amount as real.
+  const anchoEncabezado = encabezado >= 0 ? filas[encabezado].celdas.length : null;
+  const datos = filas.slice(encabezado + 1).map(fila =>
+    anchoEncabezado != null && fila.celdas.slice(anchoEncabezado).some(Boolean)
+      ? { ...fila, columnasExtra: true } : fila);
   const ancho = Math.max(0, ...datos.map((fila) => fila.celdas.length));
   const nombres = Array.from({ length: ancho }, (_, i) => (encabezado >= 0 && filas[encabezado].celdas[i]) || `Columna ${i + 1}`);
   const porNombre = encabezado >= 0 ? columnasPorNombre(filas[encabezado].celdas) : {};
@@ -180,19 +189,38 @@ export function reconocer(filas) {
   return { encabezado, columnas, nombres, datos, firma: nombres.map(plano).join("|") };
 }
 
-const MES = { jan: 1, ene: 1, feb: 2, mar: 3, apr: 4, abr: 4, may: 5, jun: 6, jul: 7, aug: 8, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dec: 12, dic: 12 };
+const MES = Object.fromEntries([
+  ["jan","january","ene","enero"], ["feb","february","febrero"],
+  ["mar","march","marzo"], ["apr","april","abr","abril"], ["may","mayo"],
+  ["jun","june","junio"], ["jul","july","julio"], ["aug","august","ago","agosto"],
+  ["sep","sept","september","septiembre","set","setiembre"], ["oct","october","octubre"],
+  ["nov","november","noviembre"], ["dec","december","dic","diciembre"],
+].flatMap((names,i)=>names.map(name=>[name,i+1])));
+
+// Some statements append a real timestamp to their posting date. Accept
+// only a complete, syntactically valid clock; arbitrary suffixes must not
+// become a different, apparently valid civil date.
+function sufijoFecha(sufijo) {
+  if (!sufijo) return true;
+  const m = /^(?:T| +)(\d{1,2}):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?(?: *(AM|PM))?(?: *(Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d))?$/i.exec(sufijo);
+  if (!m) return false;
+  const hora = Number(m[1]);
+  return m[4] ? hora >= 1 && hora <= 12 : hora <= 23;
+}
 
 /** Las partes de una fecha; `orden` es null cuando día y mes pueden ser al revés. */
 export function partesFecha(valor) {
   const texto = String(valor ?? "").trim();
-  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(texto) || /^(20\d{2})(\d{2})(\d{2})$/.exec(texto);
+  let m = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(.*)$/.exec(texto);
+  if (m && sufijoFecha(m[5])) return { y: +m[1], a: +m[3], b: +m[4], orden: "md" };
+  m = /^(20\d{2})(\d{2})(\d{2})$/.exec(texto);
   if (m) return { y: +m[1], a: +m[2], b: +m[3], orden: "md" };
-  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)/.exec(texto);
-  if (m) return { y: +m[3] + (m[3].length === 2 ? 2000 : 0), a: +m[1], b: +m[2], orden: null };
-  m = /^(\d{1,2})[-\s/]+(?:de )?(\p{L}{3})\p{L}*\.?[-\s/,]+(?:de )?(\d{4}|\d{2})(?!\d)/u.exec(texto);
-  if (m && MES[m[2].toLowerCase()]) return { y: +m[3] + (m[3].length === 2 ? 2000 : 0), a: MES[m[2].toLowerCase()], b: +m[1], orden: "md" };
-  m = /^(\p{L}{3})\p{L}*\.?\s+(\d{1,2}),?\s+(\d{4})(?!\d)/u.exec(texto);
-  if (m && MES[m[1].toLowerCase()]) return { y: +m[3], a: MES[m[1].toLowerCase()], b: +m[2], orden: "md" };
+  m = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(.*)$/.exec(texto);
+  if (m && sufijoFecha(m[5])) return { y: +m[4] + (m[4].length === 2 ? 2000 : 0), a: +m[1], b: +m[3], orden: null };
+  m = /^(\d{1,2})[-\s/]+(?:de )?(\p{L}+)\.?[-\s/,]+(?:de )?(\d{4}|\d{2})(.*)$/iu.exec(texto);
+  if (m && Object.hasOwn(MES,m[2].toLowerCase()) && sufijoFecha(m[4])) return { y: +m[3] + (m[3].length === 2 ? 2000 : 0), a: MES[m[2].toLowerCase()], b: +m[1], orden: "md" };
+  m = /^(\p{L}+)\.?\s+(\d{1,2}),?\s+(\d{4})(.*)$/u.exec(texto);
+  if (m && Object.hasOwn(MES,m[1].toLowerCase()) && sufijoFecha(m[4])) return { y: +m[3], a: MES[m[1].toLowerCase()], b: +m[2], orden: "md" };
   return null;
 }
 
@@ -204,9 +232,10 @@ export function ordenFechas(valores) {
   for (const valor of valores) {
     const p = partesFecha(valor);
     if (!p || p.orden) continue;
-    if (p.b > 12) md = true;
-    else if (p.a > 12) dm = true;
-    else if (p.a !== p.b) dudosas = true;
+    const validaMd = civilIso(p,"md") != null, validaDm = civilIso(p,"dm") != null;
+    if (validaMd && !validaDm) md = true;
+    else if (validaDm && !validaMd) dm = true;
+    else if (validaMd && validaDm && p.a !== p.b) dudosas = true;
   }
   if (md && dm) return "";
   if (md) return "md";
@@ -216,7 +245,10 @@ export function ordenFechas(valores) {
 
 function fechaIso(valor, orden) {
   const p = partesFecha(valor);
-  if (!p) return null;
+  return p ? civilIso(p,orden) : null;
+}
+
+function civilIso(p, orden) {
   const [mes, dia] = (p.orden || orden) === "dm" ? [p.b, p.a] : [p.a, p.b];
   const fecha = new Date(Date.UTC(p.y, mes - 1, dia));
   if (p.y < 2000 || p.y > 2100 || fecha.getUTCMonth() !== mes - 1 || fecha.getUTCDate() !== dia) return null;
@@ -374,11 +406,12 @@ export function leerFilas(datos, { columnas, orden, alReves = false, identidad =
   const { fecha, texto, tipo } = columnas;
   const dosColumnas = columnas.monto == null;
   const campos = dosColumnas ? [columnas.cargo, columnas.abono].filter((i) => i != null) : [columnas.monto];
-  const decimal = separadorDecimal(datos.flatMap((fila) => campos.map((i) => fila.celdas[i])));
+  const decimal = separadorDecimal(datos.filter(fila => !fila.columnasExtra).flatMap((fila) => campos.map((i) => fila.celdas[i])));
   const leidas = [];
   const malas = [];
   let sinMonto = 0;
-  for (const { linea, celdas } of datos) {
+  for (const { linea, celdas, columnasExtra } of datos) {
+    if (columnasExtra) { malas.push({ linea, motivo: "trae más columnas de las indicadas en el encabezado" }); continue; }
     const montos = campos.map((i) => leerCentavos(celdas[i], decimal));
     // Un total o un pie de página no son movimientos; con fecha, se avisa.
     if (montos.every((monto) => monto == null)) { if (partesFecha(celdas[fecha])) sinMonto += 1; continue; }

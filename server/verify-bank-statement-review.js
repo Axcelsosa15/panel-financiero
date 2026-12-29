@@ -83,3 +83,17 @@ for(const duplicateId of [1,"1"]){
  assert.equal(checked.totals.cash.expectedCents,null);
 }
 console.log("PASS statement reconciliation: exact cents, date cutoff, observed zero, cards/credits, full comparable totals, unknowns, transfers, duplicates, no model writes");
+
+{
+ const corrupted={today:"2026-12-24",accounts:{rows:[
+  {id:1,name:"Banco sano",kind:"banco",openingBalance:10,balanceToday:9},
+  {id:"legacy-account",name:"Cuenta con identidad desconocida",kind:"banco",openingBalance:20,balanceToday:20}
+ ]},ledger:[{month:{id:1,year:2026,month:12},transactions:[{id:"legacy-txn",accountId:1,section:"variable",date:"2026-12-24",amount:1}]}]};
+ const checked=inspect({1:obs(900),"legacy-account":obs(2000)},corrupted);
+ assert.equal(get(checked,1).status,"incomplete");
+ assert.ok(get(checked,1).issues.some(e=>e.code==="invalid-transaction-id"));
+ assert.equal(get(checked,1).differenceCents,null);
+ assert.equal(get(checked,"legacy-account").status,"incomplete");
+ assert.ok(get(checked,"legacy-account").issues.some(e=>e.code==="invalid-account-id"));
+ assert.equal(get(checked,"legacy-account").differenceCents,null);
+}

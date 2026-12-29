@@ -89,6 +89,7 @@ export function ActivityWidget({ activity }) {
       {activity.provisional ? (
         <div className="aw-notice">
           <strong>Actividad provisional</strong>
+          {activity.ambiguousAccountCount>0 ? <small>{labelCount(activity.ambiguousAccountCount,"identidad de cuenta","identidades de cuenta")} por confirmar.</small>:null}
           {activity.unassignedCount>0 ? <small>{labelCount(activity.unassignedCount,"movimiento","movimientos")} sin cuenta · {display(activity.unassignedAmount)} en importes registrados</small>:null}
           {activity.undatedCount>0 ? <small>{labelCount(activity.undatedCount,"movimiento","movimientos")} sin fecha; no se asignan a esta semana.</small>:null}
           {activity.unknownAmountCount>0 ? <small>{labelCount(activity.unknownAmountCount,"importe","importes")} por confirmar</small>:null}

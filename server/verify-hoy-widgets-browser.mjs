@@ -186,6 +186,97 @@ try {
     await context.close();
     console.log(`ok  ${tag}`);
   }
+  // The displayed summary must tie the existing engine's numeric evidence,
+  // not turn legacy numeric-looking text into real money.
+  for(const [daily,width] of [["v3",320],["actual",390],["v3",430]]){
+    const date=new Date("2026-12-24T12:00:00"),fixture=seedToModel(initialData(date));
+    fixture.months=[{id:1,year:2026,month:12,label:"Dic 2026",kind:"plan",sortOrder:1}];
+    fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+    const row=(id,section,amount,name)=>({id,monthId:1,week:4,section,amount,name,date:"2026-12-24",accountId:1,sortOrder:id});
+    fixture.txns=[row(1,"variable",5.02,"Real QA"),row(2,"variable","120","Texto QA"),row(3,"fijo","80.01","Renta QA"),row(4,"ingreso","1000","Cheque QA"),row(5,"variable",0.01,"Centavo QA"),row(6,"variable",1.005,"Legado QA")];
+    fixture.budgetLines=[{id:1,group:"fijo",name:"Renta QA",monthlyAmount:80.01,sortOrder:1}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith(url.split("#")[0])?r.continue():r.abort());
+      const p=await cx.newPage();await p.clock.setFixedTime(date);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+      await p.goto(url);
+      const summary=p.locator(".s-hoy-moves-total");await summary.getByText("6 movimientos · salieron $6.03",{exact:true}).or(summary.filter({hasText:"6 movimientos · salieron $6.03"})).waitFor();
+      assert.equal(await summary.innerText(),"6 movimientos · salieron $6.03");
+      await p.getByText("3 importes por confirmar no suman en estos totales.",{exact:true}).waitFor();
+      await p.getByText("1 importe legado requiere revisión. Total provisional.",{exact:true}).waitFor();
+      if(daily==="v3"){const kpis=p.locator(".s-v3-move-kpis");assert.match(await kpis.innerText(),/Entradas\s*\$0/);assert.match(await kpis.innerText(),/Salidas\s*\$6\.03/);}
+      assert.equal((await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key)).txns.find(t=>t.id===2).amount,"120","no reescribir legado");
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+      console.log("PASS resumen diario no convierte texto legado en dinero",width,daily);
+    }finally{await cx.close();}
+  }
+  // Topes are actionable only if every displayed cent uses the ledger's rules.
+  for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]){
+    const date=new Date("2026-12-24T12:00:00"),fixture=seedToModel(initialData(date));
+    const month=fixture.months[0].id;
+    fixture.settings.topes=[{categoria:"Comida QA",seccion:"variable",dia:10,semana:30}];
+    fixture.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:50,sortOrder:1}];
+    const row=(id,name,amount,extra={})=>({id,monthId:month,week:4,section:"variable",name,amount,date:"2026-12-24",sortOrder:id,...extra});
+    fixture.txns=[row(1,"Comida QA",5.03),row(2,"Comida QA",.005),row(3,"Comida QA",.005),
+      row(4,"Comida QA","80.01"),row(5,"Comida QA",25.02,{transfer_group_id:4}),
+      row(6,null,.005),row(7,null,.005),row(8,null,"9.99"),row(9,null,15.02,{transfer_group_id:2})];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith(url.split("#")[0])?r.continue():r.abort());
+      const p=await cx.newPage();await p.clock.setFixedTime(date);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+      await p.goto(url);
+      const day=p.locator("section[aria-labelledby='s-topes-dia']"),week=p.locator("section[aria-labelledby='s-topes-semana']");
+      await day.waitFor();assert.match(await day.innerText(),/Margen conocido \$4\.95/);
+      await week.waitFor();assert.match(await week.innerText(),/Margen conocido \$24\.95/);
+      for(const card of [day,week]){
+        assert.match(await card.innerText(),/Total provisional · hay movimientos por confirmar/);
+        assert.match(await card.innerText(),/Registrado \$5\.05/);
+        assert.equal(await card.locator('[role="img"]').count(),0);
+      }
+      for(const card of [day,week])assert.match(await card.locator(".s-topes-sin").innerText(),/\$0\.02 sin categoría/);
+      const stored=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+      assert.equal(stored.find(t=>t.id===4).amount,"80.01");
+      assert.equal(stored.length,9);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+      console.log("PASS topes día/semana y sin categoría exactos",width,daily);
+    }finally{await cx.close();}
+  }
+
+  // Dated allowance remains exact, but unresolved same-category spending
+  // cannot be presented as a guaranteed amount left. Cross-year future
+  // commitments remain separate from today's uncertainty.
+  for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]){
+    const date=new Date("2026-12-31T12:00:00"),fixture=seedToModel(initialData(date));
+    const dec=fixture.months.find(m=>m.year===2026&&m.month===12).id,jan=fixture.months.find(m=>m.year===2027&&m.month===1).id;
+    fixture.settings.topes=[{categoria:"Comida QA",seccion:"variable",dia:30,semana:100},{categoria:"Gas QA",seccion:"variable",dia:20,semana:50}];
+    fixture.budgetLines=[];
+    fixture.txns=[
+     {id:101,monthId:dec,week:4,section:"variable",name:"Comida QA",amount:1.01,date:"2026-12-31",sortOrder:1},
+     {id:102,monthId:dec,week:4,section:"variable",name:"Comida QA",amount:90,date:"2026-12-32",sortOrder:2},
+     {id:103,monthId:dec,week:4,section:"variable",name:"Gas QA",amount:2.02,date:"2026-12-31",sortOrder:3},
+     {id:104,monthId:jan,week:1,section:"variable",name:"Gas QA",amount:5.05,date:"2027-01-01",sortOrder:4}
+    ];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+     await cx.route("**/*",r=>r.request().url().startsWith(url.split("#")[0])?r.continue():r.abort());
+     const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(date);p.setDefaultTimeout(5000);
+     await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+     await p.goto(url);const day=p.locator("section[aria-labelledby='s-topes-dia']"),week=p.locator("section[aria-labelledby='s-topes-semana']");await day.waitFor();await week.waitFor();
+     const before=await p.evaluate(k=>localStorage.getItem(k),key);
+     for(const card of [day,week]){
+      const comida=card.locator("li").filter({hasText:"Comida QA"}),gas=card.locator("li").filter({hasText:"Gas QA"});
+      assert.match(await card.innerText(),/Total provisional · hay movimientos por confirmar/);
+      assert.match(await comida.innerText(),/Registrado \$1\.01[\s\S]*Movimientos por confirmar/);
+      assert.equal(await comida.locator('[role="img"]').count(),0);assert.equal(await gas.locator('[role="img"]').count(),1);
+     }
+     assert.match(await week.locator("li").filter({hasText:"Gas QA"}).innerText(),/Quedan \$42\.93[\s\S]*Incluye \$5\.05 con fecha futura/);
+     assert.match(await day.locator("li").filter({hasText:"Gas QA"}).innerText(),/Quedan \$17\.98/);
+     assert.doesNotMatch(await day.innerText(),/fecha futura/);
+     assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+     console.log("PASS category caps exact and provisional scoped cross-year",width,daily);
+    }finally{await cx.close();}
+  }
 } finally {
   await browser.close();
 }

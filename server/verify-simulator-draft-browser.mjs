@@ -54,8 +54,11 @@ try {
     assert.equal(await writes(),baseline,"probar option doesn't write");
     await cancel.click();
     assert.equal(await extra.inputValue(),"25");assert.equal(await strategy.inputValue(),"Avalancha");await savedPlan(25,"Avalancha");assert.equal(await writes(),baseline);
-    await extra.fill("100.1234");await extra.press("Tab");
+    await strategy.selectOption("Bola de nieve");await extra.fill("100.1234");await extra.press("Tab");
     assert.ok(await sim.getByRole("alert").isVisible());assert.ok(await apply.isDisabled());await savedPlan(25,"Avalancha");
+    // Invalid extra keeps BOTH saved strategy and extra in the exit plan.
+    assert.equal(await sim.locator(".debt-exit").getByRole("button",{name:"Avalancha",exact:true}).getAttribute("aria-pressed"),"true");
+    assert.match(await sim.locator(".debt-exit").innerText(),/pago extra actual \(\$25\)/);
     await extra.fill("150.25");await strategy.selectOption("Bola de nieve");
     // Failure retains the draft and does not write. Retry applies both values once.
     await p.evaluate(k=>{const original=Storage.prototype.setItem;let once=true;Storage.prototype.setItem=function(key,v){if(key===k&&once&&JSON.parse(v).settings.extraPayment===150.25){once=false;throw new DOMException("QA cuota","QuotaExceededError");}return original.call(this,key,v);};},key);
@@ -80,6 +83,16 @@ try {
     await p.getByRole("heading",{name:"Hoy",exact:true,level:1}).waitFor();
     await sim.waitFor({state:"detached"});await go(route);
     assert.equal(await extra.inputValue(),"150.25","leaving and returning discards unapplied scenario");await savedPlan(150.25,"Bola de nieve");
+    // Metas: alternative strategy is local, not the saved plan; missing APR is visible in the compact card.
+    await p.goto(root+"#/metas/resumen");
+    const compact=p.locator(".debt-exit.is-compact");await compact.waitFor();
+    assert.equal(await compact.getByRole("link",{name:/Ver el calendario/}).getAttribute("href"),"#/plan/simulador");
+    const compactWrites=await writes();await compact.getByRole("button",{name:"Híbrida",exact:true}).click();
+    assert.equal(await compact.getByRole("button",{name:"Híbrida",exact:true}).getAttribute("aria-pressed"),"true");
+    await savedPlan(150.25,"Bola de nieve");assert.equal(await writes(),compactWrites);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));
+    await p.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.debts[0].apr=null;localStorage.setItem(k,JSON.stringify(m));},key);
+    await p.reload();await compact.waitFor();assert.match(await compact.innerText(),/Resultado provisional por datos faltantes/);
     assert.deepEqual(errors,[]);await cx.close();console.log("PASS escenario provisional, cancelar, comparación exacta, reintento y guardado único",width,route);
   }
 } finally { await browser.close(); }

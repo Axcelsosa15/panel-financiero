@@ -30,6 +30,11 @@ try{
  await p.locator(".s-v3-paycheck").getByRole("link",{name:"Ver el plan del cheque →"}).click();
  await p.locator(".s-cheque-hero").waitFor();await notice.waitFor();
  assert.match(await p.locator(".s-cheque-hero").innerText(),/Margen provisional sin previstos[\s\S]*\$290\.00/i);
+ const summary=p.locator(".s-cheque-head p");
+ assert.match(await summary.innerText(),/saldo registrado[\s\S]*\$500\.00[\s\S]*margen provisional[\s\S]*\$290\.00/i);
+ assert.match(await summary.innerText(),/cobro previsto es de \$500\.00/i);
+ assert.doesNotMatch(await summary.innerText(),/^Tienes|Ese día entra/);
+ if(width===390&&process.env.EVIDENCE_DIR)await p.locator(".s-cheque-head").screenshot({path:process.env.EVIDENCE_DIR+"/cheque-resumen-provisional-390.png"});
  assert.match(await notice.innerText(),/\$300\.00[\s\S]*faltan \$10\.00/);
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
  await notice.getByRole("link",{name:"Revisar Próximos →"}).click();

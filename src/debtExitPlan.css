@@ -76,3 +76,9 @@
 .simple .debt-exit.is-compact {
   background: var(--s-card, var(--surface, #fff));
 }
+
+/* Un saldo proyectado puede exceder los centavos seguros de Number. */
+.debt-exit td.num {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

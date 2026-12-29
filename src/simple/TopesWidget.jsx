@@ -39,7 +39,10 @@ export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) 
   const id = `s-topes-${periodo}`;
   const semana = periodo === "semana" ? semanaDe(today) : null;
   // La categoría más cerca de su límite se destaca; el resto va igual.
-  const destacado = topeDestacado(list, periodo);
+  const limitProvisional = list.some(row => row[periodo].limitProvisional);
+  const spendProvisional = list.some(row => row[periodo].spendProvisional);
+  const provisional = limitProvisional || spendProvisional;
+  const destacado = topeDestacado(list.filter(row => !row[periodo].limitProvisional && !row[periodo].spendProvisional), periodo);
   const editar = <a className="s-link" href={hrefOf("/plan/presupuesto")}>{list.length ? "Cambiar topes →" : "Poner topes →"}</a>;
 
   return (
@@ -48,10 +51,11 @@ export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) 
         <h2 id={id}>{TITULO[periodo]}</h2>
         {list.length ? (
           <span className={total.over ? "s-problem-text" : "s-muted"}>
-            {total.over ? `Pasado por ${money(-total.queda)}` : `Quedan ${money(total.queda)}`}
+            {provisional ? `Margen conocido ${money(total.queda)}` : total.over ? `Pasado por ${money(-total.queda)}` : `Quedan ${money(total.queda)}`}
           </span>
         ) : null}
       </header>
+      {provisional ? <p className="s-hint">Total provisional · {limitProvisional && spendProvisional ? "hay límites y movimientos por confirmar" : limitProvisional ? "hay límites por confirmar" : "hay movimientos por confirmar"}.</p> : null}
       {semana ? <p className="s-hint">Lunes {corto(semana.desde)} a domingo {corto(semana.hasta)}</p> : null}
       {list.length ? (
         <ul className="s-bars">
@@ -68,13 +72,16 @@ export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) 
                     {esDestacado ? <span className={`s-tope-badge is-${nivel}`}>{m.over ? "Pasado" : "Más cerca del límite"}</span> : null}
                   </strong>
                   <span>
-                    {m.over ? <span className="s-problem-text">Pasado {money(-m.queda)}</span> : `Quedan ${money(m.queda)}`}
-                    {" "}<span className="s-muted">de {money(m.tope)}</span>
+                    {m.limitProvisional ? <>Gastado {money(m.gastado)} <span className="s-muted">· Límite por confirmar</span></> : m.spendProvisional ? <>Registrado {money(m.gastado)} <span className="s-muted">· Movimientos por confirmar</span></> : <>
+                      {m.over ? <span className="s-problem-text">Pasado {money(-m.queda)}</span> : `Quedan ${money(m.queda)}`}
+                      {" "}<span className="s-muted">de {money(m.tope)}</span>
+                    </>}
                   </span>
                 </div>
-                <div className={`s-bar is-thin is-${nivel}`} role="img" aria-label={`${row.categoria}: usaste ${m.pct}% del tope`}>
+                {!m.limitProvisional && !m.spendProvisional ? <div className={`s-bar is-thin is-${nivel}`} role="img" aria-label={`${row.categoria}: usaste ${m.pct}% del tope`}>
                   <span style={{ "--llena": `${m.pct}%` }} />
-                </div>
+                </div> : null}
+                {m.futureRegistered > 0 ? <small className="s-muted">Incluye {money(m.futureRegistered)} con fecha futura.</small> : null}
               </li>
             );
           })}

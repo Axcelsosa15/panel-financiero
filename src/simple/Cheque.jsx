@@ -7,6 +7,7 @@ import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import DebtComparison from "../DebtComparison";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
+import { paycheckCashConfidence } from "../paycheckConfidence.js";
 import { savedScenario, usePaycheckSuggestions, useAccionesEscenario, useSharedScenario } from "../paycheckScenario";
 import { toSimpleHref } from "./links.js";
 import Senales from "./Senales";
@@ -74,9 +75,10 @@ export default function Cheque({ state, save }) {
   const horizon = plan.horizons?.find((h) => h.days === days);
   const shortage = plan.shortfall > 0;
   const withoutAccount = state.accounts?.withoutAccount || 0;
-  const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0;
+  const cashConfidence=useMemo(()=>paycheckCashConfidence(state),[state]);
+  const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0 || cashConfidence.provisional || cashConfidence.projectionProvisional;
   const rows = plan.timeline?.filter((row) => Date.parse(row.date) - Date.parse(state.today) < days * 86400000) || [];
-  const heroLabel = manualCash ? (shortage ? "Falta en simulación manual" : "Margen de simulación manual") : shortage ? "Falta para cubrir el plan" : incomplete ? (plan.pendingPlans?.count ? "Margen provisional sin previstos" : "Margen provisional") : "Margen estimado";
+  const heroLabel = manualCash ? (shortage ? "Falta en simulación manual" : "Margen de simulación manual") : shortage ? (cashConfidence.provisional?"Falta provisional para cubrir el plan":"Falta para cubrir el plan") : incomplete ? (plan.pendingPlans?.count ? "Margen provisional sin previstos" : "Margen provisional") : "Margen estimado";
 
   const resumen = resumenCheque(plan, input, usd, fechaCorta, {provisional:incomplete, manualCash});
 
@@ -105,7 +107,7 @@ export default function Cheque({ state, save }) {
             <button type="button" className="s-ghost" onClick={actualizar}>Actualizar saldo y fecha</button>
           </div>
           <dl className="s-cheque-lines">
-            <div><dt>{manualCash ? "Saldo manual de simulación" : "Banco y efectivo"}</dt><dd>{usd(input.cash)}</dd></div>
+            <div><dt>{manualCash ? "Saldo manual de simulación" : cashConfidence.provisional?"Banco y efectivo registrado · provisional":"Banco y efectivo"}</dt><dd>{usd(input.cash)}</dd></div>
             <div><dt>Pagos y vencimientos hasta cobrar</dt><dd>− {usd(plan.due)}</dd></div>
             <div><dt>Gastos y pago extra</dt><dd>− {usd(Number(input.essentials) + Number(input.extra))}</dd></div>
             <div><dt>Saldo protegido</dt><dd>− {usd(input.floor)}</dd></div>
@@ -116,6 +118,8 @@ export default function Cheque({ state, save }) {
         </section>
       )}
 
+      {cashConfidence.provisional?<p className="s-alert s-cheque-warn" data-paycheck-cash-provisional role="status">Saldo de banco y efectivo provisional: {cashConfidence.reasons.slice(0,3).join(" · ")}. <a className="s-link" href="#/patrimonio">Revisar cuentas antes de gastar →</a></p>:null}
+      {cashConfidence.projectionProvisional?<p className="s-alert s-cheque-warn" data-paycheck-projection-provisional role="status">Proyección provisional: {cashConfidence.projectionReasons.join(" · ")}. <a className="s-link" href={toSimpleHref("#/detalle")}>Revisar movimientos futuros →</a></p>:null}
       {plan.warnings?.length > 0 && (
         <div className="s-alert s-cheque-warn" role="alert">
           {/* Una línea primero; la lista completa se abre al tocarla. */}
@@ -226,8 +230,8 @@ export default function Cheque({ state, save }) {
           <section className="s-card" aria-label="Reparto de cheques">
             <h2>Reparto y compras</h2>
             <div className="s-legacy s-legacy-inline s-cheque-tools">
-              <Weekly plan={plan} input={input} />
-              <Purchase plan={plan} input={input} today={state.today} />
+              <Weekly plan={plan} input={input} provisional={incomplete||manualCash} />
+              <Purchase plan={plan} input={input} today={state.today} provisional={incomplete||manualCash} />
             </div>
           </section>
           <section className="s-card" aria-label="Fondo de emergencia">

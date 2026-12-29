@@ -537,13 +537,35 @@ try {
       };
       for (const cerrar of ["x", "esc"]) {
         const hoja = await abrirHoja();
+        const animacion = width <= 760 ? "disp-traza-baja" : "disp-traza-encoge";
+        // Capture real animation evidence in the document before closing: querying
+        // active animations in a later automation turn can miss a short transition.
+        await hoja.evaluate((el, expected) => {
+          window.__qaTrazaSalida = [];
+          const registrar = (event) => {
+            if (event.target !== el || !event.isTrusted || event.pseudoElement || event.animationName !== expected) return;
+            window.__qaTrazaSalida.push({
+              tipo: event.type, nombre: event.animationName,
+              clase: el.classList.contains("is-saliendo"), inerte: el.inert,
+              conectada: el.isConnected,
+            });
+            if (event.type === "animationstart") {
+              // An opening animation's delayed end must never interrupt the exit.
+              el.dispatchEvent(new AnimationEvent("animationend", {
+                animationName: "disp-traza-sube", bubbles: true,
+              }));
+            }
+          };
+          el.addEventListener("animationstart", registrar);
+          el.addEventListener("animationend", registrar);
+        }, animacion);
         if (cerrar === "x") await hoja.locator(".disp-traza-cerrar").click();
         else await t.p.keyboard.press("Escape");
-        const sale = await hoja.evaluate((el) => ({ clase: el.classList.contains("is-saliendo"), inerte: el.inert, anim: el.getAnimations().map((a) => a.animationName) })).catch(() => null);
-        assert.ok(sale?.clase, `${nombre} ${width}: al cerrar con ${cerrar} la hoja sale, no desaparece de golpe`);
-        assert.ok(sale.inerte, `${nombre} ${width}: mientras sale no se puede tocar`);
-        assert.ok(sale.anim.includes(width <= 760 ? "disp-traza-baja" : "disp-traza-encoge"), `${nombre} ${width}: sale con su animación (${sale.anim.join(",")})`);
         await hoja.waitFor({ state: "detached", timeout: 2000 });
+        const salida = await t.p.evaluate(() => window.__qaTrazaSalida);
+        assert.deepEqual(salida, ["animationstart", "animationend"].map(tipo => ({
+          tipo, nombre: animacion, clase: true, inerte: true, conectada: true,
+        })), `${nombre} ${width}: salida completa con ${cerrar}, sin interrupción por fin de entrada`);
         assert.equal(await t.p.evaluate(() => document.activeElement?.closest?.(".disp-cifra-boton") != null), true, `${nombre} ${width}: el foco vuelve a la cifra tras salir`);
       }
       await t.cx.close();

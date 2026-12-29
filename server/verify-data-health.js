@@ -179,4 +179,46 @@ const golden = compute(seedToModel(seed), today);
 assert.equal(golden.debts.totalPaid, 745);
 assert.equal(golden.simulator.freeLabel, "Jul-2029");
 
+// A compressed duplicate index is essential for a household with many small
+// identical purchases. The exact count stays, but the guide is a bounded preview.
+for (const n of [512,3000]) {
+  const rows=Array.from({length:n},(_,i)=>({id:i+1,monthId:1,section:"variable",name:"Comida",date:"2026-12-11",amount:0.01,accountId:1,week:2}));
+  const st={...stateOf(cleanModel()),ledger:[{month:month(),transactions:rows}]};
+  const before=JSON.stringify(st);
+  const summary=collectDataHealth(st),duplicates=group(summary,"duplicados");
+  assert.equal(duplicates.count,n*(n-1)/2);
+  assert.equal(duplicates.items.length,24,"Guía no materializa todas las combinaciones");
+  assert.equal(summary.total,dataHealthCount(st));
+  assert.equal(duplicates.items.at(-1).key,"duplicate:1:25");
+  assert.equal(duplicates.items[0].href,"#/detalle#duplicados");
+  assert.equal(JSON.stringify(st),before);
+}
 console.log("PASS data-health");
+
+// Old local data may be malformed even when the current entry forms enforce
+// valid amounts and dates. A clean bill of health must not hide those rows.
+const untrusted=stateOf(cleanModel());
+const originalLedger=untrusted.ledger[0];
+originalLedger.transactions.push(
+ {...originalLedger.transactions[1],id:21,name:"Comida",amount:"7.25"},
+ {...originalLedger.transactions[1],id:22,name:"Comida",amount:1.005},
+ {...originalLedger.transactions[1],id:27,name:"Comida",amount:-0.01},
+ {...originalLedger.transactions[1],id:28,name:"Comida",amount:100000001},
+ {...originalLedger.transactions[1],id:23,name:"Comida",date:"2026-12-32"},
+ {...originalLedger.transactions[1],id:24,name:"Comida",date:"2026-11-30"},
+ {...originalLedger.transactions[1],id:25,name:"Comida",amount:0},
+ {...originalLedger.transactions[1],id:26,name:"Comida",amount:null},
+ {...originalLedger.transactions[1],id:"01",name:"Comida",amount:2},
+ {...originalLedger.transactions[1],id:0,name:"Comida",amount:3}
+);
+const rawUntrusted=JSON.stringify(untrusted);
+const report=collectDataHealth(untrusted);
+assert.equal(group(report,"importes-invalidos")?.count,4,"text, subcent, negative and oversized amounts need repair, not valid zero/null");
+assert.equal(group(report,"fechas-inconsistentes")?.count,2,"impossible and misfiled dates must be surfaced separately from missing date");
+assert.equal(group(report,"identidades-movimiento")?.count,3,"canonical #1 and alias 01 plus non-positive ID need attention");
+assert.ok(group(report,"identidades-movimiento").items.every(t=>t.href==="#/detalle"),"ambiguous identity cannot deep-link to an arbitrary row");
+assert.equal(JSON.stringify(untrusted),rawUntrusted);
+assert.equal(dataHealthCount(untrusted),report.total);
+const truncated=collectDataHealth(untrusted,{reviewLimit:1});
+assert.equal(group(truncated,"importes-invalidos").href,"#/detalle","show all reviews navigates to Movimientos, not the first individual row");
+console.log("PASS malformed amount/date/identity reviews remain visible without modifying records");
