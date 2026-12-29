@@ -68,7 +68,45 @@ const linea = [["variable", "Comida", 300]];
   assert.equal(d.meses[0].total, 80);
   assert.equal(d.comparacion.ahora, 50);
   assert.equal(d.comparacion.sinFecha, 2, "los gastos sin fecha se avisan");
-  assert.deepEqual(textoComparacion(d.comparacion), { titulo: "Igual que el mes pasado a esta fecha", detalle: "Al 24 de diciembre llevas $50; al 24 de noviembre llevabas $50." });
+  assert.equal(d.comparacion.provisional,true);
+  assert.deepEqual(textoComparacion(d.comparacion), { titulo:"Comparación por confirmar", detalle:"Importes confirmados: al 24 de diciembre, $50; al 24 de noviembre, $50." });
+}
+
+
+// Recorded budget remains exact; observation never turns invalid dates,
+// amounts or duplicate identities into a credible spending comparison.
+{
+  const s=estado(linea,[
+    ["2026-12","variable","Comida",50.01,3],
+    ["2026-12","variable","Comida",200,30], // future in current month
+    ["2026-12","variable","Comida",100,5,{date:"2026-11-31"}],
+    ["2026-12","variable","Comida",10,6,{date:"2026-12-06-extra"}],
+    ["2026-12","variable","Comida","7.01",7],
+    ["2026-12","variable","Comida",null,8],
+    ["2026-11","variable","Comida",50.01,3],
+    ["2026-11","variable","Comida",200,29,{date:"2027-01-05"}],
+    ["2026-10","variable","Comida",50.01,3],
+  ]);
+  const d=detalleCategoria(s,COMIDA);
+  assert.equal(d.meses[0].total,categoryBars(s)[0].spent,"conserva el libro");
+  assert.deepEqual([d.comparacion.ahora,d.comparacion.antes,d.comparacion.provisional],[50.01,50.01,true]);
+  assert.match(textoComparacion(d.comparacion).titulo,/por confirmar/i);
+  assert.deepEqual(d.promedio,{valor:50.01,meses:1},"el mes con fecha ajena no certifica un promedio");
+  assert.equal(d.historicoPendiente,1);
+  const duplicate=detalleCategoria(estado(linea,[
+    ["2026-12","variable","Comida",50.01,3,{id:9}],
+    ["2026-12","variable","Comida",50.01,4,{id:"9"}],
+    ["2026-11","variable","Comida",50.01,3],
+  ]),COMIDA);
+  assert.deepEqual([duplicate.comparacion.ahora,duplicate.comparacion.provisional],[0,true]);
+  const noPrev=detalleCategoria(estado(linea,[["2026-12","variable","Comida",null,3]]),COMIDA);
+  assert.equal(noPrev.comparacion,null);assert.equal(noPrev.mesPendiente,1);
+  const legacyOrphan=detalleCategoria(estado(linea,[
+    ["2026-12","variable","Comida",50.01,3,{transfer_leg:"out"}],
+    ["2026-11","variable","Comida",50.01,3],
+  ]),COMIDA);
+  assert.deepEqual([legacyOrphan.comparacion.ahora,legacyOrphan.comparacion.provisional],[0,true]);
+
 }
 
 // Último día: el 28 de febrero es el mes entero, y se compara con enero entero.

@@ -13,7 +13,7 @@ export default function CategoriaDetalle({ id, categoria, state, save }) {
   const sinFecha = d.comparacion?.sinFecha || 0;
   const comparacion = d.comparacion ? textoComparacion(d.comparacion) : null;
   // Con un solo mes anterior no hay promedio que marcar.
-  const marca = d.promedio?.meses > 1 ? `${ancho(d.promedio.valor)}%` : null;
+  const marca = d.promedio?.meses > 1 && !d.historicoPendiente ? `${ancho(d.promedio.valor)}%` : null;
 
   return (
     <div className="s-cat-detalle" id={id} role="region" aria-label={`Detalle de ${categoria.name}`}>
@@ -22,6 +22,12 @@ export default function CategoriaDetalle({ id, categoria, state, save }) {
           <strong>{comparacion.titulo}</strong>
           <span>{comparacion.detalle}</span>
         </p>
+      ) : null}
+      {d.comparacion?.provisional ? (
+        <p className="s-muted">{d.comparacion.pendientes} {d.comparacion.pendientes === 1 ? "movimiento por confirmar" : "movimientos por confirmar"}: revisa fechas, importes e identidades. <a className="s-link" href={hrefOf("/plan/mes")}>Revisar movimientos →</a></p>
+      ) : null}
+      {!d.comparacion?.provisional && d.mesPendiente ? (
+        <p className="s-muted">El libro de este mes tiene {d.mesPendiente} {d.mesPendiente === 1 ? "movimiento por confirmar" : "movimientos por confirmar"}. <a className="s-link" href={hrefOf("/plan/mes")}>Revisar movimientos →</a></p>
       ) : null}
       {sinFecha ? (
         <p className="s-muted">{sinFecha === 1 ? "1 gasto sin fecha no entra" : `${sinFecha} gastos sin fecha no entran`} en esta comparación.</p>
@@ -39,6 +45,7 @@ export default function CategoriaDetalle({ id, categoria, state, save }) {
               </li>
             ))}
           </ul>
+          {d.historicoPendiente ? <p className="s-muted">{d.historicoPendiente} {d.historicoPendiente === 1 ? "mes excluido" : "meses excluidos"} del promedio por datos incompletos. Las barras conservan el libro registrado.</p> : null}
           {d.promedio ? (
             <p className="s-muted">
               {marca ? <span className="s-cat-marca" aria-hidden="true" /> : null}

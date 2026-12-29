@@ -168,6 +168,38 @@ try {
       console.log("PASS fecha inválida visible, corrección explícita y centavos intactos",daily,width);
     }finally{await cx.close();}
   }
+
+  // Comparison uses only observed cents, while the category bar retains the
+  // recorded book. Missing date/amount and a wrong month block a false trend.
+  for(const [daily,width] of [["v3",320],["actual",390],["v3",430]]){
+    const fixture=structuredClone(model);
+    const ids=Object.fromEntries(fixture.months.filter(m=>m.year===2026).map(m=>[m.month,m.id]));
+    const rows=[
+      [12,50.01,"2026-12-03"],[12,200,"2026-12-30"],[12,100,"2026-11-31"],
+      [12,10,"2026-12-06-extra"],[12,7.005,"2026-12-07"],[12,null,"2026-12-08"],
+      [11,50.01,"2026-11-03"],[11,200,"2027-01-05"],[10,50.01,"2026-10-03"]
+    ];
+    fixture.txns=rows.map(([month,amount,date],i)=>({id:i+1,monthId:ids[month],week:1,section:"variable",name:"Comida",amount,date,accountId:null,sortOrder:i+1}));
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+      const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(8000);
+      const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+      await p.goto(base+"/plan/presupuesto");await p.getByRole("button",{name:"Ver detalle de Comida"}).click();
+      const detail=p.getByRole("region",{name:"Detalle de Comida"});await detail.getByText("Comparación por confirmar",{exact:true}).waitFor();
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      assert.match(await detail.locator(".s-cat-comparacion").innerText(),/Importes confirmados: al 24 de diciembre, \$50\.01; al 24 de noviembre, \$50\.01/);
+      assert.match(await detail.innerText(),/1 mes excluido del promedio/);
+      assert.match(await detail.innerText(),/Solo hay 1 mes anterior completo con gastos \(\$50\.01\)/);
+      assert.ok(await detail.getByRole("link",{name:"Revisar movimientos →"}).evaluate(e=>e.getBoundingClientRect().height>=44));
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      if(width===320){await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await p.evaluate(()=>document.documentElement.style.fontSize="");}
+      if(width===390){await detail.scrollIntoViewIfNeeded();await p.screenshot({path:"qa-screenshots/categoria-evidence-390.png"});}
+      assert.deepEqual(errors,[]);console.log("PASS categoría: comparación parcial, promedio confirmado y libro intacto",daily,width);
+    }finally{await cx.close();}
+  }
   console.log("PASS detalle por categoría: dos diseños, 320 y 390px, edición en el sitio");
 } finally {
   await browser.close();
