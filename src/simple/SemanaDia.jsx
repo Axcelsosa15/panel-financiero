@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import SemanaSinLinea from "../SemanaSinLinea.jsx";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
@@ -185,6 +185,8 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
   const listId = `s-add-${current.id}`;
   const lock = useSubmitLock();
   const [hecho, setHecho] = useState("");
+  const [amountProblem,setAmountProblem]=useState("");
+  const problemId=useId(),amountRef=useRef(null);
   useDraftGuard(Boolean(name.trim() || amount.trim()) || lock.busy);
   return (
     <section className="s-card" aria-label={label}>
@@ -197,7 +199,15 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
         className="s-plan-form s-week-add"
         onSubmit={(event) => {
           event.preventDefault();
-          if (disabled) return;
+          if (disabled || lock.busy) return;
+          const parsed=leerMonto(amount);
+          if(parsed.error){
+            setHecho("");
+            setAmountProblem(parsed.error);
+            amountRef.current?.focus();
+            return;
+          }
+          setAmountProblem("");
           lock.run(async () => {
             setHecho("");
             const next = name.trim();
@@ -208,12 +218,12 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
               week,
               section: sectionId,
               name: next || null,
-              amount: amount === "" ? null : amount,
+              amount: parsed.value,
               date: (fixedDate || date) || null,
               time: time || null,
               accountId: nextAccountId,
             })).then(() => {
-              const monto = leerMonto(amount).value;
+              const monto = parsed.value;
               setHecho(`Agregado: ${next || section.name}${monto == null ? " · sin monto" : ` por ${money(monto, { cents: !Number.isInteger(monto) })}`}`);
               setName("");
               setAmount("");
@@ -233,8 +243,9 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
         </label>
         <label className="s-field">
           <span>Monto</span>
-          <input aria-label="Monto" placeholder="0.00" inputMode="decimal" value={amount} disabled={disabled || lock.busy} onChange={(event) => setAmount(event.target.value.replace(/[^0-9.,]/g, ""))} />
+          <input ref={amountRef} aria-label="Monto" placeholder="0.00" inputMode="decimal" value={amount} aria-invalid={Boolean(amountProblem)} aria-describedby={amountProblem?problemId:undefined} disabled={disabled || lock.busy} onChange={(event) => {setAmountProblem("");setAmount(event.target.value);}} />
         </label>
+        {amountProblem ? <p id={problemId} className="s-problem" role="alert">{amountProblem}</p> : null}
         {fixedDate ? null : (
           <label className="s-field">
             <span>Fecha</span>

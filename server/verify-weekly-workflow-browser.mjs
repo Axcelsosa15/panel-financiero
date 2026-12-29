@@ -288,4 +288,36 @@ for (const [width, daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]) {
  }finally{await cx.close();}
 }
 console.log("PASS weekly workflow 8 calendar/viewport cases");
+
+// Literal amount entry on the new Semana/Día forms cannot invent money.
+for(const [daily,width,view] of [["actual",320,"semana"],["v3",390,"dia"],["actual",430,"dia"],["v3",390,"semana"]]){
+ const now=new Date("2026-12-29T12:00:00"),model=seedToModel(initialData(now));
+ model.txns=[];model.debts=[];model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+ const month=model.months.find(m=>m.year===2026&&m.month===12&&m.kind==="plan");
+ const origin=process.env.WEEK_RAW_ORIGIN||"http://127.0.0.1:4173",root=origin+"/panel-financiero/";
+ const cx=await browser.newContext({viewport:{width,height:844},hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(now);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({key,model,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,model,daily});
+ const path="/plan/mes/"+month.id+(view==="semana"?"/semana/4":"/dia/2026-12-29");
+ await p.goto(root+"#"+path);
+ const capture=p.getByRole("region",{name:view==="semana"?"Agregar a la semana":"Agregar al día",exact:true});await capture.waitFor();
+ const amount=capture.getByRole("textbox",{name:"Monto",exact:true}),submit=capture.getByRole("button",{name:"Agregar",exact:true});
+ await capture.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("1");
+ const before=await p.evaluate(k=>localStorage.getItem(k),key);
+ for(const raw of ["-15","1e3","abc13","$15","1.234"]){
+  await amount.fill(raw);assert.equal(await amount.inputValue(),raw,"literal input is not a new amount");
+  await submit.click();const alert=capture.getByRole("alert");await alert.waitFor();
+  assert.equal(await amount.getAttribute("aria-invalid"),"true");assert.equal(await amount.getAttribute("aria-describedby"),await alert.getAttribute("id"));
+  assert.equal(await amount.evaluate(el=>document.activeElement===el),true);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  if(raw==="1.234"&&width===320){await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await p.evaluate(()=>document.documentElement.style.fontSize="");}
+ }
+ await amount.fill("12,34");await submit.click();await capture.getByRole("status").getByText(/Agregado:.*\$12\.34/).waitFor();
+ let after=JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key));
+ assert.equal(after.txns.length,1);assert.equal(after.txns[0].amount,12.34);assert.equal(after.txns[0].accountId,1);
+ await capture.getByRole("textbox",{name:"Monto",exact:true}).fill("");await submit.click();await capture.getByRole("status").getByText(/sin monto/).waitFor();
+ after=JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key));assert.equal(after.txns.length,2);assert.equal(after.txns[1].amount,null,"unknown amount remains null");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+ await cx.close();console.log("PASS raw Semana/Día amount, no writes on error, known cents and unknown null",daily,width,view);
+}
 }finally{await browser.close();}
