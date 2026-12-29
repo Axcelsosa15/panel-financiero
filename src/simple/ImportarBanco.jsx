@@ -1,3 +1,5 @@
+import { CardDetailRows, moneyRecorded } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
 import { useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
@@ -503,8 +505,8 @@ export default function ImportarBanco({ state, save, onClose }) {
         <section className="s-card" aria-labelledby="s-banco-saldo">
           <header className="s-card-head"><h2 id="s-banco-saldo">Saldo de {cuentaRow.name}</h2></header>
           <div className="s-stats">
-            <div className="s-stat"><span>Ahora</span><strong>{antes == null ? "Por confirmar" : money(antes / 100)}</strong></div>
-            <div className="s-stat"><span>Después de importar</span><strong>{sinDecidir || hayConflictos || referenciaDudosa || (saldoAjustado ?? despues) == null ? "Por confirmar" : money((saldoAjustado ?? despues) / 100)}</strong></div>
+            <ExpandableCard as="div" className="s-stat" label="saldo actual" summary={<><span>Ahora</span><strong>{antes == null ? "Por confirmar" : money(antes / 100)}</strong></>} details={<CardDetailRows rows={antes==null?[]:[[cuentaRow.name,moneyRecorded(antes/100)]]} note="Saldo actual registrado de la cuenta elegida; no se cambia al abrir el detalle."/>}/>
+            <ExpandableCard as="div" className="s-stat" label="saldo después de importar" summary={<><span>Después de importar</span><strong>{sinDecidir || hayConflictos || referenciaDudosa || (saldoAjustado ?? despues) == null ? "Por confirmar" : money((saldoAjustado ?? despues) / 100)}</strong></>} details={<CardDetailRows rows={[[ "Movimientos elegidos",guardables.length],["Por decidir",sinDecidir],["Cambio de saldo previsto",moneyRecorded(deltaImportado/100)],...(saldoAjustado==null?[]:[["Saldo confirmado para ajuste",moneyRecorded(saldoAjustado/100)]])]} note={sinDecidir||hayConflictos||referenciaDudosa?"Saldo por confirmar; resuelve las coincidencias antes de guardar.":"Esto es una vista previa, no se ha importado ningún cargo."}/>}/>
           </div>
           <label className="s-field">
             <span>Saldo de hoy según el banco (opcional)</span>

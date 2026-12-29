@@ -59,3 +59,8 @@
 .pw-workspace[data-layout-editing=true] .pf-card-detail { display:none; }
 .pw-workspace[data-layout-editing=true] .pf-pressable-card { cursor:default; transform:none; box-shadow:none; }
 .pw-workspace[data-layout-editing=true] .pf-pressable-card::after { opacity:0; }
+/* Notes should inherit the actual card foreground (including dark heroes). */
+.pf-inline-trace .pf-detail-note { color: inherit; line-height:1.45; }
+.pf-inline-trace dt { min-width:0; overflow-wrap:anywhere; max-width:100%; }
+.pf-pressable-card .pf-card-detail-toggle { margin-block-start: 4px; }
+.pat-summary,.cf-kpis,.lt-kpis,.cf-horizon-grid,.lt-snapshot,.s-stats { align-items:start; }

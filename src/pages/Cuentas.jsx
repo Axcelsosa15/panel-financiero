@@ -1,3 +1,6 @@
+import { isTransfer } from "../../server/ledgerRules.js";
+import { CardDetailRows, LedgerCardDetail, moneyRecorded } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useId, useMemo, useRef, useState } from "react";
@@ -137,7 +140,7 @@ export default function Cuentas({ state, save }) {
       <PanelWorkspace page="cuentas" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales de cuentas" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
-        <article className={`ops-cell${!incompleteDistribution && accounts.some(account=>account.kind!=="tarjeta")?" aw-balance-complete":""}`}>
+        <ExpandableCard as="article" className={`ops-cell${!incompleteDistribution && accounts.some(account=>account.kind!=="tarjeta")?" aw-balance-complete":""}`} label="saldo sin tarjetas" summary={<>
           <div className="ops-label">Saldo sin tarjetas</div>
           <div className="ops-value">{accounts.some(account=>account.kind!=="tarjeta")?money(totals.liquid):"—"}</div>
           <div className="ops-meta">
@@ -145,31 +148,31 @@ export default function Cuentas({ state, save }) {
             {incompleteDistribution ? " · registrado provisional" : accounts.length ? ` · ${change >= 0 ? "+" : "−"}${money(Math.abs(change))} desde inicial` : ""}
             {futureCount ? <span className="cta-note">Previsto {money(state.accounts?.totalLiquid)} con {cuenta(futureCount, "movimiento anotado", "movimientos anotados")} a futuro</span> : null}
           </div>
-        </article>
+        </>} details={<CardDetailRows rows={accounts.filter(row=>row.kind!=="tarjeta").map(row=>[row.name,`${moneyRecorded(balanceHoy(row))}${saldoCalidad.get(row.id)?.length?" · registrado provisional":""}`])} note="Saldo de hoy, sin incluir tarjetas."/>}/>
         {totals.cardCount ? (
-          <article className={`ops-cell ${totals.cards > 0 ? "ops-warn" : ""}`}>
+          <ExpandableCard as="article" className={`ops-cell ${totals.cards > 0 ? "ops-warn" : ""}`} label="saldo de tarjetas" summary={<>
             <div className="ops-label">En tarjetas</div>
             <div className="ops-value">{money(totals.cards)}</div>
             <div className="ops-meta">{tarjetasProvisional?"Saldo registrado provisional · no suma al efectivo":totals.cards > 0 ? "Deuda · excluida del efectivo" : "Sin deuda registrada"}</div>
-          </article>
+          </>} details={<CardDetailRows rows={accounts.filter(row=>row.kind==="tarjeta").map(row=>[row.name,`${moneyRecorded(balanceHoy(row))}${saldoCalidad.get(row.id)?.length?" · registrado provisional":""}`])} note="Saldo de tarjetas, no suma al efectivo."/>}/>
         ) : null}
-        <article className={`ops-cell ${without ? "ops-warn" : ""}`}>
+        <ExpandableCard as="article" className={`ops-cell ${without ? "ops-warn" : ""}`} label="movimientos sin cuenta" summary={<>
           <div className="ops-label">Movimientos sin cuenta</div>
           <div className="ops-value">{without}</div>
           <div className="ops-meta">
             {without ? <>Sin efecto en saldos · <a href="#/detalle#sin-cuenta">Asignar</a></> : "Ninguno registrado"}
           </div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={(state.ledger||[]).flatMap(row=>row.transactions||[]).filter(txn=>!isTransfer(txn)&&txn.amount!=null&&txn.amount!==""&&!accounts.some(account=>account.id===txn.accountId))} all href="#/detalle#sin-cuenta" note="Registros sin cuenta asignada; revisa la fuente para confirmar su efecto."/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="transferencias" summary={<>
           <div className="ops-label">Transferencias</div>
           <div className="ops-value">{transfers.length}</div>
           <div className="ops-meta">Entre cuentas · no son gastos</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<CardDetailRows rows={transfers.map(row=>[`${row.fromName} → ${row.toName} · ${row.date||"Fecha por confirmar"}`,row.complete?moneyRecorded(row.amount):"Por confirmar"])} note="Listado de transferencias, no gastos."/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="tipos de cuenta" summary={<>
           <div className="ops-label">Tipos de cuenta</div>
           <div className="ops-value">{kindCounts.length}</div>
           <div className="ops-meta">{kindCounts.map((row) => row.label).join(" · ") || "Aún no agregas cuentas"}</div>
-        </article>
+        </>} details={<CardDetailRows rows={kindCounts.map(row=>[row.label,row.count])} empty="Aún no se agregan cuentas."/>}/>
       </section>
 
       <details className="aw-account-status">
@@ -186,13 +189,13 @@ export default function Cuentas({ state, save }) {
       </div></details>
         </WorkspacePanel>
         <WorkspacePanel id="cash-today" enabled={widgetPrefs.enabled("cash-today")} label="Efectivo y banco hoy" span={6} minSpan={4}>
-          <CashWidget cash={widgets.cash} distribution={widgets.distribution} />
+          <CashWidget cash={widgets.cash} distribution={widgets.distribution} accounts={accounts} />
         </WorkspacePanel>
         <WorkspacePanel id="distribution" enabled={widgetPrefs.enabled("distribution")} label="Distribución por tipo" span={6} minSpan={4}>
           <DistributionWidget distribution={widgets.distribution} cards={widgets.cards} />
         </WorkspacePanel>
         <WorkspacePanel id="activity-week" enabled={widgetPrefs.enabled("activity-week")} label="Actividad de 7 días" span={6} minSpan={4}>
-          <ActivityWidget activity={widgets.activity} />
+          <ActivityWidget activity={widgets.activity} state={state} />
         </WorkspacePanel>
         <WorkspacePanel id="account-quality" enabled={widgetPrefs.enabled("account-quality")} label="Salud de los registros" span={6} minSpan={4}>
           <QualityWidget state={state} alerts={widgets.alerts} count={accounts.length} />

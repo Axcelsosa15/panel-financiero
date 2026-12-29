@@ -1,3 +1,4 @@
+import { CanonicalCardDetail } from "./CardDetails.jsx";
 import { Fragment, useEffect, useRef, useState } from "react";
 import PaycheckPeek, { PaycheckDetails, usePaycheckPeek } from "./PaycheckPeek.jsx";
 import NavIcon from "../NavIcon";
@@ -9,7 +10,7 @@ import useSyncStatus from "../sync/useSyncStatus.js";
 import { isBlankHousehold } from "../clientStore";
 import { downloadHouseholdJson } from "../downloadBackup";
 import CifraTraza from "../CifraTraza.jsx";
-import { ExpandableCard } from "./PressableCard.jsx";
+import { ExpandableCard, PressableSurface } from "./PressableCard.jsx";
 import Disponibilidad from "../Disponibilidad.jsx";
 import { trazaPresupuesto } from "../trazaCuentas.js";
 import GastoRapido from "./GastoRapido";
@@ -275,7 +276,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner mis límites →</a>
         </section>
       ) : summary.hasMonth ? (
-        <section className={`s-hero s-hoy-hero${summary.over && !ritmoPorConfirmar ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title">
+        <ExpandableCard className={`s-hero s-hoy-hero${summary.over && !ritmoPorConfirmar ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title" label="presupuesto del mes" summary={<>
           <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p className="s-hero-number">
             <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(summary.left)}</CifraTraza> <span>de {money(summary.budget)}</span>
@@ -342,7 +343,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
               : `Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.`}
             {" "}<a className="s-hero-foot-link" href={hrefOf("/plan/presupuesto")}>Ver presupuesto →</a>
           </p>
-        </section>
+        </>} details={<CanonicalCardDetail trace={()=>trazaPresupuesto(state)} href={hrefOf("/plan/presupuesto")}/>}/>
       ) : (
         <section className="s-card">
           <p className="s-eyebrow">Este mes</p>
@@ -423,7 +424,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
       ) : null}
   </>);
   const proximoCard = (
-        <section className="s-card s-soft s-widget s-widget-proximo" aria-labelledby="s-next-title">
+        <PressableSurface className="s-card s-soft s-widget s-widget-proximo" aria-labelledby="s-next-title" action={()=>{window.location.hash=hrefOf(nextItem?destino.href:"/metas")}}>
           <p className="s-eyebrow" id="s-next-title">Lo próximo</p>
           {nextItem ? (
             <>
@@ -441,7 +442,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           ) : (
             <a className="s-link" href={hrefOf("/metas")}>Ver lo que viene →</a>
           )}
-        </section>
+        </PressableSurface>
   );
   const cierreCard = (
         <section className="s-card s-soft s-widget s-widget-cierre" aria-labelledby="s-close-title">
@@ -466,14 +467,14 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const vacioSinCategoria = [["mes", "este mes"], ["semana", "esta semana"], ["dia", "hoy"]]
     .find(([periodo]) => topesPartidos.vacios.includes(periodo) && sinCategoria[periodo] > 0);
   const topesVacios = (
-        <section key="topes-vacios" className="s-card s-soft s-topes-vacios" aria-labelledby="s-topes-vacios-title">
+        <PressableSurface key="topes-vacios" className="s-card s-soft s-topes-vacios" aria-labelledby="s-topes-vacios-title" action={()=>{window.location.hash=hrefOf("/plan/presupuesto")}}>
           <h2 id="s-topes-vacios-title">Topes por categoría</h2>
           <p className="s-muted">
             {textoTopesVacios(topesPartidos.vacios)} Aquí verías cuánto te queda por categoría.
           </p>
           {vacioSinCategoria ? <SinCategoria monto={sinCategoria[vacioSinCategoria[0]]} cuando={vacioSinCategoria[1]} /> : null}
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner topes →</a>
-        </section>
+        </PressableSurface>
   );
   // V3: acciones rápidas y Cheque arriba; Movimientos entra aquí si lo dejas
   // justo después de Cheque (así es el diseño de siempre).

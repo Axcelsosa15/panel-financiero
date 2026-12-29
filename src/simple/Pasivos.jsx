@@ -1,3 +1,5 @@
+import { CardDetailRows, moneyRecorded } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
 import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
@@ -425,29 +427,29 @@ export default function Pasivos({ state, save }) {
 
       {pagosAmbiguos ? <p className="s-problem" role="status">{pagosAmbiguos}</p> : null}
       <div className="s-stats" aria-label="Cómo vas con tus deudas">
-        <div className="s-stat">
+        <ExpandableCard as="div" className="s-stat" label="pagado este mes" summary={<>
           <span>Pagado este mes</span>
           <strong>{debtMoney(actualMonth(debts))}</strong>
           {recordedGap(debts, "month") > 0 ? <small>{debtMoney(recordedGap(debts, "month"))} registrado sin confirmar</small> : null}
           <small>Interés al mes {interestMonthDisplay(debts)}</small>
-        </div>
-        <div className={debts.overdueCount ? "s-stat is-warn" : "s-stat"}>
+        </>} details={<CardDetailRows rows={rows.map(row=>[row.name,`${debtMoney(actualMonth(row))}${payAmbiguous(row)?" · asignación por confirmar":""}`])} note="Pagos ejecutados asignados al acreedor; no duplica los registrados por confirmar."/>}/>
+        <ExpandableCard as="div" className={debts.overdueCount ? "s-stat is-warn" : "s-stat"} label="atrasado" summary={<>
           <span>Atrasado</span>
           <strong>{atrasoVista.value}</strong>
           {atrasoVista.unknown > 0 ? <small>{cuenta(atrasoVista.unknown, "importe", "importes")} por confirmar</small> : null}
           <small>{debts.overdueCount ? `${cuenta(debts.overdueCount, "deuda", "deudas")}${debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}` : "Nada atrasado"}</small>
-        </div>
-        <div className="s-stat">
+        </>} details={<CardDetailRows rows={rows.filter(row=>row.overdue).map(row=>[row.name,moneyRecorded(row.overdueAmount)])} note="Importes atrasados conocidos; los datos pendientes no equivalen a cero."/>}/>
+        <ExpandableCard as="div" className="s-stat" label="próximo pago pendiente" summary={<>
           <span>Próximo pago pendiente</span>
           <strong>{nextDue ? (nextDue.days === 0 ? "Hoy" : nextDue.days === 1 ? "Mañana" : shortDate(nextDue.date)) : "—"}</strong>
           <small>{nextDue ? `${nextDue.name}${nextDue.amount != null ? ` · ${money(nextDue.amount,{cents:true})}` : " · importe por confirmar"}${nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}` : "Sin cuotas pendientes con fecha en Próximos"}</small>
-        </div>
+        </>} details={<CardDetailRows rows={nextDue?[[nextDue.name,moneyRecorded(nextDue.amount)],[shortDate(nextDue.date),nextDue.sameDay>1?`${nextDue.sameDay} cuotas ese día`:"Una cuota"]]:[]} href="#/proximos" link="Ver calendario de pagos →"/>}/>
         {progress.share != null ? (
-          <div className="s-stat">
+          <ExpandableCard as="div" className="s-stat" label="pagado de lo original" summary={<>
             <span>Ya pagado de lo original</span>
             <strong>{pct(progress.share, 0)}</strong>
             <small>{money(progress.paid)} · {cuenta(progress.counted, "deuda", "deudas")}</small>
-          </div>
+          </>} details={<CardDetailRows rows={rows.filter(row=>Number(row.originalBalance)>0&&row.currentBalance!=null).map(row=>[row.name,`Original ${moneyRecorded(row.originalBalance)} · saldo ${moneyRecorded(row.currentBalance)}`])} note="Deudas con monto original y saldo actual registrados."/>}/>
         ) : null}
       </div>
 

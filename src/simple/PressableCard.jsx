@@ -10,7 +10,7 @@ export function PressableSurface({ as: Tag = "section", action, className = "", 
   const gesture = useRef(null);
   function isBackground(event) {
     const root = event.currentTarget;
-    return !root.closest("[data-layout-editing=true]") && root.contains(event.target) && !event.target.closest?.(INTERACTIVE);
+    return !root.closest("[data-layout-editing=true]") && root.contains(event.target) && event.target.closest?.(".pf-pressable-card") === root && !event.target.closest?.(INTERACTIVE);
   }
   function clear(event) {
     delete event.currentTarget.dataset.cardPressed;

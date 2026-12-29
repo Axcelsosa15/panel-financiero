@@ -1,3 +1,5 @@
+import { CardDetailRows } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {immersiveHref} from "../master/immersiveRoutes.js";
 import {WorkflowBar,MasterPickers,useMaster} from "../master/Master.jsx";
 import Views from "../Views";
@@ -401,23 +403,23 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
       </h2>
       <div id="conexiones-contenido" hidden={!conexionesOpen}>
       <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="páginas conectadas" summary={<>
           <div className="ops-label">Páginas conectadas</div>
           <div className="ops-value">{groups.length}</div>
           <div className="ops-meta">Tienen atajos a otras páginas</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<CardDetailRows rows={groups.map(group=>[group.title,group.links.length])} note="Páginas con conexiones disponibles."/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="atajos" summary={<>
           <div className="ops-label">Atajos</div>
           <div className="ops-value">{jumpCount}</div>
           <div className="ops-meta">En la lista de abajo</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<CardDetailRows rows={groups.flatMap(group=>group.links.map(link=>[group.title,<a href={link.href}>{link.label}</a>]))} note="Atajos disponibles entre páginas."/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="mes activo" summary={<>
           <div className="ops-label">Mes activo</div>
           <div className="ops-value ops-value-sm">{state.activeMonth?.label || "—"}</div>
           <div className="ops-meta">Los atajos de semana abren este mes</div>
-        </article>
+        </>} details={<CardDetailRows rows={state.activeMonth?[[state.activeMonth.label,state.activeMonth.kind==="plan"?"Plan":"Historial"]]:[]} href="#/mes"/>}/>
         {inFrame ? null : (
-          <article className="ops-cell">
+          <ExpandableCard as="article" className="ops-cell" label="colores" summary={<>
             <div className="ops-label">Colores</div>
             <div className="ops-value ops-value-sm">{basePalette.name}</div>
             <div className="ops-meta">
@@ -426,7 +428,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
                 : "Tal como viene la paleta"}
               {contrastIssues.length ? ` · ${contrastIssues.length === 1 ? "1 par se lee mal" : `${contrastIssues.length} pares se leen mal`}` : ""}
             </div>
-          </article>
+          </>} details={<CardDetailRows rows={[...changedFields.map(field=>[KEY_TOKEN_LABELS[field],"Personalizado"]),...contrastIssues.map(issue=>[issue.label,`${issue.ratio.toFixed(2)}:1`])]} empty="Paleta original, sin cambios ni alertas de contraste."/>}/>
         )}
       </section>
 

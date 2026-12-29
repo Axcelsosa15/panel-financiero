@@ -1,3 +1,5 @@
+import { LedgerCardDetail } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import { focoMovimientoAlQuitar } from "../focoAlQuitar.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import BatchAccount from "../BatchAccount";
@@ -348,36 +350,36 @@ export default function Mes({ state, save, route, inFrame = false }) {
       <PanelWorkspace page="mes" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales del mes" minSpan={4}>
       <section className="ops-strip" aria-label="Totales del mes">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="ingreso" summary={<>
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(ledger.ingreso)}</div>
           <div className="ops-meta">{ledger.ingreso ? "Todo lo que entró" : "Sin ingreso anotado"}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["ingreso"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="fijos" summary={<>
           <div className="ops-label">Fijos</div>
           <div className="ops-value">{money(ledger.fijo)}</div>
           <div className="ops-meta">{shareOfIncome(ledger.fijo)}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["fijo"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="variables" summary={<>
           <div className="ops-label">Variables</div>
           <div className="ops-value">{money(ledger.variable)}</div>
           <div className="ops-meta">{shareOfIncome(ledger.variable)}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["variable"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="ahorro" summary={<>
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(ledger.ahorro)}</div>
           <div className="ops-meta">{shareOfIncome(ledger.ahorro)}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["ahorro"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="pago de deuda" summary={<>
           <div className="ops-label">Pago de deuda</div>
           <div className="ops-value">{money(ledger.deuda)}</div>
           <div className="ops-meta">{shareOfIncome(ledger.deuda)}</div>
-        </article>
-        <article className={`ops-cell ${ledger.flow >= 0 ? "ops-good" : "ops-warn"}`}>
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["deuda"]}/>}/>
+        <ExpandableCard as="article" className={`ops-cell ${ledger.flow >= 0 ? "ops-good" : "ops-warn"}`} label="sobrante" summary={<>
           <div className="ops-label">Sobrante</div>
           <div className="ops-value">{money(ledger.flow)}</div>
           <div className="ops-meta">{ledger.flow < 0 ? "Sale más de lo que entra" : "Ingreso menos todo lo demás"}</div>
-        </article>
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["ingreso","fijo","variable","ahorro","deuda"]}/>}/>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="transactions" label="Registro de movimientos" minSpan={6}>

@@ -1,3 +1,5 @@
+import { LedgerCardDetail } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
@@ -173,26 +175,26 @@ export default function Dia({ state, save, route }) {
       <PanelWorkspace page="dia" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales del día" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales del día">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="ingreso del día" summary={<>
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(ingreso)}</div>
           <div className="ops-meta">Del día</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={dayItems} groups={["ingreso"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="gastos del día" summary={<>
           <div className="ops-label">Gastos</div>
           <div className="ops-value">{money(gasto)}</div>
           <div className="ops-meta">Fijos, variables y deudas</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={dayItems} groups={["fijo","variable","deuda"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="ahorro del día" summary={<>
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(ahorro)}</div>
           <div className="ops-meta">Guardado este día</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={dayItems} groups={["ahorro"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="gastado en el mes" summary={<>
           <div className="ops-label">Gastado en el mes</div>
           <div className="ops-value">{money(monthToDate)}</div>
           <div className="ops-meta">Hasta este día, sin transferencias{pendingMonth || legacyMonth || invalidDates ? " · provisional" : ""}</div>
-        </article>
+        </>} details={<LedgerCardDetail rows={monthToDateItems} groups={["fijo","variable","deuda"]} note={invalidDates?"Hay fechas por confirmar excluidas del acumulado hasta este día.":"Gastos registrados desde el inicio del mes hasta este día."}/>}/>
       </section>
 
       <section className="traffic-board" aria-label="Estado del día">

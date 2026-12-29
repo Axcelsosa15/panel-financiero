@@ -1,3 +1,5 @@
+import { LedgerCardDetail } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
 import { focoMovimientoAlQuitar } from "../focoAlQuitar.js";
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import BatchAccount from "../BatchAccount";
@@ -507,7 +509,7 @@ export default function MesPlan({ state, save, route }) {
         </p>
       ) : null}
 
-      <section className={`s-hero s-mes-hero${ledger.flow < 0 ? " is-over" : ""}`} aria-label="Totales del mes">
+      <ExpandableCard className={`s-hero s-mes-hero${ledger.flow < 0 ? " is-over" : ""}`} aria-label="Totales del mes" label="totales del mes" summary={<>
         <div className="s-mes-hero-top">
           <div>
             <p className="s-eyebrow">Sobrante del mes{pendientes || provisionales ? " · provisional" : ""}</p>
@@ -537,7 +539,7 @@ export default function MesPlan({ state, save, route }) {
           pendientes ? (pendientes === 1 ? "1 importe no numérico o sin monto no incluido" : `${pendientes} importes no numéricos o sin monto no incluidos`) : "",
           provisionales ? (provisionales === 1 ? "1 importe legado requiere revisión" : `${provisionales} importes legados requieren revisión`) : "",
         ].filter(Boolean).join(" · ")}.</p> : null}
-      </section>
+      </>} details={<LedgerCardDetail rows={allTxns}/>}/>
 
       <div className="s-grid-2">
         <section className="s-card">

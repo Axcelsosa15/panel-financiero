@@ -1,3 +1,5 @@
+import { CardDetailRows } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {WorkflowBar} from "../master/Master.jsx";
 import { api, isClientStore } from "../api";
 import { Edit } from "../ui";
@@ -26,26 +28,26 @@ export default function Ayuda({ state, save, inFrame = false }) {
       <WorkflowBar />
 
       <section className="ops-strip ops-strip-compact" aria-label="Estado de ayuda">
-        <article className={`ops-cell ${gaps.length ? "ops-warn" : "ops-good"}`}>
+        <ExpandableCard as="article" className={`ops-cell ${gaps.length ? "ops-warn" : "ops-good"}`} label="datos que faltan" summary={<>
           <div className="ops-label">Datos que faltan</div>
           <div className="ops-value">{gaps.length}</div>
           <div className="ops-meta">{gaps.length ? "La lista está abajo" : "Todo completo"}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<CardDetailRows rows={gaps.map(gap=>[gap.text,<a href={gap.href}>{gap.link}</a>])} empty="No faltan datos en este checklist."/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="hogar" summary={<>
           <div className="ops-label">Hogar</div>
           <div className="ops-value ops-value-sm">{state.household.name || "—"}</div>
           <div className="ops-meta">{storageLabel}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<CardDetailRows rows={[[state.household.name||"Sin nombre",storageLabel]]} note="El estado describe este hogar, no implica una copia sincronizada si el servicio no está activo."/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="mes activo" summary={<>
           <div className="ops-label">Mes activo</div>
           <div className="ops-value ops-value-sm">{state.activeMonth?.label || "—"}</div>
           <div className="ops-meta">{state.dashboard.freeLabel ? `Sin deudas cerca de ${state.dashboard.freeLabel}` : "—"}</div>
-        </article>
-        <article className={`ops-cell ${incomplete.length ? "ops-warn" : "ops-good"}`}>
+        </>} details={<CardDetailRows rows={state.activeMonth?[[state.activeMonth.label,state.activeMonth.kind==="plan"?"Plan":"Historial"]]:[]} href="#/mes" link="Revisar meses →"/>}/>
+        <ExpandableCard as="article" className={`ops-cell ${incomplete.length ? "ops-warn" : "ops-good"}`} label="deudas incompletas" summary={<>
           <div className="ops-label">Deudas incompletas</div>
           <div className="ops-value">{incomplete.length}</div>
           <div className="ops-meta">Les falta saldo, interés, mínimo o día</div>
-        </article>
+        </>} details={<CardDetailRows rows={incomplete.map(debt=>[debt.name||"Deuda sin nombre","Faltan datos del acreedor"])} href="#/deudas" link="Revisar Pasivos →"/>}/>
       </section>
 
       <section className="traffic-board" aria-label="Checklist rápido">

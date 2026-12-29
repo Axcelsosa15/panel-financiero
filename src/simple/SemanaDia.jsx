@@ -1,3 +1,5 @@
+import { LedgerCardDetail } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
 import { useId, useMemo, useRef, useState } from "react";
 import SemanaSinLinea from "../SemanaSinLinea.jsx";
 import BatchAccount from "../BatchAccount";
@@ -276,7 +278,7 @@ function Totals({ label, eyebrow, flow, ingreso, gasto, ahorro, extra, items }) 
   const pendientes = importesPendientesHoy(items);
   const provisionales = importesProvisionalesHoy(items);
   return (
-    <section className={`s-hero s-mes-hero${flow < 0 ? " is-over" : ""}`} aria-label={label}>
+    <ExpandableCard className={`s-hero s-mes-hero${flow < 0 ? " is-over" : ""}`} aria-label={label} label="totales del período" summary={<>
       <div className="s-mes-hero-top">
         <div>
           <p className="s-eyebrow">{pendientes || provisionales ? eyebrow.replace(/ · (va bien|en alerta)$/, "") + " · provisional" : eyebrow}</p>
@@ -294,7 +296,7 @@ function Totals({ label, eyebrow, flow, ingreso, gasto, ahorro, extra, items }) 
         pendientes ? (pendientes === 1 ? "1 importe no numérico o sin monto no incluido" : `${pendientes} importes no numéricos o sin monto no incluidos`) : "",
         provisionales ? (provisionales === 1 ? "1 importe legado requiere revisión" : `${provisionales} importes legados requieren revisión`) : "",
       ].filter(Boolean).join(" · ")}.</p> : null}
-    </section>
+    </>} details={<LedgerCardDetail rows={items}/>}/>
   );
 }
 
