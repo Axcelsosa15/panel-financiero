@@ -57,7 +57,7 @@ try {
     if(glass)await p.locator("html[data-vidrio]").waitFor();
     const details=p.locator(".s-control-ajustes");await details.locator("summary").click();
     const control=details.locator("select").first();await control.waitFor();
-    const before=await p.evaluate(KEY=>localStorage.getItem(KEY),KEY),measure=()=>control.evaluate(s=>{const c=document.createElement("canvas").getContext("2d"),st=getComputedStyle(s);c.font=st.fontWeight+" "+st.fontSize+" "+st.fontFamily;return {width:s.clientWidth,required:Math.ceil(Math.max(...Array.from(s.options,o=>c.measureText(o.text).width))+40),labels:Array.from(s.options,o=>o.text)};});
+    const before=await p.evaluate(KEY=>localStorage.getItem(KEY),KEY),measure=()=>control.evaluate(s=>{const c=document.createElement("canvas").getContext("2d"),st=getComputedStyle(s);c.font=st.fontWeight+" "+st.fontSize+" "+st.fontFamily;const labels=Array.from(s.options,o=>o.text), widths=[st.fontFamily,"Arial","DejaVu Sans","system-ui"].flatMap(family=>{c.font=st.fontWeight+" "+st.fontSize+" "+family;return labels.map(label=>c.measureText(label).width);});return {width:s.clientWidth,required:Math.ceil(Math.max(...widths)+40),labels};});
     for(const zoom of width===320?[100,200]:[100]){
       await p.evaluate(z=>document.documentElement.style.fontSize=z+"%",zoom);
       const m=await measure();assert.ok(m.width>=m.required,`${daily} ${width} texto ${zoom}: opciones del sobrante deben caber ${JSON.stringify(m)}`);
