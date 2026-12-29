@@ -184,7 +184,7 @@ check("semana calendario cruza mes sin restar gastos del mes anterior", () => {
     txns: [{ section: "variable", amount: 2, date: "2026-12-01", name: "Café" }] });
   state.ledger.push({
     month: { kind: "plan", year: 2026, month: 11 },
-    variable: 10, transactions: [{ section: "variable", amount: 10, date: "2026-11-30", name: "Comida" }],
+    variable: 10, transactions: [{ id: 2, section: "variable", amount: 10, date: "2026-11-30", name: "Comida" }],
   });
   const v = veredictoGasto(state, 1, { semana: "lunes-domingo" });
   assert.equal(v.quedaHoy, 8);
@@ -194,6 +194,34 @@ check("semana calendario cruza mes sin restar gastos del mes anterior", () => {
   assert.equal(v.barras[1].pct, 19); // $13 de $70 (10 anteriores y 60 disponibles al amanecer).
 });
 
+
+check("semana calendario: un gasto anterior incierto no certifica porcentaje ni cambia el disponible", () => {
+  const current = estado({today:"2026-12-01",budgetTotal:310,txns:[{id:1,section:"variable",amount:2,date:"2026-12-01",name:"Café"}]});
+  const previous={month:{kind:"plan",year:2026,month:11},variable:10,transactions:[{id:2,section:"variable",amount:10,date:"2026-11-30",name:"Comida"}]};
+  current.ledger.push(previous);
+  const prefs={semana:"lunes-domingo"};
+  const known=veredictoGasto(current,1,prefs);
+  assert.equal(known.barras[1].pct,19);
+  for(const broken of [
+    {id:3,section:"variable",amount:100,date:"2026-11-31",name:"Fecha imposible"},
+    {id:3,section:"variable",amount:100,date:null,name:"Sin fecha"},
+    {id:3,section:"variable",amount:"1e2",date:"2026-11-30",name:"Importe legado"},
+    {id:3,section:"variable",amount:.001,date:"2026-11-30",name:"Subcentavo"},
+    {id:"2",section:"variable",amount:10,date:"2026-11-30",name:"Identidad"},
+  ]){
+    const partial=structuredClone(current);
+    partial.ledger[1].transactions.push(broken);
+    const v=veredictoGasto(partial,1,prefs);
+    assert.deepEqual([v.quedaHoy,v.quedaSemana,v.despuesSemana,v.quedaMes],[8,58,57,308]);
+    assert.equal(v.barras[1].pct,null,"el porcentaje semanal no es verificable");
+    assert.equal(v.barras[1].provisional,true);
+    assert.equal(v.semanaIncompleta,true);
+    assert.equal(veredictoGasto(partial,1,{semana:"proximos7"}).semanaIncompleta,false,"la ventana futura no incluye el mes anterior");
+  }
+  const unrelated=structuredClone(current);
+  unrelated.ledger.push({month:{kind:"plan",year:2026,month:10},transactions:[{id:91,section:"variable",amount:100,date:null,name:"Mes ajeno"}]});
+  assert.equal(veredictoGasto(unrelated,1,prefs).barras[1].pct,19);
+});
 check("domingo: quedan exactamente los mismos centavos en día y semana", () => {
   const txns = [
     { section: "variable", amount: 10, date: "2026-12-19", name: "Comida" },

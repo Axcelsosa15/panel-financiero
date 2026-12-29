@@ -266,4 +266,40 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
   console.log("PASS Fondeo raw amount rejects malformed purchase/payout, valid localized writes only",width,daily);
  }finally{await cx.close();}
 }
+
+// The Monday-Sunday bar may straddle a month. An uncertain earlier expense
+// is not a verified percentage, and must not debit the current month twice.
+for(const [width,daily,uncertain] of [[320,"actual",true],[390,"v3",true],[430,"actual",true],[430,"v3",false]]){
+ const date=new Date("2026-12-01T12:00:00-05:00"),key="panel-financiero-model-v1",fixture=seedToModel(initialData(date));
+ fixture.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1},{id:2,year:2026,month:11,kind:"plan",label:"Nov 2026",sortOrder:2}];
+ fixture.settings.monthChoice="Dic 2026";fixture.debts=[];fixture.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:310,sortOrder:1}];
+ fixture.txns=[{id:1,monthId:1,week:1,section:"variable",name:"Comida QA",amount:2,date:"2026-12-01",sortOrder:1},
+ {id:2,monthId:2,week:4,section:"variable",name:"Comida QA",amount:10,date:"2026-11-30",sortOrder:2}];
+ if(uncertain)fixture.txns.push({id:3,monthId:2,week:4,section:"variable",name:"Comida QA",amount:100,date:"2026-11-31",sortOrder:3});
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(date);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));localStorage.setItem("panel-control-diario",JSON.stringify({semana:"lunes-domingo"}));},{key,fixture,daily});
+  await p.goto(root+"#/hoy/anotar");const sheet=p.getByRole("dialog",{name:"Gasto rápido"});await sheet.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await sheet.locator("#s-quick-amount").fill("1");await sheet.locator(".s-veredicto-titulo").click();
+  await sheet.getByText(/Tras este gasto:/).waitFor();
+  assert.match(await sheet.locator(".s-veredicto").innerText(),/quedan \$57 hasta el domingo/);
+  assert.match(await sheet.locator(".s-veredicto").innerText(),/quedan \$307 en el mes/);
+  if(uncertain){
+    await sheet.getByRole("img",{name:"Semana (lun–dom): movimientos por confirmar"}).waitFor();
+    assert.match(await sheet.locator(".s-veredicto").innerText(),/Porcentaje semanal por confirmar/);
+  }else{
+    await sheet.getByRole("img",{name:"Semana (lun–dom): 19% tras este gasto"}).waitFor();
+    assert.equal(await sheet.getByText(/Porcentaje semanal por confirmar/).count(),0);
+  }
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  if(width===320){await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await p.evaluate(()=>document.documentElement.style.fontSize="");}
+  if(width===390&&process.env.WEEK_SCREENSHOT){await sheet.locator(".s-veredicto").scrollIntoViewIfNeeded();await p.screenshot({path:process.env.WEEK_SCREENSHOT});}
+  assert.deepEqual(errors,[]);
+  console.log("PASS semana cruza mes, porcentaje verificable y saldo intacto",width,daily,uncertain);
+ }finally{await cx.close();}
+}
 }finally{await browser.close();}
