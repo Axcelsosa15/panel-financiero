@@ -68,6 +68,7 @@ function baseFalsa(tablas, caidas) {
 function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
   const mundo = {
     avisos: [],
+    destinos: [],
     rechazo,
     caidas: new Set(),
     ahora: null,
@@ -84,6 +85,7 @@ function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
     sendNotification: async (_sub, carga) => {
       if (mundo.rechazo) throw Object.assign(new Error("rechazo"), { statusCode: mundo.rechazo });
       mundo.avisos.push(JSON.parse(carga));
+      mundo.destinos.push(_sub.endpoint);
     },
   };
   const conHora = { ...reglas, horaYFechaEnZona: (zona) => reglas.horaYFechaEnZona(zona, mundo.ahora) };
@@ -93,6 +95,7 @@ function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
   mundo.llamar = async (iso, cuerpoPeticion = { modo: "reloj" }, role = "service_role", estado = 200) => {
     mundo.ahora = new Date(iso);
     mundo.avisos.length = 0;
+    mundo.destinos.length = 0;
     const token = `x.${btoa(JSON.stringify({ sub: USUARIO, role }))}.x`;
     const res = await atender(new Request("https://f.example", {
       method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(cuerpoPeticion),
@@ -109,6 +112,22 @@ function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
 const el22 = (hoy) => ritmoSnapshot({ budgetTotal: 1000, gastadoMes: 700 + hoy, gastadoHoy: hoy, diasRestantes: 10, fecha: "2026-12-22" });
 
 const pruebas = {
+  "prueba individual: destino registrado del mismo usuario, nunca otro aparato": async () => {
+    const f=montar({snapshot:el22(15)});
+    f.tablas.push_subscriptions.push({id:"s2",user_id:USUARIO,endpoint:"https://push.example/2",p256dh:"p",auth:"a",reglas:{},zona_horaria:"America/New_York"});
+    f.tablas.push_subscriptions.push({id:"s3",user_id:"other",endpoint:"https://push.example/3",p256dh:"p",auth:"a",reglas:{},zona_horaria:"America/New_York"});
+    const when="2026-12-23T13:05:00Z",body={modo:"prueba-aparato",user_id:USUARIO};
+    assert.deepEqual(await f.llamar(when,{...body,endpoint:"https://push.example/2"},"authenticated"),["prueba"]);
+    assert.deepEqual(f.destinos,["https://push.example/2"]);
+    assert.match(f.avisos[0].body,/Si lees esto/);
+    assert.deepEqual(await f.llamar(when,{...body,endpoint:"https://push.example/3"},"authenticated"),[]);
+    assert.deepEqual(f.destinos,[]);
+    assert.deepEqual(await f.llamar(when,body,"authenticated",400),[]);
+    assert.deepEqual(f.destinos,[]);
+    // Legacy explicit request remains supported; it still cannot escape its owner.
+    assert.deepEqual(await f.llamar(when,{modo:"prueba",user_id:USUARIO},"authenticated"),["prueba","prueba"]);
+    assert.deepEqual(f.destinos,["https://push.example/1","https://push.example/2"]);
+  },
   "8 AM sin abrir el panel hoy: sale el resumen con lo de ayer, una vez": async () => {
     const f = montar({ snapshot: el22(15) });
     assert.deepEqual(await f.llamar("2026-12-23T12:05:00Z"), [], "7 AM: todavía no");

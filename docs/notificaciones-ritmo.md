@@ -182,7 +182,7 @@ responde, la función devuelve 500 en vez de «0 enviadas». Para apagar el relo
 2. Abrir el panel **desde el icono nuevo**, entrar a tu cuenta y ir a
    **Más → Notificaciones y widget → Activar notificaciones**. iOS pide el
    permiso ahí, desde ese toque.
-3. Tocar **Enviar prueba**: debe llegar una notificación en segundos. Si
+3. Tocar **Enviar aviso de prueba**: solicita únicamente al aparato registrado que usas. Si el servicio acepta, eso no confirma entrega; verla en el aparato sí. Un servicio antiguo no admite el modo individual y debe actualizarse antes de reintentar. Si
    no llega, revisa los secretos y el despliegue del paso 2.
 4. Ajustar los interruptores por regla si quieres.
 

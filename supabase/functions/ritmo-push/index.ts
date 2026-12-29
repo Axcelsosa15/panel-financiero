@@ -262,7 +262,7 @@ async function atender(req: Request): Promise<Response> {
   if (req.method !== "POST") {
     return new Response("solo POST", { status: 405, headers: CABECERAS_CORS });
   }
-  const { modo, user_id: userId } = await req.json().catch(() => ({}));
+  const { modo, user_id: userId, endpoint: targetEndpoint } = await req.json().catch(() => ({}));
   const quien = llamante(req);
   const esServicio = quien.role === "service_role";
 
@@ -280,15 +280,20 @@ async function atender(req: Request): Promise<Response> {
   }
   const supabase = supabaseAdmin();
 
-  if (modo === "cruces" || modo === "prueba") {
+  if (modo === "cruces" || modo === "prueba" || modo === "prueba-aparato") {
     if (!userId || (!esServicio && quien.sub !== userId)) {
       return responderJson({ error: "no-autorizado" }, 403);
     }
-    if (modo === "prueba") {
-      const { data: subs } = await leer(supabase
-        .from("push_subscriptions")
+    if (modo === "prueba" || modo === "prueba-aparato") {
+      if (modo === "prueba-aparato" && (typeof targetEndpoint !== "string" || !targetEndpoint || targetEndpoint.length > 4096)) {
+        return responderJson({ enviadas: 0, error: "sin-suscripcion" }, 400);
+      }
+      // Scope to the authenticated owner in either mode. The new mode
+      // filters to an existing subscription, never an arbitrary endpoint.
+      const query = supabase.from("push_subscriptions")
         .select("id, endpoint, p256dh, auth, zona_horaria, reglas")
-        .eq("user_id", userId));
+        .eq("user_id", userId);
+      const { data: subs } = await leer(modo === "prueba-aparato" ? query.eq("endpoint", targetEndpoint) : query);
       if (!subs?.length) return responderJson({ enviadas: 0, error: "sin-suscripcion" });
       const { fecha } = horaYFechaEnZona(subs[0].zona_horaria || "America/New_York");
       // La prueba ignora reglas y anti-spam: es un toque explícito del dueño.
@@ -300,7 +305,7 @@ async function atender(req: Request): Promise<Response> {
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
             JSON.stringify({
               title: "Panel · prueba",
-              body: "Así se verá tu aviso de ritmo. Todo funciona.",
+              body: "Si lees esto, este aparato recibió el aviso de prueba.",
               tag: `ritmo-${fecha}-prueba`,
               url: "./#hoy",
               regla: "prueba",

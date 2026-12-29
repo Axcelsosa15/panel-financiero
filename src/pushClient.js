@@ -283,17 +283,32 @@ export async function extraerMotivoFuncion(error, data) {
   };
 }
 
-/** Pide a la Edge Function una notificación de prueba para este usuario. */
-export async function enviarPrueba(supabase, ownerId) {
+/** Pide una prueba y nunca interpreta aceptación del servicio como entrega. */
+async function pedirPrueba(supabase, ownerId, body) {
   if (!supabase || !ownerId) return { ok: false, motivo: "sin-sesion" };
   const { data, error } = await supabase.functions.invoke("ritmo-push", {
-    body: { modo: "prueba", user_id: ownerId },
+    body: { ...body, user_id: ownerId },
   });
   // Éxito real manda: si la función confirmó envíos, un error de lectura
   // de la respuesta (CORS/red) no convierte la prueba en fallo.
   if (data?.enviadas >= 1) return { ok: true, enviadas: data.enviadas };
   if (error || data?.error) return extraerMotivoFuncion(error, data);
   return { ok: true, enviadas: data?.enviadas ?? 0 };
+}
+
+/** Compatibilidad con el servicio anterior; no se usa desde el botón por dispositivo. */
+export async function enviarPrueba(supabase, ownerId) {
+  return pedirPrueba(supabase, ownerId, {modo:"prueba"});
+}
+/** The new mode must fail closed on an old Edge Function instead of silently
+ * broadcasting to every registered device. The endpoint is never displayed. */
+export async function enviarPruebaAparato(supabase, ownerId) {
+  if (!supabase || !ownerId) return {ok:false,motivo:"sin-sesion"};
+  let subscription;
+  try{subscription=await suscripcionActual();}catch{return {ok:false,motivo:"base-sin-respuesta"};}
+  const endpoint=subscription?.endpoint;
+  if(typeof endpoint!=="string"||!endpoint||endpoint.length>4096)return {ok:false,motivo:"sin-suscripcion"};
+  return pedirPrueba(supabase,ownerId,{modo:"prueba-aparato",endpoint});
 }
 
 /* ---------- token del widget de Scriptable ---------- */

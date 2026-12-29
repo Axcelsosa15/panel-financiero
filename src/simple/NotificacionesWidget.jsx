@@ -12,7 +12,7 @@ import {
   clavePublicaGuardada,
   desactivarNotificaciones,
   ejecutarYRefrescarEnSegundoPlano,
-  enviarPrueba,
+  enviarPruebaAparato,
   estadoPush,
   generarLlavesVapid,
   generarTokenWidget,
@@ -180,6 +180,7 @@ export default function NotificacionesWidget() {
       "sin-clave": "Falta la clave pública VAPID: genera las llaves en esta tarjeta o pégala arriba.",
       "sin-suscripcion":
         "Este aparato aún no está suscrito: activa las notificaciones primero y luego envía la prueba.",
+      "modo-desconocido": "El servicio todavía no admite una prueba individual. No se solicitó una prueba global.",
       "no-autorizado": "La función no reconoció tu sesión. Entra a tu cuenta y vuelve a intentarlo.",
       denied: "iOS bloqueó las notificaciones para el panel. Se cambia en Ajustes del iPhone → Notificaciones → Panel.",
       default: "No se aceptó el permiso. Toca Activar otra vez cuando quieras.",
@@ -341,7 +342,7 @@ export default function NotificacionesWidget() {
               disabled={busy || !reglas || !estado.conSesion || estado.permiso !== "granted"}
               onClick={async () => {
                 const supabase = await clienteSupabase();
-                const resultado=await run(() => enviarPrueba(supabase, usuarioActualId()));
+                const resultado=await run(() => enviarPruebaAparato(supabase, usuarioActualId()));
                 if(resultado?.ok)setMensaje(resultado.enviadas>0?"Solicitud aceptada por el servicio push. No confirma entrega en este aparato.":"Solicitud enviada; ningún servicio push confirmó aceptación.");
               }}
             >

@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { estadoDispositivo, modoDeReglas, reglasDelModo } from "../src/simple/deviceNoticePrefs.js";
-import { activarNotificaciones, desactivarNotificaciones, guardarReglas, leerReglas, reglasPorDefecto } from "../src/pushClient.js";
+import { activarNotificaciones, desactivarNotificaciones, enviarPruebaAparato, guardarReglas, leerReglas, reglasPorDefecto } from "../src/pushClient.js";
 
 const ENDPOINT = "https://push.example/aparato";
 const suscripcion = {
@@ -88,6 +88,13 @@ assert.equal(await leerReglas(base(null)),null,"sin fila no inventa reglas");
 assert.equal(await leerReglas(null),null,"sin sesión no inventa reglas");
 let actual = suscripcion;
 registro.pushManager.getSubscription=async()=>actual;
+const peticiones=[];
+const mockEnvio={functions:{invoke:async(name,req)=>{peticiones.push([name,req.body]);return {data:{enviadas:1},error:null};}}};
+assert.deepEqual(await enviarPruebaAparato(mockEnvio,"yo"),{ok:true,enviadas:1});
+assert.deepEqual(peticiones,[["ritmo-push",{modo:"prueba-aparato",endpoint:ENDPOINT,user_id:"yo"}]]);
+actual=null;assert.deepEqual(await enviarPruebaAparato(mockEnvio,"yo"),{ok:false,motivo:"sin-suscripcion"});
+assert.equal(peticiones.length,1,"sin suscripción no solicita una prueba global");
+actual=suscripcion;
 suscripcion.unsubscribe=async()=>false;
 assert.deepEqual(await desactivarNotificaciones(null),{ok:false,motivo:"desactivacion-sin-confirmar"});
 suscripcion.unsubscribe=async()=>{throw Error("falló")};
