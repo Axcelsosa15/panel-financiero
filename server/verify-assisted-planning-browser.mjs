@@ -75,6 +75,16 @@ try{
     const before=await read(page);
     await region.getByRole("textbox",{name:"Prepara un borrador"}).fill("Cobro 380 el día 8; comida 180 el día 7");
     await region.getByRole("button",{name:"Interpretar texto local"}).click();
+    // The global daily capsule reopens the existing profile/month draft,
+    // never seeds a second draft or mutates the ledger.
+    await region.getByRole("button",{name:"Cerrar planificador"}).click();
+    await page.locator(".pf-island-trigger").click();
+    const popup=page.getByRole("region",{name:"Avisos del panel"});
+    const continueDraft=popup.getByRole("link",{name:/Continuar borrador del presupuesto/});
+    await continueDraft.waitFor();
+    await continueDraft.click();
+    await region.getByRole("button",{name:"Cerrar planificador"}).waitFor();
+    assert.deepEqual((await read(page)).txns,before.txns);
     const f=region.getByLabel("Escenario de saldo proyectado");
     await f.getByRole("textbox",{name:"Saldo inicial antes de las partidas pendientes"}).fill("100");
     assert.match(await f.innerText(),/2027-01-07 · \$80\.00/);assert.match(await f.innerText(),/\$300\.00/);
