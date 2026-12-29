@@ -226,6 +226,10 @@ export function bufferHealth(state) {
   if (fund == null) {
     level = "caution";
     status = "Registra el colchón en Movimientos";
+  } else if (state.kpis?.averageProvisional) {
+    level = "caution";
+    value = moneyWhole(fund);
+    status = "Gasto medio por confirmar · revisa el historial";
   } else if (months == null) {
     level = "caution";
     value = moneyWhole(fund);
@@ -260,7 +264,7 @@ export function habitSignal(state) {
   const overBudget = ["fijo", "variable"]
     .flatMap((key) => state.budget?.[key]?.lines || [])
     .filter((line) => line.status === "⚠ Te pasaste");
-  const streak = positiveFlowStreak(state.annual?.rows);
+  const streak = Number.isInteger(state.annual?.observedStreak) ? state.annual.observedStreak : positiveFlowStreak(state.annual?.rows);
   const negative = num(state.annual?.negative);
 
   if (overBudget.length > 0) {
@@ -279,6 +283,10 @@ export function habitSignal(state) {
     };
   }
 
+  if (state.annual?.average?.provisional) {
+    return {id:"habit",label:"Hábito",value:"—",meta:"Historial por confirmar",level:"caution",
+      status:"Revisa fechas e importes antes de certificar la racha",streak,href:"#/anual"};
+  }
   if (streak >= 2) {
     return {
       id: "habit",

@@ -5,6 +5,7 @@
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { mkdir } from "node:fs/promises";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { compute } from "./finance.js";
@@ -32,7 +33,7 @@ const ledger = state.ledger.find((row) => row.month.id === monthId);
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 
-async function open(width, height, fixture = model) {
+async function open(width, height, fixture = model, fixedDay = today) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 1,
@@ -40,7 +41,7 @@ async function open(width, height, fixture = model) {
     serviceWorkers: "block",
   });
   const page = await context.newPage();
-  await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+  await page.clock.setFixedTime(new Date(`${fixedDay}T12:00:00`));
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
@@ -220,6 +221,66 @@ try {
       assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),stored);
       assert.deepEqual(errors,[]);
       console.log("PASS selected past month, provisional pending, screen and print",width);
+    }finally{await context.close();}
+  }
+
+  // The annual projection uses observed months, not invalid dates entered in
+  // a planned bucket. The plan itself and the user's ledger remain untouched.
+  await mkdir("qa-screenshots",{recursive:true});
+  const annualRaw=initialData(new Date(2026,11,1)),annualFixture=seedToModel(annualRaw);
+  const planMonths=annualFixture.months.filter(m=>m.kind==="plan");
+  annualFixture.txns=[];annualFixture.settings.monthChoice="AUTO";annualFixture.settings.emergencyFund=6000;
+  let nextId=1;
+  for(let i=0;i<3;i++){
+    const m=planMonths[i],date=`${m.year}-${String(m.month).padStart(2,"0")}-08`;
+    annualFixture.txns.push({id:nextId++,monthId:m.id,week:2,section:"ingreso",name:"Sueldo QA",amount:1000,date,sortOrder:nextId},
+      {id:nextId++,monthId:m.id,week:2,section:"fijo",name:"Renta QA",amount:900-100*i,date,sortOrder:nextId});
+  }
+  const wrongId=nextId++;
+  annualFixture.txns.push({id:wrongId,monthId:planMonths[1].id,week:2,section:"ingreso",name:"Futuro QA",amount:10000,date:"2027-04-10",sortOrder:nextId});
+  const fixedDay="2027-03-05";
+  for(const [width,path] of [[320,"/anual"],[390,"/metas/anual"],[430,"/anual"]]){
+    const {context,page,errors}=await open(width,844,annualFixture,fixedDay);
+    try{
+      await page.goto(`${base}${path}`);
+      const main=page.locator("main.anual-tower");await main.waitFor();
+      const warning=main.getByRole("region",{name:"Evidencia histórica pendiente"});await warning.waitFor();
+      assert.match(await warning.innerText(),/1 movimiento/);assert.match(await warning.innerText(),/no entran en el promedio ni en el pronóstico/);
+      const monthHref=`#${path==="/metas/anual"?"/plan/mes":"/mes"}/${planMonths[1].id}`;
+      assert.equal(await warning.getByRole("link").getAttribute("href"),monthHref);
+      assert.ok(await warning.getByRole("link").evaluate(n=>n.getBoundingClientRect().height>=44));
+      const average=main.locator(".ops-cell").filter({hasText:"Sobrante promedio"});
+      assert.equal(await average.locator(".ops-value").innerText(),"$200");
+      assert.match(await average.innerText(),/Base por confirmar/);
+      assert.equal(await average.evaluate(n=>n.classList.contains("ops-good")),false);
+      assert.ok(await average.evaluate(n=>n.classList.contains("ops-caution")&&!n.classList.contains("ops-warn")),"unknown is caution, not a negative actual flow");
+      await main.getByText("Pronóstico por confirmar",{exact:true}).waitFor();
+      await main.getByText("Tendencia: historial por confirmar",{exact:true}).waitFor();
+      const january=main.locator(`table a[href="${monthHref}"]`).first().locator("../..");
+      assert.match(await january.innerText(),/11,000/);
+      assert.match(await january.innerText(),/Por confirmar/);
+      const bytes=await page.evaluate(k=>localStorage.getItem(k),key);
+      if(width===390){await warning.scrollIntoViewIfNeeded();await page.screenshot({path:"qa-screenshots/annual-evidence-390.png"});}
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      if(width===320){
+        await page.evaluate(()=>document.documentElement.style.fontSize="200%");
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"annual evidence at 200% text");
+        await page.evaluate(()=>document.documentElement.style.fontSize="");
+      }
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),bytes);
+      if(width===430){
+        await warning.getByRole("link").click();
+        await page.waitForURL(url=>url.hash===monthHref);
+        await page.goto(`${base}${path}`);await warning.waitFor();
+        assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),bytes);
+      }
+      // Repair the single test fixture row without touching the amounts on the
+      // remaining transactions, then verify the clean observed basis returns.
+      await page.evaluate(({key,wrongId})=>{const m=JSON.parse(localStorage.getItem(key));m.txns=m.txns.filter(t=>t.id!==wrongId);localStorage.setItem(key,JSON.stringify(m));},{key,wrongId});
+      await page.reload();await main.waitFor();await warning.waitFor({state:"detached"});
+      assert.match(await average.innerText(),/\$200/);await main.getByText(/Estimado para Abr-2027/).waitFor();
+      assert.deepEqual(errors,[]);
+      console.log("PASS annual observation evidence, repair and no writes",width,path);
     }finally{await context.close();}
   }
  } finally {

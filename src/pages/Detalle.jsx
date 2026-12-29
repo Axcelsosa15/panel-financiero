@@ -248,8 +248,8 @@ export default function Detalle({ state, save, anchor }) {
       <section className="panel" style={{ padding: "4px 16px" }}>
         <Metric label="Ahorro del ingreso" value={dash.income ? pct(k.savingsRate, 1) : "Sin ingreso"} />
         <Metric label="Pago a deudas del ingreso" value={dash.income ? pct(k.debtPayRate, 1) : "Sin ingreso"} />
-        <Metric label="Mínimos del ingreso promedio" value={k.minVsAverageIncome == null ? "Sin datos" : pct(k.minVsAverageIncome, 1)} />
-        <Metric label="Deuda frente al ingreso anual" value={k.debtVsAnnualIncome == null ? "Sin datos" : pct(k.debtVsAnnualIncome, 1)} />
+        <Metric label="Mínimos del ingreso promedio" value={k.minVsAverageIncome == null ? (k.averageProvisional ? "Por confirmar" : "Sin datos") : pct(k.minVsAverageIncome, 1)} />
+        <Metric label="Deuda frente al ingreso anual" value={k.debtVsAnnualIncome == null ? (k.averageProvisional ? "Por confirmar" : "Sin datos") : pct(k.debtVsAnnualIncome, 1)} />
         <Metric label="Mínimos del ingreso del mes" value={dash.income ? pct(dash.totalMin / dash.income, 1) : "Sin ingreso"} />
         <Metric label="En cobranza" value={`${collections.count} · ${money(collections.balance)}`} />
         <div className="metric">
@@ -265,7 +265,7 @@ export default function Detalle({ state, save, anchor }) {
           </span>
         </div>
         <p className="hint">También se edita en Metas › Resumen de metas.</p>
-        <Metric label="Meses que cubre el fondo" value={k.emergencyMonths == null ? "Sin fondo" : String(Math.round(k.emergencyMonths * 10) / 10) + " meses"} />
+        <Metric label="Meses que cubre el fondo" value={k.emergencyMonths == null ? (k.emergencyFund == null ? "Sin fondo" : k.averageProvisional ? "Por confirmar" : "Sin gasto medio") : String(Math.round(k.emergencyMonths * 10) / 10) + " meses"} />
         <Metric label="Gasto por día" value={money(k.dailySpend)} />
         <Metric label="Le queda al presupuesto" value={money(k.budgetLeft)} />
         <Metric label="Puedes gastar por día" value={k.dailyBudget == null ? (k.remaining <= 0 ? "Mes cerrado" : "Sin plan") : money(k.dailyBudget)} />
