@@ -441,6 +441,7 @@ export default function MesPlan({ state, save, route }) {
         <div className="s-mes-bar-actions">
           {todayWeek ? <a className="s-ghost" href={`#/plan/mes/${current.id}/dia/${state.today}`}>Hoy</a> : null}
           <button type="button" className="s-ghost" onClick={exportCsv}>Exportar CSV</button>
+          <a className="s-ghost" href={`#/plan/mes/${current.id}/reporte`}>Reporte del mes</a>
         </div>
       </section>
 
