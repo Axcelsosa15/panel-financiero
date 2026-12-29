@@ -895,19 +895,20 @@ export function compute(model, todayInput) {
   const currentIndex = today.getFullYear()*12+today.getMonth()+1;
   const observed = plan.filter(month=>monthIndex(month)<=currentIndex).map(month=>{
     const key=`${month.year}-${String(month.month).padStart(2,"0")}`;
-    const verified=[];let pending=0;
+    const verified=[];let pending=0,expensePending=0;
     for(const txn of txnsByMonth.get(month.id)||[]){
       if(isTransfer(txn))continue;
       // Ignore an entirely empty placeholder, not a named or linked row
       // whose amount is missing. Intentionally planned dates stay in the plan.
       if(isBlank(txn.amount)&&!txn.name&&!txn.notes&&txn.accountId==null)continue;
-      if(!validDate(txn.date)||txn.date.slice(0,7)!==key){pending++;continue;}
+      const couldBeExpense=txn.section==="fijo"||txn.section==="variable"||!SECTIONS.has(txn.section);
+      if(!validDate(txn.date)||txn.date.slice(0,7)!==key){pending++;if(couldBeExpense)expensePending++;continue;}
       if(!actualDate(txn.date))continue;
       const cents=exactTransferCents(txn.amount);
-      if(!SECTIONS.has(txn.section)||cents==null||cents<0||cents>AMOUNT_MAX*100||(cents===0&&txn.amount!==0)){pending++;continue;}
+      if(!SECTIONS.has(txn.section)||cents==null||cents<0||cents>AMOUNT_MAX*100||(cents===0&&txn.amount!==0)){pending++;if(couldBeExpense)expensePending++;continue;}
       verified.push(txn);
     }
-    return {month,x:monthIndex(month)-originIndex+1,...monthTotals(verified,month.id),pending,material:verified.length+pending};
+    return {month,x:monthIndex(month)-originIndex+1,...monthTotals(verified,month.id),pending,expensePending,verifiedCount:verified.length,material:verified.length+pending};
   });
   // Two material plan buckets for the same civil month are not two months
   // of history. Keep their independent records and require clarification.
@@ -917,7 +918,7 @@ export function compute(model, todayInput) {
     same.push(row);byCivilMonth.set(index,same);
   }
   for(const rows of byCivilMonth.values())if(rows.length>1)
-    for(const row of rows)row.pending=row.material;
+    for(const row of rows){row.pending=row.material;row.expensePending=row.material;}
   const closedObserved=observed.filter(row=>monthIndex(row.month)<currentIndex);
   const closedRows=closedObserved.filter(row=>row.hasData&&!row.pending);
   const hasClosedEvidence=closedObserved.some(row=>row.hasData||row.pending>0);
@@ -1050,6 +1051,10 @@ export function compute(model, todayInput) {
 
   const emergency = model.settings.emergencyFund;
   const avgSpend = average("spent");
+  const observedActive=active?observed.find(row=>row.month.id===active.id):null;
+  const dailySpendProvisional=Boolean(observedActive?.expensePending);
+  const dailySpend=elapsed&&observedActive?.verifiedCount&&!dailySpendProvisional
+    ? (centsOf(observedActive.fijo)+centsOf(observedActive.variable))/100/elapsed : null;
   const kpis = {
     savingsRate: income ? activeTotals.ahorro / income : 0,
     debtPayRate: income ? activeTotals.deuda / income : 0,
@@ -1062,7 +1067,8 @@ export function compute(model, todayInput) {
     elapsed,
     remaining,
     daysInMonth,
-    dailySpend: elapsed ? (activeTotals.fijo + activeTotals.variable) / elapsed : 0,
+    dailySpend,
+    dailySpendProvisional,
     budgetTotal,
     budgetLeft,
     dailyBudget: remaining <= 0 ? null : budgetTotal === 0 ? null : budgetLeft / remaining,

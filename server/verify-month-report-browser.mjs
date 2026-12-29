@@ -283,6 +283,28 @@ try {
       console.log("PASS annual observation evidence, repair and no writes",width,path);
     }finally{await context.close();}
   }
+
+  const dailyFixture=seedToModel(initialData(new Date(2026,11,1))),dailyMonth=dailyFixture.months.find(m=>m.kind==="plan");
+  dailyFixture.txns=[{id:1,monthId:dailyMonth.id,section:"variable",name:"QA actual",amount:50.01,date:"2026-12-05",week:1,sortOrder:1},
+    {id:2,monthId:dailyMonth.id,section:"fijo",name:"QA futuro",amount:500.05,date:"2026-12-25",week:4,sortOrder:2}];
+  for(const width of [320,390,430]){
+    const {context,page,errors}=await open(width,844,dailyFixture,"2026-12-10");
+    try{
+      await page.goto(`${base}/detalle`);
+      const metric=page.locator(".metric").filter({hasText:"Gasto real por día"});await metric.waitFor();
+      assert.match(await metric.innerText(),/\$5\.00/);
+      await page.getByText("Presupuesto diario del plan",{exact:true}).waitFor();
+      await page.getByText("Margen diario del plan",{exact:true}).waitFor();
+      const bytes=await page.evaluate(k=>localStorage.getItem(k),key);
+      assert.equal(JSON.parse(bytes).txns.length,2);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      if(width===390){await metric.scrollIntoViewIfNeeded();await page.screenshot({path:"qa-screenshots/daily-evidence-390.png"});}
+      await page.evaluate(({key,dailyMonth})=>{const m=JSON.parse(localStorage.getItem(key));m.txns.push({id:3,monthId:dailyMonth.id,section:"variable",name:"QA fecha dudosa",amount:100.07,date:"2026-12-32",week:4,sortOrder:3});localStorage.setItem(key,JSON.stringify(m));},{key,dailyMonth});
+      await page.reload();await metric.waitFor();assert.match(await metric.innerText(),/Por confirmar/);
+      const uncertain=await page.evaluate(k=>localStorage.getItem(k),key);assert.equal(JSON.parse(uncertain).txns.length,3);
+      if(width===320){await page.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+      assert.deepEqual(errors,[]);console.log("PASS daily observed expense distinguishes future and unknown",width);
+    }finally{await context.close();}
+  }
  } finally {
   await browser.close();
 }
