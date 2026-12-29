@@ -9,7 +9,7 @@ const parseAuthority = raw => {
     const url=new URL("http://"+raw);
     if(url.username||url.password||url.pathname!=="/"||url.search||url.hash)return null;
     // No alternate numeric encodings (e.g. 2130706433) or normalization aliases.
-    const originalHost=raw.replace(/(?<=\]|[^:\]])\:\d+$/,"").toLowerCase();
+    const originalHost=(raw.startsWith("[")?raw.slice(0,raw.indexOf("]")+1):raw.split(":")[0]).toLowerCase();
     if(originalHost!==url.hostname.toLowerCase())return null;
     return {name:url.hostname.toLowerCase(),authority:raw.toLowerCase()};
   }catch{return null;}
