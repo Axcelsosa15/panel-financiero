@@ -138,3 +138,16 @@
  .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span::before{content:none}
  .simple.s-v3-layout.pf-master-design .s-top-inner>.s-search-btn{grid-area:1/3}
 }
+/* Glass keeps extra edge margins. With the CI-wide font there is not room
+   for a full density word + four other controls at 390px. Use the same
+   labelled compact selector, without shrinking any touch target. */
+@media(max-width:410px){
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{font-size:0;min-width:44px;max-width:44px;padding:0;margin-right:0}
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span{display:flex;flex-direction:column;align-items:center;line-height:1;font-size:.85rem}
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span::before{content:"Vista";font-size:.64rem;line-height:1.1}
+}
+@container simple-shell (max-width:15rem){
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{font-size:inherit;max-width:none;min-width:0;margin-right:0}
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span{display:inline;font-size:inherit}
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span::before{content:none}
+}

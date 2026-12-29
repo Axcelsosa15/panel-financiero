@@ -12,16 +12,18 @@ fixture.budgetLines=[...(fixture.budgetLines||[]),{id:9001,name:"Renta QA",group
 const out=process.env.EVIDENCE_DIR;
 if(out)await mkdir(out,{recursive:true});
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
-try{for(const [daily,width,height] of [["actual",320,650],["v3",320,650],["v3",390,844],["v3",430,900],["v3",1280,900]]){
+try{for(const [daily,width,height,glass=false] of [["actual",320,650],["v3",320,650],["v3",390,844],["v3",390,844,true],["v3",430,900],["v3",1280,900]]){
   const cx=await b.newContext({viewport:{width,height},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce",hasTouch:width<760});await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  if(glass)await cx.route("**/*.css",async route=>{if(!route.request().url().startsWith(root))return route.abort();const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g,'"DejaVu Sans", $&')});});
+  const suffix=glass?"-glass":"";
   const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(date);const errors=[];p.on("pageerror",e=>errors.push(e.message));
-  await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));window.qaWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return set.call(this,k,v);};},{fixture,key,daily});
+  await p.addInitScript(({fixture,key,daily,glass})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));if(glass)localStorage.setItem("panel-financiero-vidrio","on");window.qaWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return set.call(this,k,v);};},{fixture,key,daily,glass});
   await p.goto(root+"#/hoy");const tray=p.getByRole("region",{name:"Avisos de Hoy"});const trigger=tray.locator(".pf-hoy-notice-trigger"),island=p.locator(".pf-island-trigger");
   await trigger.waitFor();const read=()=>p.evaluate(k=>localStorage.getItem(k),key),before=await read(),writes=await p.evaluate(()=>window.qaWrites);
   const y=await p.evaluate(()=>scrollY);await trigger.click();assert.equal(await p.evaluate(()=>scrollY),y);assert.equal(await trigger.getAttribute("aria-expanded"),"true");assert.ok(await trigger.evaluate(e=>document.activeElement===e));
   const urg=tray.getByRole("region",{name:"Urgentes"}),rows=urg.locator(".pf-daily-notice");
   assert.ok(await rows.count()>=2,"fixture must include two urgent notices");const ids=await rows.evaluateAll(els=>els.map(e=>e.dataset.noticeId));console.log("urgentes",width,ids);
-  if(out)await p.screenshot({path:`${out}/after-inline-${width}.png`});
+  if(out)await p.screenshot({path:`${out}/after-inline-${width}${suffix}.png`});
   const first=rows.first(),firstId=ids[0];await first.getByRole("button",{name:"Marcar leído"}).click();assert.match(await tray.locator(`[data-notice-id="${firstId}"]`).innerText(),/Leído/);
   await first.getByRole("button",{name:/^Ocultar /}).click();await tray.locator(`[data-notice-id="${firstId}"]`).waitFor({state:"detached"});await tray.getByRole("button",{name:"Deshacer",exact:true}).click();await tray.locator(`[data-notice-id="${firstId}"]`).waitFor();
   // Hide each urgent, then open the global capsule to recover them.
@@ -32,14 +34,14 @@ try{for(const [daily,width,height] of [["actual",320,650],["v3",320,650],["v3",3
   await p.reload();await trigger.waitFor();await trigger.click();await tray.getByRole("button",{name:/^Ocultas/}).click();
   for(const id of ids)await tray.locator(`[data-notice-id="${id}"]`).waitFor();
   const box=await island.boundingBox();assert.ok(box.height>=44);
-  if(width<760){const header=await p.locator(".s-top").boundingBox();assert.ok(header.height<=64,JSON.stringify({width,header}));
+  if(width<760){const header=await p.locator(".s-top").boundingBox();assert.ok(header.height<=64,JSON.stringify({width,glass,header}));
     const bad=await p.locator(".s-top-inner").evaluate(e=>[...e.children].filter(n=>{const r=n.getBoundingClientRect();return r.width&&r.height&&n.scrollWidth>n.clientWidth+3}).map(n=>n.className));assert.deepEqual(bad,[]);
     }
   // Capsule shares state: restore first here, then verify inline changed too.
   await island.click();const popup=p.getByRole("region",{name:"Avisos del panel"});await popup.waitFor();await popup.getByRole("button",{name:/^Ocultas/}).click();const item=popup.locator(`[data-notice-id="${firstId}"]`);await item.getByRole("button",{name:/^Restaurar/}).click();
   assert.equal(await tray.locator(`[data-notice-id="${firstId}"]`).count(),0);await tray.getByRole("button",{name:/^Activas/}).evaluate(e=>e.click());assert.match(await tray.locator(`[data-notice-id="${firstId}"]`).innerText(),/Leído/);
   await popup.getByRole("button",{name:/^Activas/}).click();assert.ok(await popup.locator(`[data-notice-id="${firstId}"]`).isVisible());
-  if(out)await p.screenshot({path:`${out}/after-island-${width}.png`});
+  if(out)await p.screenshot({path:`${out}/after-island-${width}${suffix}.png`});
   assert.ok(await popup.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}));
   await p.keyboard.press("Escape");await popup.waitFor({state:"detached"});assert.ok(await island.evaluate(e=>document.activeElement===e));
   await island.click();await popup.waitFor();await p.locator(".day-clock.is-simple").click();await popup.waitFor({state:"detached"});
@@ -50,12 +52,12 @@ try{for(const [daily,width,height] of [["actual",320,650],["v3",320,650],["v3",3
   const privacy=settings.getByRole("checkbox",{name:"Ocultar importes"});assert.equal(await privacy.isChecked(),true);await privacy.uncheck();assert.match(await settings.locator(".pf-device-widget-example").innerText(),/\$42\.70/);
   await p.reload();await settings.waitFor();assert.equal(await settings.getByRole("button",{name:/Resumen diario/}).getAttribute("aria-pressed"),"true");assert.equal(await privacy.isChecked(),false);
   await privacy.check();assert.doesNotMatch(await settings.locator(".pf-device-widget-example").innerText(),/\$42/);assert.equal(await settings.getByText("Llaves VAPID",{exact:true}).isVisible(),false);
-  if(out){await settings.getByRole("heading",{name:"Notificaciones y widget"}).scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/after-settings-${width}.png`});await settings.locator(".pf-device-preview").scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/after-widget-${width}.png`});}
+  if(out){await settings.getByRole("heading",{name:"Notificaciones y widget"}).scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/after-settings-${width}${suffix}.png`});await settings.locator(".pf-device-preview").scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/after-widget-${width}${suffix}.png`});}
   assert.equal(await read(),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
   await p.goto(root+"#/hoy");await island.waitFor();
   // A second isolated tab changes synthetic evidence. The capsule announces
   // the new revision once, without moving focus, sibling controls or scroll.
-  if(width===390){
+  if(width===390&&!glass){
     const clockBefore=await p.locator(".day-clock.is-simple").boundingBox();
     await p.getByRole("heading",{name:"Hoy",exact:true}).focus();
     const beforeY=await p.evaluate(()=>scrollY);
@@ -65,7 +67,7 @@ try{for(const [daily,width,height] of [["actual",320,650],["v3",320,650],["v3",3
     assert.ok((await p.locator(".pf-island-wrap [aria-live='polite']").innerText()).length>0);
     assert.deepEqual(await p.locator(".day-clock.is-simple").boundingBox(),clockBefore);
     assert.equal(await p.evaluate(()=>scrollY),beforeY);
-    if(out)await p.screenshot({path:`${out}/after-arrival-${width}.png`});
+    if(out)await p.screenshot({path:`${out}/after-arrival-${width}${suffix}.png`});
     await other.close();await p.locator(".pf-island-trigger.is-pulse").waitFor({state:"detached",timeout:6000});
   }
   await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
