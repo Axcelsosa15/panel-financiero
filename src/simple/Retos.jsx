@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { leerMonto } from "../../server/fieldParsers.js";
 import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
 import { RETO_DIAS } from "../../server/retosSettings.js";
@@ -62,6 +63,8 @@ export default function Retos({ state, save, onQuickAdd }) {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ tipo: "sin-impulsos", dias: 7, categoria: "", limite: "" });
   const [want, setWant] = useState({ nombre: "", monto: "" });
+  const [capProblem,setCapProblem]=useState(""),[wantProblem,setWantProblem]=useState("");
+  const capProblemId=useId(),wantProblemId=useId(),capRef=useRef(null),wantRef=useRef(null);
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
 
   const guardar = async (build) => {
@@ -79,8 +82,13 @@ export default function Retos({ state, save, onQuickAdd }) {
   const empezar = async (event) => {
     event.preventDefault();
     const picked = categories.find((option) => `${option.group}:${option.name}` === form.categoria) || null;
+    const parsed=form.tipo==="categoria"?leerMonto(form.limite):{value:null,error:""};
+    if(form.tipo==="categoria"&&(parsed.error||parsed.value==null)){
+      setCapProblem(parsed.error||"Escribe un monto para el reto");capRef.current?.focus();return;
+    }
+    setCapProblem("");
     const ok = await guardar(() => crearReto(state, form.tipo === "categoria"
-      ? { tipo: "categoria", dias: form.dias, categoria: picked?.name, seccion: picked?.group || "variable", limite: form.limite }
+      ? { tipo: "categoria", dias: form.dias, categoria: picked?.name, seccion: picked?.group || "variable", limite: parsed.value }
       : { tipo: "sin-impulsos", dias: form.dias }));
     if (ok) setForm({ tipo: "sin-impulsos", dias: 7, categoria: "", limite: "" });
   };
@@ -88,7 +96,10 @@ export default function Retos({ state, save, onQuickAdd }) {
   const esperar = async (event) => {
     event.preventDefault();
     if (!want.nombre.trim()) return;
-    const ok = await guardar(() => agregarEspera(state, { nombre: want.nombre, monto: want.monto }, new Date()));
+    const parsed=leerMonto(want.monto);
+    if(parsed.error){setWantProblem(parsed.error);wantRef.current?.focus();return;}
+    setWantProblem("");
+    const ok = await guardar(() => agregarEspera(state, { nombre: want.nombre, monto: parsed.value }, new Date()));
     if (ok) setWant({ nombre: "", monto: "" });
   };
 
@@ -148,7 +159,7 @@ export default function Retos({ state, save, onQuickAdd }) {
 
         <form className="s-plan-form s-reto-form" onSubmit={empezar}>
           <div className="s-seg" role="group" aria-label="Tipo de reto">
-            <button type="button" className={form.tipo === "sin-impulsos" ? "is-on" : ""} aria-pressed={form.tipo === "sin-impulsos"} onClick={() => set({ tipo: "sin-impulsos" })}>Sin impulsos</button>
+            <button type="button" className={form.tipo === "sin-impulsos" ? "is-on" : ""} aria-pressed={form.tipo === "sin-impulsos"} onClick={() => {setCapProblem("");set({ tipo: "sin-impulsos" });}}>Sin impulsos</button>
             <button type="button" className={form.tipo === "categoria" ? "is-on" : ""} aria-pressed={form.tipo === "categoria"} onClick={() => set({ tipo: "categoria" })}>Tope en una categoría</button>
           </div>
           <label className="s-field">
@@ -170,7 +181,8 @@ export default function Retos({ state, save, onQuickAdd }) {
               </label>
               <label className="s-field">
                 <span>Tope para todo el reto</span>
-                <input inputMode="decimal" value={form.limite} onChange={(event) => set({ limite: event.target.value.replace(/[^0-9.,]/g, "") })} placeholder="0" required />
+                <input ref={capRef} inputMode="decimal" value={form.limite} aria-invalid={Boolean(capProblem)} aria-describedby={capProblem?capProblemId:undefined} onChange={(event) => {setCapProblem("");set({ limite: event.target.value });}} placeholder="0" required />
+                {capProblem?<span className="s-problem" role="alert" id={capProblemId}>{capProblem}</span>:null}
               </label>
             </>
           ) : null}
@@ -188,8 +200,9 @@ export default function Retos({ state, save, onQuickAdd }) {
         <p className="s-muted">Anota lo que te dan ganas de comprar. Pasadas 48 horas decides. Si lo compras, lo anotas en Anotar como cualquier gasto.</p>
         <form className="s-add-line" onSubmit={esperar}>
           <input aria-label="Qué quieres comprar" value={want.nombre} maxLength={80} onChange={(event) => setWant((w) => ({ ...w, nombre: event.target.value }))} placeholder="Tenis, audífonos…" />
-          <input aria-label="Cuánto cuesta" inputMode="decimal" value={want.monto} onChange={(event) => setWant((w) => ({ ...w, monto: event.target.value.replace(/[^0-9.,]/g, "") }))} placeholder="$ (opcional)" />
+          <input ref={wantRef} aria-label="Cuánto cuesta" inputMode="decimal" value={want.monto} aria-invalid={Boolean(wantProblem)} aria-describedby={wantProblem?wantProblemId:undefined} onChange={(event) => {setWantProblem("");setWant((w) => ({ ...w, monto: event.target.value }));}} placeholder="$ (opcional)" />
           <button type="submit" className="s-ghost" disabled={busy || !want.nombre.trim()}>Esperar 48 h</button>
+          {wantProblem?<p className="s-problem" role="alert" id={wantProblemId} style={{flexBasis:"100%",minWidth:0,margin:0}}>{wantProblem}</p>:null}
         </form>
         {espera.items.length ? (
           <ul className="s-list s-espera-list">
