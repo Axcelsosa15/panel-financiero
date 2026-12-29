@@ -76,6 +76,9 @@ try {
     assert.match(await p.locator(".s-bars > li").filter({ has: detalle }).innerText(), /Gastaste \$180\.50/, "misma cifra que la barra");
     for (const ancho of [320, 390]) {
       await p.setViewportSize({ width: ancho, height: 844 });
+      // The resize settles before evaluating actual geometry; preserve the
+      // exact no-overflow requirement and expose concrete offenders if red.
+      await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const roto = await detalle.evaluate((el) => [...el.querySelectorAll(".s-pat-label, .s-cat-meses small, p, h3")]
         .filter((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).display !== "inline").map((n) => n.textContent));
       assert.deepEqual(roto, [], `nada se corta a ${ancho}px`);
@@ -90,7 +93,9 @@ try {
       }));
       assert.equal(anchos.length, 1, `todas las barras miden lo mismo a ${ancho}px, o no se pueden comparar: ${anchos}`);
       assert.deepEqual(partidos, [], `ningún mes ni monto se parte en dos líneas a ${ancho}px`);
-      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `sin desborde a ${ancho}px`);
+      const geometry=await p.evaluate(()=>{const root=document.documentElement;return {scroll:root.scrollWidth,client:root.clientWidth,viewport:innerWidth,offenders:[...document.querySelectorAll("body *")].map(el=>({el,r:el.getBoundingClientRect()})).filter(({r})=>r.width&&r.right>root.clientWidth+.5).slice(0,10).map(({el,r})=>({tag:el.tagName,className:String(el.className).slice(0,100),left:r.left,right:r.right}))};});
+      if(geometry.scroll>geometry.client)await p.screenshot({path:`qa-screenshots/categoria-geometry-red-${ancho}.png`});
+      assert.ok(geometry.scroll<=geometry.client,`sin desborde a ${ancho}px: ${JSON.stringify(geometry)}`);
     }
     // Alto de sobra: que las barras fijas de la app no tapen la captura.
     await p.setViewportSize({ width: 390, height: 2400 });
