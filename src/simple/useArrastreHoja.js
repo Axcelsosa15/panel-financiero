@@ -25,21 +25,21 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
     // A CSS media-query change can otherwise replay the entrance of an
     // already-open sheet. The entry animation and a drag must never own the
     // same transform. This marker outlives the preferences and breakpoint.
-    const esHojaRapida = hoja.classList.contains("s-sheet-quick");
+    const entradaGestionada = hoja.classList.contains("s-sheet-quick") || hoja.classList.contains("disp-traza");
     const offsetVisible = () => {
       const transform = getComputedStyle(hoja).transform;
       if (transform === "none") return 0;
       try { return Math.max(0, new DOMMatrixReadOnly(transform).m42); } catch { return 0; }
     };
     const finalizarEntrada = (conservar = false) => {
-      if (!esHojaRapida || hoja.dataset.entradaFinalizada === "si") return 0;
+      if (!entradaGestionada || hoja.dataset.entradaFinalizada === "si") return 0;
       const y = conservar ? offsetVisible() : 0;
       if (conservar) hoja.style.transform = y ? `translateY(${y}px)` : "";
       hoja.dataset.entradaFinalizada = "si";
       return y;
     };
     const onEntradaEnd = event => {
-      if (event.target === hoja && (event.animationName === "s-hoja-sube" || event.animationName === "s-hoja-crece")) finalizarEntrada();
+      if (event.target === hoja && !event.pseudoElement && ["s-hoja-sube", "s-hoja-crece", "disp-traza-sube"].includes(event.animationName)) finalizarEntrada();
     };
     if (reducido.matches) finalizarEntrada();
 

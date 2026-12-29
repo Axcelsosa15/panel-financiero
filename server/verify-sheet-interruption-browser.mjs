@@ -82,6 +82,40 @@ try {
   assert.deepEqual(errors,[]);await cx.close();console.log("PASS sheet interruption",width,reducedMotion);
  }
 
+// The trace dialog uses the same drag hook but its own native dialog
+// entrance. It must remain still on a preference change in both shells,
+// even when opened with motion reduced before showModal runs.
+for(const [width,height,daily,initialMotion] of [[320,568,"actual","reduce"],[390,844,"v3","reduce"],[430,932,"actual","no-preference"],[1280,900,"v3","no-preference"]]){
+ const fixture=structuredClone(model);fixture.accounts=[{id:800,name:"Cuenta QA",kind:"banco",openingBalance:1400,sortOrder:1}];
+ const cx=await b.newContext({viewport:{width,height},isMobile:width<761,hasTouch:width<761,reducedMotion:initialMotion,serviceWorkers:"block",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));}},{key,fixture,daily});
+ await p.goto(root+"#/patrimonio");const opener=p.locator("#cuenta-800 .cifra-traza");await opener.click();
+ const sheet=p.locator("dialog.disp-traza");await sheet.waitFor();await p.waitForTimeout(260);
+ const before=await p.evaluate(k=>localStorage.getItem(k),key),y=()=>sheet.evaluate(e=>e.getBoundingClientRect().top),rest=await y();
+ await p.emulateMedia({reducedMotion:"reduce"});await p.waitForTimeout(32);
+ await p.emulateMedia({reducedMotion:"no-preference"});await p.waitForTimeout(32);
+ assert.ok(Math.abs((await y())-rest)<2,"Trace dialog must not replay entrance on preference change");
+ assert.equal(await sheet.evaluate(el=>el.getAnimations().filter(a=>a.animationName==="disp-traza-sube").length),0);
+ if(width<761){
+  const head=await sheet.locator(".disp-traza-head h2").boundingBox();const cdp=await cx.newCDPSession(p);
+  const touch=(type,Y)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"||type==="touchCancel"?[]:[{x:head.x+20,y:Y}]});
+  await touch("touchStart",head.y+4);for(let j=1;j<=6;j++){await touch("touchMove",head.y+4+10*j);await p.waitForTimeout(30);}
+  assert.ok(Math.abs((await y())-rest-60)<3,"Trace follows finger precisely");await touch("touchCancel");await p.waitForTimeout(330);assert.ok(Math.abs((await y())-rest)<2,"Canceled trace returns to rest");
+ }
+ await p.keyboard.press("Escape");await sheet.waitFor({state:"detached"});
+ assert.ok(await opener.evaluate(el=>el===document.activeElement),"Trace returns focus after exit");
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"Trace has no financial writes");
+ await p.evaluate(()=>{window.__freshTraceEntry=0;document.addEventListener("animationstart",e=>{if(e.isTrusted&&e.target.matches?.("dialog.disp-traza")&&e.animationName==="disp-traza-sube")window.__freshTraceEntry++;});});
+ await opener.click();await sheet.waitFor();
+ // Use direct evaluation rather than a string predicate requiring unsafe-eval.
+ for(let j=0;j<40;j++){if(await p.evaluate(()=>window.__freshTraceEntry===1))break;await p.waitForTimeout(25);}
+ assert.equal(await p.evaluate(()=>window.__freshTraceEntry),1,"Fresh trace entrance runs exactly once");
+ await p.keyboard.press("Escape");await sheet.waitFor({state:"detached"});
+ assert.deepEqual(errors,[]);await cx.close();console.log("PASS trace interruption",width,daily,initialMotion);
+}
+
 // The amount is not the only draft: closing a sheet before entering a
 // number must not discard the user's explicit account, date or plan kind.
 for(const [width,kind] of [[320,"date"],[390,"account"],[430,"direction"],[430,"planned"]]){
