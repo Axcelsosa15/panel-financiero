@@ -3,6 +3,8 @@ import { useNoticeCenter } from "../noticeCenter.js";
 import { hasNoticeControl } from "../NoticeControls.jsx";
 import { listaEspera } from "./conducta.js";
 import { tarjetaCierre } from "./cierreDia.js";
+import { hasAssistedDraft } from "./plannerDraftStorage.js";
+import { simpleRoute } from "./routes.js";
 import { horaCierrePorDia } from "../../supabase/functions/ritmo-push/horarioCierre.js";
 import "./daily-notices.css";
 
@@ -102,6 +104,7 @@ export function HoyNoticeTray({signals,state,showBalance,showUrgent}){
 /** A single suggestion, only when its source is currently actionable. */
 function contextSuggestion(state,route,now){
   if(!state)return null;
+  if(simpleRoute(route)?.flow?.id==="plan"&&hasAssistedDraft(state)&&Number.isSafeInteger(state.activeMonth?.id))return {title:"Continuar borrador del presupuesto",href:`#/plan/mes/${state.activeMonth.id}#planificador`};
   if(route?.startsWith("/hoy/retos")&&listaEspera(state,now).items.some(row=>row.estado==="decide"&&Number.isFinite(Date.parse(row.item.creado))&&now.getTime()-Date.parse(row.item.creado)>=48*3600000))return {title:"Ya puedes revisar tu compra en espera",href:"#/hoy/retos#s-espera-title"};
   const localDate=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
   if(state.today!==localDate||!Array.isArray(state.journal?.week))return null;
