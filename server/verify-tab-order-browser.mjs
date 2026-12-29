@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import {waitForPageState} from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
@@ -37,7 +38,7 @@ const list=(p)=>panel(p).locator("li");
 const modelRaw=(p)=>p.evaluate(k=>localStorage.getItem(k),key);
 async function go(p,path,nav=".s-subtabs") {
   await p.goto(base+"#"+path);await p.locator(nav+" a").first().waitFor();
-  await editor(p).waitFor();await p.waitForFunction(()=>!document.querySelector(".pf-tab-order-trigger")?.disabled);
+  await editor(p).waitFor();await waitForPageState(p,()=>!document.querySelector(".pf-tab-order-trigger")?.disabled,undefined,12000);
 }
 async function ensureVisible(p,nav=".s-subtabs"){
   assert.ok(await p.locator(nav).evaluate(n=>{const a=n.querySelector('[aria-current="page"]');if(!a)return false;const r=a.getBoundingClientRect(),b=n.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1;}),"active tab must be visible");
@@ -82,7 +83,7 @@ try {
    assert.deepEqual(await getOrder(p),expected);
    assert.equal(await active(p),selected);
    await ensureVisible(p);
-   await p.reload();await editor(p).waitFor();await p.waitForFunction(()=>!document.querySelector(".pf-tab-order-trigger")?.disabled);
+   await p.reload();await editor(p).waitFor();await waitForPageState(p,()=>!document.querySelector(".pf-tab-order-trigger")?.disabled,undefined,12000);
    assert.deepEqual(await getOrder(p),expected,"persist after reload");
    // Cancellation and reset are staged independently of navigation.
    await editor(p).click();await panel(p).getByRole("button",{name:"Restablecer orden"}).click();await panel(p).getByRole("button",{name:"Cancelar"}).click();
@@ -106,7 +107,7 @@ try {
    }
    // Selected route follows history, not custom visual index.
    await go(p,"/plan/mes");const target=await p.locator(".s-subtabs a:not([aria-current])").first().getAttribute("href");
-   await p.locator(`.s-subtabs a[href="${target}"]`).click();await p.waitForFunction(h=>location.hash===h,target);await p.goBack();await p.waitForFunction(h=>location.hash===h,selected);
+   await p.locator(`.s-subtabs a[href="${target}"]`).click();await waitForPageState(p,h=>location.hash===h,target,12000);await p.goBack();await waitForPageState(p,h=>location.hash===h,selected,12000);
    await ensureVisible(p);
    if(width===430){await p.evaluate(()=>document.documentElement.style.fontSize="200%");await p.setViewportSize({width:390,height:844});await ensureVisible(p);if(take)await p.screenshot({path:`${take}/after-200-percent.png`});}
    assert.deepEqual(errors,[]);
@@ -123,7 +124,7 @@ try {
    await panel(p).getByRole("button",{name:"Listo",exact:true}).click();
    const after=await getOrder(p,".im-context");assert.deepEqual(after,[before[1],before[0],...before.slice(2)]);
    assert.equal(await active(p,".im-context"),selected);await ensureVisible(p,".im-context");
-   await p.reload();await editor(p).waitFor();await p.waitForFunction(()=>!document.querySelector(".pf-tab-order-trigger")?.disabled);
+   await p.reload();await editor(p).waitFor();await waitForPageState(p,()=>!document.querySelector(".pf-tab-order-trigger")?.disabled,undefined,12000);
    assert.deepEqual(await getOrder(p,".im-context"),after);
    if(take)await p.screenshot({path:`${take}/after-full-tabs-${width}.png`});
    assert.deepEqual(errors,[]);console.log("PASS full Patrimonial tab order/reload",width);
@@ -164,9 +165,9 @@ try {
    await panel(p).getByRole("button",{name:"Cancelar"}).click();
    const newModel=structuredClone(model);newModel.household.name="Perfil QA Beta";
    await p.evaluate(({k,m})=>localStorage.setItem(k,JSON.stringify(m)),{k:key,m:newModel});await p.reload();await editor(p).waitFor();
-   await p.waitForFunction(()=>!document.querySelector(".pf-tab-order-trigger")?.disabled);
+   await waitForPageState(p,()=>!document.querySelector(".pf-tab-order-trigger")?.disabled,undefined,12000);
    assert.deepEqual(await getOrder(p),defaultOrder,"a different profile must never inherit reordered tabs");
-   await p.evaluate(({k,m})=>localStorage.setItem(k,JSON.stringify(m)),{k:key,m:model});await p.reload();await editor(p).waitFor();await p.waitForFunction(()=>!document.querySelector(".pf-tab-order-trigger")?.disabled);
+   await p.evaluate(({k,m})=>localStorage.setItem(k,JSON.stringify(m)),{k:key,m:model});await p.reload();await editor(p).waitFor();await waitForPageState(p,()=>!document.querySelector(".pf-tab-order-trigger")?.disabled,undefined,12000);
    assert.equal((await getOrder(p))[0],"#/plan/mes","original profile gets its own last saved order");
    assert.deepEqual(errors,[]);console.log("PASS simultaneous preference change + profile isolation");
   }finally{await cx.close();}
@@ -209,7 +210,7 @@ try {
    const control=catalog.getByRole("button",{name:/Ver detalle/});await control.click();assert.match(await catalog.locator(".pf-card-detail").innerText(),/Completa|fuente|deuda/i);
    assert.equal(await catalog.getByRole("link",{name:"Ver tus deudas →"}).first().count(),1);
    const setup=p.locator(".s-v3-paycheck-empty");await setup.waitFor();
-   const raw=await modelRaw(p);await setup.getByRole("heading").tap();await p.waitForFunction(()=>location.hash==="#/plan/cheque");
+   const raw=await modelRaw(p);await setup.getByRole("heading").tap();await waitForPageState(p,()=>location.hash==="#/plan/cheque",undefined,12000);
    assert.equal(await modelRaw(p),raw);assert.deepEqual(errors,[]);
    console.log("PASS empty-card explicit action + catalog disclosure");
   }finally{await cx.close();}

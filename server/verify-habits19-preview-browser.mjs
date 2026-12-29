@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import {waitForPageState} from "./browserWait.mjs";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
@@ -53,7 +54,7 @@ try {
    await p.getByRole("button",{name:"Guardar cierre"}).click();await p.getByText(/Confirmo que no gasté/).waitFor();
    assert.equal((await model()).journal.length,2);
    await p.goto(root+"#/hoy/retos");const form=p.locator("form.s-reto-form");await form.waitFor();
-   await p.getByRole("button",{name:"Crear el mío",exact:true}).click();await p.waitForFunction(()=>document.activeElement===document.querySelector("form.s-reto-form input[placeholder='Mi reto']"));
+   await p.getByRole("button",{name:"Crear el mío",exact:true}).click();await waitForPageState(p,()=>document.activeElement===document.querySelector("form.s-reto-form input[placeholder='Mi reto']"));
    await form.getByRole("button",{name:"Personal · manual"}).click();
    await form.getByLabel("Nombre",{exact:true}).fill("Comida casera QA");
    await form.getByLabel("Regla personal (qué se considera cumplido)").fill("Cocinar en casa");
@@ -63,7 +64,7 @@ try {
    const row=p.locator(".s-reto19-row").filter({hasText:"Comida casera QA"});await row.waitFor();
    await row.locator(".s-reto19-main").click();
    await row.getByRole("button",{name:"Cumplido 2026-12-29",exact:true}).click();
-   await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).settings.retos.retos.some(r=>r.nombre==="Comida casera QA"&&r.marcas.length===1),key);
+   await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).settings.retos.retos.some(r=>r.nombre==="Comida casera QA"&&r.marcas.length===1),key);
    await p.screenshot({path:`${evidence}/${prefix}-reto-manual-${width}${daily==="v3"?"-v3":""}.png`});
    await p.reload();await row.waitFor();
    await row.getByRole("button",{name:"Editar",exact:true}).click();

@@ -1,5 +1,6 @@
 /** Real Chromium, synthetic household, isolated contexts; no network outside preview. */
 import "./browserFailureAnnotation.mjs";
+import {waitForPageState} from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {mkdir} from "node:fs/promises";
@@ -79,7 +80,7 @@ try{
    const recordRow=detail.locator("li").filter({hasText:"Aporte navegador QA"});
    await recordRow.getByRole("button",{name:/Editar registro/}).click();
    await amount.fill("12.35");await detail.getByRole("button",{name:"Guardar registro"}).click();
-   await p.waitForFunction(({key,id})=>JSON.parse(localStorage.getItem(key)).investmentGoals[0].contributions.some(row=>row.lineageId===id&&row.amount===12.35),{key,id:record.id});
+   await waitForPageState(p,({key,id})=>JSON.parse(localStorage.getItem(key)).investmentGoals[0].contributions.some(row=>row.lineageId===id&&row.amount===12.35),{key,id:record.id});
    model=await read();const corrected=model.investmentGoals[0].contributions.find(row=>row.lineageId===record.id);
    assert.notEqual(corrected.id,record.id);assert.equal(model.investmentGoals[0].contributions.length,4);
    await p.reload();await goal.waitFor();await goal.locator(".s-meta19-button").click();
@@ -92,12 +93,12 @@ try{
    await detail.getByRole("button",{name:"Reactivar meta",exact:true}).waitFor();
    assert.doesNotMatch(await goal.innerText(),/Fecha estimada:/);
    await detail.getByRole("button",{name:"Reactivar meta",exact:true}).click();
-   await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).investmentGoals[0].paused===false,key);
+   await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).investmentGoals[0].paused===false,key);
    assert.match(await goal.innerText(),/Fecha estimada: 31 mar 2027/);
 
    const select=detail.getByLabel("Vincular previsto a esta meta");
    await select.selectOption("901");await detail.getByRole("button",{name:"Vincular",exact:true}).click();
-   await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).plans.find(row=>row.id===901).investmentGoalId===1,key);
+   await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).plans.find(row=>row.id===901).investmentGoalId===1,key);
    assert.equal(await upcoming.getByRole("listitem").count(),2);
    await p.goto(root+"#/metas");const calendar=p.locator(".s-proximos");await calendar.waitFor();
    assert.equal(await calendar.locator("#plan-901").getByRole("link",{name:/Meta: Meta aporte QA/}).count(),1);
@@ -106,7 +107,7 @@ try{
    await p.waitForURL(url=>url.hash==="#/metas/resumen#goal-summary-1");
    await detail.waitFor();await detail.getByText(/Gestionar vínculos/).click();
    await detail.getByRole("button",{name:"Desvincular Previsto sin vínculo QA"}).click();
-   await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).plans.find(row=>row.id===901).investmentGoalId==null,key);
+   await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).plans.find(row=>row.id===901).investmentGoalId==null,key);
    const final=await read();
    assert.deepEqual(final.txns,initial.txns);
    assert.deepEqual(final.investments,initial.investments);
