@@ -51,6 +51,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
             balanceConfirmedPayId: null,
             balanceConfirmedTxnKeys: null,
             balanceConfirmedPayKeys: null,
+            balanceAnchorEvidence: null,
             sourceRow,
             sortOrder,
           });
@@ -61,9 +62,10 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
         return Promise.resolve(mutate((model) => {
           const debt = model.debts.find((row) => row.id === Number(id));
           if (!debt) fail("No encontré esa deuda");
+          let interestStart = null;
           if (body.applySuggestedBalance === true) {
             if (Object.keys(body).some(key => !["currentBalance", "applySuggestedBalance"].includes(key))) fail("Confirma solo el saldo sugerido");
-            assertSuggestedBalance(model, debt.id, optionalAmount(body.currentBalance), new Date(), fail);
+            interestStart = assertSuggestedBalance(model, debt.id, optionalAmount(body.currentBalance), new Date(), fail).interestStart;
           }
           if (body.confirmCurrentBalance === true) {
             if (Object.keys(body).some(key => !["currentBalance", "confirmCurrentBalance"].includes(key))
@@ -80,7 +82,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           if ("originalBalance" in body) debt.originalBalance = optionalAmount(body.originalBalance);
           if ("currentBalance" in body) {
             debt.currentBalance = optionalAmount(body.currentBalance);
-            stampBalanceAnchor(debt, model);
+            stampBalanceAnchor(debt, model, undefined, interestStart ?? undefined);
           }
           if ("apr" in body) debt.apr = assertApr(optionalNumber(body.apr), fail);
           if ("minPayment" in body) debt.minPayment = optionalAmount(body.minPayment);

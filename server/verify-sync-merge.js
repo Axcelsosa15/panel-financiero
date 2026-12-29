@@ -248,10 +248,10 @@ console.log("\nPASS sincronización");
 {
   const qa = structuredClone(base);
   qa.debts = [{id:1,name:"Tarjeta QA",currentBalance:1000,balanceConfirmedAt:"2026-12-28",
-    balanceConfirmedTxnId:0,balanceConfirmedPayId:0,balanceConfirmedTxnKeys:[],balanceConfirmedPayKeys:[]}];
+    balanceConfirmedTxnId:0,balanceConfirmedPayId:0,balanceConfirmedTxnKeys:[],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:100000,interestStart:"2026-12-28"}}];
   const l = clone(qa), r = clone(qa);
-  Object.assign(l.debts[0],{currentBalance:900,balanceConfirmedTxnKeys:["c:10000000000000000000000000000001"]});
-  Object.assign(r.debts[0],{balanceConfirmedAt:"2026-12-29",balanceConfirmedTxnKeys:["c:20000000000000000000000000000001"]});
+  Object.assign(l.debts[0],{currentBalance:900,balanceConfirmedTxnKeys:["c:10000000000000000000000000000001"],balanceAnchorEvidence:{balanceCents:90000,interestStart:"2026-12-28"}});
+  Object.assign(r.debts[0],{balanceConfirmedAt:"2026-12-29",balanceConfirmedTxnKeys:["c:20000000000000000000000000000001"],balanceAnchorEvidence:{balanceCents:100000,interestStart:"2026-12-29"}});
   const merged = mergeModels(qa,l,r,[]).debts[0];
   assert.equal(merged.currentBalance,900);
   assert.equal(merged.balanceConfirmedAt,null);
@@ -275,6 +275,7 @@ console.log("\nPASS sincronización");
   // Competing balance writes still produce a normal scalar conflict that
   // the existing debt editor can apply; no hidden or array-valued amount.
   r.debts[0].currentBalance=800;
+  r.debts[0].balanceAnchorEvidence.balanceCents=80000;
   const conflicts=[];
   const competing=mergeModels(qa,l,r,conflicts).debts[0];
   assert.equal(competing.currentBalance,900);

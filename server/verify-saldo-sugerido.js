@@ -31,6 +31,7 @@ const deuda = (extra = {}) => ({
   apr: 0.24, minPayment: 40, dueDay: 15, status: null, notes: null, inCollection: null,
   collector: null, collectionDate: null, settlementOffer: null, settlementDeadline: null,
   decision: null, overdueOverride: null, overdueMonths: null, plan: null, sortOrder: 1, sourceRow: 18,
+  ...(extra.balanceConfirmedAt ? {balanceConfirmedTxnKeys:[],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:Math.round((extra.currentBalance ?? 1000)*100),interestStart:extra.balanceConfirmedAt}} : {}),
   ...extra,
 });
 
@@ -374,4 +375,107 @@ console.log("PASS saldo-sugerido");
     db.close();
   } finally { rmSync(dir,{recursive:true,force:true}); }
   console.log("PASS malformed anchor rejected as evidence without losing balance or payment");
+}
+
+// Applying estimates within a month must not keep postponing its anniversary.
+// The estimated monthly charge is on the balance immediately before the
+// original statement anniversary; no full fee is charged per day.
+{
+  const { stampBalanceAnchor } = await import("../src/debtBalanceAnchor.js");
+  const { assertSuggestedBalance } = await import("../src/deudasStats.js");
+  const model=hogar([deuda({apr:.24})]);
+  stampBalanceAnchor(model.debts[0],model,"2026-10-28");
+  const fail=message=>{throw new Error(message);};
+  const apply=(day)=>{
+    const st={...compute(model,day),manualPayments:model.manualPayments};
+    const info=saldoSugerido(st.debts.rows[0],st);
+    const confirmed=assertSuggestedBalance(model,1,info.suggested,day,fail);
+    model.debts[0].currentBalance=info.suggested;
+    stampBalanceAnchor(model.debts[0],model,day,confirmed.interestStart);
+    return info;
+  };
+  model.manualPayments.push({id:1,debtName:"Tarjeta QA",date:"2026-11-01",amount:100});
+  assert.equal(apply("2026-11-15").suggested,900);
+  model.manualPayments.push({id:2,debtName:"Tarjeta QA",date:"2026-11-16",amount:100});
+  assert.equal(apply("2026-11-20").suggested,800);
+  assert.equal(model.debts[0].balanceAnchorEvidence.interestStart,"2026-10-28");
+  const fee=apply("2026-11-28");
+  assert.equal(fee.interest,16);assert.equal(fee.suggested,816);
+  const st={...compute(model,"2026-11-29"),manualPayments:model.manualPayments};
+  assert.equal(saldoSugerido(st.debts.rows[0],st).interest,0);
+  const next={...compute(model,"2026-12-28"),manualPayments:model.manualPayments};
+  assert.equal(saldoSugerido(next.debts.rows[0],next).interest,16.32);
+  console.log("PASS repeated estimate applications preserve the monthly accrual anniversary");
+}
+
+// SQLite payments have no creationId. A same-ID fingerprint edit is not a
+// new $150 payment on top of the already observed $100.
+{
+  const {normalizeImportModel}=await import("./importModel.js");
+  const {stampBalanceAnchor}=await import("../src/debtBalanceAnchor.js");
+  const model=hogar([deuda({apr:0})],[],{manualPayments:[{id:1,debtName:"Tarjeta QA",date:"2026-12-28",amount:100}]});
+  stampBalanceAnchor(model.debts[0],model,"2026-12-28");
+  const dir=mkdtempSync(path.join(os.tmpdir(),"saldo-observed-sqlite-"));
+  try {
+    const db=openDb(path.join(dir,"panel.db"));
+    replaceModel(db,normalizeImportModel(model));
+    db.prepare("UPDATE manual_payment SET amount=? WHERE id=?").run(150,1);
+    const edited=loadModel(db), st=estado(edited);
+    assert.equal(saldoSugerido(st.debts.rows[0],st).suggested,null);
+    assert.equal(st.debts.rows[0].currentBalance,1000);
+    assert.equal(edited.manualPayments[0].amount,150);
+    db.close();
+  } finally {rmSync(dir,{recursive:true,force:true});}
+  console.log("PASS mutable legacy payment evidence invalidates the suggestion, no duplicate deduction");
+}
+
+// A full client/cloud pull and merge fast path must not certify an old
+// client's newer balance with the previous bound amount.
+{
+  const { stampBalanceAnchor, hoyIso } = await import("../src/debtBalanceAnchor.js");
+  const { mergeModels } = await import("../src/sync/merge.js");
+  const store = new Map();
+  globalThis.localStorage = {getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,String(value)),removeItem:key=>store.delete(key)};
+  const { clientApi } = await import("../src/clientStore.js");
+  const now=new Date(),day=hoyIso(now);
+  const model=hogar([deuda({apr:0})]);
+  stampBalanceAnchor(model.debts[0],model,day);
+  const remote=structuredClone(model);remote.debts[0].currentBalance=900;
+  remote.manualPayments=[{id:1,debtName:"Tarjeta QA",date:day,amount:100,sortOrder:1}];
+  const merged=mergeModels(model,structuredClone(model),remote);
+  assert.equal(merged.debts[0].balanceConfirmedAt,null);
+  assert.equal(merged.debts[0].balanceAnchorEvidence.unconfirmed,true);
+  const pulled=clientApi.applySyncedModel(remote);
+  assert.equal(pulled.debts.rows[0].currentBalance,900);
+  assert.equal(saldoSugerido(pulled.debts.rows[0],pulled).suggested,null);
+  await assert.rejects(async()=>clientApi.patchDebt(1,{currentBalance:800,applySuggestedBalance:true}),/por confirmar/);
+  assert.equal((await clientApi.state()).debts.rows[0].currentBalance,900);
+  console.log("PASS stale balance evidence rejected on fast merge and pure cloud pull");
+}
+
+// Actual client apply writes an updated balance without deducting a paid
+// current-book movement from that balance a second time.
+{
+  const { stampBalanceAnchor, hoyIso } = await import("../src/debtBalanceAnchor.js");
+  const store=new Map();
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,String(value)),removeItem:key=>store.delete(key)};
+  const {clientApi}=await import("../src/clientStore.js");
+  const now=new Date(), day=hoyIso(now), earlier=new Date(now.getFullYear(),now.getMonth(),now.getDate()-14);
+  const model=seedToModel(initialData(now));
+  model.debts=[deuda({apr:0})];model.manualPayments=[];
+  const month=model.months.find(row=>row.year===now.getFullYear()&&row.month===now.getMonth()+1);
+  model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:2000,sortOrder:1}];
+  model.txns=[{...pago(1,200,day),monthId:month.id}];
+  stampBalanceAnchor(model.debts[0],model,hoyIso(earlier));
+  await clientApi.importModel(model,{replace:true});
+  let st=await clientApi.state();
+  assert.equal(st.debts.rows[0].balanceAfter,800);
+  assert.equal(saldoSugerido(st.debts.rows[0],st).suggested,800);
+  await clientApi.patchDebt(1,{currentBalance:800,applySuggestedBalance:true});
+  st=await clientApi.state();
+  assert.equal(st.debts.rows[0].currentBalance,800);
+  assert.equal(st.debts.rows[0].actualPaymentThisMonth,200);
+  assert.equal(st.debts.rows[0].balanceAfter,800);
+  assert.equal(st.debts.rows[0].balanceAnchorEvidence.interestStart,hoyIso(earlier));
+  console.log("PASS real client apply keeps actual payment totals and does not deduct them twice");
 }

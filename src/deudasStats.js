@@ -4,7 +4,7 @@ import { asDate, centsOf, isoDate } from "../server/financePrimitives.js";
 import { monthlyDebtInterest } from "../server/financeSimulator.js";
 import { compute } from "../server/finance.js";
 import { countsTowardDebtPaid, isTransfer } from "../server/ledgerRules.js";
-import { pagoVisto, leerAncla } from "./debtBalanceAnchor.js";
+import { pagoObservadoConflicto, pagoPosteriorAncla, leerAncla } from "./debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
 import { APR_MAX } from "../server/validation.js";
 const num = v => Number(v) || 0;
@@ -113,12 +113,7 @@ function pagoCuenta(pago, ancla, today, kind) {
   if (!pago || !fechaCivil(pago.date) || pago.date > today) return false;
   const amount = exactTransferCents(pago.amount);
   if (amount == null || amount <= 0 || amount > AMOUNT_MAX * 100) return false;
-  if (pago.date < ancla.date) return false;
-  const keys = kind === "pay" ? ancla.payKeys : ancla.txnKeys;
-  if (keys && pagoVisto(keys, pago, kind)) return false;
-  if (pago.date > ancla.date || keys) return true;
-  const seen = kind === "pay" ? ancla.payId : ancla.txnId;
-  return Number(pago.id) > seen;
+  return pagoPosteriorAncla(ancla, pago, kind);
 }
 
 function pagosDeDeuda(debt, state, today) {
@@ -129,9 +124,10 @@ function pagosDeDeuda(debt, state, today) {
     return { pagos: [], ambiguo: true };
   }
   const stored = leerAncla(debt);
+  if (stored.uncertain) return { pagos: [], ambiguo: true };
   const ancla = stored.date
     ? stored
-    : { date: ultimoDiaMesAnterior(today), txnId: 0, payId: 0, txnKeys: null, payKeys: null };
+    : { date: ultimoDiaMesAnterior(today), interestStart: ultimoDiaMesAnterior(today), txnId: 0, payId: 0, txnKeys: null, payKeys: null };
   if (!fechaCivil(ancla.date)) return { pagos: [], ambiguo: false, ancla };
   if (stored.date > today || debt.balanceConfirmedAt != null && !stored.date) return { pagos: [], ambiguo: true };
   const byId = cuentasPorId(state);
@@ -145,13 +141,13 @@ function pagosDeDeuda(debt, state, today) {
   const pagos = [];
   for (const txn of txns) {
     if (!txn || txn.name !== name || isTransfer(txn) || !countsTowardDebtPaid(txn, byId)) continue;
-    if (suspect(txn, txnIdentity)) return { pagos: [], ambiguo: true };
+    if (suspect(txn, txnIdentity) || pagoObservadoConflicto(ancla,txn,"txn")) return { pagos: [], ambiguo: true };
     if (!pagoCuenta(txn, ancla, today, "txn")) continue;
     pagos.push({ id: txn.id, date: txn.date, amount: Number(txn.amount), kind: "txn" });
   }
   for (const payment of manual) {
     if (!payment || payment.debtName !== name) continue;
-    if (suspect(payment, manualIdentity)) return { pagos: [], ambiguo: true };
+    if (suspect(payment, manualIdentity) || pagoObservadoConflicto(ancla,payment,"pay")) return { pagos: [], ambiguo: true };
     if (!pagoCuenta(payment, ancla, today, "pay")) continue;
     pagos.push({ id: payment.id, date: payment.date, amount: Number(payment.amount), kind: "pay" });
   }
@@ -175,9 +171,15 @@ export function saldoSugerido(debt, state) {
   if (ambiguo) {
     return { suggested: null, current: currentCents / 100, difference: null, payments: 0, interest: null, months: 0, reason: "ambiguo" };
   }
-  const months = mesesDelPeriodo(ancla?.date, today);
+  // The statement confirmation starts the anniversary schedule. Applying
+  // an estimate advances the payment snapshot, not that schedule. Completed
+  // months through the previous snapshot were already included.
+  const interestStart = ancla?.interestStart || ancla?.date;
+  const charged = mesesDelPeriodo(interestStart, ancla?.date);
+  const elapsed = mesesDelPeriodo(interestStart, today);
+  const months = elapsed - charged;
   const aprKnown = typeof debt.apr === "number" && Number.isFinite(debt.apr) && debt.apr >= 0 && debt.apr <= APR_MAX;
-  if (months > 360) return { suggested: null, current: currentCents / 100, difference: null, payments: 0, interest: null, months, reason: "ambiguo" };
+  if (elapsed > 360 || months < 0) return { suggested: null, current: currentCents / 100, difference: null, payments: 0, interest: null, months, reason: "ambiguo" };
   const ordered = [...pagos].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   let balance = Math.max(0, currentCents);
   let interestCents = 0;
@@ -192,8 +194,8 @@ export function saldoSugerido(debt, state) {
     }
   };
   if (aprKnown && months > 0 && fechaCivil(ancla?.date)) {
-    const start = asDate(ancla.date);
-    for (let i = 1; i <= months; i += 1) {
+    const start = asDate(interestStart);
+    for (let i = charged + 1; i <= elapsed; i += 1) {
       const corte = fechaCorte(start, i);
       // Payment before the anniversary reduces the next monthly charge.
       // A payment on the anniversary itself is processed after that charge.
@@ -225,6 +227,7 @@ export function saldoSugerido(debt, state) {
     interest: aprKnown ? interestCents / 100 : null,
     months,
     confirmedAt: ancla?.date || null,
+    interestStart,
     implicitAnchor: !leerAncla(debt).date,
     reason: aprKnown ? null : "sin-apr",
     coversInterest: cubreInteres(debt, state),
@@ -242,6 +245,7 @@ export function assertSuggestedBalance(model, debtId, requested, today, fail) {
     || exactTransferCents(requested) !== exactTransferCents(info.suggested)) {
     fail("El saldo sugerido cambió o está por confirmar. Revisa la deuda e inténtalo de nuevo.");
   }
+  return info;
 }
 
 function pagosSueltosDelMes(debt, state) {

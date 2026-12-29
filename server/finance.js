@@ -1,4 +1,6 @@
 import { resolveExclusions, activeReviewIndex, pairKey } from "./reconciliationReviews.js";
+import { hasBalanceAnchor, leerAncla, pagoObservadoConflicto, pagoPosteriorAncla } from "../src/debtBalanceAnchor.js";
+import { exactTransferCents, transferEvidenceLookups } from "../src/transferEvidence.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { partsFor, applyCredit, planContractIssue } from "./installments.js";
 import { buildJournal, buildPlans, unlinkDeletedTxns } from "./plansJournal.js";
@@ -561,6 +563,7 @@ export function compute(model, todayInput) {
   }
   const paidEarlyFor = (name, date) =>
     (earlyByName.get(name)?.get(isoDate(date).slice(0, 7)) || 0) / 100;
+  const debtPaymentIdentities = model.debts.some(hasBalanceAnchor) ? transferEvidenceLookups([], txns) : null;
   const debtRows = model.debts.map((debt, index) => {
     const paymentAllocationAmbiguous = ambiguousActual.has(debt.name);
     const recordedAllocationAmbiguous = ambiguousRecorded.has(debt.name);
@@ -583,7 +586,22 @@ export function compute(model, todayInput) {
       confirmedByMonth.get(txn.monthId).push(txn);
     }
     const actualPaymentsByMonth = Object.fromEntries([...confirmedByMonth].map(([id, rows]) => [id, sumCents(rows, txn => txn.amount)]));
-    const actualPaymentThisMonth = debt.name && active ? sumCents(confirmedTxns.filter(txn => txn.monthId === active.id), txn => txn.amount) : debt.name ? 0 : null;
+    const confirmedMonthRows = active ? confirmedTxns.filter(txn => txn.monthId === active.id) : [];
+    const actualPaymentThisMonth = debt.name && active ? sumCents(confirmedMonthRows, txn => txn.amount) : debt.name ? 0 : null;
+    const anchor = leerAncla(debt);
+    let balanceAfter = isBlank(debt.currentBalance) ? null : (centsOf(debt.currentBalance) - centsOf(num(actualPaymentThisMonth))) / 100;
+    if (anchor.uncertain || anchor.date > todayIso) balanceAfter = null;
+    else if (anchor.date) {
+      // The stored statement or applied estimate already includes observed
+      // payments. Only confirmed current-book rows after its snapshot may
+      // reduce the "saldo tras pago"; never subtract the same payment twice.
+      const pending = confirmedMonthRows.filter(row => pagoPosteriorAncla(anchor,row,"txn"));
+      const pendingCents = pending.reduce((sum,row)=>sum+(exactTransferCents(row.amount) ?? NaN),0);
+      if (paymentAllocationAmbiguous || !Number.isSafeInteger(pendingCents)
+        || confirmedMonthRows.some(row=>pagoObservadoConflicto(anchor,row,"txn"))
+        || pending.some(row=>debtPaymentIdentities?.duplicateTxn(row) || !(exactTransferCents(row.amount)>0))) balanceAfter = null;
+      else balanceAfter = (centsOf(debt.currentBalance) - pendingCents) / 100;
+    }
     const paymentThisMonth = debt.name && active ? sumCents(recorded.filter(txn => txn.monthId === active.id), txn => txn.amount) : debt.name ? 0 : null;
     const due = debt.name ? nextDue(today, debt.dueDay) : null;
     const dueMonth = due ? months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1) : null;
@@ -642,7 +660,7 @@ export function compute(model, todayInput) {
       actualPaidViaMes,
       actualPaidViaManual,
       earlyPaymentEvidence,
-      balanceAfter: isBlank(debt.currentBalance) ? null : (centsOf(debt.currentBalance) - centsOf(num(actualPaymentThisMonth))) / 100,
+      balanceAfter,
       monthlyInterest,
       monthsToPayoff,
       payoffBasis: monthsToPayoff == null ? null : num(actualPaymentThisMonth) > 0 ? "pago del mes" : "mínimo",

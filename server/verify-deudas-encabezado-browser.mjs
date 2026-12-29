@@ -196,7 +196,7 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
  data.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
  data.debts=[
    {id:1,name:"Sin ancla QA",currentBalance:1000,apr:0,minPayment:100,dueDay:28,sortOrder:1},
-   {id:2,name:"Con ancla QA",currentBalance:1000,apr:0,minPayment:100,dueDay:28,sortOrder:2,balanceConfirmedAt:"2026-11-30",balanceConfirmedTxnKeys:[],balanceConfirmedPayKeys:[]},
+   {id:2,name:"Con ancla QA",currentBalance:1000,apr:0,minPayment:100,dueDay:28,sortOrder:2,balanceConfirmedAt:"2026-11-30",balanceConfirmedTxnKeys:[],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:100000,interestStart:"2026-11-30"}},
  ];
  data.txns=[
    {id:1,monthId:dec.id,week:3,section:"deuda",name:"Sin ancla QA",date:"2026-12-20",amount:100,accountId:1,sortOrder:1},
@@ -231,6 +231,9 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
   assert.equal((await raw()).debts[1].currentBalance,1000);
   await apply.tap();await apply.waitFor({state:"detached"});
   assert.equal((await raw()).debts[1].currentBalance,850);
+  const saldoTrasPago=p.getByRole("group",{name:"Detalle de Con ancla QA"}).locator("dl > div").filter({hasText:"Saldo tras el pago del mes"});
+  assert.match(await saldoTrasPago.innerText(),/Saldo tras el pago del mes[\s\S]*\$850/);
+  assert.doesNotMatch(await saldoTrasPago.innerText(),/\$700/);
   assert.equal((await raw()).debts[0].currentBalance,1000);
   assert.equal((await raw()).txns.length,2);
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),daily+" "+width);

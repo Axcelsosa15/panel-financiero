@@ -262,6 +262,7 @@ function migrateSchema(db) {
   if (!debtCols.has("balance_confirmed_pay_id")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_pay_id INTEGER");
   if (!debtCols.has("balance_confirmed_txn_keys")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_txn_keys TEXT");
   if (!debtCols.has("balance_confirmed_pay_keys")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_pay_keys TEXT");
+  if (!debtCols.has("balance_anchor_evidence")) db.exec("ALTER TABLE debt ADD COLUMN balance_anchor_evidence TEXT");
 }
 
 function seedIfEmpty(db) {
@@ -364,7 +365,8 @@ export function loadModel(db, householdId = 1) {
       overdue_months AS overdueMonths, account_id AS accountId, source_row AS sourceRow, sort_order AS sortOrder,
       balance_confirmed_at AS balanceConfirmedAt, balance_confirmed_txn_id AS balanceConfirmedTxnId,
       balance_confirmed_pay_id AS balanceConfirmedPayId,
-      balance_confirmed_txn_keys AS balanceConfirmedTxnKeys, balance_confirmed_pay_keys AS balanceConfirmedPayKeys
+      balance_confirmed_txn_keys AS balanceConfirmedTxnKeys, balance_confirmed_pay_keys AS balanceConfirmedPayKeys,
+      balance_anchor_evidence AS balanceAnchorEvidence
       FROM debt WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({
       ...row,
       plan: JSON.parse(row.plan),
@@ -483,8 +485,8 @@ export function replaceModel(db, model, householdId = 1) {
       status, notes, in_collection, collector, collection_date, settlement_offer, settlement_deadline,
       decision, overdue_override, overdue_months, account_id, source_row, sort_order,
       balance_confirmed_at, balance_confirmed_txn_id, balance_confirmed_pay_id,
-      balance_confirmed_txn_keys, balance_confirmed_pay_keys
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      balance_confirmed_txn_keys, balance_confirmed_pay_keys, balance_anchor_evidence
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const debt of model.debts) {
       insertDebt.run(
         debt.id, hid, debt.name, debt.debtType, debt.originalBalance, debt.currentBalance, debt.apr, debt.minPayment,
@@ -494,6 +496,7 @@ export function replaceModel(db, model, householdId = 1) {
         debt.balanceConfirmedAt ?? null, debt.balanceConfirmedTxnId ?? null, debt.balanceConfirmedPayId ?? null,
         debt.balanceConfirmedTxnKeys ? JSON.stringify(debt.balanceConfirmedTxnKeys) : null,
         debt.balanceConfirmedPayKeys ? JSON.stringify(debt.balanceConfirmedPayKeys) : null,
+        debt.balanceAnchorEvidence ? JSON.stringify(debt.balanceAnchorEvidence) : null,
       );
     }
 

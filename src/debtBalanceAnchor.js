@@ -4,6 +4,7 @@
  * las identidades de los pagos ya vistos, para no volver a restarlos.
  */
 import { asDate, isoDate } from "../server/financePrimitives.js";
+import { exactTransferCents } from "./transferEvidence.js";
 
 const fechaOk = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && isoDate(asDate(value)) === value;
 
@@ -43,7 +44,7 @@ export function pagoVisto(keys, row, kind) {
 }
 function anchorKeys(rows, name, kind, today) {
   return (rows || []).filter(row => fechaOk(row?.date) && row.date <= today && (kind === "pay" ? row.debtName : row.name) === name)
-    .flatMap(row => [row.date === today ? legacyKey(row) : null, creationKey(row)].filter(Boolean));
+    .flatMap(row => [legacyKey(row), creationKey(row)].filter(Boolean));
 }
 
 function listaClaves(value) {
@@ -55,47 +56,97 @@ function listaClaves(value) {
 }
 const idSeguro = value => Number.isSafeInteger(value) && value >= 0;
 
-/** An imported or stored snapshot with malformed metadata becomes explicitly
- * unconfirmed. Do not coerce it into a new date, watermark zero or string key.
- * The balance itself and its payments stay unchanged. */
+// Legacy IDs are not immutable. If an observed fingerprint no longer
+// matches, the row may be an edit or a reused ID. Without a creation token
+// we cannot safely treat it as a new payment.
+function observedLegacyIds(keys) {
+  const ids = new Set();
+  for (const key of keys || []) {
+    const match = /^(?:v2:)?([0-9]+)\|/.exec(key);
+    if (match) ids.add(match[1]);
+  }
+  return ids;
+}
+export function pagoObservadoConflicto(anchor, row, kind) {
+  if (creationKey(row)) return false;
+  const keys = kind === "pay" ? anchor.payKeys : anchor.txnKeys;
+  const ids = kind === "pay" ? anchor.payObservedIds : anchor.txnObservedIds;
+  return Boolean(keys && ids?.has(String(row.id)) && !pagoVisto(keys, row, kind));
+}
+export function pagoPosteriorAncla(anchor, row, kind) {
+  if (!fechaOk(row?.date) || row.date < anchor.date) return false;
+  const keys = kind === "pay" ? anchor.payKeys : anchor.txnKeys;
+  if (keys && pagoVisto(keys, row, kind)) return false;
+  if (row.date > anchor.date || keys) return true;
+  return Number(row.id) > (kind === "pay" ? anchor.payId : anchor.txnId);
+}
+
+export const DEBT_ANCHOR_FIELDS = ["balanceConfirmedAt", "balanceConfirmedTxnId", "balanceConfirmedPayId", "balanceConfirmedTxnKeys", "balanceConfirmedPayKeys", "balanceAnchorEvidence"];
+export function hasBalanceAnchor(debt) {
+  return DEBT_ANCHOR_FIELDS.some(key=>debt?.[key] != null);
+}
+function parseEvidence(value) {
+  if (typeof value === "string") {
+    try { return JSON.parse(value); } catch { return null; }
+  }
+  return value;
+}
+/** The evidence binds one balance to its statement/estimate date plus the
+ * original civil-month accrual start. An older client editing just the
+ * balance cannot carry that confirmation to the new amount. A damaged or
+ * unbound snapshot is kept explicitly unconfirmed, with no guessed anchor. */
 export function normalizeBalanceAnchor(debt) {
   const date = debt?.balanceConfirmedAt;
   const txnId = debt?.balanceConfirmedTxnId;
   const payId = debt?.balanceConfirmedPayId;
   const txnKeys = listaClaves(debt?.balanceConfirmedTxnKeys);
   const payKeys = listaClaves(debt?.balanceConfirmedPayKeys);
+  const evidence = parseEvidence(debt?.balanceAnchorEvidence);
+  const balanceCents = exactTransferCents(debt?.currentBalance);
   const valid = fechaOk(date)
-    && (txnId == null ? txnKeys != null : idSeguro(txnId))
-    && (payId == null ? payKeys != null : idSeguro(payId))
-    && (debt?.balanceConfirmedTxnKeys == null || txnKeys != null)
-    && (debt?.balanceConfirmedPayKeys == null || payKeys != null);
+    && txnKeys != null && payKeys != null
+    && (txnId == null || idSeguro(txnId))
+    && (payId == null || idSeguro(payId))
+    && balanceCents != null && balanceCents >= 0 && evidence?.balanceCents === balanceCents
+    && fechaOk(evidence?.interestStart) && evidence.interestStart <= date;
   return {
     balanceConfirmedAt: valid ? date : null,
     balanceConfirmedTxnId: valid && idSeguro(txnId) ? txnId : null,
     balanceConfirmedPayId: valid && idSeguro(payId) ? payId : null,
     balanceConfirmedTxnKeys: valid ? txnKeys : null,
     balanceConfirmedPayKeys: valid ? payKeys : null,
+    balanceAnchorEvidence: valid ? { balanceCents, interestStart:evidence.interestStart } : hasBalanceAnchor(debt) ? { unconfirmed:true } : null,
   };
+}
+export function sanitizeBalanceAnchor(debt) {
+  return hasBalanceAnchor(debt) ? { ...debt, ...normalizeBalanceAnchor(debt) } : debt;
 }
 
 /** Marca el saldo actual como confirmado hoy, con las identidades ya vistas. */
-export function stampBalanceAnchor(debt, model, today = hoyIso()) {
+export function stampBalanceAnchor(debt, model, today = hoyIso(), interestStart = today) {
   if (!debt || !fechaOk(today)) return debt;
   debt.balanceConfirmedAt = today;
   debt.balanceConfirmedTxnId = maxId(model?.txns);
   debt.balanceConfirmedPayId = maxId(model?.manualPayments);
   debt.balanceConfirmedTxnKeys = anchorKeys(model?.txns, debt.name, "txn", today);
   debt.balanceConfirmedPayKeys = anchorKeys(model?.manualPayments, debt.name, "pay", today);
+  debt.balanceAnchorEvidence = { balanceCents: exactTransferCents(debt.currentBalance), interestStart };
+  Object.assign(debt, normalizeBalanceAnchor(debt));
   return debt;
 }
 
 export function leerAncla(debt) {
   const normalized = normalizeBalanceAnchor(debt);
+  const txnKeys = normalized.balanceConfirmedTxnKeys ? new Set(normalized.balanceConfirmedTxnKeys) : null;
+  const payKeys = normalized.balanceConfirmedPayKeys ? new Set(normalized.balanceConfirmedPayKeys) : null;
   return {
     date: normalized.balanceConfirmedAt,
+    interestStart: normalized.balanceAnchorEvidence?.interestStart ?? null,
+    uncertain: normalized.balanceAnchorEvidence?.unconfirmed === true,
     txnId: normalized.balanceConfirmedTxnId ?? 0,
     payId: normalized.balanceConfirmedPayId ?? 0,
-    txnKeys: normalized.balanceConfirmedTxnKeys ? new Set(normalized.balanceConfirmedTxnKeys) : null,
-    payKeys: normalized.balanceConfirmedPayKeys ? new Set(normalized.balanceConfirmedPayKeys) : null,
+    txnKeys, payKeys,
+    txnObservedIds: observedLegacyIds(txnKeys),
+    payObservedIds: observedLegacyIds(payKeys),
   };
 }

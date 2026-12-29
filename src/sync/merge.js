@@ -1,4 +1,5 @@
 import { mergeReservation } from "../../server/planReservations.js";
+import { DEBT_ANCHOR_FIELDS, hasBalanceAnchor, sanitizeBalanceAnchor } from "../debtBalanceAnchor.js";
 import { bankSyncReview } from "./bankSyncReview.js";
 import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
@@ -108,7 +109,6 @@ function mergeObject(base, local, remote, ctx = null) {
 // A reference date and the observed-payment identities describe one balance
 // snapshot. Field-wise merging can pair a changed balance with another
 // device's confirmation date and certify a fictitious snapshot.
-const DEBT_ANCHOR_FIELDS = ["balanceConfirmedAt", "balanceConfirmedTxnId", "balanceConfirmedPayId", "balanceConfirmedTxnKeys", "balanceConfirmedPayKeys"];
 const debtAnchor = row => DEBT_ANCHOR_FIELDS.map(key => row?.[key]);
 const debtSnapshot = row => [row?.currentBalance, ...debtAnchor(row)];
 function mergeDebtSnapshot(base, local, remote, ctx) {
@@ -135,7 +135,10 @@ function mergeDebtSnapshot(base, local, remote, ctx) {
       merged[key] = null;
     }
   }
-  return merged;
+  if ((!source || stale || merged.currentBalance !== source.currentBalance) && [base,local,remote].some(hasBalanceAnchor)) {
+    merged.balanceAnchorEvidence = {unconfirmed:true};
+  }
+  return sanitizeBalanceAnchor(merged);
 }
 
 function byId(list) {
@@ -212,7 +215,11 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
 export function mergeModels(base, local, remote, choques = null) {
   const [b, l, r] = [base, local, remote].map(sinPatrimonioMensual);
   const unido = unirHogares(b, l, r, choques);
-  return unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
+  const merged = unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
+  // Fast paths may bypass mergeDebtSnapshot for a one-sided edit. A bound
+  // amount must still match the resulting debt, including old-client rows.
+  return Array.isArray(merged.debts) && merged.debts.some(hasBalanceAnchor)
+    ? {...merged,debts:merged.debts.map(sanitizeBalanceAnchor)} : merged;
 }
 
 /** Preserve dependent references whenever a record's numeric ID changes. */
