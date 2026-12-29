@@ -1,0 +1,64 @@
+/* Panorama: white cards on the existing topographic shell, not a theme
+   replacement. Status semantics remain separate from presentation. */
+.resumen-hub.panorama-preview {
+  --pano-surface:#fff;
+  --pano-ink:#203127;
+  --pano-muted:#526359;
+  --pano-forest:#173f33;
+  --pano-blue:#1d3855;
+  --pano-purple:#523471;
+  --pano-lavender:#f3eef9;
+  --pano-border:#d6e2d6;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel:not(.is-configuring) {
+  background:var(--pano-surface); border:1px solid var(--pano-border); border-radius:14px; color:var(--pano-ink);
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview :is(.room-board,.signal-board,.next-actions) {
+  background:var(--pano-surface); color:var(--pano-ink);
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip {
+  background:transparent; gap:10px; border:0; padding:0;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip .ops-cell[data-pano-kpi] {
+  background:var(--pano-surface); color:var(--pano-ink); border:1px solid var(--pano-border); border-radius:12px;
+  padding:12px; min-width:0; box-shadow:none;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip .ops-cell[data-pano-kpi] :is(.ops-label,.ops-meta) {
+  color:var(--pano-muted); white-space:normal; overflow-wrap:anywhere; text-overflow:clip;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip .ops-cell[data-pano-kpi] .ops-value {
+  color:var(--pano-ink); font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip .ops-cell[data-pano-kpi].ops-good .ops-value {
+  color:var(--pano-forest);
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip .ops-cell[data-pano-kpi].ops-warn .ops-value,
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip .ops-cell[data-pano-kpi].ops-caution :is(.ops-value,.ops-meta) {
+  color:var(--pano-purple);
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip .ops-cell[data-pano-kpi="flow"].ops-warn :is(.ops-value,.ops-meta) {
+  color:var(--pano-blue);
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip .ops-cell[data-pano-kpi="flow"].ops-warn {
+  border-color:#c7d9e9;
+}
+.resumen-hub.panorama-preview .pano-status-icon::before { content:"!"; }
+.resumen-hub.panorama-preview .pano-status-icon {
+  display:inline-flex; justify-content:center; align-items:center; font-size:.8em; line-height:1;
+  border:1px solid currentColor; border-radius:50%; width:1.3em; height:1.3em; margin-inline-start:4px; flex:none; color:var(--pano-purple); font-weight:800;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel :is(.traffic-warning,.traffic-warn,.traffic-danger,.traffic-bad) {
+  color:var(--pano-purple); background:var(--pano-lavender); border:1px solid #dacee8; padding:4px 9px; border-radius:999px; white-space:normal;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel .traffic-ok {
+  color:var(--pano-forest); background:#eaf3e9; border:1px solid #d2e1d2;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel :is(h2,.signal-status,.room-status,.next-action-text) {
+  color:var(--pano-ink); overflow-wrap:anywhere;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel :is(.room-links a,.signal-link,.next-action-link) {
+  color:var(--pano-forest); background:#eff5ed; padding:8px 10px; border-radius:8px; min-height:44px; display:inline-flex; align-items:center; white-space:normal; overflow-wrap:anywhere;
+}
+.resumen-hub.panorama-preview .pw-panel a:focus-visible { outline:2px solid var(--pano-forest); outline-offset:2px; }
+/* El margen conocido sigue en verde aunque el ritmo exija atención. */
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip .ops-cell[data-pano-kpi="plan"][data-pano-positive="true"] .ops-value { color:var(--pano-forest); }

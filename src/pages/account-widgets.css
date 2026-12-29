@@ -203,3 +203,22 @@
   /* At enlarged text sizes there may be room for only a single card. */
   .cuentas-tower .aw-kpis { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Cuentas: las acciones conservan su altura aunque Widgets esté abierto.
+   La zona empieza con una transición discreta bajo el resumen de Patrimonio. */
+.simple .s-legacy:has(.cuentas-tower) { background:linear-gradient(180deg,#edf4ec 0,#fff 124px); }
+.simple .s-legacy .cuentas-tower > .tower-head {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 18px;
+  padding:8px 0 14px; border-bottom:1px solid #d2e1d2;
+}
+.simple .s-legacy .cuentas-tower > .tower-head h1 { color:#173f33; font-size:clamp(1.35rem,3vw,1.65rem); }
+.simple .s-legacy .cuentas-tower > .tower-head .tower-brief { color:#46584c; flex:1 1 16rem; }
+.cuentas-tower .aw-action-area { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:8px; margin-bottom:12px; min-width:0; }
+.cuentas-tower .aw-action-area .aw-quick-links { align-items:flex-start; margin:0; }
+.cuentas-tower .aw-action-area .aw-quick-links :is(button,.aw-bank-link) { flex:0 1 auto; align-items:center; min-height:44px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.cuentas-tower .aw-action-area .account-widget-controls { justify-self:start; }
+@media (max-width:520px) {
+  .cuentas-tower .aw-action-area { display:grid; grid-template-columns:minmax(0,1fr); }
+  .cuentas-tower .aw-action-area .aw-quick-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .cuentas-tower .aw-action-area .aw-quick-links :is(button,.aw-bank-link) { justify-content:center; text-align:center; min-width:0; }
+}

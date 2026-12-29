@@ -160,7 +160,7 @@ export default function Simulador({ state, save }) {
           <div className="ops-value ops-value-sm">{sim.startLabel}</div>
           <div className="ops-meta">Pagas {money(sim.budget)} al mes</div>
         </article>
-        <article className={`ops-cell ${!hasProjection?"":sim.months!=null&&!provisional?"ops-good":"ops-warn"}`}>
+        <article data-sim-metric="plazo" className={`ops-cell ${!hasProjection?"":sim.months!=null&&!provisional?"ops-good":"ops-warn"}`}>
           <div className="ops-label">Plazo proyectado</div>
           <div className="ops-value ops-value-sm">{/^\d+$/.test(String(sim.monthsLabel)) ? cuenta(Number(sim.monthsLabel), "mes", "meses") : sim.monthsLabel}</div>
           <div className="ops-meta">{!hasProjection?"Sin saldos positivos para proyectar":provisional?"Provisional · revisa los datos":sim.freeLabel!=="—"?`Para ${sim.freeLabel} · estimación`:"No termina dentro de 30 años"}</div>
@@ -182,7 +182,7 @@ export default function Simulador({ state, save }) {
           <div className="ops-value">{sim.monthsSaved == null ? "—" : money(sim.savings)}</div>
           <div className="ops-meta">{sim.monthsSaved == null ? "Se compara cuando todas las deudas tengan pago mínimo" : `Terminas ${cuenta(sim.monthsSaved, "mes", "meses")} antes`}</div>
         </article>
-        <article className={`ops-cell ${unknownBalance.length ? "ops-warn" : ""}`}>
+        <article data-sim-metric="deudas" className={`ops-cell ${unknownBalance.length ? "ops-warn" : ""}`}>
           <div className="ops-label">Deudas incluidas</div>
           <div className="ops-value">{sim.count}</div>
           <div className="ops-meta">{unknownBalance.length ? cuenta(unknownBalance.length,"saldo desconocido","saldos desconocidos") : closed.length?cuenta(closed.length,"deuda en cero excluida","deudas en cero excluidas"):hasProjection?"Saldos positivos registrados":"Sin registros"}</div>

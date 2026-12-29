@@ -199,7 +199,20 @@ check("kpi plan pasado en rojo", [plan.level, kpis.find((k) => k.id === "plan").
 const conRitmo = (budgetSpent) => panoramaKpis({ ...state, budgetTotal: 2000, budgetSpent }).find((k) => k.id === "plan");
 check("kpi plan adelantado no es rojo", conRitmo(1800).level, "caution");
 check("kpi plan adelantado dice por qué", /^Queda, pero vas rápido: 90% gastado, \d+% del mes$/.test(conRitmo(1800).meta), true);
+check("plan adelanto conserva margen conocido positivo",conRitmo(1800).positiveRemaining,true);
+check("plan en cero confirmado",conRitmo(2000).value,"$0");
+check("plan exacto al centavo",conRitmo(1999.99).value,"$0.01");
 check("kpi plan en ritmo no avisa", [conRitmo(200).level, conRitmo(200).meta], ["ok", "Queda en plan"]);
+
+const flujoExacto=fixture();
+flujoExacto.txns=[{id:1,name:"Ingreso QA",section:"ingreso",amount:0.01,date:"2026-12-08",monthId:1,week:2,accountId:1,sortOrder:1}];
+const verFlujo=()=>panoramaKpis(compute(flujoExacto,today)).find(k=>k.id==="flow");
+check("flujo centavo no es desconocido",verFlujo().value,"$0.01");
+flujoExacto.txns[0].amount=0;
+check("flujo cero anotado",verFlujo().value,"$0");
+flujoExacto.txns[0].amount=null;
+check("flujo importe desconocido",verFlujo().value,"—");
+check("flujo incompleto no implica equilibrio",verFlujo().level,"caution");
 
 const signals = panoramaSignals(state);
 check("signals sparse", signals.length <= 4, true);

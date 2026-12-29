@@ -124,13 +124,15 @@ export default function Cuentas({ state, save }) {
         <p className="sub tower-brief">Banco, efectivo y tarjetas: saldos registrados y calidad de tus cuentas</p>
       </header>
       <WorkflowBar />
+      <div className="aw-action-area">
       <nav className="aw-quick-links" aria-label="Acciones rápidas de Cuentas">
         <button type="button" className="ghost" onClick={()=>jumpTo("accounts")}>Ir a nueva cuenta</button>
         <button type="button" className="ghost" onClick={()=>jumpTo("transfer")}>Ir a transferencia</button>
         <a className="button ghost aw-bank-link" href="#/mapa-bancario">Mapa bancario →</a>
         {widgetPrefs.visibleCount>0?<button type="button" className="ghost" onClick={()=>jumpTo(["cash-today","distribution","activity-week","account-quality","account-activity-details"].find(widgetPrefs.enabled))}>Ver widgets</button>:null}
-        <AccountWidgetControls prefs={widgetPrefs} />
       </nav>
+      <AccountWidgetControls prefs={widgetPrefs} />
+      </div>
 
       <PanelWorkspace page="cuentas" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales de cuentas" minSpan={4}>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { money } from "./simpleModel.js";
 import { diagramaFlujo, flujoDelMes, historialFlujo, mesesConFlujo } from "./flujoDinero.js";
 import { hrefOf } from "./routes.js";
@@ -31,7 +31,12 @@ function banda({ lado, desde, alto, centro, grosorCentro }) {
 
 const corto = (texto, max = 16) => (texto.length > max ? `${texto.slice(0, max - 1)}…` : texto);
 
-function Diagrama({ flujo }) {
+function resultadoLabel(flujo) {
+  if (flujo.incompleto) return "Resultado por confirmar";
+  return flujo.queda<0?"Faltante":flujo.queda>0?"Sobrante":"En equilibrio";
+}
+
+function Diagrama({ flujo, destaque }) {
   const d = useMemo(() => diagramaFlujo(flujo), [flujo]);
   if (!d) return null;
   const yIzq = etiquetas(d.izquierda);
@@ -42,16 +47,20 @@ function Diagrama({ flujo }) {
     ...flujo.entradas.map((e) => `${e.nombre} ${pesos(e.centavos)}`),
     `Salió ${pesos(flujo.salio)}`,
     ...flujo.grupos.map((g) => `${g.label} ${pesos(g.centavos)}`),
-    flujo.queda >= 0 ? `Sobrante ${pesos(flujo.queda)}` : `Faltante ${pesos(-flujo.queda)}`,
+    `${resultadoLabel(flujo)} ${pesos(flujo.queda)}`,
   ].join(", ");
+  // El ingreso y los grupos de salida siguen visibles. Solo se atenúan
+  // las bandas no elegidas: nunca se esconden importes ni etiquetas.
+  const activo=tipo=>!destaque||destaque==="entrada"&&tipo==="ingreso"||destaque==="salida"&&["fijo","variable","ahorro","deuda"].includes(tipo);
+  const estado=tipo=>destaque?(activo(tipo)?" is-highlighted":" is-dimmed"):"";
   return (
     <svg className="s-flujo-svg" viewBox={`0 -16 360 ${alto}`} role="img" aria-label={resumen}>
-      {d.bandas.map((b) => <path key={`${b.lado}-${b.id}`} className={`s-flujo-banda is-${b.tipo}`} d={banda(b)} />)}
+      {d.bandas.map((b) => <path key={`${b.lado}-${b.id}`} className={`s-flujo-banda is-${b.tipo}${estado(b.tipo)}`} d={banda(b)} />)}
       {d.izquierda.map((n, i) => (
-        <g key={n.id} className={`s-flujo-nodo is-${n.tipo}`}>
+        <g key={n.id} className={`s-flujo-nodo is-${n.tipo}${estado(n.tipo)}`}>
           <rect x={X.izq} y={n.y} width={X.barra} height={n.h} rx="2" />
           <text x={X.izq - 6} y={yIzq[i] - 3} textAnchor="end" className="s-flujo-nombre">{corto(n.nombre, 13)}</text>
-          <text x={X.izq - 6} y={yIzq[i] + 17} textAnchor="end" className="s-flujo-cifra">{pesos(n.centavos)}</text>
+          <text x={X.izq - 6} y={yIzq[i] + 17} textAnchor="end" className="s-flujo-cifra">{pesos(n.tipo==="falto"?-n.centavos:n.centavos)}</text>
         </g>
       ))}
       <g className="s-flujo-nodo is-entro">
@@ -59,31 +68,46 @@ function Diagrama({ flujo }) {
         <text x={X.centro + X.barra / 2} y={-5} textAnchor="middle" className="s-flujo-nombre is-centro">Entró {pesos(flujo.ingreso)}</text>
       </g>
       {d.derecha.map((n, i) => (
-        <g key={n.id} className={`s-flujo-nodo is-${n.tipo}`}>
+        <g key={n.id} className={`s-flujo-nodo is-${n.tipo}${estado(n.tipo)}`}>
           <rect x={X.der} y={n.y} width={X.barra} height={n.h} rx="2" />
           <text x={X.der + X.barra + 6} y={yDer[i] - 3} className="s-flujo-nombre">{corto(n.nombre, 13)}</text>
-          <text x={X.der + X.barra + 6} y={yDer[i] + 17} className="s-flujo-cifra">{pesos(n.centavos)}</text>
+          <text x={X.der + X.barra + 6} y={yDer[i] + 17} className="s-flujo-cifra">{pesos(n.tipo==="falto"?-n.centavos:n.centavos)}</text>
         </g>
       ))}
     </svg>
   );
 }
 
+function DetalleCategoria({ flujo, grupo, categoria }) {
+  const id=useId();
+  const control=useRef(null);
+  const [abierto, setAbierto]=useState(false);
+  // Las agrupadas bajo "Otras" excluyen exactamente las categorías que
+  // ya tienen fila propia. Una categoría real que se llama Otras no se pierde.
+  const filas=flujo.movimientos.filter(m=>m.section===grupo.id&&(categoria.junta?grupo.agrupadas.includes(m.nombre):m.nombre===categoria.nombre));
+  return <li className="s-flujo-cat">
+    <button type="button" className="s-flujo-cat-toggle" ref={control} aria-expanded={abierto} aria-controls={id} onClick={()=>setAbierto(v=>!v)}>
+      <span className="s-list-main">{categoria.nombre}{categoria.junta?<small>{categoria.junta} categorías</small>:null}</span>
+      <span className="s-flujo-cat-amount">{pesos(categoria.centavos)}<span aria-hidden="true" className="s-flujo-chevron">{abierto?"−":"+"}</span></span>
+    </button>
+    <div id={id} hidden={!abierto} className="s-flujo-cat-detalle">
+      <p className="s-muted">{filas.length} {filas.length===1?"movimiento":"movimientos"} registrados</p>
+      <ul>{filas.map((m,i)=><li key={i}><div><strong>{m.nombre}</strong><small>{m.fecha?m.fecha.split("-").reverse().join("/"):"Fecha por confirmar"}{m.provisional?" · Por revisar":""}</small></div><span>{m.centavos===null?"Importe por confirmar":pesos(m.centavos)}</span></li>)}</ul>
+      <button type="button" className="s-ghost" onClick={()=>{setAbierto(false);control.current?.focus();}}>Volver al grupo</button>
+    </div>
+  </li>;
+}
+
 function Desglose({ flujo }) {
   if (!flujo.grupos.length) return null;
   return (
     <section className="s-card s-flujo-desglose" aria-label="A dónde se fue">
-      <header className="s-card-head"><h2>A dónde se fue</h2><span className="s-muted">{pesos(flujo.salio)}</span></header>
+      <header className="s-card-head"><h2>A dónde se fue</h2><span className="s-muted">{pesos(flujo.salio)}{flujo.incompleto?" registrados":""}</span></header>
       {flujo.grupos.map((g) => (
         <div key={g.id} className={`s-flujo-grupo is-${g.id}`}>
-          <h3><span className="s-flujo-punto" aria-hidden="true" />{g.label}<span className="s-flujo-pct">{flujo.ingreso > 0 ? `${Math.round((g.centavos / flujo.ingreso) * 100)}% de lo que entró` : ""}</span><strong>{pesos(g.centavos)}</strong></h3>
+          <h3><span className="s-flujo-punto" aria-hidden="true" />{g.label}<span className="s-flujo-pct">{flujo.ingreso > 0&&!flujo.incompleto ? `${Math.round((g.centavos / flujo.ingreso) * 100)}% de lo que entró` : ""}</span><strong>{pesos(g.centavos)}</strong></h3>
           <ul className="s-list s-flujo-cats">
-            {g.categorias.map((c) => (
-              <li key={c.nombre}>
-                <span className="s-list-main">{c.nombre}{c.junta ? <small>{c.junta} categorías</small> : null}</span>
-                <span>{pesos(c.centavos)}</span>
-              </li>
-            ))}
+            {g.categorias.map((c,i)=><DetalleCategoria key={`${c.nombre}-${i}`} flujo={flujo} grupo={g} categoria={c}/>)}
           </ul>
         </div>
       ))}
@@ -100,7 +124,7 @@ function Historial({ filas }) {
       <div className="s-flujo-tabla-wrap">
         <table className="s-flujo-tabla">
           <thead>
-            <tr><th scope="col">Mes</th><th scope="col">Entró</th><th scope="col">Gastos</th><th scope="col">Ahorro</th><th scope="col">Sobrante</th></tr>
+            <tr><th scope="col">Mes</th><th scope="col">Entró</th><th scope="col">Gastos</th><th scope="col">Ahorro</th><th scope="col">Resultado</th></tr>
           </thead>
           <tbody>
             {filas.map((f) => (
@@ -110,7 +134,7 @@ function Historial({ filas }) {
                   <td>{pesos(f.ingreso)}</td>
                   <td>{pesos(f.gastos)}</td>
                   <td>{pesos(f.ahorro)}{f.tasaAhorro != null ? <small>{f.tasaAhorro}%</small> : null}</td>
-                  <td className={f.queda < 0 ? "is-neg" : ""}>{pesos(f.queda)}</td>
+                  <td className={f.queda < 0 ? "is-neg" : ""}>{pesos(f.queda)}{f.incompleto?<small>Por confirmar</small>:null}</td>
                 </>}
               </tr>
             ))}
@@ -124,8 +148,19 @@ function Historial({ filas }) {
 
 export default function FlujoDinero({ state }) {
   const meses = useMemo(() => mesesConFlujo(state), [state]);
-  const activo = state?.activeMonth ? { year: state.activeMonth.year, month: state.activeMonth.month } : meses[0] || null;
+  const activo = useMemo(()=>state?.activeMonth ? { year: state.activeMonth.year, month: state.activeMonth.month } : meses[0] || null,[state,meses]);
   const [elegido, setElegido] = useState(null);
+  const [seleccion, setSeleccion]=useState(null);
+  const [enfasis, setEnfasis]=useState(null);
+  const cambioMes=mes=>{setElegido(mes);setSeleccion(null);setEnfasis(null);};
+  const destaca=tipo=>({
+    "aria-pressed":seleccion===tipo,
+    onFocus:()=>setEnfasis(tipo),
+    onBlur:()=>setEnfasis(null),
+    onPointerEnter:e=>{if(e.pointerType==="mouse")setEnfasis(tipo);},
+    onPointerLeave:()=>setEnfasis(null),
+    onClick:()=>{setSeleccion(v=>v===tipo?null:tipo);setEnfasis(null);},
+  });
   const mes = elegido || activo;
   const flujo = useMemo(() => (mes ? flujoDelMes(state, mes) : null), [state, mes]);
   const filas = useMemo(() => (mes ? historialFlujo(state, mes) : []), [state, mes]);
@@ -141,9 +176,9 @@ export default function FlujoDinero({ state }) {
         <header className="s-card-head">
           <h2>Flujo del mes</h2>
           <div className="s-flujo-nav">
-            <button type="button" className="s-ghost" disabled={!anterior} onClick={() => setElegido(anterior)} aria-label="Mes anterior">‹</button>
+            <button type="button" className="s-ghost" disabled={!anterior} onClick={() => cambioMes(anterior)} aria-label="Mes anterior">‹</button>
             <span className="s-flujo-etiqueta">{flujo.etiqueta}</span>
-            <button type="button" className="s-ghost" disabled={!siguiente} onClick={() => setElegido(siguiente)} aria-label="Mes siguiente">›</button>
+            <button type="button" className="s-ghost" disabled={!siguiente} onClick={() => cambioMes(siguiente)} aria-label="Mes siguiente">›</button>
           </div>
         </header>
         {flujo.vacio ? (
@@ -155,15 +190,23 @@ export default function FlujoDinero({ state }) {
         ) : (
           <>
             <dl className="s-flujo-totales">
-              <div><dt>Entró</dt><dd>{pesos(flujo.ingreso)}</dd></div>
-              <div><dt>Salió</dt><dd>{pesos(flujo.salio)}</dd></div>
-              <div className={flujo.queda < 0 ? "is-neg" : "is-pos"}><dt>Sobrante</dt><dd>{pesos(flujo.queda)}</dd></div>
+              <div className={`s-flujo-resultado ${flujo.incompleto?"is-provisional":flujo.queda<0?"is-neg":"is-pos"}`}>
+                <dt>{resultadoLabel(flujo)}</dt><dd>{pesos(flujo.queda)}</dd>
+                <span>{flujo.incompleto?"Importe registrado, no confirmado":"Entradas menos salidas del mes"}</span>
+              </div>
+              <div className="s-flujo-resumen"><dt>Entró<button type="button" aria-label="Entró" {...destaca("entrada")} /></dt><dd>{pesos(flujo.ingreso)}</dd></div>
+              <div className="s-flujo-resumen"><dt>Salió<button type="button" aria-label="Salió" {...destaca("salida")} /></dt><dd>{pesos(flujo.salio)}</dd></div>
             </dl>
-            <Diagrama flujo={flujo} />
+            {flujo.incompleto?<p className="s-flujo-aviso" role="status">Hay movimientos con fecha, importe o identidad por confirmar. Los datos registrados no certifican el resultado del mes.</p>:null}
+            {flujo.graficoDisponible?<Diagrama flujo={flujo} destaque={enfasis||seleccion}/>:<p className="s-hint">{flujo.queda===0&&!flujo.incompleto?"No hay importes positivos para construir el diagrama.":"El gráfico necesita importes positivos y una composición consistente."}</p>}
           </>
         )}
       </section>
-      {flujo.vacio ? null : <Desglose flujo={flujo} />}
+      {flujo.vacio ? null : <Desglose key={`${flujo.year}-${flujo.month}`} flujo={flujo} />}
+      {flujo.incompleto?<section className="s-card" aria-label="Movimientos por confirmar">
+        <header className="s-card-head"><h2>Movimientos por confirmar</h2></header>
+        <ul className="s-list s-flujo-pendientes">{flujo.movimientos.filter(m=>m.provisional).map((m,i)=><li key={i}><span className="s-list-main">{m.nombre}<small>{m.fecha?m.fecha.split("-").reverse().join("/"):"Fecha por confirmar"}</small></span><span>{m.centavos===null?"Importe por confirmar":pesos(m.centavos)}</span></li>)}</ul>
+      </section>:null}
       <Historial filas={filas} />
     </div>
   );

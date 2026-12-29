@@ -6,13 +6,14 @@ import { Review } from "../Review";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
 import DashboardWorkspace from "../DashboardWorkspace";
-import { cuenta, moneyWhole } from "../format";
+import { cuenta, money, moneyWhole } from "../format";
 import {
   opsTone,
   panoramaKpis,
   panoramaSignals,
   signalTone,
 } from "../panoramaSignals";
+import "./panorama-preview.css";
 
 function alertCount(alerts, titlePart) {
   const match = (alerts || []).find((alert) => alert.title.includes(titlePart));
@@ -25,7 +26,7 @@ function roomTone(level) {
   return "traffic-ok";
 }
 
-function buildRooms(state) {
+function buildRooms(state, flowKpi) {
   const dash = state.dashboard;
   const debts = state.debts || {};
   const upcoming = state.upcoming || {};
@@ -34,15 +35,15 @@ function buildRooms(state) {
 
   const noIncome = alertCount(state.alerts, "sin ingresos");
   const overIncome = alertCount(state.alerts, "por encima del ingreso");
-  const flujoWarn = dash.flow < 0 || overIncome > 0;
-  const flujoCaution = !flujoWarn && (noIncome > 0 || dash.flow === 0);
+  const flujoWarn = !flowKpi?.provisional && (dash.flow < 0 || overIncome > 0);
+  const flujoCaution = flowKpi?.provisional || !flujoWarn && (noIncome > 0 || dash.flow === 0);
   const spent = Number(dash.fixed || 0) + Number(dash.variable || 0) + Number(dash.debtPaid || 0) + Number(dash.savings || 0);
-  const flujoStatus = noIncome > 0
-    ? (spent > 0 ? `Sin ingresos anotados · salieron ${moneyWhole(spent)}` : "Sin movimientos anotados este mes")
+  const flujoStatus = flowKpi?.provisional ? "Resultado registrado por confirmar · revisa Movimientos" : flowKpi?.meta==="Sin movimientos registrados"?"Sin movimientos anotados este mes":noIncome > 0
+    ? (spent > 0 ? `Sin ingresos anotados · salieron ${money(spent)}` : "Sin movimientos anotados este mes")
     : dash.flow > 0
-      ? `Sobran ${moneyWhole(dash.flow)} este mes`
+      ? `Sobran ${money(dash.flow)} este mes`
       : dash.flow < 0
-        ? `Faltan ${moneyWhole(-dash.flow)} este mes`
+        ? `Faltan ${money(-dash.flow)} este mes`
         : "Entra lo mismo que sale";
 
   const incomplete = debts.incomplete || 0;
@@ -198,8 +199,8 @@ const SIGNAL_HREF_LABEL = {
 export default function Resumen({ state, save }) {
   const {powerhouse}=useMaster();
   const label = state.activeMonth?.label || "sin mes";
-  const rooms = buildRooms(state);
   const kpis = panoramaKpis(state);
+  const rooms = buildRooms(state,kpis.find(kpi=>kpi.id==="flow"));
   const signals = panoramaSignals(state);
   const nextActions = buildNextActions(state);
   const accounts = state.accounts?.rows || [];
@@ -227,7 +228,7 @@ export default function Resumen({ state, save }) {
       </div>);
 
   return (
-    <main className="tower resumen-tower resumen-hub">
+    <main className="tower resumen-tower resumen-hub panorama-preview">
       <header className="tower-head">
         <div>
           <h1>Panorama</h1>
@@ -260,8 +261,8 @@ export default function Resumen({ state, save }) {
       <DashboardWorkspace modules={{
         kpis: (<section className="ops-strip ops-strip-compact" aria-label="Indicadores del hub">
         {kpis.map((kpi) => (
-          <article key={kpi.id} className={`ops-cell ${opsTone(kpi.level)}`}>
-            <div className="ops-label">{kpi.label}</div>
+          <article key={kpi.id} data-pano-kpi={kpi.id} data-pano-positive={kpi.positiveRemaining?"true":undefined} className={`ops-cell ${opsTone(kpi.level)}`}>
+            <div className="ops-label">{kpi.label}{kpi.level==="caution"?<span className="pano-status-icon" aria-hidden="true"/>:null}</div>
             <div className={`ops-value${kpi.valueSm ? " ops-value-sm" : ""}`}>{kpi.value}</div>
             <div className="ops-meta">{kpi.meta}</div>
           </article>
@@ -272,7 +273,7 @@ export default function Resumen({ state, save }) {
         {rooms.map((room) => (
           <article key={room.id} className="room-row">
             <div className="room-main">
-              <span className={`traffic-chip ${roomTone(room.level)}`}>{room.label}</span>
+              <span className={`traffic-chip ${roomTone(room.level)}`}>{room.level!=="ok"?<span className="pano-status-icon" aria-hidden="true"/>:null}{room.label}</span>
               <span className="room-status">{room.status}</span>
             </div>
             <div className="room-links">
@@ -290,7 +291,7 @@ export default function Resumen({ state, save }) {
             {signals.map((signal) => (
               <li key={signal.id} className="signal-row">
                 <div className="signal-main">
-                  <span className={`traffic-chip ${signalTone(signal.level)}`}>{signal.label}</span>
+                  <span className={`traffic-chip ${signalTone(signal.level)}`}>{["warn","caution"].includes(signal.level)?<span className="pano-status-icon" aria-hidden="true"/>:null}{signal.label}</span>
                   <span className="signal-status">{signal.status}</span>
                 </div>
                 <a className="signal-link" href={signal.href}>

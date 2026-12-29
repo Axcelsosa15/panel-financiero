@@ -69,3 +69,51 @@
   .s-flujo-tabla th, .s-flujo-tabla td { padding: 8px 2px; }
   .s-flujo-tabla thead th { letter-spacing: 0.02em; }
 }
+
+/* Resultado primero, composición debajo. Las cifras no se mueven al
+   explorar el diagrama; toda interacción también está disponible con teclado. */
+.s-flujo .s-card-head { flex-wrap: wrap; }
+.s-flujo .s-card-head h2 { white-space: normal; }
+.s-flujo-nav { flex-wrap: wrap; }
+.s-flujo-etiqueta { min-width: 0; white-space: normal; }
+.s-flujo .s-flujo-totales {
+  grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin: 12px 0;
+}
+.s-flujo-totales .s-flujo-resultado {
+  grid-column: 1/-1; padding: 14px; border-radius: 14px;
+  background: #eaf3e9; color: #173f33; border: 1px solid #d2e1d2;
+}
+.s-flujo-totales .s-flujo-resultado.is-neg { background:#eef4fa; border-color:#d0deeb; color:#1d3855; }
+.s-flujo-totales .s-flujo-resultado.is-provisional { background:#f3eef9; border-color:#dacee8; color:#523471; }
+.s-flujo-totales .s-flujo-resultado :is(dt,dd,span){ color:inherit; }
+.s-flujo-totales .s-flujo-resultado dt{ font-size:.95rem; font-weight:700; }
+.s-flujo-totales .s-flujo-resultado dd{ font-size:clamp(1.6rem, 7vw, 2.35rem); }
+.s-flujo-totales .s-flujo-resultado span{ font-size:.82rem; }
+.s-flujo-totales .s-flujo-resumen{ position:relative; min-height: 66px; padding: 10px 12px; border:1px solid var(--s-line); border-radius:12px; transition:background-color 140ms ease,border-color 140ms ease; }
+.s-flujo-resumen dt > button { position:absolute; inset:0; width:100%; height:100%; border:0; border-radius:12px; background:none; padding:0; min-height:44px; cursor:pointer; }
+.s-flujo-resumen:has(button:focus-visible) { outline:2px solid var(--s-green); outline-offset:2px; }
+.s-flujo-resumen:has(button[aria-pressed="true"]), .s-flujo-resumen:focus-within { border-color:#446e56; background:#eef6ee; }
+@media (hover:hover) { .s-flujo-resumen:hover { border-color:#446e56; background:#eef6ee; } }
+.s-flujo-banda { transition: opacity 160ms ease; }
+.s-flujo-banda.is-highlighted { opacity:.85; }
+.s-flujo-banda.is-dimmed { opacity:.12; }
+.s-flujo-nodo.is-highlighted rect { stroke:var(--s-ink); stroke-width:1px; }
+.s-flujo-aviso { padding:10px; border-radius:10px; color:#523471; background:#f3eef9; border:1px solid #dacee8; font-size:.85rem; }
+.s-flujo .s-flujo-cats > .s-flujo-cat { display:block; min-width:0; padding:0; }
+.s-flujo-cat-toggle { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; text-align:start; padding:8px 4px; border:0; border-radius:8px; background:transparent; cursor:pointer; overflow-wrap:anywhere; }
+.s-flujo-cat-toggle:focus-visible { outline:2px solid var(--s-green); outline-offset:1px; }
+.s-flujo-cat-toggle[aria-expanded="true"]{ background:#eef6ee; }
+.s-flujo-cat-toggle .s-flujo-cat-amount { font-variant-numeric:tabular-nums; white-space:normal; text-align:right; }
+.s-flujo-chevron { margin-inline-start:8px; font-size:1.12em; color:var(--s-green-2); }
+.s-flujo-cat-detalle { padding:10px; border-inline-start:2px solid var(--s-green); background:#f5f8f4; margin:0 0 8px; border-radius:8px; min-width:0; }
+.s-flujo-cat-detalle[hidden] { display:none; }
+.s-flujo-cat-detalle ul { padding:0; margin:5px 0; list-style:none; }
+.s-flujo-cat-detalle li { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:4px 8px; min-width:0; padding:5px 0; border-bottom:1px solid var(--s-line); overflow-wrap:anywhere; }
+.s-flujo-cat-detalle li span { font-variant-numeric:tabular-nums; }
+.s-flujo-cat-detalle li small { display:block; }
+.s-flujo-cat-detalle > button { min-height:44px; }
+.s-flujo-grupo h3 { flex-wrap:wrap; }
+.s-flujo-grupo h3 strong { overflow-wrap:anywhere; }
+@media (prefers-reduced-motion:reduce) { .s-flujo-banda,.s-flujo-totales .s-flujo-resumen { transition:none; } }
+.s-flujo-pendientes > li { flex-wrap:wrap; align-items:baseline; gap:4px 8px; overflow-wrap:anywhere; }
+.s-flujo-pendientes > li > span:last-child { font-weight:650; font-variant-numeric:tabular-nums; }

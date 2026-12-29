@@ -2,7 +2,7 @@
  * Panorama hub KPIs + behavioral-finance signals.
  * Pure reads from compute() state — no store writes, no finance math changes.
  */
-import { moneyWhole, pct, cuenta } from "./format.js";
+import { money, moneyWhole, pct, cuenta } from "./format.js";
 import { actualMonth, payAmbiguous } from "./debtPaymentDisplay.js";
 import { liquidCashToday } from "./paycheck.js";
 import {simulationDataQuality} from "./simuladorScenarios.js";
@@ -10,6 +10,7 @@ import { budgetLineEvidence, budgetNameUncertain, planPorConfirmar, movimientosP
 import { validDate } from "./financialMap.js";
 import { isTransfer } from "../server/ledgerRules.js";
 import { AMOUNT_MAX } from "../server/fieldParsers.js";
+import { flujoDelMes } from "./simple/flujoDinero.js";
 
 function num(value) {
   const n = Number(value);
@@ -375,7 +376,11 @@ export function panoramaKpis(state) {
   const plan = budgetPace(state);
   const buffer = bufferHealth(state);
   const provisional=simulationDataQuality(state).provisional;
-  const moved = [dash.income, dash.expenses, dash.savings].some(n=>num(n)!==0);
+  const evidencia = state.activeMonth && Array.isArray(state.ledger) ? flujoDelMes(state) : null;
+  const flowProvisional=Boolean(evidencia?.incompleto);
+  const moved = [dash.income, dash.expenses, dash.savings].some(n=>num(n)!==0) || Boolean(evidencia&&!evidencia.vacio);
+  const flowAmountKnown=moved&&(!flowProvisional||evidencia.movimientos.some(m=>m.centavos!=null));
+  const planKnown=!plan.provisional&&num(state.budgetTotal)>0;
   // Si todavía queda dinero, ir adelantado al ritmo no sale en rojo y se
   // dice por qué; el rojo queda para cuando ya te pasaste.
   const planRapido = !plan.provisional && plan.left >= 0 && plan.spendShare > 0 && (plan.level === "warn" || plan.level === "caution");
@@ -384,14 +389,16 @@ export function panoramaKpis(state) {
     {
       id: "flow",
       label: "Flujo neto",
-      value: moved ? moneyWhole(dash.flow, true) : "—",
-      meta: !moved ? "Sin movimientos registrados" : num(dash.flow) > 0 ? "Sobra" : num(dash.flow) < 0 ? "Falta" : "Equilibrio",
-      level: !moved || num(dash.flow) === 0 ? "neutral" : num(dash.flow) > 0 ? "ok" : "warn",
+      value: flowAmountKnown ? money(dash.flow) : "—",
+      meta: flowProvisional?"Resultado registrado por confirmar":!moved ? "Sin movimientos registrados" : num(dash.flow) > 0 ? "Sobra" : num(dash.flow) < 0 ? "Falta" : "Equilibrio",
+      level: flowProvisional?"caution":!moved || num(dash.flow) === 0 ? "neutral" : num(dash.flow) > 0 ? "ok" : "warn",
+      provisional:flowProvisional,
     },
     {
       id: "plan",
       label: "Vs plan",
-      value: plan.value,
+      value: planKnown?money(plan.left):!plan.provisional&&num(state.budgetSpent)>0?money(state.budgetSpent):plan.value,
+      positiveRemaining:planKnown&&plan.left>0,
       meta: planRapido
         ? `Queda, pero vas rápido: ${pct(plan.spendShare, 0)} gastado, ${pct(plan.timeShare, 0)} del mes`
         : plan.meta,
@@ -401,7 +408,7 @@ export function panoramaKpis(state) {
       id: "libre",
       label: provisional?"Plazo provisional":"Libre estimado",
       value: dash.freeLabel || "—",
-      meta: `Deuda registrada ${moneyWhole(dash.totalBalance)}`,
+      meta: `Deuda registrada ${money(dash.totalBalance)}`,
       level: provisional||!dash.freeLabel||dash.freeLabel==="—"?"caution":"ok",
       valueSm: true,
     },
