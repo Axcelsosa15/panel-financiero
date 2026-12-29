@@ -12,10 +12,10 @@ fixture.budgetLines=[...(fixture.budgetLines||[]),{id:9001,name:"Renta QA",group
 const out=process.env.EVIDENCE_DIR;
 if(out)await mkdir(out,{recursive:true});
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
-try{for(const [daily,width,height,glass=false] of [["actual",320,650],["v3",320,650],["v3",390,844],["v3",390,844,true],["v3",430,900],["v3",1280,900]]){
+try{for(const [daily,width,height,glass=false,wideClock=false] of [["actual",320,650],["v3",320,650],["v3",320,650,false,true],["v3",390,844],["v3",390,844,true],["v3",430,900],["v3",1280,900]]){
   const cx=await b.newContext({viewport:{width,height},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce",hasTouch:width<760});await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
   if(glass)await cx.route("**/*.css",async route=>{if(!route.request().url().startsWith(root))return route.abort();const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g,'"DejaVu Sans", $&')});});
-  const suffix=glass?"-glass":"";
+  const suffix=glass?"-glass":wideClock?"-wide-clock":"";
   const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(date);const errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.addInitScript(({fixture,key,daily,glass})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));if(glass)localStorage.setItem("panel-financiero-vidrio","on");window.qaWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return set.call(this,k,v);};},{fixture,key,daily,glass});
   await p.goto(root+"#/hoy");const tray=p.getByRole("region",{name:"Avisos de Hoy"});const trigger=tray.locator(".pf-hoy-notice-trigger"),island=p.locator(".pf-island-trigger");
@@ -42,7 +42,17 @@ try{for(const [daily,width,height,glass=false] of [["actual",320,650],["v3",320,
   for(const id of ids)await tray.locator(`[data-notice-id="${id}"]`).waitFor();
   const box=await island.boundingBox();assert.ok(box.height>=44);
   const badge=island.locator(".pf-island-badge");if(await badge.count())assert.ok(await badge.evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=11),"Readable notice count");
-  if(width<760){const header=await p.locator(".s-top").boundingBox();assert.ok(header.height<=64,JSON.stringify({width,glass,header}));
+  if(width<760){
+    // Reproduce the broader DejaVu system fallback that made the default
+    // 320px V3 header 78.21875px in the GitHub Chrome runner.
+    if(wideClock)await p.locator(".day-clock").evaluate(e=>e.style.fontFamily='"DejaVu Sans", sans-serif');
+    await p.evaluate(()=>document.fonts.ready);
+    const header=await p.locator(".s-top").boundingBox();assert.ok(header.height<=64,JSON.stringify({width,glass,wideClock,header}));
+    if(wideClock) {
+      const clock=p.locator(".day-clock");
+      assert.ok(await clock.evaluate(e=>{const time=e.querySelector(".day-clock-time");return time.getBoundingClientRect().height<=Math.ceil(parseFloat(getComputedStyle(time).lineHeight))+1&&e.scrollWidth<=e.clientWidth+1;}),"full clock stays within its column");
+      if(out)await p.locator(".s-top").screenshot({path:`${out}/header-wide-clock-320.png`});
+    }
     const bad=await p.locator(".s-top-inner").evaluate(e=>[...e.children].filter(n=>{const r=n.getBoundingClientRect();return r.width&&r.height&&n.scrollWidth>n.clientWidth+3}).map(n=>n.className));assert.deepEqual(bad,[]);
     }
   // Capsule shares state: restore first here, then verify inline changed too.
@@ -96,5 +106,5 @@ try{for(const [daily,width,height,glass=false] of [["actual",320,650],["v3",320,
   }
   await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   await island.click();await popup.waitFor();assert.ok(await popup.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+2;}));
-  await cx.close();console.log("PASS daily tray, shared capsule and preferences",daily,width);
+  await cx.close();console.log("PASS daily tray, shared capsule and preferences",daily,width,suffix);
 }}finally{await b.close();}

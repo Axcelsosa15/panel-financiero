@@ -157,3 +157,12 @@
 /* Schedule controls within each notification rule, with 44px touch targets. */
 .pf-device-hour{display:grid;gap:4px;min-width:0;font-size:.83rem;color:var(--s-muted)}
 .pf-device-hour select{max-width:100%;width:100%;min-height:44px;padding:8px 10px;font:inherit;border:1px solid var(--s-line);border-radius:8px;background:var(--s-card);color:var(--s-ink)}
+
+/* Android/Chromium can pick broader system digits than the iPhone. At
+   320px the non-glass header had only 92px of clock content and wrapped
+   12:00:00 PM onto two lines. Reclaim unused side/gap space, not font size
+   or click targets; keep the 200% container-query reflow intact. */
+@media(max-width:360px){
+ html:not([data-vidrio]) .simple.s-v3-layout.pf-master-design .s-top-inner{padding:5px 4px;gap:4px}
+ html:not([data-vidrio]) .simple.s-v3-layout.pf-master-design .s-top-inner>.day-clock.is-simple{padding-inline:0}
+}
