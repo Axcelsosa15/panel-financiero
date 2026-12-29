@@ -12,7 +12,7 @@ import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const root = "http://127.0.0.1:4173/panel-financiero/";
+const root = process.env.BASE_URL||"http://127.0.0.1:4173/panel-financiero/";
 const key = "panel-financiero-model-v1";
 const raw = initialData();
 const month = raw.months[0];
@@ -282,6 +282,52 @@ try {
     console.log("ok  Pendientes: reglas explícitas, omisión sin escribir y guardar exactamente una categoría",daily,width);
   }
   console.log("\nPASS Pendientes y Límites");
+
+  // The raw input must remain literal; one invalid field must not commit
+  // another valid edit in the same budget transaction.
+  for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]){
+    const {context,page,errores,dialogos,leer,cabe}=await open("#/plan/presupuesto",daily,width);
+    const budget=page.getByRole("region",{name:"Presupuesto por categoría",exact:true});
+    await budget.getByRole("button",{name:"Editar límites",exact:true}).click();
+    const monthly=budget.getByRole("textbox",{name:"Límite de Comida QA"});
+    const day=budget.getByRole("textbox",{name:"Tope de día de Comida QA",exact:true});
+    const week=budget.getByRole("textbox",{name:"Tope de semana de Salud QA",exact:true});
+    const save=budget.getByRole("button",{name:"Guardar límites",exact:true});
+    const before=await page.evaluate(k=>localStorage.getItem(k),key);
+    await monthly.fill("250.01");await day.fill("12,34");
+    for(const raw of ["-15","1e3","abc13","$15","1.234"]){
+      await week.fill(raw);assert.equal(await week.inputValue(),raw,"raw week cap must not be coerced");
+      await save.click();const alert=budget.getByRole("alert");await alert.waitFor();
+      assert.equal(await week.getAttribute("aria-invalid"),"true");
+      assert.equal(await week.getAttribute("aria-describedby"),await alert.getAttribute("id"));
+      assert.equal(await week.evaluate(el=>document.activeElement===el),true);
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.equal(await monthly.inputValue(),"250.01");assert.equal(await day.inputValue(),"12,34");
+    }
+    await week.fill("20.01");await day.fill("-9");assert.equal(await day.inputValue(),"-9");
+    await save.click();await budget.getByRole("alert").waitFor();
+    assert.equal(await day.getAttribute("aria-invalid"),"true");assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),before);
+    await day.fill("12,34");await monthly.fill("1e3");assert.equal(await monthly.inputValue(),"1e3");
+    await save.click();await budget.getByRole("alert").waitFor();
+    assert.equal(await monthly.getAttribute("aria-invalid"),"true");assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),before);
+    await monthly.fill("250.01");
+    await save.click();await budget.getByText("Guardaste 2 límites.",{exact:true}).waitFor();
+    const m=await leer();assert.equal(m.budgetLines.find(b=>b.id===801).monthlyAmount,250.01);
+    assert.equal(m.settings.topes.find(t=>t.categoria==="Comida QA").dia,12.34);
+    assert.equal(m.settings.topes.find(t=>t.categoria==="Salud QA").semana,20.01);
+    const category=budget.getByRole("combobox",{name:"Categoría para el presupuesto",exact:true});
+    await category.selectOption("variable:Transporte QA");
+    const add=budget.getByRole("textbox",{name:"Límite al mes",exact:true});
+    await add.fill("-50");assert.equal(await add.inputValue(),"-50");
+    const addBefore=await page.evaluate(k=>localStorage.getItem(k),key);
+    await budget.getByRole("button",{name:"Añadir",exact:true}).click();await budget.getByRole("alert").waitFor();
+    assert.equal(await add.getAttribute("aria-invalid"),"true");assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),addBefore);
+    await add.fill("123,45");await budget.getByRole("button",{name:"Añadir",exact:true}).click();
+    await budget.getByText("Transporte QA",{exact:true}).waitFor();
+    assert.equal((await leer()).budgetLines.find(b=>b.name==="Transporte QA").monthlyAmount,123.45);
+    await cabe("raw budget");assert.deepEqual(errores,[]);assert.deepEqual(dialogos,[]);await context.close();
+    console.log("PASS literal budget caps and no partial write",daily,width);
+  }
 } finally {
   await browser.close();
 }
