@@ -2,6 +2,7 @@ import { readReservation } from "./planReservations.js";
 import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { cleanDebtAccountLinks } from "./debtAccountLink.js";
+import { isTransfer } from "./ledgerRules.js";
 /**
  * Normalize / validate JSON that matches GET /api/export.json (loadModel shape).
  * Shared by Pages clientStore and Express POST /api/import.
@@ -13,6 +14,7 @@ import { optionalAmount, optionalTime, optionalNumber, optionalDay, optionalMont
 import { assertApr } from "./validation.js";
 import { validatePlan, normalizeInstallmentHistory } from "./installments.js";
 import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
+import { DRAFT_STATUSES, RECURRING_KINDS, RECURRING_CADENCES, normalizeDraft, normalizeRecurring } from "./recurring.js";
 import { normalizeReviewEvents } from "./reconciliationReviews.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
@@ -401,6 +403,51 @@ export function normalizeImportModel(raw) {
   })
     .filter((entry) => entry.date);
 
+  // Respaldos viejos no traen recurrentes ni plantillas: entran vacíos.
+  const recurring = asArray(data.recurring, "recurring").map((row, index) => {
+    const item = asObject(row, "recurrente");
+    // Check raw money/date before normalization can mask damaged values.
+    if(item.startDate!=null&&item.startDate!==""&&typeof item.startDate!=="string")fail("Recurrente: fecha no válida");
+    const amount=money(item.amount,"Recurrente"),startDate=realDate(item.startDate,"Recurrente");
+    const rule = normalizeRecurring(item, index);
+    if(!RECURRING_KINDS.has(item.kind)||!SECTIONS.has(item.section)||!rule.name||
+       (item.kind==="recurring"&&!RECURRING_CADENCES.has(item.cadence)))fail("Recurrente: tipo, frecuencia, sección o nombre no válidos");
+    if(!(amount>0)||(rule.kind==="recurring"&&!startDate))fail("Recurrente: monto o fecha de inicio no válidos");
+    const accountId = optionalId(item.accountId);
+    if (accountId != null && !accounts.some((a) => a.id === accountId)) fail("Cuenta de recurrente no válida");
+    return {
+      ...rule,
+      id: requireId(item.id, index + 1),
+      accountId,
+      amount,
+      startDate,
+    };
+  }).filter((rule) => rule.name);
+  const recurringIds = new Set(recurring.map((rule) => rule.id));
+  const monthIds = new Set(months.map((month) => month.id));
+  const recurringDrafts = asArray(data.recurringDrafts, "recurringDrafts").map((row, index) => {
+    const item = asObject(row, "borrador recurrente");
+    if(typeof item.date!=="string")fail("Borrador recurrente: fecha no válida");
+    const amount=money(item.amount,"Borrador recurrente"),date=realDate(item.date,"Borrador recurrente");
+    if(!(amount>0)||!date||!DRAFT_STATUSES.has(item.status)||!SECTIONS.has(item.section))fail("Borrador recurrente: monto, fecha, sección o estado no válidos");
+    const draft = normalizeDraft(item, index);
+    const accountId = optionalId(item.accountId);
+    const txnId=optionalId(item.txnId);
+    if((draft.status==="confirmed"&&(txnId==null||!txns.some(t=>t.id===txnId&&!isTransfer(t))))||
+       (draft.status!=="confirmed"&&txnId!=null))fail("Borrador recurrente: enlace al movimiento no válido");
+    if (accountId != null && !accounts.some((a) => a.id === accountId)) fail("Cuenta de borrador recurrente no válida");
+    if (!recurringIds.has(draft.recurringId)) fail("Borrador recurrente sin regla");
+    if (!monthIds.has(draft.monthId)) fail("Borrador recurrente sin mes");
+    return {
+      ...draft,
+      id: requireId(item.id, index + 1),
+      accountId,
+      amount,
+      date,
+      txnId,
+    };
+  });
+
   if (monthChoice !== "AUTO" && !months.some((month) => month.label === monthChoice && month.kind === "plan")) {
     fail("Ese mes no está en el plan");
   }
@@ -410,6 +457,7 @@ export function normalizeImportModel(raw) {
     [accounts, "cuentas"], [propEvals, "evaluaciones"], [investmentAccounts, "cuentas de inversión"],
     [investments, "inversiones"], [investmentGoals, "metas"], [savings, "ahorros"], [txns, "movimientos"],
     [manualPayments, "pagos sueltos"], [plans, "gastos planeados"], [journal, "cierres del día"],
+    [recurring, "recurrentes"], [recurringDrafts, "borradores recurrentes"],
   ]) assertUniqueIds(rows, label);
 
   // Historial de cambios de cuotas: antes se perdía al importar.
@@ -435,5 +483,7 @@ export function normalizeImportModel(raw) {
     manualPayments,
     plans,
     journal,
+    recurring,
+    recurringDrafts,
   };
 }

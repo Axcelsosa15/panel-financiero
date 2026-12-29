@@ -551,6 +551,12 @@ a.s-tag { min-height: 44px; }
   .s-quick-cats .s-chips:not(.is-todas), .s-quick .s-mood .s-chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -20px; padding-inline: 20px; scrollbar-width: none; }
   .s-quick-cats .s-chip, .s-quick .s-mood .s-chip { flex: none; }
 }
+/* Las sugerencias pueden ser muchas y largas, pero no deben desplazar el monto,
+   la primera categoría ni la emoción detrás del botón fijo. */
+@media (max-width: 760px) {
+  .s-quick-plantillas .s-chips { flex-wrap: nowrap; overflow-x: auto; }
+  .s-quick-plantillas .s-chip { flex: none; max-width: 100%; min-width: 44px; overflow-wrap: anywhere; }
+}
 @media (pointer: fine) and (min-width: 760px) {
   .s-keypad { display: none; }
 }
@@ -2750,3 +2756,11 @@ a.s-tag { min-height: 44px; }
 .s-control-ajustes select { min-height: 44px; border-radius: 10px; padding: 8px; font: inherit; }
 
 .s-veredicto summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
+
+.s-recurring-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.s-recurring-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.s-recurring-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-recurring-summary { min-height: 44px; align-content: center; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.s-recurring-row > div { min-width: 0; overflow-wrap: anywhere; }
+.s-recurring-actions .s-primary,
+.s-recurring-actions .s-ghost { min-height: 44px; min-width: 44px; }

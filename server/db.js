@@ -1,5 +1,6 @@
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
+import { normalizeDraft, normalizeRecurring } from "./recurring.js";
 import { normalizeInstallmentHistory } from "./installments.js";
 import { reconciliationSettings,reconciliationStorage } from "./reconciliationReviews.js";
 import { leerMood } from "./txnMood.js";
@@ -241,6 +242,42 @@ function migrateSchema(db) {
       mood TEXT,
       note TEXT
     );
+    CREATE TABLE IF NOT EXISTS recurring (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      cadence TEXT,
+      name TEXT NOT NULL,
+      amount REAL,
+      section TEXT NOT NULL,
+      category TEXT,
+      notes TEXT,
+      method TEXT,
+      account_id INTEGER,
+      start_date TEXT,
+      day_of_month INTEGER,
+      weekday INTEGER,
+      active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL,
+      creation_id TEXT
+    );
+    CREATE TABLE IF NOT EXISTS recurring_draft (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      recurring_id INTEGER NOT NULL,
+      month_id INTEGER NOT NULL,
+      txn_id INTEGER,
+      draft_date TEXT NOT NULL,
+      amount REAL,
+      section TEXT NOT NULL,
+      name TEXT,
+      notes TEXT,
+      method TEXT,
+      account_id INTEGER,
+      status TEXT NOT NULL,
+      sort_order INTEGER NOT NULL,
+      creation_id TEXT
+    );
   `);
   const planCols = new Set(db.prepare("PRAGMA table_info(plan)").all().map((col) => col.name));
   if (!planCols.has("account_id")) db.exec("ALTER TABLE plan ADD COLUMN account_id INTEGER");
@@ -403,6 +440,16 @@ export function loadModel(db, householdId = 1) {
       FROM plan WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     journal: db.prepare(`SELECT id, entry_date AS date, mood, note
       FROM journal WHERE household_id = ? ORDER BY entry_date`).all(householdId).map((row) => ({ ...row })),
+    recurring: db.prepare(`SELECT id, kind, cadence, name, amount, section, category, notes, method,
+      account_id AS accountId, start_date AS startDate, day_of_month AS dayOfMonth, weekday, active,
+      sort_order AS sortOrder, creation_id AS creationId
+      FROM recurring WHERE household_id = ? ORDER BY sort_order, id`).all(householdId)
+      .map((row, index) => normalizeRecurring({ ...row, active: row.active !== 0 }, index)),
+    recurringDrafts: db.prepare(`SELECT id, recurring_id AS recurringId, month_id AS monthId, txn_id AS txnId,
+      draft_date AS date, amount, section, name, notes, method, account_id AS accountId, status,
+      sort_order AS sortOrder, creation_id AS creationId
+      FROM recurring_draft WHERE household_id = ? ORDER BY sort_order, id`).all(householdId)
+      .map((row, index) => normalizeDraft(row, index)),
   };
 }
 
@@ -439,6 +486,8 @@ export function replaceModel(db, model, householdId = 1) {
       "manual_payment",
       "plan",
       "journal",
+      "recurring_draft",
+      "recurring",
       "budget_line",
       "category",
       "debt",
@@ -581,6 +630,8 @@ export function replaceModel(db, model, householdId = 1) {
 
     writePlans(db, model.plans || [], hid);
     writeJournal(db, model.journal || [], hid);
+    writeRecurring(db, model.recurring || [], hid);
+    writeRecurringDrafts(db, model.recurringDrafts || [], hid);
 
     db.exec("COMMIT");
   } catch (error) {
@@ -602,6 +653,27 @@ export function writePlans(db, plans, hid = 1) {
 export function writeJournal(db, entries, hid = 1) {
   const insert = db.prepare("INSERT INTO journal (id, household_id, entry_date, mood, note) VALUES (?, ?, ?, ?, ?)");
   for (const entry of entries) insert.run(entry.id, hid, entry.date, entry.mood ?? null, entry.note ?? null);
+}
+
+export function writeRecurring(db, rows, hid = 1) {
+  const insert = db.prepare(`INSERT INTO recurring (id, household_id, kind, cadence, name, amount, section, category, notes,
+    method, account_id, start_date, day_of_month, weekday, active, sort_order, creation_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const row of rows) {
+    insert.run(row.id, hid, row.kind, row.cadence ?? null, row.name, row.amount ?? null, row.section, row.category ?? null,
+      row.notes ?? null, row.method ?? null, row.accountId ?? null, row.startDate ?? null, row.dayOfMonth ?? null,
+      row.weekday ?? null, row.active === false ? 0 : 1, row.sortOrder, row.creationId ?? null);
+  }
+}
+
+export function writeRecurringDrafts(db, rows, hid = 1) {
+  const insert = db.prepare(`INSERT INTO recurring_draft (id, household_id, recurring_id, month_id, txn_id, draft_date, amount,
+    section, name, notes, method, account_id, status, sort_order, creation_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const row of rows) {
+    insert.run(row.id, hid, row.recurringId, row.monthId, row.txnId ?? null, row.date, row.amount ?? null, row.section,
+      row.name ?? null, row.notes ?? null, row.method ?? null, row.accountId ?? null, row.status, row.sortOrder, row.creationId ?? null);
+  }
 }
 
 export const HOUSEHOLD_ID = 1;

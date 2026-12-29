@@ -65,4 +65,47 @@ try{for(const width of [320,390,430])for(const mode of ["route","sheet"]){
  assert.equal(saved[0].amount,10.25);assert.equal(saved[0].accountId,1);assert.deepEqual(errors,[]);
  console.log("PASS",width,mode,JSON.stringify(invalid));
  await cx.close();
-}}finally{await b.close();}
+}
+// Quick recurring capture: pasted signed, scientific or malformed text must
+// reach the same strict parser as amounts typed elsewhere, before any write.
+for(const width of [320,390,430]){
+ const m=structuredClone(model);m.txns=[];m.recurring=[];m.recurringDrafts=[];
+ m.categories.push({id:9901,name:"Suscripción QA",group:"variable",sortOrder:9901});
+ const cx=await b.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(now);
+  await p.addInitScript(({m,key})=>{
+   if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(m));
+   localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"actual"}));
+   window.qaWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return set.call(this,k,v);};
+  },{m,key});
+  await p.goto(root+"#/hoy/anotar");
+  const dialog=p.getByRole("dialog",{name:"Gasto rápido"}),form=dialog.locator("form.s-quick"),input=form.locator("#s-quick-amount");await form.waitFor();
+  const stored=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),writes=()=>p.evaluate(()=>window.qaWrites);
+  const baseline=await stored(),beforeWrites=await writes();
+  assert.equal(await input.getAttribute("inputmode"),"none");
+  const keypad=form.getByRole("group",{name:"Teclado del monto"});
+  for(const label of ["1","2","Punto decimal","3","4"])await keypad.getByRole("button",{name:label,exact:true}).click();
+  assert.equal(await input.inputValue(),"12.34","preserva teclado propio y centavos");
+  await keypad.getByRole("button",{name:"Borrar última cifra",exact:true}).click();assert.equal(await input.inputValue(),"12.3");
+  const category=form.getByRole("button",{name:"Suscripción QA",exact:true});
+  if(!await category.count())await form.getByRole("button",{name:/^Todas/}).click();await category.click();
+  await form.getByRole("button",{name:/Añadir detalles/}).click();
+  const monthly=form.getByRole("button",{name:"Mensual",exact:true});await monthly.click();
+  for(const text of ["-15","1e3","abc13","$15","1.234"]){
+   await input.fill(text);assert.equal(await input.inputValue(),text,"no transformar borrador inválido en otro importe");
+   await form.getByRole("button",{name:"Guardar gasto",exact:true}).tap();
+   await form.getByRole("alert").waitFor();assert.equal(await input.getAttribute("aria-invalid"),"true");
+   assert.equal(await input.inputValue(),text);assert.equal(await monthly.getAttribute("aria-pressed"),"true");
+   const after=await stored();assert.deepEqual(after,baseline);assert.equal(await writes(),beforeWrites);
+  }
+  await dialog.getByRole("button",{name:"Cerrar",exact:true}).tap();await dialog.waitFor({state:"detached"});await p.waitForURL("**/#/hoy");
+  await p.goto(root+"#/hoy/anotar");await form.waitFor();assert.equal(await input.inputValue(),"1.234","retiene borrador inválido al cerrar");assert.equal(await monthly.getAttribute("aria-pressed"),"true");
+  await input.fill("12,34");assert.equal(await input.inputValue(),"12,34");
+  await form.getByRole("button",{name:"Guardar gasto · $12.34",exact:true}).tap();await dialog.waitFor({state:"detached"});
+  const after=await stored();assert.equal(after.txns.length,1);assert.equal(after.txns[0].amount,12.34);assert.equal(after.recurring.length,1);assert.equal(after.recurring[0].amount,12.34);assert.equal(await writes(),beforeWrites+1);assert.deepEqual(errors,[]);
+  console.log("PASS quick recurring malformed input retained, exact localized amount saved once",width);
+ }finally{await cx.close();}
+}
+}finally{await b.close();}

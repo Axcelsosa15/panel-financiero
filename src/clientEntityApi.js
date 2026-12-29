@@ -263,6 +263,9 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           }
           if (model.settings.bankDirectory != null) model.settings.bankDirectory = unlinkBankDirectoryAccount(model.settings.bankDirectory, accountId);
           unlinkDebtsFromAccount(model.debts, accountId);
+          for (const rows of [model.recurring || [], model.recurringDrafts || []]) {
+            for (const row of rows) if (row.accountId === accountId) row.accountId = null;
+          }
           model.accounts = model.accounts.filter((account) => account.id !== accountId);
         }));
       },

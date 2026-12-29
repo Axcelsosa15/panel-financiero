@@ -122,6 +122,8 @@ export function seedToModel(data) {
     manualPayments,
     plans: [],
     journal: [],
+    recurring: [],
+    recurringDrafts: [],
   };
 }
 
@@ -139,6 +141,8 @@ export function migrateModel(model) {
   if (!Array.isArray(model.months)) model.months = [];
   if (!Array.isArray(model.plans)) model.plans = [];
   if (!Array.isArray(model.journal)) model.journal = [];
+  if (!Array.isArray(model.recurring)) model.recurring = [];
+  if (!Array.isArray(model.recurringDrafts)) model.recurringDrafts = [];
   if (model.settings?.bankDirectory != null) model.settings.bankDirectory=normalizeBankDirectory(model.settings.bankDirectory,model.accounts);
   if (Array.isArray(model.debts)) {
     cleanDebtAccountLinks(model.debts, model.accounts);
@@ -223,6 +227,14 @@ export function renameUses(model, oldName, newName, { section = null } = {}) {
     const retos = leerRetos(model.settings.retos);
     if (retos) model.settings.retos = renameRetoCategory(retos, oldName, newName, section);
   }
+  for (const row of model.recurring || []) {
+    if (section && row.section !== section) continue;
+    if (row.category === oldName) row.category = newName;
+    if (row.name === oldName) row.name = newName;
+  }
+  for (const row of model.recurringDrafts || []) {
+    if ((!section || row.section === section) && row.name === oldName) row.name = newName;
+  }
   // A plan's free-text name/notes are not category references.
   for (const plan of model.plans || []) {
     if (plan.section === (section || "deuda") && plan.category === oldName) plan.category = newName;
@@ -251,7 +263,7 @@ export function renameUses(model, oldName, newName, { section = null } = {}) {
 }
 
 /** Listas que hacen que un hogar tenga algo anotado. */
-const HOUSEHOLD_LISTS = ["txns", "plans", "debts", "accounts", "budgetLines", "savings", "investments", "propEvals", "journal", "manualPayments", "investmentAccounts", "investmentGoals", "cycleHistory"];
+const HOUSEHOLD_LISTS = ["txns", "plans", "debts", "accounts", "budgetLines", "savings", "investments", "propEvals", "journal", "manualPayments", "investmentAccounts", "investmentGoals", "cycleHistory", "recurring", "recurringDrafts"];
 
 /** Ajustes tal como vienen de fábrica (seed-empty): tocar cualquiera ya es dato del usuario. */
 function settingsAreDefault(model) {

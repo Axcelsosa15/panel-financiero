@@ -11,7 +11,7 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDb, databasePath, loadModel, replaceModel, tx, writePlans, writeJournal, HOUSEHOLD_ID } from "./db.js";
+import { openDb, databasePath, loadModel, replaceModel, tx, writePlans, writeJournal, writeRecurring, writeRecurringDrafts, HOUSEHOLD_ID } from "./db.js";
 import { captureDailyDbBackup, listDailyDbBackups, readDailyDbBackup, defaultBackupsDir } from "./dbBackups.js";
 import { exportJsonName, withFormatVersion } from "../src/backupHistory.js";
 import {
@@ -25,6 +25,15 @@ import {
   updatePlan,
   upsertJournal,
 } from "./plansJournal.js";
+import {
+  addRecurring,
+  captureRecurring,
+  confirmDraft,
+  proposeDrafts,
+  removeRecurring,
+  skipDraft,
+  updateRecurring,
+} from "./recurring.js";
 import { asDate, compute, isoDate, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
@@ -169,6 +178,8 @@ function statePayload() {
     settings: model.settings,
     manualPayments: model.manualPayments,
     storedPlans: model.plans || [],
+    recurring: model.recurring || [],
+    recurringDrafts: model.recurringDrafts || [],
     // Viaja con el estado para que save() lo adopte sin una llamada extra.
     undo: undoHistory.info(),
   };
@@ -203,6 +214,11 @@ function renameUses(oldName, newName, { section = null } = {}) {
         .run(JSON.stringify(renameRetoCategory(saved,oldName,newName,section)),HOUSEHOLD_ID);
     }
   }
+  const scope = section ? " AND section = ?" : "";
+  const args = section ? [newName, HOUSEHOLD_ID, oldName, section] : [newName, HOUSEHOLD_ID, oldName];
+  db.prepare("UPDATE recurring SET category = ? WHERE household_id = ? AND category = ?" + scope).run(...args);
+  db.prepare("UPDATE recurring SET name = ? WHERE household_id = ? AND name = ?" + scope).run(...args);
+  db.prepare("UPDATE recurring_draft SET name = ? WHERE household_id = ? AND name = ?" + scope).run(...args);
   db.prepare("UPDATE plan SET category=? WHERE household_id=? AND section=? AND category=?")
     .run(newName,HOUSEHOLD_ID,section||"deuda",oldName);
   if (section) {
@@ -585,7 +601,11 @@ app.post("/api/months", (req, res) => {
   const info = db.prepare("INSERT INTO month (household_id, label, year, month, kind, sort_order) VALUES (?, ?, ?, ?, ?, ?)").run(
     HOUSEHOLD_ID, label, year, month, kind, sort,
   );
-  res.json({ ...statePayload(), createdMonthId: Number(info.lastInsertRowid) });
+  const createdMonthId = Number(info.lastInsertRowid);
+  saveRecurringState((model) => {
+    proposeDrafts(model, createdMonthId, fail);
+  });
+  res.json({ ...statePayload(), createdMonthId });
 });
 
 app.delete("/api/months/:id", (req, res) => {
@@ -599,6 +619,7 @@ app.delete("/api/months/:id", (req, res) => {
     invalidateDeletedReviews(model, model.txns.filter(t => t.monthId === id).map(t => t.id));
     saveReviewEvents(model);
     db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+    db.prepare("DELETE FROM recurring_draft WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     db.prepare("DELETE FROM month WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   });
   sendState(req, res);
@@ -682,6 +703,8 @@ app.delete("/api/accounts/:id", (req, res) => {
   tx(db,()=>{
     if(unlinked)db.prepare("UPDATE settings SET bank_directory_json=? WHERE household_id=?").run(JSON.stringify(unlinked),HOUSEHOLD_ID);
     db.prepare("UPDATE debt SET account_id=NULL WHERE household_id=? AND account_id=?").run(HOUSEHOLD_ID, id);
+    db.prepare("UPDATE recurring SET account_id=NULL WHERE household_id=? AND account_id=?").run(HOUSEHOLD_ID,id);
+    db.prepare("UPDATE recurring_draft SET account_id=NULL WHERE household_id=? AND account_id=?").run(HOUSEHOLD_ID,id);
     db.prepare("DELETE FROM account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   });
   sendState(req, res);
@@ -995,7 +1018,7 @@ app.post("/api/txns", (req, res) => {
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?").get(monthId, week, section).n;
   tx(db, () => {
   const accountId = txnAccount(req.body || {});
-  db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time, mood)
+  const result = db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time, mood)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`).run(
     HOUSEHOLD_ID, monthId, week, section,
     optionalText(req.body?.name),
@@ -1009,6 +1032,18 @@ app.post("/api/txns", (req, res) => {
     time,
     mood,
   );
+  if (req.body?.repeatMode != null && req.body.repeatMode !== "") {
+    const model = loadModel(db);
+    const txn = model.txns.find(row => row.id === Number(result.lastInsertRowid));
+    if (!txn) fail("No se pudo vincular el movimiento guardado.");
+    const recurrence = captureRecurring(model.recurring, model.recurringDrafts, req.body.repeatMode, txn, fail);
+    if (recurrence) {
+      writeRecurring(db, recurrence.recurring.slice(-1), HOUSEHOLD_ID);
+      if (recurrence.recurringDrafts.length > (model.recurringDrafts || []).length) {
+        writeRecurringDrafts(db, recurrence.recurringDrafts.slice(-1), HOUSEHOLD_ID);
+      }
+    }
+  }
   });
   sendState(req, res);
 });
@@ -1095,6 +1130,7 @@ app.delete("/api/txns/:id", (req, res) => {
       const model = loadModel(db);
       invalidateDeletedReviews(model, [id]);
       saveReviewEvents(model);
+      db.prepare("UPDATE recurring_draft SET txn_id=NULL,status='skipped' WHERE household_id=? AND txn_id=?").run(HOUSEHOLD_ID,id);
       db.prepare("DELETE FROM txn WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     });
   }
@@ -1122,6 +1158,29 @@ function saveJournal(entries) {
   tx(db, () => {
     db.prepare("DELETE FROM journal WHERE household_id = ?").run(HOUSEHOLD_ID);
     writeJournal(db, entries, HOUSEHOLD_ID);
+  });
+}
+
+function saveRecurringState(mutator) {
+  tx(db, () => {
+    const model = loadModel(db);
+    mutator(model);
+    db.prepare("DELETE FROM recurring_draft WHERE household_id = ?").run(HOUSEHOLD_ID);
+    db.prepare("DELETE FROM recurring WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writeRecurring(db, model.recurring || [], HOUSEHOLD_ID);
+    writeRecurringDrafts(db, model.recurringDrafts || [], HOUSEHOLD_ID);
+    if (Array.isArray(model.txns)) {
+      // confirmDraft puede haber añadido un movimiento: se reescribe el libro.
+      const currentIds = new Set(db.prepare("SELECT id FROM txn WHERE household_id = ?").all(HOUSEHOLD_ID).map((row) => row.id));
+      for (const txn of model.txns) {
+        if (currentIds.has(txn.id)) continue;
+        db.prepare(`INSERT INTO txn (id, household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time, mood)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`).run(
+          txn.id, HOUSEHOLD_ID, txn.monthId, txn.week, txn.section, txn.name, txn.date, txn.amount,
+          txn.notes, txn.paid, txn.method, txn.sortOrder, txn.accountId, txn.time ?? null, txn.mood ?? null,
+        );
+      }
+    }
   });
 }
 
@@ -1179,6 +1238,57 @@ app.post("/api/plans/:id/pay", (req, res) => {
     const next = markPlanPaid(plans, plan.id, Number(result.lastInsertRowid), txn.date);
     db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
     writePlans(db, next, HOUSEHOLD_ID);
+  });
+  sendState(req, res);
+});
+
+app.post("/api/recurring", (req, res) => {
+  saveRecurringState((model) => {
+    const body = req.body || {};
+    const accountId = "accountId" in body || body.newAccount != null ? txnAccount(body) : (body.accountId ?? null);
+    model.recurring = addRecurring(model.recurring || [], { ...body, accountId }, fail);
+  });
+  sendState(req, res);
+});
+
+app.patch("/api/recurring/:id", (req, res) => {
+  saveRecurringState((model) => {
+    model.recurring = updateRecurring(model.recurring || [], req.params.id, req.body || {}, fail);
+  });
+  sendState(req, res);
+});
+
+app.delete("/api/recurring/:id", (req, res) => {
+  recordUndo("recurring");
+  saveRecurringState((model) => {
+    if (!(model.recurring || []).some((row) => row.id === Number(req.params.id))) fail("No encontré ese recurrente o plantilla", 404);
+    model.recurring = removeRecurring(model.recurring || [], req.params.id, fail);
+    model.recurringDrafts = (model.recurringDrafts || []).filter((draft) => Number(draft.recurringId) !== Number(req.params.id));
+  });
+  sendState(req, res);
+});
+
+app.post("/api/recurring/propose", (req, res) => {
+  const model = loadModel(db);
+  const created = proposeDrafts(model, req.body?.monthId, fail);
+  if (created) {
+    saveRecurringState((live) => {
+      proposeDrafts(live, req.body?.monthId, fail);
+    });
+  }
+  sendState(req, res);
+});
+
+app.post("/api/recurring/drafts/:id/confirm", (req, res) => {
+  saveRecurringState((model) => {
+    confirmDraft(model, req.params.id, fail);
+  });
+  sendState(req, res);
+});
+
+app.post("/api/recurring/drafts/:id/skip", (req, res) => {
+  saveRecurringState((model) => {
+    skipDraft(model, req.params.id, fail);
   });
   sendState(req, res);
 });

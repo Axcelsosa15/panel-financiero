@@ -17,6 +17,7 @@ import { mesLegible, money } from "./simpleModel.js";
 import { num } from "../../server/financePrimitives.js";
 import { exactTransferCents } from "../transferEvidence.js";
 import { importesPendientesHoy, importesProvisionalesHoy } from "./hoyResumen.js";
+import { pendingDraftsForMonth } from "../../server/recurring.js";
 
 /**
  * Mes reconstruido para el modo simple: es donde se arregla y se planifica.
@@ -331,6 +332,13 @@ export default function MesPlan({ state, save, route }) {
     window.addEventListener("hashchange", openFromHash);
     return () => window.removeEventListener("hashchange", openFromHash);
   }, [allTxns, destino]);
+  const pendingDrafts = pendingDraftsForMonth(state, current?.id);
+  const recurringRules = state.recurring || [];
+  const activeRulesKey = JSON.stringify(recurringRules.filter(rule => rule.kind === "recurring" && rule.active !== false));
+  useEffect(() => {
+    if (!current?.id || current.kind === "history" || activeRulesKey === "[]") return;
+    save(() => api.proposeRecurringDrafts({ monthId: current.id })).catch(() => { /* save muestra el error */ });
+  }, [current?.id, current?.kind, activeRulesKey, save]);
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
   const selectedVisible = useMemo(() => [...selected].filter((id) => visibleIds.has(id)), [selected, visibleIds]);
   const { rows: plan, semanales } = useMemo(() => (ledger ? planVsReal(state, allTxns, current?.id === state.activeMonth?.id) : { rows: [], semanales: [] }), [state, ledger, allTxns, current]);
@@ -446,6 +454,45 @@ export default function MesPlan({ state, save, route }) {
       </section>
 
       {current.kind === "history" ? <p className="s-note">Este mes es historial: los pagos sí suman.</p> : null}
+      {pendingDrafts.length ? (
+        <section className="s-card s-recurring-drafts" aria-label="Recurrentes por confirmar">
+          <div className="s-card-head">
+            <h3>Por confirmar</h3>
+            <span className="s-muted">{pendingDrafts.length} recurrente{pendingDrafts.length === 1 ? "" : "s"}</span>
+          </div>
+          <p className="s-hint">No entran a los totales hasta que los confirmes.</p>
+          <ul className="s-recurring-list">
+            {pendingDrafts.map((draft) => (
+              <li key={draft.id} className="s-recurring-row">
+                <div>
+                  <strong>{draft.displayName}</strong>
+                  <span className="s-muted"> · {fechaCorta(draft.date)} · {money(draft.amount)}{!draft.name && ["fijo","variable"].includes(draft.section) ? " · Sin categoría" : ""}</span>
+                  {draft.possibleRecorded ? <p className="s-hint">Hay un movimiento parecido ya registrado. Revisa antes de confirmar.</p> : null}
+                </div>
+                <div className="s-recurring-actions">
+                  <button type="button" className="s-ghost" onClick={() => save(() => api.skipRecurringDraft(draft.id))}>Saltar</button>
+                  <button type="button" className="s-primary" onClick={() => { if (!draft.possibleRecorded || window.confirm("Hay un movimiento parecido ya registrado. ¿Confirmar este recurrente como un movimiento adicional?")) save(() => api.confirmRecurringDraft(draft.id)); }}>Confirmar</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {recurringRules.length ? (
+        <details className="s-card s-recurring-drafts">
+          <summary className="s-recurring-summary">Plantillas y recurrentes · {recurringRules.length}</summary>
+          <p className="s-hint">Pausar evita nuevas propuestas. Eliminar una regla no borra movimientos anotados.</p>
+          <ul className="s-recurring-list">
+            {recurringRules.map(rule => <li key={rule.id} className="s-recurring-row">
+              <div><strong>{rule.name}</strong><span className="s-muted"> · {money(rule.amount)} · {rule.kind === "template" ? "Plantilla" : ({monthly:"Mensual",biweekly:"Cada 2 semanas",weekly:"Semanal"}[rule.cadence] || "Recurrente")}{rule.active === false ? " · Pausada" : ""}</span></div>
+              <div className="s-recurring-actions">
+                <button type="button" className="s-ghost" onClick={() => save(() => api.patchRecurring(rule.id,{active:rule.active === false}))}>{rule.active === false ? "Reactivar" : "Pausar"}</button>
+                <button type="button" className="s-ghost" onClick={() => { if(window.confirm("¿Eliminar esta regla y sus borradores? Los movimientos guardados se conservan.")) save(() => api.deleteRecurring(rule.id)); }}>Eliminar regla</button>
+              </div>
+            </li>)}
+          </ul>
+        </details>
+      ) : null}
       {cardRisks.length > 0 ? (
         <p className="s-note is-warn" role="status">
           Compra en tarjeta y pago de la tarjeta: {cardRisks.map((row) => row.name).join(", ")}. La compra es el gasto; el pago no lo repite.

@@ -9,6 +9,7 @@ import { asDate, weekOf } from "../../server/finance.js";
 import { leerMonto } from "../../server/fieldParsers.js";
 import { reglaParaCaptura } from "../../server/reglasSettings.js";
 import { categoriasFrecuentes, expenseCategories, money, parseIso, plantillasFrecuentes } from "./simpleModel.js";
+import { repeatSuggestions } from "../../server/recurring.js";
 import { hrefOf } from "./routes.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
@@ -124,6 +125,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const [planned, setPlanned] = useState(Boolean(previo?.planned));
   const [direction, setDirection] = useState(previo?.direction ?? prefill?.direction ?? (initialDirection === "ingreso" ? "ingreso" : "variable"));
   const [mood, setMood] = useState(previo?.mood ?? null);
+  const [repeatMode, setRepeatMode] = useState(previo?.repeatMode ?? "");
   const [tecladoPropio] = useState(() => !sinTecladoPropio());
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState(null);
@@ -183,7 +185,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const defaultDirection = initialDirection === "ingreso" ? "ingreso" : "variable";
   const dirty = Boolean(amount || notes.trim() || chosenCategory || fechaTocada
     || account.accountId || account.newAccount || method.trim() || planned
-    || mood != null || direction !== defaultDirection);
+    || mood != null || direction !== defaultDirection || Boolean(repeatMode));
   useDraftGuard(dirty);
   // Mientras no toques la fecha ni la hora, el gasto es de «ahora»: lo que se
   // ve sigue al reloj, y al guardar se vuelve a leer (submit). No se mueve con
@@ -218,6 +220,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   // Gastos que repites tal cual: un toque llena monto, categoría y nota.
   // Solo con el formulario vacío, para no pisar lo que ya escribiste.
   const plantillas = direction === "variable" && !planned && !amount && !category && !notes.trim() ? plantillasFrecuentes(state, categories) : [];
+  const repetir = !planned && !amount && !category && !notes.trim()
+    ? repeatSuggestions({ ...state, txns: (state.ledger || []).flatMap((row) => row.transactions || []) }, { today: state.today })
+    : [];
   const usarPlantilla = (plantilla) => {
     setProblem(null);
     setMessage("");
@@ -225,10 +230,30 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     setCategory(plantilla.category);
     setCategoryManual(true);
     if (plantilla.notes) setNotes(plantilla.notes);
+    if (plantilla.method) setMethod(plantilla.method);
     if (!account.accountId && !account.newAccount) {
-      const cuentaId = cuentaDeCategoria(state, plantilla.category.group, plantilla.category.name);
+      const cuentaId = plantilla.accountId || (plantilla.category ? cuentaDeCategoria(state, plantilla.category.group, plantilla.category.name) : null);
       if (cuentaId != null) setAccount({ accountId: String(cuentaId), newAccount: null });
     }
+  };
+  const usarRepetir = (item) => {
+    const categoryOption = item.category
+      ? (categories.find((option) => option.name === item.category && option.group === item.section)
+        || { name: item.category, group: item.section || direction })
+      : null;
+    const targetDirection = item.section === "fijo" ? "variable" : item.section;
+    if (targetDirection && targetDirection !== direction && ["variable", "ingreso", "deuda", "ahorro"].includes(targetDirection)) {
+      setDirection(targetDirection);
+    }
+    usarPlantilla({
+      amount: item.amount,
+      category: categoryOption,
+      notes: item.notes,
+      method: item.method,
+      accountId: item.accountId,
+    });
+    // Reutilizar una sugerencia rellena el movimiento, no crea otra regla.
+    setRepeatMode("");
   };
   // La emoción solo se pregunta en gastos ya hechos: un toque y opcional.
   const askMood = !planned && direction === "variable";
@@ -251,7 +276,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     setRetainedDraft(Boolean(valor));
   };
   useLayoutEffect(() => {
-    retener(dirty ? { acceso: initialDirection, amount, category: chosenCategory, categoryManual, notes, date, time, fechaTocada, account, method, planned, direction, mood, showDetails } : null);
+    retener(dirty ? { acceso: initialDirection, amount, category: chosenCategory, categoryManual, notes, date, time, fechaTocada, account, method, planned, direction, mood, showDetails, repeatMode } : null);
   });
 
   const limpiar = () => {
@@ -268,6 +293,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     setPlanned(false);
     setDirection(defaultDirection);
     setMood(null);
+    setRepeatMode("");
     setShowDetails(false);
     setTodas(false);
     setRecuperado(false);
@@ -313,7 +339,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         const built = quickTxnBody(fresh, input);
         if (built.error) throw new Error(built.error);
         body = built.body;
-        return api.createTxn(body);
+        // Movimiento y regla forman una única escritura; no repetir un cargo
+        // si falla la validación de su plantilla o recurrente.
+        return api.createTxn(repeatMode ? { ...body, repeatMode } : body);
       });
       }
       const kind = category?.group || direction;
@@ -406,23 +434,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
           <button type="button" className="s-link-btn" onClick={() => { limpiar(); inputRef.current?.focus({ preventScroll: true }); }}>Empezar de cero</button>
         </p>
       ) : null}
-      {plantillas.length ? (
-        <div className="s-field s-quick-plantillas">
-          <span id="s-quick-plantillas">Repetir un gasto <span className="s-muted">· Lo llena por ti</span></span>
-          <div className="s-chips" role="group" aria-labelledby="s-quick-plantillas">
-            {plantillas.map((plantilla) => (
-              <button
-                type="button"
-                key={`${plantilla.category.group}:${plantilla.category.name}:${plantilla.amount}:${plantilla.notes}`}
-                className="s-chip"
-                onClick={() => usarPlantilla(plantilla)}
-              >
-                {plantilla.notes ? `${plantilla.category.name} · ${plantilla.notes.length > 20 ? `${plantilla.notes.slice(0, 19)}…` : plantilla.notes}` : plantilla.category.name} · {money(plantilla.amount, { cents: !Number.isInteger(plantilla.amount) })}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
       <label className="s-amount" htmlFor="s-quick-amount">
         <span className="s-amount-label">
           Monto <span className="s-tag">Obligatorio</span>
@@ -442,7 +453,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
             onChange={(event) => {
               setProblem(null);
               setMessage("");
-              setAmount(event.target.value.replace(/[^0-9.,]/g, ""));
+              // Keep the raw draft; leerMonto rejects ambiguous/invalid input.
+              setAmount(event.target.value);
             }}
           />
         </span>
@@ -528,6 +540,34 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         </div>
       ) : null}
 
+      {(repetir.length || plantillas.length) ? (
+        <div className="s-field s-quick-plantillas">
+          <span id="s-quick-plantillas">Repetir <span className="s-muted">· Plantillas y lo último frecuente</span></span>
+          <div className="s-chips" role="group" aria-labelledby="s-quick-plantillas">
+            {repetir.map((item) => (
+              <button
+                type="button"
+                key={`r:${item.source}:${item.id}:${item.amount}:${item.notes || ""}`}
+                className="s-chip"
+                onClick={() => { usarRepetir(item); inputRef.current?.focus({ preventScroll: true }); }}
+              >
+                {item.notes ? `${item.name} · ${item.notes.length > 20 ? `${item.notes.slice(0, 19)}…` : item.notes}` : item.name} · {money(item.amount, { cents: !Number.isInteger(item.amount) })}
+              </button>
+            ))}
+            {plantillas.filter((plantilla) => !repetir.some((item) => item.category === plantilla.category.name && item.amount === plantilla.amount && (item.notes || "") === (plantilla.notes || ""))).map((plantilla) => (
+              <button
+                type="button"
+                key={`${plantilla.category.group}:${plantilla.category.name}:${plantilla.amount}:${plantilla.notes}`}
+                className="s-chip"
+                onClick={() => { usarPlantilla(plantilla); inputRef.current?.focus({ preventScroll: true }); }}
+              >
+                {plantilla.notes ? `${plantilla.category.name} · ${plantilla.notes.length > 20 ? `${plantilla.notes.slice(0, 19)}…` : plantilla.notes}` : plantilla.category.name} · {money(plantilla.amount, { cents: !Number.isInteger(plantilla.amount) })}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="s-capture-modes" role="group" aria-label="Estado del movimiento">
         <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { clearProblem("date"); clearProblem("notes"); setPlanned(false); setDate(state.today); setTime(localTime()); setFechaTocada(false); }}>Realizado</button>
         <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { clearProblem("date"); setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
@@ -594,6 +634,16 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
             <button type="button" className="s-ghost" onClick={() => setCategoryManual(true)}>Quitar sugerencia</button>
           </div> : ruledCategory && categoryManual && !chosenCategory ? <button type="button" className="s-ghost" onClick={() => setCategoryManual(false)}>{`Usar regla: ${ruledCategory.name}`}</button> : null}
           {!planned ? <label className="s-field"><span>Método de pago</span><input value={method} onChange={(event) => setMethod(event.target.value)} placeholder="ACH, débito, tarjeta…" /></label> : null}
+          {!planned ? (
+            <div className="s-field">
+              <span id="s-quick-repeat">Al guardar <span className="s-muted">· Opcional</span></span>
+              <div className="s-chips" role="group" aria-labelledby="s-quick-repeat">
+                {[["", "Solo esta vez"], ["template", "Guardar plantilla"], ["monthly", "Mensual"], ["biweekly", "Cada 2 semanas"], ["weekly", "Semanal"]].map(([id, label]) => (
+                  <button type="button" key={id || "once"} className={repeatMode === id ? "s-chip is-on" : "s-chip"} aria-pressed={repeatMode === id} onClick={() => setRepeatMode(id)}>{label}</button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {!planned ? <button type="button" className="s-link-btn" onClick={() => { setProblem(null); setFondeo(true); }}>¿Es de fondeo? Compra de cuenta o payout →</button> : null}
         </div>
       ) : null}

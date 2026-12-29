@@ -38,6 +38,7 @@ const LABELS = {
   payment: ["el pago suelto", "%d pagos sueltos"],
   plan: ["el gasto planeado", "%d gastos planeados"],
   journal: ["el cierre del día", "%d cierres"],
+  recurring: ["el recurrente", "%d recurrentes"],
   bankImport: ["la importación del banco", "%d importaciones del banco"],
 };
 
