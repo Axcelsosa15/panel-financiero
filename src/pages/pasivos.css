@@ -98,6 +98,14 @@
 .credit-notes { grid-column: 1 / -1; }
 .credit-detail h3 { margin: 16px 0 10px; font-size: 1rem; }
 .credit-alert { background: var(--warning-bg); color: var(--warning); padding: 8px; border-radius: 6px; }
+.deuda-sugerido, .deuda-intereses { margin: 0 0 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.deuda-sugerido dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 12px; margin: 0 0 8px; }
+.deuda-sugerido dt { color: var(--text-secondary); font-size: .86rem; font-weight: 600; }
+.deuda-sugerido dd { margin: 2px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.deuda-sugerido button, .deuda-intereses { min-height: 44px; }
+.deuda-intereses h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.deuda-intereses-lista { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.deuda-intereses-lista li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
 .credit-detail .danger { margin-top: 14px; }
 .deudas-tower [data-panel="strategy"] .ops-strip { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .deudas-tower [data-panel="strategy"] .ops-cell { min-height: 0; padding: 10px; }

@@ -1,4 +1,5 @@
 import { mergeReservation } from "../../server/planReservations.js";
+import { DEBT_ANCHOR_FIELDS, hasBalanceAnchor, sanitizeBalanceAnchor, remapObservedDebtPayments } from "../debtBalanceAnchor.js";
 import { bankSyncReview } from "./bankSyncReview.js";
 import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
@@ -105,6 +106,41 @@ function mergeObject(base, local, remote, ctx = null) {
   return out;
 }
 
+// A reference date and the observed-payment identities describe one balance
+// snapshot. Field-wise merging can pair a changed balance with another
+// device's confirmation date and certify a fictitious snapshot.
+const debtAnchor = row => DEBT_ANCHOR_FIELDS.map(key => row?.[key]);
+const debtSnapshot = row => [row?.currentBalance, ...debtAnchor(row)];
+function mergeDebtSnapshot(base, local, remote, ctx) {
+  const strip = row => {
+    if (!row) return row;
+    const rest = {...row};
+    for (const key of DEBT_ANCHOR_FIELDS) delete rest[key];
+    return rest;
+  };
+  const b = debtSnapshot(base), l = debtSnapshot(local), r = debtSnapshot(remote);
+  const source = sameValue(l, r) || sameValue(r, b) ? local
+    : sameValue(l, b) ? remote : null;
+  // Keep the ordinary currentBalance conflict and user resolution pathway.
+  const merged = mergeValue(strip(base), strip(local), strip(remote), ctx);
+  // An older client can change just the balance while preserving unfamiliar
+  // metadata. A new confirmation that happens to have identical metadata is
+  // also safely treated as unconfirmed rather than guessing.
+  const stale = base && source && source.currentBalance !== base.currentBalance
+    && sameValue(debtAnchor(source), debtAnchor(base));
+  for (const key of DEBT_ANCHOR_FIELDS) {
+    if (source && !stale && merged.currentBalance === source.currentBalance) {
+      if (Object.hasOwn(source, key)) merged[key] = source[key];
+    } else {
+      merged[key] = null;
+    }
+  }
+  if ((!source || stale || merged.currentBalance !== source.currentBalance) && [base,local,remote].some(hasBalanceAnchor)) {
+    merged.balanceAnchorEvidence = {unconfirmed:true};
+  }
+  return sanitizeBalanceAnchor(merged);
+}
+
 function byId(list) {
   const map = new Map();
   for (const item of list) map.set(String(item.id), item);
@@ -152,6 +188,8 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
         const row = { ...mergeValue(strip(b),strip(l),strip(r),rowCtx), ...fields };
         if (row.section === "ingreso" && row.saved > 0) throw new Error("Un dispositivo cambió el plan a ingreso y otro apartó dinero. Revisa el tipo y el importe antes de sincronizar.");
         out.push(row);
+      } else if (collection === "debts" && [b,l,r].some(row => row && DEBT_ANCHOR_FIELDS.some(key => Object.hasOwn(row,key)))) {
+        out.push(mergeDebtSnapshot(b, l, r, rowCtx));
       } else out.push(mergeValue(b, l, r, rowCtx));
     } else if (l) {
       if (b && sameValue(l, b)) continue; // la nube lo borró
@@ -177,13 +215,20 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
 export function mergeModels(base, local, remote, choques = null) {
   const [b, l, r] = [base, local, remote].map(sinPatrimonioMensual);
   const unido = unirHogares(b, l, r, choques);
-  return unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
+  const merged = unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
+  // Fast paths may bypass mergeDebtSnapshot for a one-sided edit. A bound
+  // amount must still match the resulting debt, including old-client rows.
+  return Array.isArray(merged.debts) && merged.debts.some(hasBalanceAnchor)
+    ? {...merged,debts:merged.debts.map(sanitizeBalanceAnchor)} : merged;
 }
 
 /** Preserve dependent references whenever a record's numeric ID changes. */
 function remapRows(model, key, moves, foreignKey, collections) {
   if (!moves.size) return model;
   let result = { ...model, [key]: (model[key] || []).map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
+  if ((key === "txns" || key === "manualPayments") && Array.isArray(model.debts) && model.debts.some(hasBalanceAnchor)) {
+    result={...result,debts:remapObservedDebtPayments(model,key,moves)};
+  }
   if((key==="txns"||key==="plans")&&result.settings?.planConfirmationConflicts)result={...result,settings:{...result.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(result.settings.planConfirmationConflicts,key==="txns"?moves:new Map(),key==="plans"?moves:new Map())}};
   if (["txns","months","accounts"].includes(key) && result.settings?.reconciliationReviews) {
     result={...result,settings:{...result.settings,reconciliationReviews:remapReconciliationReviews(result.settings.reconciliationReviews,{[key]:moves})}};

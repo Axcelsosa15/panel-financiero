@@ -14,6 +14,7 @@ import { estrategiaElegida } from "./deudasEncabezado.js";
 import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
 import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { DeudaSaldoSugerido } from "../DeudaSaldoSugerido.jsx";
 import "./deudas.css";
 
 /**
@@ -133,6 +134,7 @@ function Detalle({ debt, state, save }) {
   const plazo = formatPayoff(debt.monthsToPayoff);
   return (
     <div className="s-pas-detalle" role="group" aria-label={`Detalle de ${debt.name}`}>
+      <DeudaSaldoSugerido debt={debt} state={state} save={save} simple />
       <dl className="s-pas-datos">
         <div><dt>Próximo vencimiento</dt><dd>{debt.nextDue ? shortDate(debt.nextDue) : "—"}</dd></div>
         <div><dt>Pagado este mes</dt><dd>{debtMoney(actualMonth(debt))}</dd></div>

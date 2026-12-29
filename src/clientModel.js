@@ -3,6 +3,7 @@
  */
 import { normalizeBankDirectory, bankDirectorySignature } from "../server/bankDirectory.js";
 import { cleanDebtAccountLinks } from "../server/debtAccountLink.js";
+import { hasBalanceAnchor, sanitizeBalanceAnchor } from "./debtBalanceAnchor.js";
 import { bankDistinct } from "../server/reconciliationReviews.js";
 import { initialData } from "../server/initial.js";
 import { leerMood } from "../server/txnMood.js";
@@ -139,7 +140,10 @@ export function migrateModel(model) {
   if (!Array.isArray(model.plans)) model.plans = [];
   if (!Array.isArray(model.journal)) model.journal = [];
   if (model.settings?.bankDirectory != null) model.settings.bankDirectory=normalizeBankDirectory(model.settings.bankDirectory,model.accounts);
-  if (Array.isArray(model.debts)) cleanDebtAccountLinks(model.debts, model.accounts);
+  if (Array.isArray(model.debts)) {
+    cleanDebtAccountLinks(model.debts, model.accounts);
+    if (model.debts.some(hasBalanceAnchor)) model.debts = model.debts.map(sanitizeBalanceAnchor);
+  }
   if (model.settings && "retos" in model.settings) {
     const retos = leerRetos(model.settings.retos);
     if (retos) model.settings.retos = retos;

@@ -1,4 +1,5 @@
 import { readReservation } from "./planReservations.js";
+import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { cleanDebtAccountLinks } from "./debtAccountLink.js";
 /**
@@ -189,6 +190,7 @@ export function normalizeImportModel(raw) {
       decision: item.decision ?? null,
       overdueOverride: money(item.overdueOverride, "Atraso"),
       overdueMonths: optionalMonths(item.overdueMonths, fail),
+      ...normalizeBalanceAnchor(item),
       // Liga opcional con su tarjeta en Cuentas; se revisa cuando ya se leyeron las cuentas.
       ...(item.accountId != null ? { accountId: Number(item.accountId) } : {}),
       sourceRow: Number(item.sourceRow ?? index + 17),

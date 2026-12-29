@@ -13,6 +13,7 @@ import { doubleCountConfirmMessage } from "../../server/validation.js";
 import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { DeudaSaldoSugerido, TarjetaIntereses } from "../DeudaSaldoSugerido.jsx";
 
 const COL_CREDITORS = [
   { id: 'name', label: 'Acreedor', width: 188, required: true, pin: 'start' },
@@ -93,10 +94,11 @@ function DineroAtrasadoCell({ debt, save }) {
   );
 }
 
-function CreditorDetail({ debt, save, today }) {
+function CreditorDetail({ debt, save, today, state }) {
   const offerNote = deadlineNote(debt.settlementDeadline, today);
   return (
     <div className="credit-detail" role="group" aria-label={`Detalle de ${debt.name}`}>
+      <DeudaSaldoSugerido debt={debt} state={state} save={save} />
       <dl className="credit-facts">
         <div><dt>Próximo vencimiento</dt><dd>{fecha(debt.nextDue)}</dd></div>
         <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "Por confirmar" : money(debt.monthlyInterest)}</dd></div>
@@ -282,6 +284,7 @@ export default function Deudas({ state, save }) {
             <div className={traffic.overdue ? "caution-text" : ""}><dt>Atrasado · {traffic.overdue}{debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}</dt><dd>{overdueDisplay(debts).value}</dd></div>
           </dl>
           {traffic.incomplete > 0 && <p className="hint deudas-incomplete">{cuenta(traffic.incomplete, "acreedor tiene", "acreedores tienen")} datos por completar. <button type="button" className="ghost" onClick={() => { setStatusFilter("incomplete"); setFiltersOpen(true); }}>Ver incompletos</button></p>}
+          <TarjetaIntereses state={state} />
         </WorkspacePanel>
         <WorkspacePanel id="creditors" label="Acreedores" minSpan={6}>
           {ambiguousPaymentText(debts) ? <p className="hint caution-text" role="status">{ambiguousPaymentText(debts)}</p> : null}
@@ -407,7 +410,7 @@ export default function Deudas({ state, save }) {
               expanded && !powerhouse && (
                 <tr className="credit-extra" key={`detail-${debt.id}`}>
                   <td colSpan={COL_CREDITORS.length} data-label="">
-                    <CreditorDetail debt={debt} save={save} today={state.today} />
+                    <CreditorDetail debt={debt} save={save} today={state.today} state={state} />
                   </td>
                 </tr>
               ),
@@ -447,7 +450,7 @@ export default function Deudas({ state, save }) {
             <div className="pat-inspector-balance">{money(selectedDebt.currentBalance)}</div><p className="hint">Saldo manual · {statusText(selectedDebt.paymentStatus)}</p>
             <div className="pat-inspector-summary"><div><span>APR</span><b>{pct(selectedDebt.apr)}</b></div><div><span>Mínimo</span><b>{money(selectedDebt.minPayment)}</b></div><div><span>Próximo pago pendiente</span><b>{fecha(selectedPending?.date)}</b></div></div>
             {narrow?<div className="pat-inspector-actions"><PagarButton debt={selectedDebt} state={state} save={save}/><PlanButton item={selectedDebt} source="deuda" today={state.today} save={save}>{selectedDebt.plan?"Editar cuotas":"Dividir"}</PlanButton></div>:<p className="hint">Pagar y dividir permanecen en las acciones de la fila; los campos de cobranza se editan aquí.</p>}
-            <CreditorDetail debt={selectedDebt} save={save} today={state.today}/>
+            <CreditorDetail debt={selectedDebt} save={save} today={state.today} state={state}/>
           </aside>:null}
         </CreditGrid>
       )}

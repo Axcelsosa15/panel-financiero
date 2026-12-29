@@ -188,4 +188,89 @@ for (const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),stored,"la evidencia es solo lectura");
  await cx.close();console.log("PASS evidencia de pago anticipado",daily,width);
 }
+// Saldo sugerido: confirmación real explícita, sin aplicar estimaciones de
+// deuda legada; el saldo de otra deuda no cambia.
+for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
+ const data=seedToModel(initialData(new Date(2026,11,28,12)));
+ const dec=data.months.find(m=>m.year===2026&&m.month===12);
+ data.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
+ data.debts=[
+   {id:1,name:"Sin ancla QA",currentBalance:1000,apr:0,minPayment:100,dueDay:28,sortOrder:1},
+   {id:2,name:"Con ancla QA",currentBalance:1000,apr:0,minPayment:100,dueDay:28,sortOrder:2,balanceConfirmedAt:"2026-11-30",balanceConfirmedTxnKeys:[],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:100000,interestStart:"2026-11-30"}},
+   {id:5,name:"Compartida QA",currentBalance:1000,apr:.24,minPayment:100,dueDay:10,sortOrder:5},
+   {id:6,name:"Compartida QA",currentBalance:1000,apr:.24,minPayment:10,dueDay:28,sortOrder:6},
+   {id:4,name:"Editada QA",currentBalance:900,apr:0,minPayment:100,dueDay:28,sortOrder:4,balanceConfirmedAt:"2026-12-25",balanceConfirmedTxnKeys:["v2:5|2026-12-20|100","c:10000000000000000000000000000001","c3:10000000000000000000000000000001|2026-12-20|100"],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:90000,interestStart:"2026-11-30",estimated:true}},
+   {id:3,name:"Retroactiva QA",currentBalance:900,apr:0,minPayment:100,dueDay:28,sortOrder:3,balanceConfirmedAt:"2026-12-25",balanceConfirmedTxnKeys:["v2:3|2026-12-20|100"],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:90000,interestStart:"2026-11-30"}},
+ ];
+ data.txns=[
+   {id:1,monthId:dec.id,week:3,section:"deuda",name:"Sin ancla QA",date:"2026-12-20",amount:100,accountId:1,sortOrder:1},
+   {id:2,monthId:dec.id,week:3,section:"deuda",name:"Con ancla QA",date:"2026-12-20",amount:150,accountId:1,sortOrder:2},
+   {id:3,monthId:dec.id,week:3,section:"deuda",name:"Retroactiva QA",date:"2026-12-20",amount:100,accountId:1,sortOrder:3},
+   {id:4,monthId:dec.id,week:4,section:"deuda",name:"Retroactiva QA",date:"2026-12-24",amount:50,accountId:1,sortOrder:4},
+   {id:5,creationId:"10000000000000000000000000000001",monthId:dec.id,week:3,section:"deuda",name:"Editada QA",date:"2026-12-20",amount:150,accountId:1,sortOrder:5},
+   {id:6,monthId:dec.id,week:2,section:"deuda",name:"Compartida QA",date:"2026-12-10",amount:100,accountId:1,sortOrder:6},
+ ];
+ data.manualPayments=[];data.budgetLines=[];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+ try {
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);
+  await p.clock.setFixedTime(new Date("2026-12-28T12:00:00-05:00"));
+  await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
+  await p.goto(base+"/plan/pasivos");
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  const raw=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  await p.getByRole("button",{name:"Detalle de Sin ancla QA"}).tap();
+  const old=p.getByRole("group",{name:"Saldo sugerido de Sin ancla QA"});
+  await old.waitFor();
+  assert.match(await old.innerText(),/sin fecha confirmada/);
+  assert.equal(await old.getByRole("button",{name:"Usar este saldo"}).count(),0);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"visualizar nunca guarda");
+  const confirm=old.getByRole("button",{name:"El saldo guardado coincide con mi estado de cuenta"});
+  assert.ok((await confirm.boundingBox()).height>=43.5);
+  await confirm.tap();
+  await confirm.waitFor({state:"detached"});
+  assert.equal((await raw()).debts[0].currentBalance,1000);
+  assert.equal((await raw()).debts[0].balanceConfirmedAt,"2026-12-28");
+  await p.getByRole("button",{name:"Detalle de Con ancla QA"}).tap();
+  const checked=p.getByRole("group",{name:"Saldo sugerido de Con ancla QA"});
+  await checked.waitFor();assert.match(await checked.innerText(),/Saldo sugerido[\s\S]*\$850\.00/);
+  const apply=checked.getByRole("button",{name:"Usar este saldo"});assert.ok((await apply.boundingBox()).height>=43.5);
+  assert.equal((await raw()).debts[1].currentBalance,1000);
+  await apply.tap();await apply.waitFor({state:"detached"});
+  assert.equal((await raw()).debts[1].currentBalance,850);
+  const saldoTrasPago=p.getByRole("group",{name:"Detalle de Con ancla QA"}).locator("dl > div").filter({hasText:"Saldo tras el pago del mes"});
+  assert.match(await saldoTrasPago.innerText(),/Saldo tras el pago del mes[\s\S]*\$850/);
+  assert.doesNotMatch(await saldoTrasPago.innerText(),/\$700/);
+  assert.equal((await raw()).debts[0].currentBalance,1000);
+  assert.equal((await raw()).txns.length,6);
+  const beforeRetro=await p.evaluate(k=>localStorage.getItem(k),key);
+  await p.getByRole("button",{name:"Detalle de Retroactiva QA"}).tap();
+  const retro=p.getByRole("group",{name:"Detalle de Retroactiva QA"});
+  await retro.getByText(/No se puede confirmar el cálculo/).waitFor();
+  assert.equal(await retro.getByRole("button",{name:"Usar este saldo"}).count(),0);
+  const reconfirm=retro.getByRole("button",{name:"El saldo guardado coincide con mi estado de cuenta"});
+  assert.ok((await reconfirm.boundingBox()).height>=43.5);
+  const retroSaldo=retro.locator("dl > div").filter({hasText:"Saldo tras el pago del mes"});
+  assert.match(await retroSaldo.innerText(),/Saldo tras el pago del mes[\s\S]*—/);
+  assert.equal((await raw()).debts.find(d=>d.id===3).currentBalance,900);
+  assert.equal((await raw()).txns[3].amount,50);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeRetro,"visitar el caso retroactivo no modifica datos");
+  await p.getByRole("button",{name:"Detalle de Editada QA"}).tap();
+  const edited=p.getByRole("group",{name:"Detalle de Editada QA"});
+  await edited.getByText(/No se puede confirmar el cálculo/).waitFor();
+  assert.equal(await edited.getByRole("button",{name:"Usar este saldo"}).count(),0);
+  assert.match(await edited.locator("dl > div").filter({hasText:"Saldo tras el pago del mes"}).innerText(),/Saldo tras el pago del mes[\s\S]*—/);
+  assert.equal((await raw()).debts.find(d=>d.id===4).currentBalance,900);
+  assert.equal((await raw()).txns.find(t=>t.id===5).amount,150);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeRetro);
+  const shared=p.getByRole("region",{name:"Intereses estimados"}).getByRole("listitem").filter({hasText:"Compartida QA"});
+  assert.equal(await shared.count(),2);
+  assert.equal(await shared.getByText("Cobertura del interés por confirmar",{exact:true}).count(),2);
+  assert.equal(await shared.getByText("No cubre el interés",{exact:true}).count(),0);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),daily+" "+width);
+  assert.deepEqual(errors,[]);
+ } finally { await cx.close(); }
+ console.log("PASS saldo sugerido explícito y al centavo",daily,width);
+}
 }finally{await browser.close();}

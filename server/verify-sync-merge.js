@@ -242,3 +242,45 @@ const clone = (value) => structuredClone(value);
 }
 
 console.log("\nPASS sincronización");
+
+// Balance confirmation is one snapshot: concurrent field changes cannot
+// attach a different device's date or observed payments to a balance.
+{
+  const qa = structuredClone(base);
+  qa.debts = [{id:1,name:"Tarjeta QA",currentBalance:1000,balanceConfirmedAt:"2026-12-28",
+    balanceConfirmedTxnId:0,balanceConfirmedPayId:0,balanceConfirmedTxnKeys:[],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:100000,interestStart:"2026-12-28"}}];
+  const l = clone(qa), r = clone(qa);
+  Object.assign(l.debts[0],{currentBalance:900,balanceConfirmedTxnKeys:["c:10000000000000000000000000000001"],balanceAnchorEvidence:{balanceCents:90000,interestStart:"2026-12-28"}});
+  Object.assign(r.debts[0],{balanceConfirmedAt:"2026-12-29",balanceConfirmedTxnKeys:["c:20000000000000000000000000000001"],balanceAnchorEvidence:{balanceCents:100000,interestStart:"2026-12-29"}});
+  const merged = mergeModels(qa,l,r,[]).debts[0];
+  assert.equal(merged.currentBalance,900);
+  assert.equal(merged.balanceConfirmedAt,null);
+  assert.equal(merged.balanceConfirmedTxnKeys,null);
+  assert.equal(merged.balanceConfirmedPayKeys,null);
+  // One device changes a complete snapshot, the other only an unrelated
+  // field: carry the intact winning snapshot.
+  const independent = clone(qa);
+  independent.debts[0].notes = "nota";
+  const intact = mergeModels(qa,l,independent,[]).debts[0];
+  assert.equal(intact.currentBalance,900);
+  assert.equal(intact.balanceConfirmedAt,"2026-12-28");
+  assert.deepEqual(intact.balanceConfirmedTxnKeys,l.debts[0].balanceConfirmedTxnKeys);
+  assert.equal(intact.notes,"nota");
+  // An old client changes a balance but does not know to refresh the anchor.
+  const old = clone(qa);
+  old.debts[0].currentBalance=850;
+  const stale = mergeModels(qa,old,independent,[]).debts[0];
+  assert.equal(stale.currentBalance,850);
+  assert.equal(stale.balanceConfirmedAt,null);
+  // Competing balance writes still produce a normal scalar conflict that
+  // the existing debt editor can apply; no hidden or array-valued amount.
+  r.debts[0].currentBalance=800;
+  r.debts[0].balanceAnchorEvidence.balanceCents=80000;
+  const conflicts=[];
+  const competing=mergeModels(qa,l,r,conflicts).debts[0];
+  assert.equal(competing.currentBalance,900);
+  assert.equal(competing.balanceConfirmedAt,null);
+  assert.ok(conflicts.some(c=>c.lista==="debts" && c.ruta[0]==="currentBalance" && c.queda===900 && c.descartado===800));
+  assert.ok(!conflicts.some(c=>c.ruta[0]==="balanceConfirmedAt"));
+  console.log("PASS debt balance snapshot remains intact across sync or requires reconfirmation");
+}
