@@ -33,7 +33,7 @@ try{
     assert.equal(await cards.count(),n,region);
     const hash=await p.evaluate(()=>location.hash);
     for(const card of await cards.all()){
-      const toggle=card.getByRole("button",{name:/Ver detalle/});await toggle.waitFor();
+      const toggle=card.locator(".pf-card-detail-toggle");await toggle.waitFor();
       await toggle.focus();await p.keyboard.press("Enter");
       assert.equal(await toggle.getAttribute("aria-expanded"),"true");
       assert.equal(await card.locator(".pf-card-detail").isVisible(),true);
