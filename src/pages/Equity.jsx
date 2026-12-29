@@ -113,7 +113,7 @@ export default function Equity({ state, save }) {
           <div className="ops-value">{money(equity.savings)}</div>
           <div className="ops-meta">{cuenta(savings.count, "fondo", "fondos")}</div>
         </>} details={<KpiRows rows={(savings.rows||[]).map(r=>[r.name,r.balance==null?null:money(r.balance)])} note="Saldo registrado por fondo."/>} />
-        <ExpandableCard as="article" className={`ops-cell ${equity.gain != null && equity.gain  label="Ganancia o pérdida" summary={<>= 0 ? "ops-good" : equity.gain != null ? "ops-warn" : ""}`}>
+        <ExpandableCard as="article" className={`ops-cell ${equity.gain != null && equity.gain >= 0 ? "ops-good" : equity.gain != null ? "ops-warn" : ""}`} label="Ganancia o pérdida" summary={<>
           <div className="ops-label">{equity.gain != null && equity.gain < 0 ? "Pérdida" : "Ganancia"}</div>
           <div className="ops-value">{equity.gain == null ? "—" : money(equity.gain)}</div>
           <div className="ops-meta">

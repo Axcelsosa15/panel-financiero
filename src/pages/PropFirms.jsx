@@ -166,7 +166,7 @@ export default function PropFirms({ state, save }) {
           <div className="ops-value">{props.quemada}</div>
           <div className="ops-meta">{props.activa ? `${cuenta(props.activa, "sigue activa", "siguen activas")}` : "Ninguna activa ahora"}</div>
         </>} details={<KpiRows rows={rows.filter(r=>r.status==="quemada").map(r=>[r.firmName+(r.label?" · "+r.label:""),"Quemada"])} note="Evaluaciones marcadas Quemada."/>} />
-        <ExpandableCard as="article" className={`ops-cell ${cash.provisional ? "ops-warn" : cash.net  label="Pagos recibidos" summary={<>= 0 ? "ops-good" : "ops-warn"}`}>
+        <ExpandableCard as="article" className={`ops-cell ${cash.provisional ? "ops-warn" : cash.net >= 0 ? "ops-good" : "ops-warn"}`} label="Pagos recibidos" summary={<>
           <div className="ops-label">Pagos recibidos</div>
           <div className="ops-value">{money(cash.payoutsKnown ? cash.payouts : null)}</div>
           <div className="ops-meta">{cash.provisional ? cash.netKnown ? `Neto parcial ${money(cash.net)} · ${propEvidenceReason(cash)}` : "Neto por confirmar" : cash.net >= 0 ? `Ganancia neta ${money(cash.net)}` : `Pérdida neta ${money(-cash.net)}`}</div>
