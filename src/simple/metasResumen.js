@@ -16,6 +16,8 @@
 import { financialStages, reserveInvalid, reserveValue } from "../etapas.js";
 import { liquidCashToday } from "../paycheck.js";
 import { validDate } from "../financialMap.js";
+import { exactTransferCents } from "../transferEvidence.js";
+import { AMOUNT_MAX } from "../../server/fieldParsers.js";
 
 /** Rutas del marco a las que lleva cada tarjeta. Una sola fuente para la pestaña y sus pruebas. */
 export const RESUMEN_LINKS = Object.freeze({
@@ -161,27 +163,47 @@ export function apartarPorSemanaCentavos(remaining, date, today) {
     recommendedCents:Number(recommended), surplusCents:Number(recommended * weeks - whole)};
 }
 
+/** A stored investment valuation must be exact at the cent, not merely a
+ * finite Number. Old fractional-cent values may have been rounded by the
+ * aggregate; that rounding is not evidence that a goal is funded. */
+function holdingCents(value) {
+  const cents = exactTransferCents(value);
+  return cents != null && cents >= 0 && cents <= AMOUNT_MAX * 100 ? cents : null;
+}
+function goalMetricCents(value, max = Number.MAX_SAFE_INTEGER) {
+  // Existing summary callers also pass numeric text; reject arrays/objects.
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
+  const cents = exactTransferCents(finite(value));
+  return cents != null && cents >= 0 && cents <= max ? cents : null;
+}
+
 function metaDe(row, index, today, holdings) {
-  const target = finite(row.targetAmount);
-  const current = finite(row.scopeValue);
-  const computed = target != null && target > 0 && current != null ? current / target : null;
-  const progress = clamp01(finite(row.progressPct) ?? computed);
-  const remainingRaw = finite(row.remaining);
-  const remaining = remainingRaw ?? (target != null && current != null ? target - current : null);
+  const targetCents = goalMetricCents(row.targetAmount, AMOUNT_MAX * 100);
+  const currentCents = goalMetricCents(row.scopeValue);
+  const target = targetCents == null ? null : targetCents / 100;
+  const current = currentCents == null ? null : currentCents / 100;
+  const targetInvalid = row.targetAmount != null && row.targetAmount !== "" && targetCents == null;
+  const scopeIncomplete = (row.scopeValue != null && row.scopeValue !== "" && currentCents == null)
+    || holdings.some((holding) =>
+      (row.investmentAccountId == null || String(holding.investmentAccountId) === String(row.investmentAccountId))
+        && holdingCents(holding.currentValue) == null);
+  const provisional = targetInvalid || scopeIncomplete;
+  // Derive the progress and pending cents from the same verified inputs. In
+  // particular, never export a provisional 100% bar to the Hoy widget.
+  const progress = !provisional && targetCents > 0 && currentCents != null ? clamp01(currentCents / targetCents) : null;
+  const remaining = !provisional && targetCents != null && currentCents != null ? (targetCents - currentCents) / 100 : null;
   const date = isoDay(row.targetDate);
   const left = remaining == null ? null : Math.max(0, remaining);
-  const done = progress != null ? progress >= 1 : remaining != null && remaining <= 0 && target != null;
-  const scopeIncomplete = holdings.some((holding) =>
-    (row.investmentAccountId == null || String(holding.investmentAccountId) === String(row.investmentAccountId))
-      && finite(holding.currentValue) == null);
-  const plan = done || scopeIncomplete ? { weeksLeft: null, weekly: null } : apartarPorSemana(left, date, today);
-  const weeklyPlan = done || scopeIncomplete ? null : apartarPorSemanaCentavos(left, date, today);
+  const done = !provisional && remaining != null && remaining <= 0;
+  const plan = done || provisional ? { weeksLeft: null, weekly: null } : apartarPorSemana(left, date, today);
+  const weeklyPlan = done || provisional ? null : apartarPorSemanaCentavos(left, date, today);
   return {
     id: row.id ?? `meta-${index}`,
     name: text(row.name, "Meta sin nombre"),
     investmentAccountId: row.investmentAccountId ?? null,
     current,
     target,
+    targetInvalid,
     progress,
     remaining: left,
     done,
@@ -191,7 +213,7 @@ function metaDe(row, index, today, holdings) {
     weekly: plan.weekly,
     weeklyPlan,
     weeklyRecommended: weeklyPlan == null ? null : weeklyPlan.recommendedCents / 100,
-    late: Boolean(date && isoDay(today) && date < today && !(progress != null && progress >= 1)),
+    late: Boolean(date && isoDay(today) && date < today && left != null && !done),
   };
 }
 

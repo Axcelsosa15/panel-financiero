@@ -195,4 +195,50 @@ try {
     await cx.close();
     console.log("PASS provisional bank cash and raw reserve readiness gate",daily,width);
   }
+  // Legacy fractional-cent valuations and targets cannot certify success.
+  // The adjacent exact $99.99 investment remains one cent short of $100.
+  const precise=structuredClone(m);
+  precise.investmentAccounts.push({id:3,name:"Cuenta objetivo QA",sortOrder:3});
+  precise.investments=[
+    {id:1,investmentAccountId:1,currentValue:99.995,name:"Valor legado QA",assetClass:"otro",sortOrder:1},
+    {id:2,investmentAccountId:2,currentValue:99.99,name:"Valor exacto QA",assetClass:"otro",sortOrder:2},
+    {id:3,investmentAccountId:3,currentValue:100,name:"Valor objetivo QA",assetClass:"otro",sortOrder:3},
+  ];
+  precise.investmentGoals=[
+    {id:1,name:"Meta valor QA",investmentAccountId:1,targetAmount:100,targetDate:"2027-01-07",sortOrder:1},
+    {id:2,name:"Meta centavo QA",investmentAccountId:2,targetAmount:100,targetDate:"2027-01-07",sortOrder:2},
+    {id:3,name:"Meta objetivo QA",investmentAccountId:3,targetAmount:99.995,targetDate:"2027-01-07",sortOrder:3},
+  ];
+  for(const width of [320,390,430])for(const daily of ["actual","v3"]){
+    const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+    try {
+      await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+      const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);
+      await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));},{model:precise,key,daily});
+      await p.goto(root+"#/metas/resumen");
+      const goals=p.locator("section[aria-labelledby='s-rm-metas']");await goals.waitFor();
+      const valor=goals.getByRole("listitem").filter({hasText:"Meta valor QA"});
+      const objetivo=goals.getByRole("listitem").filter({hasText:"Meta objetivo QA"});
+      const exacta=goals.getByRole("listitem").filter({hasText:"Meta centavo QA"});
+      assert.match(await valor.innerText(),/Provisional · inversión sin valorar/);
+      assert.match(await objetivo.innerText(),/Provisional · objetivo por confirmar/);
+      assert.doesNotMatch(await valor.innerText(),/Cumplida|Aparta/);
+      assert.doesNotMatch(await objetivo.innerText(),/Cumplida|Aparta/);
+      assert.equal(await valor.getByRole("img").count(),0);
+      assert.equal(await objetivo.getByRole("img").count(),0);
+      assert.match(await exacta.innerText(),/Faltan \$0\.01[\s\S]*Aparta \$0\.01 por semana/);
+      assert.equal(await exacta.getByRole("img").getAttribute("aria-label"),"Progreso de Meta centavo QA: 99.99%");
+      const stats=p.locator(".s-stats-main .s-stat").filter({hasText:"Metas de inversión"});
+      assert.match(await stats.innerText(),/0 de 3.*Faltan al menos \$0\.01.*2 metas sin saldo confirmado/s);
+      const model=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+      assert.equal(model.investments[0].currentValue,99.995);
+      assert.equal(model.investments[1].currentValue,99.99);
+      assert.equal(model.investmentGoals[2].targetAmount,99.995);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      assert.deepEqual(errors,[]);
+      await mkdir("qa-screenshots",{recursive:true});
+      await p.screenshot({path:`qa-screenshots/metas-centavos-confirmacion-${daily}-${width}.png`,fullPage:true});
+    } finally {await cx.close();}
+    console.log("PASS exact-cent goal evidence",daily,width);
+  }
 } finally {await browser.close();}
