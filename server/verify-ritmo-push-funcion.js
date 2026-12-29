@@ -5,6 +5,7 @@
  * registra, qué no repite y qué pasa si el aparato no acepta el aviso.
  */
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import { readFileSync } from "node:fs";
 import { transform } from "esbuild";
 import * as reglas from "../supabase/functions/ritmo-push/reglas.js";
@@ -61,7 +62,19 @@ function baseFalsa(tablas, caidas) {
     };
     return consulta;
   };
-  return { from };
+  const rpc=async(name, args)=>{
+    assert.equal(name,"ritmo_reservar_aviso_aparato");
+    if(caidas.has("notificaciones_enviadas"))return {error:{message:"sin respuesta"},data:null};
+    const sub=tablas.push_subscriptions.find(s=>s.id===args.p_subscription_id&&s.user_id===args.p_user_id);
+    if(!sub)return {data:null};
+    const hash=createHash("sha256").update(sub.endpoint).digest("hex");
+    const pref="aparato:"+hash+":",key=pref+args.p_regla;
+    const rows=tablas.notificaciones_enviadas.filter(r=>r.user_id===args.p_user_id&&r.fecha===args.p_fecha);
+    if(rows.some(r=>r.regla===args.p_regla||r.regla===key)||rows.filter(r=>!r.regla.startsWith("aparato:")||r.regla.startsWith(pref)).length>=3)return {data:null};
+    tablas.notificaciones_enviadas.push({user_id:args.p_user_id,fecha:args.p_fecha,regla:key});
+    return {data:key};
+  };
+  return { from,rpc };
 }
 
 /** Monta la función con su propio mundo y devuelve cómo llamarla. */
@@ -69,6 +82,7 @@ function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
   const mundo = {
     avisos: [],
     destinos: [],
+    opciones: [],
     rechazo,
     caidas: new Set(),
     ahora: null,
@@ -82,8 +96,9 @@ function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
   const Deno = { env: { get: (nombre) => secretos[nombre] ?? "x" }, serve: (fn) => (atender = fn) };
   const webpush = {
     setVapidDetails: () => {},
-    sendNotification: async (_sub, carga) => {
-      if (mundo.rechazo) throw Object.assign(new Error("rechazo"), { statusCode: mundo.rechazo });
+    sendNotification: async (_sub, carga, opciones) => {
+      if (mundo.rechazo) throw Object.assign(new Error("rechazo"), { statusCode: mundo.rechazo==="ambiguo"?undefined:mundo.rechazo });
+      mundo.opciones.push(opciones);
       mundo.avisos.push(JSON.parse(carga));
       mundo.destinos.push(_sub.endpoint);
     },
@@ -96,6 +111,7 @@ function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
     mundo.ahora = new Date(iso);
     mundo.avisos.length = 0;
     mundo.destinos.length = 0;
+    mundo.opciones.length = 0;
     const token = `x.${btoa(JSON.stringify({ sub: USUARIO, role }))}.x`;
     const res = await atender(new Request("https://f.example", {
       method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(cuerpoPeticion),
@@ -104,7 +120,7 @@ function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
     assert.equal((await res.json()).enviadas, mundo.avisos.length);
     return mundo.avisos.map((aviso) => aviso.regla);
   };
-  mundo.registradas = () => mundo.tablas.notificaciones_enviadas.map((f) => `${f.fecha} ${f.regla}`);
+  mundo.registradas = () => mundo.tablas.notificaciones_enviadas.map((f) => `${f.fecha} ${f.regla.split(":").at(-1)}`);
   return mundo;
 }
 
@@ -127,6 +143,60 @@ const pruebas = {
     // Legacy explicit request remains supported; it still cannot escape its owner.
     assert.deepEqual(await f.llamar(when,{modo:"prueba",user_id:USUARIO},"authenticated"),["prueba","prueba"]);
     assert.deepEqual(f.destinos,["https://push.example/1","https://push.example/2"]);
+  },
+  "cada aparato usa su hora, zona y dedup independiente": async () => {
+    const f = montar({snapshot:el22(15)});
+    const first=f.tablas.push_subscriptions[0];
+    first.reglas={"hora-manana":7};
+    f.tablas.push_subscriptions.push({...first,id:"s2",endpoint:"https://push.example/2",zona_horaria:"America/Los_Angeles",reglas:{"hora-manana":10}});
+    assert.deepEqual(await f.llamar("2026-12-23T12:05:00Z"),["manana"]);
+    assert.deepEqual(f.destinos,[first.endpoint]);
+    assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z"),[]);
+    assert.deepEqual(await f.llamar("2026-12-23T18:05:00Z"),["manana"]);
+    assert.deepEqual(f.destinos,["https://push.example/2"]);
+    assert.deepEqual(await f.llamar("2026-12-23T19:05:00Z"),[]);
+  },
+  "cierre por aparato y cierre completado por otra pantalla": async () => {
+    const f=montar({snapshot:{...el22(15),cierreCompletado:false}});
+    const first=f.tablas.push_subscriptions[0];
+    first.reglas={"hora-cierre":19};
+    f.tablas.push_subscriptions.push({...first,id:"s2",endpoint:"https://push.example/2",reglas:{"hora-cierre":23}});
+    assert.deepEqual(await f.llamar("2026-12-23T00:05:00Z"),["manana-baja"]);
+    assert.deepEqual(f.destinos,[first.endpoint]);
+    f.tablas.ritmo_snapshot[0].snapshot.cierreCompletado=true;
+    assert.deepEqual(await f.llamar("2026-12-23T04:05:00Z"),[]);
+  },
+  "saltos de ritmo no duplican gasto grande, ni al reconectar": async () => {
+    const f=montar({snapshot:{...el22(45),gastoGrandeHoy:{monto:45,pctDia:150}},anterior:el22(15)});
+    const request={modo:"cruces",user_id:USUARIO};
+    assert.deepEqual(await f.llamar("2026-12-22T18:00:00Z",request,"authenticated"),["umbral-100"]);
+    assert.deepEqual(await f.llamar("2026-12-22T18:01:00Z",request,"authenticated"),[]);
+    f.tablas.push_subscriptions[0].id="s-renewed";
+    assert.deepEqual(await f.llamar("2026-12-22T18:02:00Z",request,"authenticated"),[]);
+  },
+  "TTL locales, cambio horario DST y resultado de red ambiguo sin duplicado": async () => {
+    const f=montar({snapshot:{...el22(15),cierreCompletado:false}});
+    f.tablas.push_subscriptions[0].reglas={"hora-cierre":23};
+    assert.deepEqual(await f.llamar("2026-12-23T04:45:00Z"),["manana-baja"]);
+    assert.ok(f.opciones[0].TTL>=0&&f.opciones[0].TTL<=15*60);
+    const summer=montar({snapshot:{...el22(15),fecha:"2027-07-06"}});
+    summer.tablas.push_subscriptions[0].reglas={"hora-manana":7};
+    assert.deepEqual(await summer.llamar("2027-07-06T10:05:00Z"),[]);
+    assert.deepEqual(await summer.llamar("2027-07-06T11:05:00Z"),["manana"]);
+    assert.ok(summer.opciones[0].TTL<=7200);
+    const g=montar({snapshot:el22(15),rechazo:"ambiguo"});
+    assert.deepEqual(await g.llamar("2026-12-23T13:05:00Z"),[]);
+    g.rechazo=null;
+    assert.deepEqual(await g.llamar("2026-12-23T14:05:00Z"),[],"aceptación desconocida no se reintenta");
+    assert.deepEqual(g.registradas(),["2026-12-23 manana"]);
+  },
+  "preferencias inválidas vuelven a defaults, no abren el silencio": async () => {
+    const f=montar({snapshot:{...el22(15),cierreCompletado:false}});
+    f.tablas.push_subscriptions[0].reglas={"hora-manana":"7","hora-cierre":24};
+    assert.deepEqual(await f.llamar("2026-12-22T12:05:00Z"),[]);
+    assert.deepEqual(await f.llamar("2026-12-22T13:05:00Z"),["manana"]);
+    assert.deepEqual(await f.llamar("2026-12-23T02:05:00Z"),["manana-baja"]);
+    assert.deepEqual(await f.llamar("2026-12-23T04:05:00Z"),[]);
   },
   "8 AM sin abrir el panel hoy: sale el resumen con lo de ayer, una vez": async () => {
     const f = montar({ snapshot: el22(15) });
@@ -157,6 +227,7 @@ const pruebas = {
   "si falla una persona, a la otra le llega igual": async () => {
     const f = montar({ snapshot: el22(15) });
     f.tablas.ritmo_snapshot.unshift({ user_id: "roto", snapshot: { fecha: "2026-12-22" } });
+    f.tablas.push_subscriptions.push({...f.tablas.push_subscriptions[0],id:"roto",user_id:"roto",endpoint:"https://push.example/roto"});
     assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z", undefined, undefined, 500), ["manana"]);
   },
   "si a las 8 el aparato no lo acepta, se reintenta hasta las 10": async () => {

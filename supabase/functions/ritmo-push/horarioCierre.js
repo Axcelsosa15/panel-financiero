@@ -13,3 +13,22 @@ export function horaCierrePorDia(horario, fechaLocal) {
   const horas = normalizarHorarioCierre(horario);
   return horas ? horas[(fecha.getUTCDay() + 6) % 7] : 21;
 }
+
+/** Per-device overrides are integer local hours, intentionally narrower for
+ * morning to respect quiet hours. Null closure follows the household schedule. */
+export function horaMananaAparato(reglas) {
+  const hora=reglas?.["hora-manana"];
+  return Number.isInteger(hora)&&hora>=7&&hora<=11?hora:8;
+}
+export function horaCierreAparato(reglas, horario, fechaLocal) {
+  const hora=reglas?.["hora-cierre"];
+  return Number.isInteger(hora)&&hora>=7&&hora<=23?hora:horaCierrePorDia(horario,fechaLocal);
+}
+/** Only known schedule values travel with a new registration or local draft. */
+export function preferenciasHorario(reglas) {
+  const out={};
+  const manana=reglas?.["hora-manana"], cierre=reglas?.["hora-cierre"];
+  if(Number.isInteger(manana)&&manana>=7&&manana<=11)out["hora-manana"]=manana;
+  if(cierre===null||(Number.isInteger(cierre)&&cierre>=7&&cierre<=23))out["hora-cierre"]=cierre;
+  return out;
+}

@@ -24,7 +24,8 @@ import webpush from "npm:web-push@3.6.7";
 import {
   enSilencio,
   horaYFechaEnZona,
-  horaCierrePorDia,
+  horaCierreAparato,
+  horaMananaAparato,
   ordenarPorPrioridad,
   reglaCierre,
   reglaDeudaVence,
@@ -33,6 +34,7 @@ import {
   reglaMesExcesoPendiente,
   reglasQueCruzan,
   validarConfigVapid,
+  ttlAviso,
 } from "./reglas.js";
 
 type Suscripcion = {
@@ -41,10 +43,8 @@ type Suscripcion = {
   p256dh: string;
   auth: string;
   zona_horaria: string | null;
-  reglas: Record<string, boolean> | null;
+  reglas: Record<string, boolean | number | null> | null;
 };
-
-const MAX_POR_DIA = 3;
 
 // CORS: el panel vive en otro origen (GitHub Pages/Vercel) e invoca con
 // supabase.functions.invoke. Sin estas cabeceras el navegador ejecuta el
@@ -111,114 +111,56 @@ function configurarVapid() {
   return { ok: true } as const;
 }
 
-/** Envía a las suscripciones donde la regla está encendida. Borra las muertas. */
-async function enviar(
-  supabase: ReturnType<typeof supabaseAdmin>,
-  subs: Suscripcion[],
-  regla: string,
-  body: string,
-  fecha: string,
-): Promise<number> {
-  let enviadas = 0;
-  for (const sub of subs) {
-    if (!reglaEncendida(sub.reglas, regla)) continue;
-    try {
-      await webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        JSON.stringify({
-          title: "Panel · tu día",
-          body,
-          tag: `ritmo-${fecha}-${regla}`,
-          url: "./#hoy",
-          regla,
-        }),
-        { TTL: 60 * 60 * 6 },
-      );
-      enviadas += 1;
-    } catch (error) {
-      const status = (error as { statusCode?: number })?.statusCode;
-      if (status === 404 || status === 410) {
-        await supabase.from("push_subscriptions").delete().eq("id", sub.id);
-      }
-    }
-  }
-  return enviadas;
-}
-
-/**
- * Evalúa candidatas para un usuario con anti-spam completo: silencio
- * nocturno (mes-exceso se difiere, no se pierde), cupo de 3 al día y una
- * vez por regla y día vía la clave primaria de notificaciones_enviadas.
- */
+/** One accepted or ambiguous provider request keeps its atomic claim. An
+ * explicit provider rejection releases it; network/unknown outcome does not
+ * retry, because the push service might already have accepted the message. */
 async function evaluar(
-  supabase: ReturnType<typeof supabaseAdmin>,
-  userId: string,
-  candidatas: { regla: string; body: string }[],
-  fecha: string,
-  horaLocal: number,
+  supabase: ReturnType<typeof supabaseAdmin>, userId: string, sub: Suscripcion,
+  candidatas: { regla: string; body: string }[], fecha: string, hora: number, segundoDeHora:number,
   cierreNocturno = false,
 ): Promise<number> {
-  if (!candidatas.length) return 0;
-  const { data: subs } = await leer(supabase
-    .from("push_subscriptions")
-    .select("id, endpoint, p256dh, auth, zona_horaria, reglas")
-    .eq("user_id", userId));
-  if (!subs?.length) return 0;
-
-  if (enSilencio(horaLocal)) {
-    // Solo el cierre elegido explícitamente en el reloj puede salir de noche.
-    // Las demás reglas conservan el silencio (mes-exceso se difiere a las 7 AM).
-    candidatas = cierreNocturno ? candidatas.filter(c => c.regla === "manana-baja") : [];
-    if (!candidatas.length) return 0;
-  }
-
-  const { count } = await leer(supabase
-    .from("notificaciones_enviadas")
-    .select("*", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .eq("fecha", fecha));
-  const cupo = MAX_POR_DIA - (count ?? 0);
-  if (cupo <= 0) return 0;
-
+  if (enSilencio(hora)) candidatas = cierreNocturno ? candidatas.filter(c=>c.regla==="manana-baja") : [];
   let enviadas = 0;
-  for (const { regla, body } of ordenarPorPrioridad(candidatas, cupo)) {
-    // Sin ningún aparato con la regla encendida no se gasta el cupo ni se
-    // registra: si mañana la enciende, el aviso de mañana sí sale.
-    if (!subs.some((sub: Suscripcion) => reglaEncendida(sub.reglas, regla))) continue;
-    const { error } = await supabase
-      .from("notificaciones_enviadas")
-      .insert({ user_id: userId, regla, fecha });
-    if (error?.code === "23505") continue; // ya se mandó hoy: no repetir
-    if (error) throw new Error("base-sin-respuesta");
-    const llegaron = await enviar(supabase, subs as Suscripcion[], regla, body, fecha);
-    enviadas += llegaron;
-    if (!llegaron) {
-      // Ningún aparato lo aceptó: no cuenta como enviado ni gasta el cupo.
-      await supabase
-        .from("notificaciones_enviadas")
-        .delete()
-        .eq("user_id", userId)
-        .eq("regla", regla)
-        .eq("fecha", fecha);
+  const disponibles = candidatas.filter(c=>reglaEncendida(sub.reglas,c.regla));
+  // If one expense crosses the limit and the large-spend rule together,
+  // report the higher-priority pace signal, not two competing alerts.
+  const ritmo = disponibles.some(c=>c.regla==="mes-exceso"||c.regla==="umbral-100");
+  for (const {regla,body} of ordenarPorPrioridad(disponibles.filter(c=>!ritmo||c.regla!=="gasto-grande"), disponibles.length)) {
+    const {data: key} = await leer(supabase.rpc("ritmo_reservar_aviso_aparato", {
+      p_user_id:userId,p_subscription_id:sub.id,p_regla:regla,p_fecha:fecha,
+    }));
+    if (!key) continue;
+    try {
+      // Scheduled messages expire within their useful local-hour window.
+      const ttl=ttlAviso(regla,hora,segundoDeHora);
+      await webpush.sendNotification(
+        {endpoint:sub.endpoint,keys:{p256dh:sub.p256dh,auth:sub.auth}},
+        JSON.stringify({title:"Panel · tu día",body,tag:`ritmo-${fecha}-${regla}`,url:"./#hoy",regla}),
+        {TTL:ttl},
+      );
+      enviadas++;
+    } catch(error) {
+      const status=(error as {statusCode?:number})?.statusCode;
+      if (status===404||status===410) {
+        await leer(supabase.from("push_subscriptions").delete().eq("user_id",userId).eq("id",sub.id));
+        break;
+      }
+      if (status && status>=400) await leer(supabase.from("notificaciones_enviadas").delete().eq("user_id",userId).eq("regla",key).eq("fecha",fecha));
     }
   }
   return enviadas;
 }
-
-/** ¿Esta regla ya se avisó en esa fecha? */
-async function yaAvisada(
-  supabase: ReturnType<typeof supabaseAdmin>,
-  userId: string,
-  regla: string,
-  fecha: string,
-): Promise<boolean> {
-  const { count } = await leer(supabase
-    .from("notificaciones_enviadas")
-    .select("*", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .eq("regla", regla)
-    .eq("fecha", fecha));
-  return (count ?? 0) > 0;
+async function subsDe(supabase: ReturnType<typeof supabaseAdmin>,userId:string):Promise<Suscripcion[]> {
+  const {data}=await leer(supabase.from("push_subscriptions").select("id, endpoint, p256dh, auth, zona_horaria, reglas").eq("user_id",userId));
+  return (data??[]) as Suscripcion[];
+}
+async function yaAvisada(supabase:ReturnType<typeof supabaseAdmin>,userId:string,sub:Suscripcion,regla:string,fecha:string){
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(sub.endpoint))),b=>b.toString(16).padStart(2,"0")).join("");
+  for(const key of [regla,`aparato:${hash}:${regla}`]){
+    const {count}=await leer(supabase.from("notificaciones_enviadas").select("*",{count:"exact",head:true}).eq("user_id",userId).eq("regla",key).eq("fecha",fecha));
+    if((count??0)>0)return true;
+  }
+  return false;
 }
 
 async function snapshotDe(
@@ -231,19 +173,6 @@ async function snapshotDe(
     .eq("user_id", userId)
     .maybeSingle());
   return data;
-}
-
-async function zonaDe(
-  supabase: ReturnType<typeof supabaseAdmin>,
-  userId: string,
-): Promise<string> {
-  const { data } = await leer(supabase
-    .from("push_subscriptions")
-    .select("zona_horaria")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle());
-  return data?.zona_horaria || "America/New_York";
 }
 
 Deno.serve(async (req) => {
@@ -330,10 +259,15 @@ async function atender(req: Request): Promise<Response> {
     }
     const fila = await snapshotDe(supabase, userId);
     if (!fila?.snapshot) return responderJson({ enviadas: 0 });
-    const zona = await zonaDe(supabase, userId);
-    const { fecha, hora } = horaYFechaEnZona(zona);
-    const candidatas = reglasQueCruzan(fila.anterior, fila.snapshot);
-    const enviadas = await evaluar(supabase, userId, candidatas, fecha, hora);
+    let enviadas=0;
+    const candidatas=reglasQueCruzan(fila.anterior,fila.snapshot);
+    for(const sub of await subsDe(supabase,userId)){
+      const {fecha,hora,segundoDeHora}=horaYFechaEnZona(sub.zona_horaria||"America/New_York");
+      // A stale snapshot from a different device-local date cannot prove a
+      // current-day threshold. Monthly overrun remains eligible via cron.
+      if(fila.snapshot.fecha!==fecha)continue;
+      enviadas+=await evaluar(supabase,userId,sub,candidatas,fecha,hora,segundoDeHora);
+    }
     return responderJson({ enviadas });
   }
 
@@ -346,29 +280,28 @@ async function atender(req: Request): Promise<Response> {
     let fallos = 0;
     for (const fila of filas ?? []) {
       try {
-        const zona = await zonaDe(supabase, fila.user_id);
-        const { fecha, hora } = horaYFechaEnZona(zona);
-        const candidatas = [];
-        // Toca a las 8; a las 9 y a las 10 se reintenta por si algo falló. La
-        // tabla de enviadas evita repetirlo, y si hoy ya abriste el panel el
-        // resumen tardío sobra.
-        if (hora >= 8 && hora <= 10) {
-          const manana = reglaManana(fila.snapshot, fecha);
-          if (manana && (hora === 8 || fila.snapshot.fecha !== fecha)) candidatas.push(manana);
-          const deuda = reglaDeudaVence(fila.snapshot, fecha);
-          if (deuda) candidatas.push(deuda);
-        }
-        const horaCierre = horaCierrePorDia(fila.snapshot?.cierrePorDia, fecha);
-        const cierre = horaCierre === hora ? reglaCierre(fila.snapshot, fecha) : null;
-        if (cierre) candidatas.push(cierre);
-        if (hora >= 7) {
-          const exceso = reglaMesExcesoPendiente(fila.snapshot, fecha);
-          // Con el snapshot de ayer solo sale si ayer quedó sin avisar.
-          if (exceso && !(exceso.deAyer && await yaAvisada(supabase, fila.user_id, exceso.regla, fila.snapshot.fecha))) {
-            candidatas.push(exceso);
+        for(const sub of await subsDe(supabase,fila.user_id)){
+          const {fecha,hora,segundoDeHora}=horaYFechaEnZona(sub.zona_horaria||"America/New_York");
+          const candidatas=[];
+          const horaManana=horaMananaAparato(sub.reglas);
+          if(hora>=horaManana&&hora<=horaManana+2){
+            const manana=reglaManana(fila.snapshot,fecha);
+            if(manana&&(hora===horaManana||fila.snapshot.fecha!==fecha))candidatas.push(manana);
           }
+          // Debt notices keep their original independent 8–10 local window.
+          if(hora>=8&&hora<=10){
+            const deuda=reglaDeudaVence(fila.snapshot,fecha);
+            if(deuda)candidatas.push(deuda);
+          }
+          const horaCierre=horaCierreAparato(sub.reglas,fila.snapshot?.cierrePorDia,fecha);
+          const cierre=horaCierre===hora?reglaCierre(fila.snapshot,fecha):null;
+          if(cierre)candidatas.push(cierre);
+          if(hora>=7){
+            const exceso=reglaMesExcesoPendiente(fila.snapshot,fecha);
+            if(exceso&&!(exceso.deAyer&&await yaAvisada(supabase,fila.user_id,sub,exceso.regla,fila.snapshot.fecha)))candidatas.push(exceso);
+          }
+          enviadas+=await evaluar(supabase,fila.user_id,sub,candidatas,fecha,hora,segundoDeHora,Boolean(cierre&&hora>=22));
         }
-        enviadas += await evaluar(supabase, fila.user_id, candidatas, fecha, hora, Boolean(cierre && hora >= 22));
       } catch {
         fallos += 1; // que una persona falle no deja sin aviso a las demás
       }
