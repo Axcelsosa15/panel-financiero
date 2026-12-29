@@ -20,7 +20,8 @@ import { RETO_DIAS, normalizeRetos } from "../../server/retosSettings.js";
 import { TXN_MOODS, TXN_MOOD_LABEL, leerMood } from "../../server/txnMood.js";
 import { isTransfer as ledgerIsTransfer } from "../../server/ledgerRules.js";
 import { ledgerAmountCents } from "../ledgerFilter.js";
-import { transferEvidenceLookups } from "../transferEvidence.js";
+import { exactTransferCents, transferEvidenceLookups } from "../transferEvidence.js";
+import { AMOUNT_MAX } from "../../server/fieldParsers.js";
 
 export const MIN_DIAS_PATRONES = 14;
 export const ESPERA_HORAS = 48;
@@ -104,28 +105,42 @@ function impulsivo(mood) {
   return mood === "impulsivo" || mood === "ambos";
 }
 
-/** Gastos reales (fijo o variable, sin transferencias, monto > 0, fecha válida). */
-function gastos(state) {
-  const out = [];
-  for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
-    for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
-      if (!txn || isTransfer(txn)) continue;
-      if (txn.section !== "variable" && txn.section !== "fijo") continue;
-      const amount = num(txn.amount);
-      if (amount <= 0) continue;
-      const date = String(txn.date || "").slice(0, 10);
-      if (!esDia(date)) continue;
-      out.push({ date, amount, section: txn.section, name: String(txn.name || "").trim() || "Sin categoría", time: txn.time, mood: leerMood(txn.mood) });
+/** Positive, exact-cent records with valid dates/identity. Unknown rows
+ * remain visible as incomplete evidence and cannot support a financial tip. */
+function gastos(state, desde, hasta) {
+  const out = [], pendientes = [];
+  const ledger = Array.isArray(state?.ledger) ? state.ledger : [];
+  const all = ledger.flatMap(bucket => Array.isArray(bucket?.transactions) ? bucket.transactions : []);
+  const { duplicateTxn } = transferEvidenceLookups([], all);
+  for (const bucket of ledger) {
+    const y=bucket?.month?.year,m=bucket?.month?.month;
+    const bucketKey = Number.isInteger(y)&&y>=1000&&y<=9999&&Number.isInteger(m)&&m>=1&&m<=12
+      ? `${y}-${String(m).padStart(2,"0")}` : null;
+    const relevant = !bucketKey || (bucketKey>=desde.slice(0,7)&&bucketKey<=hasta.slice(0,7));
+    for (const txn of Array.isArray(bucket?.transactions) ? bucket.transactions : []) {
+      if (!txn || isTransfer(txn) || !["variable","fijo"].includes(txn.section)) continue;
+      const named = typeof txn.name==="string" && txn.name.trim();
+      const name = named || "Sin categoría";
+      const amount = exactTransferCents(txn.amount);
+      if (amount != null && amount <= 0 && amount >= -AMOUNT_MAX*100) continue; // zero/refund is not positive spend
+      if (!named && txn.amount==null && !txn.notes && !txn.mood) continue;
+      const date=esDia(txn.date)?txn.date:null;
+      if (date ? date<desde||date>hasta : !relevant) continue;
+      if (!date || amount==null || amount>AMOUNT_MAX*100 || amount<0 || duplicateTxn(txn)) {
+        pendientes.push({section:txn.section,name});
+        continue;
+      }
+      out.push({date,amount:amount/100,section:txn.section,name,time:txn.time,mood:leerMood(txn.mood), named:!!named});
     }
   }
-  return out;
+  return { rows: out, pendientes };
 }
 
 function hora(time) {
-  const match = /^(\d{1,2}):(\d{2})/.exec(String(time || ""));
+  const match = /^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?$/.exec(String(time || ""));
   if (!match) return null;
-  const h = Number(match[1]);
-  return h >= 0 && h <= 23 ? h : null;
+  const h = Number(match[1]), m=Number(match[2]);
+  return h >= 0 && h <= 23 && m>=0 && m<=59 ? h : null;
 }
 
 // --- Patrones -------------------------------------------------------------------
@@ -144,17 +159,17 @@ function hora(time) {
  */
 export function patrones(state, today) {
   const hoy = hoyDe(state, today);
-  const vacio = { visible: false, dias: 0, faltan: MIN_DIAS_PATRONES, porDia: [], peorDia: null, categorias: [], franjas: [], promedio: null, emociones: [], conEmocion: 0, porRespaldo: 0 };
+  const vacio = { visible: false, dias: 0, faltan: MIN_DIAS_PATRONES, porDia: [], peorDia: null, categorias: [], franjas: [], promedio: null, emociones: [], conEmocion: 0, porRespaldo: 0, gastosIncompletos: 0 };
   if (!hoy) return vacio;
   const desde = sumaDias(hoy, -89);
-  const enRango = gastos(state).filter((row) => row.date >= desde && row.date <= hoy);
+  const {rows:enRango,pendientes}=gastos(state,desde,hoy);
   const estado = new Map([...marcas(state)].filter(([date]) => date >= desde && date <= hoy));
   for (const row of enRango) {
     if (row.mood && !estado.has(row.date)) estado.set(row.date, "impulsivo");
   }
   const dias = [...estado].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const registrados = dias.length;
-  if (registrados < MIN_DIAS_PATRONES) return { ...vacio, dias: registrados, faltan: MIN_DIAS_PATRONES - registrados };
+  if (registrados < MIN_DIAS_PATRONES) return { ...vacio, dias: registrados, faltan: MIN_DIAS_PATRONES - registrados, gastosIncompletos:pendientes.length };
 
   const porDia = DIAS_SEMANA.map((label, index) => ({ index, label, registrados: 0, impulsivos: 0 }));
   const impulsivos = new Set();
@@ -232,6 +247,7 @@ export function patrones(state, today) {
     emociones,
     conEmocion: conEmocion.length,
     porRespaldo: porRespaldo.length,
+    gastosIncompletos: pendientes.length,
   };
 }
 
@@ -416,21 +432,25 @@ export function sugerenciaReto(state, today) {
   const inicio28 = sumaDias(hoy, -27);
   const semana = new Map();
   const antes = new Map();
-  for (const row of gastos(state)) {
-    if (row.section !== "variable" || row.date > hoy || row.date < inicio28) continue;
+  const {rows,pendientes}=gastos(state,inicio28,hoy);
+  const inciertas = new Set(pendientes.filter(row=>row.section==="variable").map(row=>key(row.name)));
+  for (const row of rows) {
+    if (row.section !== "variable" || !row.named) continue;
     const k = key(row.name);
     const target = row.date >= inicio7 ? semana : antes;
     const entry = target.get(k) || { name: row.name, total: 0 };
-    entry.total += row.amount;
+    entry.total += Math.round(row.amount*100);
     target.set(k, entry);
   }
   let best = null;
   for (const [k, entry] of semana) {
-    if (activos.has(`variable:${k}`)) continue;
-    const promedio = (antes.get(k)?.total || 0) / 3;
-    const brecha = entry.total - promedio;
-    if (entry.total > promedio * 1.5 && brecha >= 20 && (!best || brecha > best.brecha)) {
-      best = { categoria: entry.name, semana: cents(entry.total), promedio: cents(promedio), brecha: cents(brecha) };
+    const prior=antes.get(k);
+    if (activos.has(`variable:${k}`) || inciertas.has(k) || !prior || !Number.isSafeInteger(3*entry.total) || !Number.isSafeInteger(prior.total)) continue;
+    // Compare in integer cents without prematurely rounding the weekly mean.
+    const promedio = prior.total / 3;
+    const brecha3 = 3*entry.total - prior.total;
+    if (2*entry.total > prior.total && brecha3 >= 6000 && (!best || brecha3 > best.brecha3)) {
+      best = { categoria: entry.name, semana: entry.total/100, promedio:cents(promedio/100), brecha3, limite:Math.max(0,Math.round(prior.total/300)) };
     }
   }
   if (best) {
@@ -440,21 +460,32 @@ export function sugerenciaReto(state, today) {
       seccion: "variable",
       semana: best.semana,
       promedio: best.promedio,
-      limite: Math.max(0, Math.round(best.promedio)),
+      limite: best.limite,
       dias: 7,
     };
   }
-  const pasada = (state?.budget?.variable?.lines || [])
-    .find((line) => line?.status === "⚠ Te pasaste" && String(line.name || "").trim() && !activos.has(`variable:${key(line.name)}`));
-  if (pasada) {
+  // The fallback label says "already over the month's plan". A budget
+  // line's status may include a future-dated entry or belong to another
+  // selected month, and a single weekly line is not the whole category.
+  const [year,month]=hoy.split("-").map(Number);
+  const active=state?.activeMonth;
+  if(active && (active.kind==="history" || active.year!==year || active.month!==month)) return null;
+  const lines=Array.isArray(state?.budget?.variable?.lines)?state.budget.variable.lines:[];
+  const desdeMes=hoy.slice(0,7)+"-01";
+  for(const line of lines){
+    const name=typeof line?.name==="string"?line.name.trim():"", k=key(name);
+    if(!name || line?.status!=="⚠ Te pasaste" || activos.has(`variable:${k}`) || inciertas.has(k))continue;
+    const same=lines.filter(row=>key(row?.name)===k);
+    if(same.some(row=>String(row.name||"").trim()!==name))continue;
+    const amounts=same.map(row=>ledgerAmountCents({amount:row.monthlyAmount}));
+    if(amounts.some(amount=>amount==null))continue;
+    const cap=amounts.reduce((sum,amount)=>sum+amount,0);
+    if(!Number.isSafeInteger(cap))continue;
+    const observation=evidenciaGasto(state,{categoria:name,seccion:"variable"},desdeMes,hoy);
+    if(observation.incompletos || observation.total<=cap)continue;
     return {
-      motivo: "pasado",
-      categoria: String(pasada.name).trim(),
-      seccion: "variable",
-      semana: null,
-      promedio: null,
-      limite: Math.max(0, Math.round(num(pasada.monthlyAmount) / 4)),
-      dias: 7,
+      motivo:"pasado",categoria:name,seccion:"variable",semana:null,promedio:null,
+      limite:Math.max(0,Math.round(cap/400)),dias:7,
     };
   }
   return null;

@@ -46,6 +46,13 @@ export default function Patrones({ state }) {
 
       <Senales state={state} title="Conexiones" signals={senalesPatrones(state)} here="#/hoy/patrones" />
 
+      {p.gastosIncompletos ? (
+        <section className="s-card" aria-label="Gastos por confirmar">
+          <p className="s-muted">{p.gastosIncompletos} {p.gastosIncompletos===1?"gasto por confirmar":"gastos por confirmar"} en los últimos 90 días. Las cifras muestran solo registros confirmados; no prueban el patrón completo.</p>
+          <a className="s-link" href={hrefOf("/plan/mes")}>Revisar movimientos →</a>
+        </section>
+      ) : null}
+
       {p.visible ? (
         <>
           <section className="s-card" aria-labelledby="s-pat-dia">
@@ -75,7 +82,7 @@ export default function Patrones({ state }) {
             <header className="s-card-head">
               <h2 id="s-pat-cat">En qué se va los días impulsivos</h2>
             </header>
-            {p.promedio?.impulsivo != null && p.promedio?.planeado != null ? (
+            {!p.gastosIncompletos && p.promedio?.impulsivo != null && p.promedio?.planeado != null ? (
               <p>Un día impulsivo gastas en promedio <strong>{money(p.promedio.impulsivo)}</strong>; uno planeado, {money(p.promedio.planeado)}.</p>
             ) : null}
             {p.categorias.length ? (
@@ -88,7 +95,7 @@ export default function Patrones({ state }) {
                 ))}
               </ul>
             ) : (
-              <p className="s-empty">No hay gastos anotados en tus días impulsivos.</p>
+              <p className="s-empty">{p.gastosIncompletos ? "No hay gastos confirmados en tus días impulsivos." : "No hay gastos anotados en tus días impulsivos."}</p>
             )}
             {p.franjas.length ? (
               <>
@@ -115,13 +122,13 @@ export default function Patrones({ state }) {
               <ul className="s-list">
                 {p.emociones.map((row) => (
                   <li key={row.id}>
-                    <span className="s-list-main"><strong>{row.label}</strong><small>{row.count} {row.count === 1 ? "gasto" : "gastos"} · promedio {money(row.promedio)}{row.categoria ? ` · más en ${row.categoria}` : ""}</small></span>
+                    <span className="s-list-main"><strong>{row.label}</strong><small>{row.count} {row.count === 1 ? "gasto" : "gastos"} · promedio {money(row.promedio)}{!p.gastosIncompletos && row.categoria ? ` · más en ${row.categoria}` : ""}</small></span>
                     <span className="s-amount-out">{money(row.total)}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="s-empty">Todavía no anotas cómo te sentías en ningún gasto. Al guardar uno en Anotar, toca la emoción; es opcional.</p>
+              <p className="s-empty">{p.gastosIncompletos ? "No hay emociones asociadas a gastos confirmados." : "Todavía no anotas cómo te sentías en ningún gasto. Al guardar uno en Anotar, toca la emoción; es opcional."}</p>
             )}
             {p.porRespaldo ? (
               <p className="s-muted">{p.porRespaldo} {p.porRespaldo === 1 ? "gasto sin emoción cuenta" : "gastos sin emoción cuentan"} como impulso por la marca de su día en Cierre.</p>
