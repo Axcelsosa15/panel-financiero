@@ -76,7 +76,7 @@ function todas(state, donde) {
     [trazaPresupuesto(state), simpleSummary(state).left, "presupuesto",
       state.ledger.find(m=>m.month.id===state.activeMonth?.id)?.transactions.some(t=>
         ["fijo","variable","ahorro","deuda"].includes(t.section) && t.transferGroupId==null && t.transfer_group_id==null &&
-        (t.name||t.notes) && (t.amount==null||t.amount==="")) ?? false],
+        (t.name||t.notes||t.amount!=null) && (t.amount==null||t.amount===""||t.date==null||t.date==="")) ?? false],
   ];
   for (const [traza, cifra, nombre, parcial] of trazas) { cuadra(traza, cifra, `${donde} ${nombre}`, parcial); enlacesReales(state, traza); }
 }
@@ -386,3 +386,94 @@ check("300 hogares al azar cuadran al centavo", () => {
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("verify-traza-cuentas: FALLÓ");
 else console.log("PASS saldos y presupuesto se explican al centavo");
+
+// A cent-exact registered sum is not a certificate of duplicated record
+// identities or an unknown section. Never deep-link to an ambiguous edit.
+{
+ const state=leer(base({txns:[
+  txn(101,"2026-12-01","variable","A QA",7.25,1),
+  txn(101,"2026-12-02","variable","B QA",2.05,1),
+  txn(102,"2026-12-03","sin-clasificar","C QA",80,1)
+ ]}));
+ const before=JSON.stringify(state),trace=trazaCuenta(state,1);
+ assert.equal(trace.total,1640.70);
+ assert.equal(trace.cuadraRegistro,true);
+ assert.equal(trace.cuadra,false,"ambiguous ledger identities do not certify the sum");
+ assert.ok(trace.provisional.some(reason=>/identidad/i.test(reason)));
+ assert.ok(trace.provisional.some(reason=>/clasific/i.test(reason)));
+ const duplicated=trace.filas.flatMap(row=>row.hijos).filter(row=>["A QA","B QA"].includes(row.label));
+ assert.ok(duplicated.every(row=>!row.href),"duplicate IDs must not link to an arbitrary transaction");
+ assert.equal(trazaCuenta(state,2).cuadra,true,"unrelated healthy account remains independently verifiable");
+ assert.equal(trazaLiquido(state).cuadra,false);
+ assert.equal(JSON.stringify(state),before);
+}
+{
+ const state=leer(base());
+ state.accounts.rows.push({...state.accounts.rows[0],id:"1",name:"Cuenta ambigua QA"});
+ const original=trazaCuenta(state,1);
+ assert.equal(original.cuadra,false);
+ assert.ok(original.provisional.some(reason=>/identidad/i.test(reason)));
+ assert.equal(trazaCuenta(state,2).cuadra,true);
+}
+
+// Numeric-looking legacy aliases contaminate a canonical account, but never
+// change its recorded arithmetic or authorize editing a different movement.
+{
+ const state=leer(base());
+ state.accounts.rows.push({...state.accounts.rows[0],id:"01",name:"Alias QA"});
+ const before=JSON.stringify(state),trace=trazaCuenta(state,1);
+ assert.equal(trace.cuadra,false,"canonical #1 cannot certify when alias 01 exists");
+ assert.ok(trace.provisional.some(reason=>/identidad/i.test(reason)));
+ assert.equal(trazaCuenta(state,2).cuadra,true);
+ assert.equal(JSON.stringify(state),before);
+}
+{
+ const state=leer(base({txns:[txn(601,"2026-12-03","variable","Débito alias QA",.01,"01")]}));
+ const before=JSON.stringify(state),trace=trazaCuenta(state,1);
+ assert.equal(trace.cuadra,false,"a typed reference that looks like #1 must not disappear from confidence");
+ assert.ok(trace.provisional.some(reason=>/referencia de cuenta/i.test(reason)));
+ assert.equal(trace.total,1650,"keep strict recorded arithmetic; no inferred cent adjustment");
+ assert.equal(trazaCuenta(state,2).cuadra,true);
+ assert.equal(JSON.stringify(state),before);
+ const future=leer(base({txns:[txn(602,"2027-01-03","variable","Débito futuro alias QA",.01,"01")]}));
+ assert.equal(trazaCuenta(future,1).cuadra,true,"future valid date does not contaminate today's balance");
+}
+{
+ const state=leer(base({txns:[txn(603,"2026-12-03","variable","Importe legado QA",-.01,1),txn(604,"2026-12-03","variable","Excede límite QA",100000001,1)]}));
+ const trace=trazaCuenta(state,1);
+ assert.equal(trace.cuadra,false,"negative/over-limit transaction amounts are not confirmed");
+ assert.match(trace.provisional.join(" "),/2 movimiento\(s\) con precisión no válida/);
+ assert.equal(trazaCuenta(state,2).cuadra,true);
+}
+
+{
+ const op="000000000000000000000000000000a1";
+ const state=leer(base({budgetLines:[linea(1,"variable","Comida",100.01,null,{week:1}),linea(2,"variable","Gas",10.01,null,{week:2})],txns:[
+  txn(101,"2026-12-02","variable","Comida",.01,1,{creationId:op}),
+  txn(102,"2026-12-32","variable","Comida",.01,1),
+  txn(103,"2026-12-09","variable","Gas",.01,1,{week:2,creationId:"000000000000000000000000000000a2"}),
+  txn(104,"2027-01-02","variable","Comida",.01,1,{creationId:op})
+ ]}));
+ const before=JSON.stringify(state);
+ for(const [t,value] of [[trazaPresupuesto(state),109.99],[traceModel.trazaPresupuestoSemana(state,1),99.99]]){
+  cuadra(t,value,"presupuesto de identidad y fecha",true);
+  assert.match(t.provisional.join(" "),/identidad/);assert.match(t.provisional.join(" "),/fecha/);
+  assert.ok(t.filas.flatMap(r=>r.hijos).some(h=>h.nota?.includes("Identidad por confirmar")&&h.href==null),"ambiguous edit target blocked");
+  assert.equal(t.filas.flatMap(r=>r.hijos).filter(h=>h.href?.endsWith("#mov-102")).length,1,"valid id with bad date still links to repair");
+ }
+ cuadra(traceModel.trazaPresupuestoSemana(state,2),10,"unaffected week");
+ assert.equal(JSON.stringify(state),before);
+ console.log("PASS budget identity and date remain provisional with exact cents and no ambiguous edit");
+}
+
+{
+ const state=leer(base({budgetLines:[linea(1,"fijo","Renta QA",100.01,18,{week:1}),linea("01","variable","Comida QA",20.02,null,{week:2}),linea(2,"variable","Gas QA",30.03,null,{week:3})],txns:[]}));
+ const before=JSON.stringify(state);
+ for(const [t,value] of [[trazaPresupuesto(state),150.06],[traceModel.trazaPresupuestoSemana(state,1),100.01],[traceModel.trazaPresupuestoSemana(state,2),20.02]]){
+  cuadra(t,value,"budget identity aliases",true);assert.match(t.provisional.join(" "),/identidad/);
+  assert.ok(t.filas.flatMap(r=>r.hijos).some(h=>h.nota?.includes("Identidad por confirmar")&&h.href==null));
+ }
+ cuadra(traceModel.trazaPresupuestoSemana(state,3),30.03,"valid unrelated plan line");
+ assert.equal(JSON.stringify(state),before);
+ console.log("PASS ambiguous budget line retains cents and no direct edit link");
+}

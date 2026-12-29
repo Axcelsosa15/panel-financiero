@@ -428,6 +428,80 @@ try {
       console.log("PASS traza presupuesto mensual legacy",width,ruta);
     }finally{await cx.close();}
   }
+  // Duplicate identities make a registered balance provisional even when
+  // the cent equation is exact; never expose an ambiguous edit destination.
+  for(const [ruta,prefs,width] of [
+    ["/patrimonio",{daily:"actual"},320],["/patrimonio",{daily:"v3"},390],["/cuentas",{full:"patrimonial"},430],
+  ]){
+    const model=hogar();model.txns=[
+      {...model.txns[0],name:"Identidad A QA",amount:7.25},
+      {...model.txns[0],name:"Identidad B QA",amount:2.05},
+      {...model.txns[0],id:3,name:"Clasificación QA",section:"sin-clasificar",amount:80}
+    ];
+    const {cx,p,hoja,errores,modelo}=await abrir(ruta,{...prefs,width,model});
+    try{
+      const row=p.locator("#cuenta-1"),boton=row.locator(".cifra-traza");await boton.waitFor();const antes=await modelo();
+      assert.match(await row.locator("[data-saldo-provisional]").innerText(),/identidad[\s\S]*clasific/i);
+      await boton.click();await hoja.waitFor();
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$1,390.70");
+      assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");
+      assert.match(await hoja.locator("[data-traza-provisional]").innerText(),/identidad[\s\S]*clasific/i);
+      await desplegar(hoja);
+      assert.deepEqual(await sumas(hoja),[]);assert.deepEqual(await rotos(hoja),[]);
+      assert.equal(await hoja.locator("a[href$='#mov-1']").count(),0);
+      await p.keyboard.press("Escape");await hoja.waitFor({state:"detached"});
+      assert.equal(await p.locator("#cuenta-2 [data-saldo-provisional]").count(),0);
+      assert.equal(await modelo(),antes);assert.deepEqual(errores,[]);
+      console.log("PASS traza saldo identidad y clasificación provisional",width);
+    }finally{await cx.close();}
+  }
+  // A canonical account must not look confirmed when a numerical alias or
+  // malformed imported debit exists. Its displayed arithmetic stays intact.
+  for(const [ruta,prefs,width] of [["/patrimonio",{daily:"actual"},320],["/patrimonio",{daily:"v3"},390],["/cuentas",{full:"patrimonial"},430]]){
+    const model=hogar();model.accounts.push({...model.accounts[0],id:"01",name:"Alias cuenta QA",openingBalance:10,sortOrder:4});
+    model.txns=[{...model.txns[0],id:11,name:"Compra QA",amount:24.50},
+      {...model.txns[0],id:12,name:"Cargo alias QA",amount:.01,accountId:"01"},
+      {...model.txns[0],id:13,name:"Importe legado QA",amount:-.01}];
+    const {cx,p,hoja,errores,modelo}=await abrir(ruta,{...prefs,width,model});
+    try{
+      const row=p.locator("#cuenta-1"),boton=row.locator(".cifra-traza");await boton.waitFor();const before=await modelo();
+      const reason=row.locator("[data-saldo-provisional]");await reason.waitFor();
+      assert.match(await reason.innerText(),/identidad[\s\S]*referencia de cuenta[\s\S]*precisión/i);
+      await boton.click();await hoja.waitFor();
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$1,375.51");
+      assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");
+      assert.match(await hoja.locator("[data-traza-provisional]").innerText(),/referencia de cuenta/i);
+      await desplegar(hoja);assert.deepEqual(await sumas(hoja),[]);
+      assert.doesNotMatch(await hoja.innerText(),/Cargo alias QA/,"do not move the alias penny into the canonical account");
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await p.keyboard.press("Escape");await hoja.waitFor({state:"detached"});
+      assert.equal(await p.locator("#cuenta-2 [data-saldo-provisional]").count(),0);
+      assert.equal(await modelo(),before);assert.deepEqual(errores,[]);
+      console.log("PASS canonical account alias trace remains provisional",width,ruta);
+    }finally{await cx.close();}
+  }
+  // A typed numerical alias can make both edit targets ambiguous even
+  // though the registered read-only traces remain useful.
+  for(const width of [320,390,430]){
+    const model=hogar();
+    model.accounts.push({...model.accounts[0],id:"01",name:"Cuenta alias QA",openingBalance:10,sortOrder:4});
+    const {cx,p,errores,modelo}=await abrir("/cuentas",{full:width===390?"patrimonial":"actual",width,model});
+    try{
+      const before=await modelo(),canonical=p.locator("#cuenta-1"),alias=p.locator("#cuenta-01"),valid=p.locator("#cuenta-2");
+      await canonical.waitFor();
+      for(const row of [canonical,alias]){
+        assert.match(await row.innerText(),/Identidad de cuenta por confirmar/i);
+        assert.equal(await row.locator("input,select").count(),0,"ambiguous account cannot be edited");
+        assert.equal(await row.getByRole("button",{name:/Quitar/}).isEnabled(),false);
+      }
+      assert.ok(await canonical.locator(".cifra-traza").isVisible(),"read-only registered trace remains available");
+      assert.ok(await valid.locator("input,select").count()>0);
+      assert.equal(await valid.getByRole("button",{name:/Quitar/}).isEnabled(),true);
+      assert.equal(await modelo(),before);assert.deepEqual(errores,[]);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      console.log("PASS canonical account alias cannot target inline edits",width);
+    }finally{await cx.close();}
+  }
   console.log("PASS saldos y presupuesto dicen de dónde salen");
 } finally {
   await browser.close();

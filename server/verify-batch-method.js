@@ -240,3 +240,36 @@ try {
  await verify(get,(entries,mode)=>call("POST","/api/txns/batch-method",{entries,mode}),(id,body)=>call("PATCH","/api/txns/"+id,body),"HTTP/SQLite");
  await testPreviousUndo(get,id=>call("DELETE","/api/txns/"+id),(entries,mode)=>call("POST","/api/txns/batch-method",{entries,mode}),()=>call("GET","/api/state"),"HTTP/SQLite");
 }finally{if(server&&server.exitCode===null){server.kill();await new Promise(r=>server.once("exit",r));}await rm(tmp,{recursive:true,force:true});}
+
+// A duplicate ID elsewhere (including textual aliases) cannot authorize
+// mutation of the last row that happened to win the lookup.
+for(const duplicateId of [1,"1","01"]){
+ const m=fixture();
+ const selected=entries(m,[1,2],"ACH");
+ m.txns.push({...m.txns[0],id:duplicateId});
+ const old=JSON.stringify(m);
+ assert.throws(()=>applyBatchMethod(m,selected),/grupo cambió/);
+ assert.equal(JSON.stringify(m),old);
+}
+for(const extra of [{transfer_leg:"in"},{transferLeg:"out"}]){
+ const m=fixture();Object.assign(m.txns[0],extra);
+ const selected=entries(m,[1,2],"ACH"),old=JSON.stringify(m);
+ assert.throws(()=>applyBatchMethod(m,selected),/grupo cambió/);
+ assert.equal(JSON.stringify(m),old);
+}
+console.log("PASS method/note/category batch refuses ambiguous identities and orphan transfer legs");
+const invalidCategory=fixture();
+invalidCategory.txns.find(t=>t.id===9).amount=1.005;
+const invalidCategoryRow=invalidCategory.txns.find(t=>t.id===9);
+const beforeInvalidCategory=JSON.stringify(invalidCategory);
+assert.throws(()=>applyBatchMethod(invalidCategory,[{id:9,signature:methodSignature(invalidCategoryRow),category:"Comida QA"}],undefined,"category"),/grupo cambió/);
+assert.equal(JSON.stringify(invalidCategory),beforeInvalidCategory);
+console.log("PASS bulk category cannot recategorize an amount that is not exact cents");
+
+{
+ const m=fixture(),shared="a".repeat(32);m.txns[0].creationId=shared;
+ m.txns.push({...m.txns[0],id:900,creationId:shared.toUpperCase()});
+ const before=JSON.stringify(m),selected=entries(m,[1,2],"ACH");
+ assert.throws(()=>applyBatchMethod(m,selected),/grupo cambió/,"immutable duplicate blocks the entire edit");
+ assert.equal(JSON.stringify(m),before);
+}

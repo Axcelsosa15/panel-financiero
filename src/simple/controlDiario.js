@@ -11,7 +11,7 @@
  * 7 días y tono suave. Viven en localStorage, como los widgets de Hoy.
  * Probado en server/verify-control-diario.js.
  */
-import { esGastoVariable, estadoRitmoHoy, presupuestoRitmo, ritmoDisponible } from "./hoyResumen.js";
+import { esGastoVariable, estadoRitmoHoy, presupuestoRitmo, ritmoDisponible, textoRitmoPorConfirmar } from "./hoyResumen.js";
 import { metaPrincipal } from "../ritmoSnapshot.js";
 
 export const PREFS_CONTROL_DEFECTO = Object.freeze({
@@ -111,7 +111,7 @@ export function veredictoGasto(state, monto, prefsCrudas) {
   if (!ritmo) {
     if (datos.porConfirmar > 0) return {
       sinLimites: true, nivel: null, titulo: "Presupuesto por confirmar",
-      texto: "Revisa los importes pendientes o imprecisos en Presupuesto y Movimientos antes de decidir cuánto puedes gastar.",
+      texto: `${textoRitmoPorConfirmar(datos)} pendientes en Presupuesto y Movimientos antes de decidir cuánto puedes gastar.`,
     };
     return {
       sinLimites: true,

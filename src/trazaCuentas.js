@@ -1,4 +1,4 @@
-import { ambiguousAccountLabels } from "../server/fieldParsers.js";
+import { ambiguousAccountLabels, AMOUNT_MAX } from "../server/fieldParsers.js";
 /**
  * «¿De dónde sale?» del saldo de una cuenta, del saldo sin tarjetas y del
  * presupuesto que queda en el mes.
@@ -9,11 +9,12 @@ import { ambiguousAccountLabels } from "../server/fieldParsers.js";
  */
 import { accountEffect, assignToBudget } from "../server/finance.js";
 import { centsOf as centavosRegistro, num as numeroRegistro } from "../server/financePrimitives.js";
-import { isCardAccount, isTransfer } from "../server/ledgerRules.js";
+import { FLOW_SECTIONS, isCardAccount, isTransfer } from "../server/ledgerRules.js";
 import { accountTotals, balanceHoy } from "./cuentasStats.js";
 import { validDate } from "./financialMap.js";
-import { transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
+import { transferEvidenceGroups, transferEvidenceLookups, transferIdentityKey, verifiedTransferPair } from "./transferEvidence.js";
 import { simpleSummary } from "./simple/simpleModel.js";
+import { budgetLineEvidence } from "./presupuestoStats.js";
 import { centsOf, cerrar, conDiferencia, fila, hrefDe, parte } from "./trazabilidad.js";
 
 const blank = (value) => value == null || value === "";
@@ -30,16 +31,32 @@ const sumar = (hijos) => hijos.reduce((sum, hijo) => sum + (hijo.cents ?? 0), 0)
 // centavos exactos no se vuelve válido porque el motor redondeara su efecto.
 const centavosValidos = (value) => typeof value === "number" && Number.isFinite(value)
   && Number.isSafeInteger(Math.round(value * 100)) && Math.abs(value * 100 - Math.round(value * 100)) <= 1e-6;
+const inicialCuentaValido = value => centavosValidos(value) && Math.abs(value)<=AMOUNT_MAX;
+const importeCuentaValido = value => centavosValidos(value) && value>=0 && value<=AMOUNT_MAX;
 const cuentaHoy = (txn, hoy) => !(txn.date && txn.date > hoy);
+const idValido = id => Number.isSafeInteger(id)&&id>0;
+function identidades(cuentas, txns, lookup=transferEvidenceLookups(cuentas,txns)) {
+  return {
+    cuentaAmbigua:cuenta=>!idValido(cuenta.id)||lookup.accountFor({accountId:cuenta.id})!==cuenta,
+    txnAmbigua:txn=>!idValido(txn.id)||lookup.duplicateTxn(txn),
+  };
+}
 
 // Revisamos las mismas filas que entran en el saldo registrado de hoy. No
 // alteramos el motor, la cantidad original ni el efecto ya registrado.
-function motivosCuenta(cuenta, txns, hoy, repeatedLabels = new Set(), transferenciasPendientes = 0) {
+function motivosCuenta(cuenta, txns, hoy, repeatedLabels, transferenciasPendientes, identidad, referenciasPendientes) {
   const motivos = [];
+  if(identidad.cuentaAmbigua(cuenta))motivos.push("Identidad de cuenta por confirmar");
+  if(referenciasPendientes)motivos.push(`${referenciasPendientes} movimiento(s) con referencia de cuenta por confirmar`);
+  const deHoy=txns.filter(t=>!validDate(t.date)||cuentaHoy(t,hoy));
+  const ambiguos=deHoy.filter(identidad.txnAmbigua).length;
+  if(ambiguos)motivos.push(`${ambiguos} movimiento(s) con identidad por confirmar`);
+  const sinClasificar=deHoy.filter(t=>!isTransfer(t)&&!FLOW_SECTIONS.has(t.section)).length;
+  if(sinClasificar)motivos.push(`${sinClasificar} movimiento(s) con clasificación por confirmar`);
   if(repeatedLabels.has(cuenta.id))motivos.push("Nombre de cuenta repetido; confirma si es una cuenta distinta");
   if (blank(cuenta.openingBalance)) motivos.push("Falta confirmar el saldo inicial");
-  else if (!centavosValidos(cuenta.openingBalance)) motivos.push("Saldo inicial con precisión no válida");
-  const malos = txns.filter((txn) => cuentaHoy(txn, hoy) && !blank(txn.amount) && !centavosValidos(txn.amount));
+  else if (!inicialCuentaValido(cuenta.openingBalance)) motivos.push("Saldo inicial con precisión no válida");
+  const malos = txns.filter((txn) => cuentaHoy(txn, hoy) && !blank(txn.amount) && !importeCuentaValido(txn.amount));
   if (malos.length) motivos.push(`${malos.length} movimiento(s) con precisión no válida`);
   // The ledger includes undated amounts in the registered balance, and a
   // malformed date may be treated as past or future by its lexical cutoff.
@@ -59,10 +76,16 @@ function motivosCuenta(cuenta, txns, hoy, repeatedLabels = new Set(), transferen
 export function calidadSaldos(state) {
   const cuentas = state?.accounts?.rows || [];
   const txns = (state?.ledger || []).flatMap(bloque => bloque.transactions || []);
-  const porCuenta = new Map(), pendientes = new Map();
+  const porCuenta = new Map(), pendientes = new Map(), referencias=new Map();
   for (const txn of txns) {
     if (!porCuenta.has(txn.accountId)) porCuenta.set(txn.accountId, []);
     porCuenta.get(txn.accountId).push(txn);
+    // A legacy typed alias does not enter the canonical account's recorded
+    // arithmetic. It does, however, invalidate confidence in that balance.
+    if(!idValido(txn.accountId)&&(!validDate(txn.date)||cuentaHoy(txn,state?.today))) {
+      const key=transferIdentityKey(txn.accountId),id=Number(key);
+      if(idValido(id))referencias.set(key,(referencias.get(key)||0)+1);
+    }
   }
   const lookup = transferEvidenceLookups(cuentas, txns);
   for (const legs of transferEvidenceGroups(txns,isTransfer).values()) {
@@ -71,13 +94,13 @@ export function calidadSaldos(state) {
     // either affected account's current balance. Future-only legs do not
     // contaminate today's balance (the projection presents its own warnings).
     for (const leg of legs) if (!validDate(leg.date) || cuentaHoy(leg,state?.today)) {
-      const key=String(leg.accountId);
+      const key=transferIdentityKey(leg.accountId);
       pendientes.set(key,(pendientes.get(key)||0)+1);
     }
   }
-  const repeatedLabels=ambiguousAccountLabels(cuentas);
+  const repeatedLabels=ambiguousAccountLabels(cuentas),identidad=identidades(cuentas,txns,lookup);
   return new Map(cuentas.map(cuenta =>
-    [cuenta.id, motivosCuenta(cuenta, porCuenta.get(cuenta.id) || [], state?.today,repeatedLabels,pendientes.get(String(cuenta.id)) || 0)]));
+    [cuenta.id, motivosCuenta(cuenta, porCuenta.get(cuenta.id) || [], state?.today,repeatedLabels,pendientes.get(transferIdentityKey(cuenta.id)) || 0,identidad,referencias.get(transferIdentityKey(cuenta.id))||0)]));
 }
 
 function certeza(traza, motivos) {
@@ -100,9 +123,10 @@ function sinDatos(periodo, titulo, motivos) {
 export function trazaCuenta(state, id) {
   const cuenta = (state?.accounts?.rows || []).find((row) => row.id === id);
   if (!cuenta) return null;
+  const identidad=identidades(state.accounts?.rows||[],(state.ledger||[]).flatMap(bloque=>bloque.transactions||[]));
   const tarjeta = isCardAccount(cuenta);
   const confirmado = !blank(cuenta.openingBalance);
-  const inicialValido = centavosValidos(cuenta.openingBalance);
+  const inicialValido = inicialCuentaValido(cuenta.openingBalance);
   const inicial = fila("inicial", "Saldo inicial", confirmado ? cuenta.openingBalance : 0, 1, "escrito", [], {
     origenLabel: `${!confirmado ? "Por confirmar: cuenta como $0 registrado" : !inicialValido ? "Precisión no válida: revisa el importe original " + String(cuenta.openingBalance) : "Escrito por ti en Cuentas"}${tarjeta ? " · lo que debías" : ""}`,
   });
@@ -116,8 +140,9 @@ export function trazaCuenta(state, id) {
         .map((txn) => parte(nombreDe(txn), accountEffect(txn, tarjeta) / 100, 1, {
           nota: [isTransfer(txn) ? "Transferencia" : GRUPOS[txn.section],
             blank(txn.date) ? "Sin fecha: efecto registrado, no confirmado a hoy" : !validDate(txn.date) ? `Fecha inválida: ${String(txn.date).slice(0,60)}` : null,
-            !centavosValidos(txn.amount) ? `Precisión no válida · original: ${String(txn.amount)}` : null].filter(Boolean).join(" · "),
-          ...refTxn(txn, month.id), fecha: validDate(txn.date) ? txn.date : null,
+            !importeCuentaValido(txn.amount) ? `Precisión no válida · original: ${String(txn.amount)}` : null,
+            identidad.txnAmbigua(txn)?"Identidad por confirmar":null].filter(Boolean).join(" · "),
+          href:identidad.txnAmbigua(txn)?null:refTxn(txn,month.id).href, fecha: validDate(txn.date) ? txn.date : null,
         }));
       const fuera = conMonto.filter(txn => !cuentaHoy(txn, state.today));
       const futuros = fuera.filter(txn => validDate(txn.date)).length;
@@ -135,7 +160,7 @@ export function trazaCuenta(state, id) {
 export function trazaLiquido(state, tarjeta = undefined) {
   const rows = state?.accounts?.rows || [];
   const total = accountTotals(rows).liquid;
-  const calidad=calidadSaldos(state);
+  const calidad=calidadSaldos(state),identidad=identidades(rows,[]);
   const tipos = new Map();
   const motivos = [];
   for (const row of rows) {
@@ -146,7 +171,7 @@ export function trazaLiquido(state, tarjeta = undefined) {
     const razones = calidad.get(row.id) || [];
     motivos.push(...razones.map(razon => `${nombre}: ${razon}`));
     tipos.get(tipo).push(parte(nombre, balanceHoy(row) ?? 0, 1, {
-      nota: ["Saldo de hoy", ...razones].join(" · "), href: hrefDe({ tipo: "cuenta", id: row.id }),
+      nota: ["Saldo de hoy", ...razones].join(" · "), href: identidad.cuentaAmbigua(row)?null:hrefDe({ tipo: "cuenta", id: row.id }),
     }));
   }
   if (tarjeta === null) return sinDatos("liquido", "Saldo sin tarjetas", [...new Set(motivos)]);
@@ -159,6 +184,8 @@ export function trazaPresupuesto(state) {
   const resumen = simpleSummary(state);
   if (!resumen.hasMonth) return null;
   const pendientes = new Set();
+  const identityUncertain=budgetLineEvidence(state);
+  if(GASTO.some(group=>(state.budget?.[group]?.lines||[]).some(identityUncertain)))pendientes.add("Hay límites del mes con identidad por confirmar.");
   const montoRegistrado = value => centavosRegistro(numeroRegistro(value)) / 100;
   const notaLegado = value => blank(value) ? "Monto sin confirmar · no suma" : centavosValidos(value) ? (value < 0 ? "Importe negativo por revisar" : null)
     : typeof value !== "number" || !Number.isFinite(value)
@@ -170,11 +197,12 @@ export function trazaPresupuesto(state) {
       if (!centavosValidos(line.monthlyAmount)) pendientes.add("Hay límites del mes con precisión no válida.");
       else if (line.monthlyAmount < 0) pendientes.add("Hay límites del mes con importe negativo.");
       return parte(line.name || "Sin nombre", montoRegistrado(line.monthlyAmount), 1, {
-        nota: [GRUPOS[grupo], line.week ? `Semana ${line.week}` : null, notaLegado(line.monthlyAmount)].filter(Boolean).join(" · "),
-        href: `#/presupuesto${line.week ? `/${line.week}` : ""}#budget-line-${encodeURIComponent(line.id)}`,
+        nota: [GRUPOS[grupo], line.week ? `Semana ${line.week}` : null, notaLegado(line.monthlyAmount), identityUncertain(line)?"Identidad por confirmar":null].filter(Boolean).join(" · "),
+        href: identityUncertain(line)?null:`#/presupuesto${line.week ? `/${line.week}` : ""}#budget-line-${encodeURIComponent(line.id)}`,
       });
     }));
   const { month, transactions } = state.ledger.find((row) => row.month.id === state.activeMonth.id);
+  const {duplicateTxn}=transferEvidenceLookups([],state.ledger.flatMap(row=>row.transactions||[]));
   const cuentas = new Map((state.accounts?.rows || []).map((row) => [row.id, row.name]));
   const categorias = new Map();
   for (const txn of transactions || []) {
@@ -188,9 +216,11 @@ export function trazaPresupuesto(state) {
       if (blank(txn.amount)) pendientes.add("Hay movimientos del mes sin importe confirmado.");
       else if (!centavosValidos(txn.amount)) pendientes.add("Hay movimientos del mes con precisión no válida.");
       else if (txn.amount < 0) pendientes.add("Hay movimientos del mes con importe negativo.");
+      if (!validDate(txn.date)) pendientes.add("Hay movimientos del mes con fecha sin confirmar.");
+      if (duplicateTxn(txn)) pendientes.add("Hay movimientos del mes con identidad por confirmar.");
       return parte(nombreDe(txn), montoRegistrado(txn.amount), -1, {
-        nota: [cuentas.get(txn.accountId) || "Sin cuenta", notaLegado(txn.amount)].filter(Boolean).join(" · "),
-        ...refTxn(txn, month.id),
+        nota: [cuentas.get(txn.accountId) || "Sin cuenta", notaLegado(txn.amount), !validDate(txn.date)?"Fecha por confirmar":null, duplicateTxn(txn)?"Identidad por confirmar":null].filter(Boolean).join(" · "),
+        ...refTxn(txn, month.id), href:duplicateTxn(txn)?null:refTxn(txn,month.id).href,
       });
     });
     return fila(clave, `Gastado · ${txns[0].name || "Sin categoría"}`, -sumar(hijos), -1, "calculado", hijos, { origenLabel: GRUPOS[txns[0].section] });
@@ -211,8 +241,11 @@ export function trazaPresupuestoSemana(state, week) {
   const ledger = state.ledger?.find(row => row.month.id === state.activeMonth.id);
   if (!bucket || !ledger) return null;
   const pendientes = new Set();
+  const {duplicateTxn}=transferEvidenceLookups([],state.ledger.flatMap(row=>row.transactions||[]));
   const lines = GASTO.flatMap(group => state.budget?.[group]?.lines || []);
   const seleccion = GASTO.flatMap(group => bucket.groups?.[group]?.lines || []);
+  const identityUncertain=budgetLineEvidence(state);
+  if(seleccion.some(identityUncertain))pendientes.add("Hay límites con identidad por confirmar.");
   const selectedIds = new Set(seleccion.map(line => line.id));
   const byName = new Map();
   for (const line of lines) {
@@ -225,8 +258,8 @@ export function trazaPresupuestoSemana(state, week) {
     else if (!centavosValidos(line.monthlyAmount)) pendientes.add("Hay límites con precisión no válida.");
     else if (line.monthlyAmount < 0) pendientes.add("Hay límites con importe negativo.");
     return parte(line.name || "Sin nombre", centavosRegistro(numeroRegistro(line.monthlyAmount)) / 100, 1, {
-      nota: [GRUPOS[line.group], blank(line.monthlyAmount) ? "Monto sin confirmar · no suma" : !centavosValidos(line.monthlyAmount) ? `Original: ${String(line.monthlyAmount)}` : line.monthlyAmount < 0 ? "Importe negativo por revisar" : null].filter(Boolean).join(" · "),
-      href: `#/presupuesto/${week}#budget-line-${encodeURIComponent(line.id)}`,
+      nota: [GRUPOS[line.group], identityUncertain(line)?"Identidad por confirmar":null, blank(line.monthlyAmount) ? "Monto sin confirmar · no suma" : !centavosValidos(line.monthlyAmount) ? `Original: ${String(line.monthlyAmount)}` : line.monthlyAmount < 0 ? "Importe negativo por revisar" : null].filter(Boolean).join(" · "),
+      href: identityUncertain(line)?null:`#/presupuesto/${week}#budget-line-${encodeURIComponent(line.id)}`,
     });
   });
   const cuentas = new Map((state.accounts?.rows || []).map(row => [row.id, row.name]));
@@ -235,11 +268,13 @@ export function trazaPresupuestoSemana(state, week) {
     if (Number(txn.week) !== week || isTransfer(txn) || !GASTO.includes(txn.section) || !txn.name) continue;
     const possible = byName.get(txn.name) || [];
     if (!possible.some(line => selectedIds.has(line.id))) continue;
+    if (duplicateTxn(txn)) pendientes.add("Hay movimientos con identidad por confirmar.");
+    if (!validDate(txn.date)) pendientes.add("Hay movimientos con fecha sin confirmar.");
     if (blank(txn.amount)) {
       pendientes.add("Hay movimientos de categorías semanales sin importe; no entran en el margen.");
       gastos.push(parte(nombreDe(txn), 0, -1, {
-        nota: [cuentas.get(txn.accountId) || "Sin cuenta", "Monto sin confirmar · no suma"].join(" · "),
-        ...refTxn(txn, ledger.month.id),
+        nota: [cuentas.get(txn.accountId) || "Sin cuenta", "Monto sin confirmar · no suma", duplicateTxn(txn)?"Identidad por confirmar":null].filter(Boolean).join(" · "),
+        ...refTxn(txn, ledger.month.id), href:duplicateTxn(txn)?null:refTxn(txn,ledger.month.id).href,
       }));
       continue;
     }
@@ -249,10 +284,9 @@ export function trazaPresupuestoSemana(state, week) {
     const centavos = weekly.reduce((total, [, value]) => total + value, 0);
     if (!centavosValidos(txn.amount)) pendientes.add("Hay movimientos con precisión no válida.");
     else if (txn.amount < 0) pendientes.add("Hay movimientos con importe negativo.");
-    if (!validDate(txn.date)) pendientes.add("Hay movimientos con fecha sin confirmar.");
     gastos.push(parte(nombreDe(txn), centavos / 100, -1, {
-      nota: [cuentas.get(txn.accountId) || "Sin cuenta", !centavosValidos(txn.amount) ? `Original: ${String(txn.amount)}` : txn.amount < 0 ? "Importe negativo por revisar" : null].filter(Boolean).join(" · "),
-      ...refTxn(txn, ledger.month.id),
+      nota: [cuentas.get(txn.accountId) || "Sin cuenta", !centavosValidos(txn.amount) ? `Original: ${String(txn.amount)}` : txn.amount < 0 ? "Importe negativo por revisar" : null,!validDate(txn.date)?"Fecha por confirmar":null,duplicateTxn(txn)?"Identidad por confirmar":null].filter(Boolean).join(" · "),
+      ...refTxn(txn, ledger.month.id), href:duplicateTxn(txn)?null:refTxn(txn,ledger.month.id).href,
     }));
   }
   const margin = (centavosRegistro(bucket.amount) - centavosRegistro(bucket.spent)) / 100;

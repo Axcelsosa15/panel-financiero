@@ -95,4 +95,17 @@ try {
     assert.equal(findings(loadModel(db)).duplicatePairs.length,3);
   } finally { db.close(); }
 } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+// An old "distinct" review must not hide a possible duplicate when the
+// numerical identity becomes ambiguous only through a retained alias.
+{
+ const m=structuredClone(base);mark(m,"distinct",1,2);
+ m.txns.push(row("01",{name:"Independiente QA",amount:.01}));
+ const before=JSON.stringify(m),review=findings(m);
+ assert.equal(review.reviewedPairs.length,0,"stale identity cannot keep the pair hidden");
+ assert.equal(review.duplicatePairs.length,3);
+ assert.equal(JSON.stringify(m),before);
+ const aliasAccount=structuredClone(base);aliasAccount.accounts.push({...aliasAccount.accounts[0],id:"01",name:"Cuenta alias"});
+ const f=findings(aliasAccount);
+ assert.equal(f.withoutAccount.length,3,"canonical account is not trustworthy while its numeric alias exists");
+}
 console.log("PASS persistent reconciliation: unchanged balances, stale review guard, reversal, deletion, concurrent sync, import and SQLite restart");

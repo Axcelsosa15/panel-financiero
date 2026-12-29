@@ -4,7 +4,8 @@
 
 import { money } from "./format.js";
 import { sumCents as sumRegistro } from "../server/financePrimitives.js";
-import { exactTransferCents } from "./transferEvidence.js";
+import { exactTransferCents, transferEvidenceLookups, transferIdentityKey } from "./transferEvidence.js";
+import { validDate } from "./financialMap.js";
 import { isTransfer } from "../server/ledgerRules.js";
 
 const EXPENSE_GROUPS = ["fijo", "variable", "ahorro", "deuda"];
@@ -28,9 +29,20 @@ export function planPorConfirmar(line) {
   return !blank(amount) && (exactTransferCents(amount) == null || amount < 0);
 }
 
+/** A budget line can have exact cents but still have an unsafe edit target.
+ * Numeric aliases are grouped for uncertainty only, never for reassignment. */
+export function budgetLineEvidence(state) {
+  const counts=new Map();
+  for(const line of Object.values(state?.budget||{}).flatMap(group=>group?.lines||[])){
+    const key=transferIdentityKey(line?.id);counts.set(key,(counts.get(key)||0)+1);
+  }
+  return line=>!Number.isSafeInteger(line?.id)||line.id<=0||counts.get(transferIdentityKey(line.id))!==1;
+}
+
 export function planesPorConfirmar(state, week = null) {
+  const ambiguous=budgetLineEvidence(state);
   return Object.values(state?.budget || {}).flatMap(group => group?.lines || [])
-    .filter(line => (week == null || Number(line.week) === week) && planPorConfirmar(line)).length;
+    .filter(line => (week == null || Number(line.week) === week) && (planPorConfirmar(line)||ambiguous(line))).length;
 }
 
 /** Known cents are retained; a meaningful row without exact cents
@@ -38,11 +50,12 @@ export function planesPorConfirmar(state, week = null) {
  * week as the budget allocation, not a guessed transaction date. */
 export function movimientosPorConfirmar(state, week = null) {
   const ledger = state?.ledger?.find(row => row.month.id === state.activeMonth?.id);
+  const {duplicateTxn}=transferEvidenceLookups([], (state?.ledger||[]).flatMap(row=>row.transactions||[]));
   return (ledger?.transactions || []).filter(txn =>
     !isTransfer(txn) && (txn.section === "ingreso" || EXPENSE_GROUPS.includes(txn.section))
     && (week == null || Number(txn.week) === week)
     && (txn.name || txn.notes || !blank(txn.amount))
-    && (exactTransferCents(txn.amount) == null || txn.amount < 0));
+    && (exactTransferCents(txn.amount) == null || txn.amount < 0 || !validDate(txn.date) || duplicateTxn(txn)));
 }
 
 /** An unconfirmed named record can be allocated to a line of the same

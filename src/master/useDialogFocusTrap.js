@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { activeModal, registerModal } from "./modalKeyboard.js";
+import { activeModal, registerModal, isComposingKey } from "./modalKeyboard.js";
 
 // An action can close one modal and open the next in the same React commit.
 // Carry its return point for that handoff (not across later navigation).
@@ -38,7 +38,7 @@ export function useDialogFocusTrap(open, ref, options = {}) {
         el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[inert],[aria-hidden=true]"));
 
     const onTab = (event) => {
-      if (event.key !== "Tab" || event.defaultPrevented || activeModal() !== node) return;
+      if (event.key !== "Tab" || event.defaultPrevented || isComposingKey(event) || activeModal() !== node) return;
       const elements = tabbable();
       if (!elements.length) { event.preventDefault(); return; }
       const first = elements[0], last = elements.at(-1), active = document.activeElement;
@@ -48,7 +48,7 @@ export function useDialogFocusTrap(open, ref, options = {}) {
       }
     };
     const onEscape = (event) => {
-      if (event.key !== "Escape" || event.defaultPrevented || activeModal() !== node || !latest.current.onEscape) return;
+      if (event.key !== "Escape" || event.defaultPrevented || isComposingKey(event) || activeModal() !== node || !latest.current.onEscape) return;
       // Respect Escape consumed by an editor (e.g. its own cancel operation).
       // Stop before global window shortcuts can act on the page underneath.
       event.preventDefault();

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { accountActivityDetails } from "../accountActivityDetails.js";
+import { transferEvidenceLookups } from "../transferEvidence.js";
 import { money, cuenta } from "../format";
 import "./account-activity-details.css";
 
@@ -42,9 +43,8 @@ export default function AccountActivityDetails({state,accounts}) {
   const [period,setPeriod]=useState("recent");
   const [shown,setShown]=useState(3);
   const active=selected;
-  const accountCounts=new Map();
-  for(const a of accounts){const k=String(a.id);accountCounts.set(k,(accountCounts.get(k)||0)+1);}
-  const validAccounts=accounts.filter(a=>Number.isSafeInteger(a.id)&&a.id>0&&accountCounts.get(String(a.id))===1);
+  const evidence=transferEvidenceLookups(accounts,[]);
+  const validAccounts=accounts.filter(a=>evidence.accountFor({accountId:a.id})===a);
   const missingSelection=active!=="all"&&active!=="unassigned"&&!validAccounts.some(a=>String(a.id)===active);
   const accountId=active==="all"?null:active==="unassigned"?"unassigned":validAccounts.find(a=>String(a.id)===active)?.id??active;
   const detail=useMemo(()=>accountActivityDetails(state,{accountId,period}),[state,accountId,period]);

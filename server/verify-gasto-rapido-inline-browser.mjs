@@ -186,18 +186,24 @@ for(const width of [320,390,430])for(const daily of ["actual","v3"]){
 }
 // The current budget is incomplete: neither Hoy nor Gasto rápido may declare
 // that money is safe to spend, even if its known subtotal remains positive.
-for(const width of [320,390,430])for(const daily of ["actual","v3"]){
+for(const width of [320,390,430])for(const daily of ["actual","v3"])for(const uncertain of ["importe","fecha","identidad"]){
  const key="panel-financiero-model-v1",m=seedToModel(initialData(today));
  m.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];m.settings.monthChoice="Dic 2026";
  m.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:100.02,sortOrder:1},
-   {id:2,group:"fijo",name:"Renta QA",monthlyAmount:"80.01",sortOrder:2}];
- m.txns=[{id:1,monthId:1,date:"2026-12-21",week:3,section:"variable",name:"Comida QA",amount:5.04,sortOrder:1}];m.debts=[];m.accounts=[];
+   {id:2,group:"fijo",name:"Renta QA",monthlyAmount:uncertain==="importe"?"80.01":0,sortOrder:2}];
+ m.txns=[{id:1,monthId:1,date:uncertain==="fecha"?"2026-12-00":"2026-12-21",week:3,section:"variable",name:"Comida QA",amount:5.04,sortOrder:1}];m.debts=[];m.accounts=[];
+ if(uncertain==="identidad"){
+  m.txns[0].creationId="000000000000000000000000000000a1";m.txns[0].amount=5.03;
+  m.txns.push({...m.txns[0],id:2,amount:.01,sortOrder:2});
+ }
  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
  await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
  const p=await cx.newPage();await p.clock.setFixedTime(today);
  await p.addInitScript(({m,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));},{m,key,daily});
  await p.goto(root+"#/hoy");
  await p.locator("[data-ritmo-por-confirmar]").waitFor();
+ if(uncertain==="fecha") assert.match(await p.locator("[data-ritmo-por-confirmar]").innerText(),/Revisa las fechas/);
+ if(uncertain==="identidad") assert.match(await p.locator("[data-ritmo-por-confirmar]").innerText(),/Revisa las identidades/);
  assert.equal(await p.locator(".s-hero-ritmo").count(),0);
  assert.match(await p.locator(".s-hoy-hero").innerText(),/94\.98/);
  const before=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
@@ -206,9 +212,9 @@ for(const width of [320,390,430])for(const daily of ["actual","v3"]){
  await hoja.locator(".s-veredicto-titulo").getByText("Presupuesto por confirmar").waitFor();
  await hoja.locator(".s-veredicto-titulo").click();
  assert.equal(await hoja.locator(".s-veredicto-barras").count(),0);
- assert.match(await hoja.locator(".s-veredicto").innerText(),/Revisa los importes/);
+ assert.match(await hoja.locator(".s-veredicto").innerText(),uncertain==="fecha"?/Revisa las fechas/:uncertain==="identidad"?/Revisa las identidades/:/Revisa los importes/);
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.deepEqual(after.budgetLines,before.budgetLines);assert.deepEqual(after.txns,before.txns);
- await cx.close();console.log("PASS incomplete budget no affirmative recommendation",width,daily);
+ await cx.close();console.log("PASS incomplete budget no affirmative recommendation",width,daily,uncertain);
 }
 }finally{await browser.close();}

@@ -13,6 +13,9 @@ import { leerTopes, pruneTopesAccounts } from "../../server/topesSettings.js";
 import { categoryBars } from "./simpleModel.js";
 
 import { validDate } from "../financialMap.js";
+import { calidadSaldos } from "../trazaCuentas.js";
+import { exactTransferCents, transferEvidenceLookups } from "../transferEvidence.js";
+import { AMOUNT_MAX } from "../../server/fieldParsers.js";
 import { isTransfer } from "../../server/ledgerRules.js";
 import { centsOf, num as montoRegistro } from "../../server/financePrimitives.js";
 
@@ -61,20 +64,46 @@ function centavosGasto(txn) {
   return Math.max(0, centsOf(montoRegistro(txn.amount)));
 }
 
-/** Gastos de fijo y variable en los meses del plan, sin transferencias. */
-function gastos(state) {
-  const out = [];
-  for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
-    if (month?.month?.kind && month.month.kind !== "plan") continue;
-    for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
-      const amountCents = centavosGasto(txn);
-      if (amountCents <= 0) continue;
-      const date = fechaCivil(txn.date);
-      if (!date) continue;
-      out.push({ date, amountCents, section: txn.section, name: key(txn.name) });
+/** Index known dated cents and possibly relevant unresolved records once.
+ * Undated rows never enter a day/week amount; their recorded month can only
+ * establish whether the uncertainty might affect that period. */
+function gastosPorCategoria(state, hoy, semana) {
+  const ledger = Array.isArray(state?.ledger) ? state.ledger : [];
+  const all = ledger.flatMap(block => Array.isArray(block?.transactions) ? block.transactions : []);
+  const {duplicateTxn}=transferEvidenceLookups([],all);
+  const index = new Map();
+  const dayMonth = hoy.slice(0,7);
+  const weekMonths = new Set(semana ? [semana.desde.slice(0,7),semana.hasta.slice(0,7)] : []);
+  for (const block of ledger) {
+    if (block?.month?.kind && block.month.kind !== "plan") continue;
+    const {year,month}=block?.month||{};
+    const monthKey=Number.isInteger(year)&&Number.isInteger(month)&&month>=1&&month<=12
+      ? `${year}-${String(month).padStart(2,"0")}` : null;
+    for (const txn of Array.isArray(block?.transactions) ? block.transactions : []) {
+      const name=key(txn?.name);
+      if (!name || isTransfer(txn) || txn.transferLeg!=null || txn.transfer_leg!=null ||
+          !["fijo","variable"].includes(txn.section)) continue;
+      const id=`${txn.section}:${name}`;
+      const record=index.get(id)||{day:0,week:0,weekFuture:0,dayUncertain:false,weekUncertain:false};
+      const date=fechaCivil(txn.date);
+      const amount=exactTransferCents(txn.amount);
+      const uncertain=!date||amount==null||amount<0||amount>AMOUNT_MAX*100||duplicateTxn(txn);
+      if (date) {
+        const known=centavosGasto(txn);
+        if (date===hoy) {record.day+=known;record.dayUncertain ||= uncertain;}
+        if (semana&&date>=semana.desde&&date<=semana.hasta) {
+          record.week+=known;record.weekUncertain ||= uncertain;
+          if (date>hoy) record.weekFuture+=known;
+        }
+      } else {
+        // Without a trustworthy recorded month, we cannot rule out this day.
+        if (!monthKey||monthKey===dayMonth) record.dayUncertain=true;
+        if (semana&&(!monthKey||weekMonths.has(monthKey))) record.weekUncertain=true;
+      }
+      index.set(id,record);
     }
   }
-  return out;
+  return index;
 }
 
 /** Día civil válido: no asignar un pago sin fecha o con fecha imposible a un día. */
@@ -106,7 +135,7 @@ export function topesSinCategoria(state, today = state?.today) {
   return { dia: dia / 100, semana: semanal / 100, mes: mes / 100 };
 }
 
-function medida(tope, gastado) {
+function medida(tope, gastado, uncertain=false, future=0) {
   if (tope == null) return null;
   const limite = cents(tope);
   const g = cents(gastado);
@@ -114,8 +143,10 @@ function medida(tope, gastado) {
     tope: limite,
     gastado: g,
     queda: cents(limite - g),
-    over: g > limite + 0.005,
-    pct: limite > 0 ? Math.min(100, Math.round((g / limite) * 100)) : g > 0 ? 100 : 0,
+    over: !uncertain && g > limite + 0.005,
+    pct: uncertain ? null : limite > 0 ? Math.min(100, Math.round((g / limite) * 100)) : g > 0 ? 100 : 0,
+    ...(uncertain ? { spendProvisional:true } : {}),
+    ...(future > 0 ? { futureRegistered:future } : {}),
   };
 }
 
@@ -159,16 +190,15 @@ export function topesHoy(state, today = state?.today) {
     rows.set(k, row);
   }
 
-  const all = hoy ? gastos(state) : [];
+  const index = hoy ? gastosPorCategoria(state,hoy,semana) : new Map();
   const out = [];
   for (const row of rows.values()) {
-    const mine = all.filter((g) => g.section === row.seccion && g.name === key(row.categoria));
-    const sum = (desde, hasta) => mine.filter((g) => g.date >= desde && g.date <= hasta).reduce((s, g) => s + g.amountCents, 0) / 100;
+    const entry = index.get(id(row.seccion,row.categoria));
     const { topeDia, topeSemana, ...rest } = row;
     out.push({
       ...rest,
-      dia: hoy && topeDia != null ? medida(topeDia, sum(hoy, hoy)) : null,
-      semana: semana && topeSemana != null ? medida(topeSemana, sum(semana.desde, semana.hasta)) : null,
+      dia: hoy && topeDia != null ? medida(topeDia, (entry?.day||0)/100, Boolean(entry?.dayUncertain)) : null,
+      semana: semana && topeSemana != null ? medida(topeSemana, (entry?.week||0)/100, Boolean(entry?.weekUncertain), (entry?.weekFuture||0)/100) : null,
     });
   }
   return out.sort((a, b) => a.categoria.localeCompare(b.categoria, "es"));
@@ -186,7 +216,7 @@ export function totalDe(rows, periodo) {
   const list = topesDe(rows, periodo);
   const tope = cents(list.reduce((s, row) => s + row[periodo].tope, 0));
   const gastado = cents(list.reduce((s, row) => s + row[periodo].gastado, 0));
-  return { count: list.length, tope, gastado, queda: cents(tope - gastado), over: !list.some(row => row[periodo].limitProvisional) && gastado > tope + 0.005 };
+  return { count: list.length, tope, gastado, queda: cents(tope - gastado), over: !list.some(row => row[periodo].limitProvisional || row[periodo].spendProvisional) && gastado > tope + 0.005 };
 }
 
 /**
@@ -219,7 +249,7 @@ export function topesConCambios(actuales, cambios) {
  * promete nada.
  */
 export function nivelBarra(bar) {
-  if (!bar || !(num(bar.limit) > 0)) return null;
+  if (!bar || bar.limitProvisional || !(num(bar.limit) > 0)) return null;
   if (bar.over) return "pasado";
   if (bar.group === "fijo") return "bien";
   return num(bar.pct) >= 80 ? "apretado" : "bien";
@@ -262,16 +292,27 @@ function saldoCuentaHoy(account) {
 
 export function presupuestoPorCuenta(state) {
   const accounts = state?.accounts?.rows || [];
-  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const byId = new Map();
+  for (const a of accounts) byId.set(a.id, byId.has(a.id) ? null : a);
+  const linked = new Map(topesGuardados(state).map(row => [`${row.seccion}:${key(row.categoria)}`, row.cuentaId]));
+  const lookup = transferEvidenceLookups(accounts, []);
+  const bars = categoryBars(state, "all");
+  const cuentaPara = bar => linked.get(`${bar.group}:${key(bar.name)}`) ?? null;
+  // No full-ledger confidence scan for an unassigned budget.
+  const quality = bars.some(bar => cuentaPara(bar) != null) ? calidadSaldos(state) : new Map();
   const groups = new Map();
-  for (const bar of categoryBars(state, "all")) {
-    const cuentaId = cuentaDeCategoria(state, bar.group, bar.name);
+  for (const bar of bars) {
+    const cuentaId = cuentaPara(bar);
     const account = cuentaId != null ? byId.get(cuentaId) : null;
-    const k = account ? `cuenta:${account.id}` : "sin-cuenta";
+    const k = cuentaId != null ? `cuenta:${cuentaId}` : "sin-cuenta";
+    const cash = account && ["banco", "efectivo"].includes(account.kind);
+    const uncertain = cuentaId != null && (!account || lookup.accountFor({accountId:cuentaId}) !== account ||
+      (cash && (quality.get(account.id)?.length || !validDate(state.today))));
     const row = groups.get(k) || {
-      cuentaId: account?.id ?? null,
-      nombre: account?.name || "Sin cuenta",
+      cuentaId: cuentaId ?? null,
+      nombre: account?.name || (cuentaId != null ? "Cuenta vinculada por confirmar" : "Sin cuenta"),
       saldo: saldoCuentaHoy(account),
+      ...(uncertain ? { saldoProvisional: true } : {}),
       limite: 0,
       gastado: 0,
       categorias: [],
@@ -286,7 +327,7 @@ export function presupuestoPorCuenta(state) {
     .map((row) => {
       const queda = cents(row.limite - row.gastado);
       // El límite ya pasado no implica que un saldo negativo sea suficiente.
-      return { ...row, queda, alcanza: row.saldo == null || row.limitProvisional ? null : row.saldo >= Math.max(0, queda) };
+      return { ...row, queda, alcanza: row.saldo == null || row.limitProvisional || row.saldoProvisional ? null : row.saldo >= Math.max(0, queda) };
     })
     .sort((a, b) => (a.cuentaId == null) - (b.cuentaId == null) || b.limite - a.limite);
 }

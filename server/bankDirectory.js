@@ -1,4 +1,5 @@
 /** Personal labels only: no credentials, financial amounts or independent card balances. */
+import { transferEvidenceLookups } from "../src/transferEvidence.js";
 const empty = () => ({ version: 1, institutions: [], assignments: [], cards: [] });
 const bad = message => { const error = new Error(message); error.status = 400; throw error; };
 const object = v => v != null && typeof v === "object" && !Array.isArray(v);
@@ -66,7 +67,19 @@ export function saveBankDirectory(current, body, accounts) {
     const error = new Error("El mapa bancario cambió en otro lugar. Actualiza antes de volver a guardar.");
     error.status = 409; throw error;
   }
-  return normalizeBankDirectory(body.directory, accounts);
+  const next=normalizeBankDirectory(body.directory, accounts);
+  if(accounts!==undefined){
+    const before=normalizeBankDirectory(current),lookup=transferEvidenceLookups(accounts,[]);
+    const oldAssignments=new Map(before.assignments.map(row=>[row.accountId,row]));
+    const oldCards=new Map(before.cards.map(row=>[row.id,row]));
+    const changed=(old,row)=>!old||JSON.stringify(old)!==JSON.stringify(row);
+    const unsafe=(old,row)=>changed(old,row)&&!lookup.accountFor({accountId:row.accountId});
+    // Existing metadata stays available for repair. A new or changed link
+    // must not target an account with a repeated numeric/typed identity.
+    if(next.assignments.some(row=>unsafe(oldAssignments.get(row.accountId),row))||
+      next.cards.some(row=>unsafe(oldCards.get(row.id),row)))bad("Confirma la identidad de la cuenta antes de cambiar su institución o alias de tarjeta");
+  }
+  return next;
 }
 export function unlinkBankDirectoryAccount(value, accountId) {
   const dir = normalizeBankDirectory(value);
@@ -85,10 +98,12 @@ export function mergeBankDirectory(base, local, remote) {
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const collisions=(before,here,there)=>{
     const known=new Set(before.map(x=>x.id)), local=new Map(here.map(x=>[x.id,x])), used=new Set([...before,...here,...there].map(x=>x.id)), moves=new Map();
+    // Generate a new opaque identity instead of appending to the source ID:
+    // a valid source label near the digit/length limit could otherwise turn
+    // into a forbidden card-number-like identifier and block the whole sync.
+    let n=1;
     for (const row of there) if (!known.has(row.id) && local.has(row.id) && !same(local.get(row.id),row)) {
-      let n=1,next; do { const suffix=`-remote-${n++}`; next=row.id.slice(0,80-suffix.length)+suffix; } while(used.has(next));
-      // A bare UUID can start with a digit; use an alphabetic prefix for a new opaque id.
-      if (!/^[a-z]/i.test(next)) { do { const suffix=`-remote-${n++}`; next="r-"+row.id.slice(0,78-suffix.length)+suffix; } while(used.has(next)); }
+      let next; do { next=`remote-${n++}`; } while(used.has(next));
       used.add(next); moves.set(row.id,next);
     }
     return moves;

@@ -8,7 +8,7 @@ import { cambioDeSaldo, clasificar, claveComercio, mesDe } from "../banco/clasif
 import { agregarRegla, destinosRegla, reglasGuardadas, textoSugerido } from "./reglas.js";
 import "./reglas.css";
 import { reglaPara } from "../../server/reglasSettings.js";
-import { bankBalanceReview, reviewProgress, revisionIdentidad, propuestaReglaDeTanda } from "../banco/review.js";
+import { bankBalanceReview, bankBalanceApprovalSignature, reviewProgress, revisionIdentidad, propuestaReglaDeTanda } from "../banco/review.js";
 import { hrefOf } from "./routes.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import "./banco.css";
@@ -196,17 +196,18 @@ export default function ImportarBanco({ state, save, onClose }) {
   const hayConflictos = conflictos.size > 0;
   const de = (grupo) => filas.filter((fila) => fila.grupo === grupo);
   const identidad = revisionIdentidad(filas, cuentaId, identidadAprobada);
+  const referenciaDudosa = filas.some(fila=>fila.referenciaDudosa);
   const fuera = Object.entries(de("fuera").filter(fila=>!fila.identidadSinConfirmar).reduce((n, fila) => ({ ...n, [fila.motivo]: (n[fila.motivo] || 0) + 1 }), {}));
   const mesesNuevos = [...new Set(guardables.filter(({ fila, accion }) => !accion.startsWith("enlazar:") && !mesDe(state.ledger.map((row) => row.month), fila.fecha)).map(({ fila }) => fila.fecha.slice(0, 7)))];
+  const deltaImportado = cambioDeSaldo(guardables, { cuentaId, today: state.today });
   const { antes, despues, banco, diferencia, aperturaAusente, puedeAjustar, error: errorSaldo } = bankBalanceReview(
-    cuentaRow, cambioDeSaldo(guardables, { cuentaId, today: state.today }), saldo,
+    cuentaRow, deltaImportado, saldo,
   );
   // A background sync may change the account or the selected link without an
   // event in this form. An approval belongs to this exact preview, not to a
   // boolean that remains checked when a different set of rows is saved.
-  const firmaAjuste = JSON.stringify([cuentaId, cuentaRow?.openingBalance, cuentaRow?.balanceToday, state.today, banco,
-    guardables.map(({ fila, accion }) => [fila.ref, accion, accion.startsWith("enlazar:") ? fila.candidatos.find(t => t.id === Number(accion.slice(8)))?.bank?.ref ?? null : null])]);
-  const ajustar = puedeAjustar && !identidad.pendiente && ajusteAprobado === firmaAjuste;
+  const firmaAjuste = bankBalanceApprovalSignature({ cuentaId, account:cuentaRow, today:state.today, bank:banco, delta:deltaImportado, guardables });
+  const ajustar = puedeAjustar && !identidad.pendiente && !referenciaDudosa && ajusteAprobado === firmaAjuste;
   const saldoAjustado = ajustar ? banco : null;
 
   const soltar = () => {
@@ -337,6 +338,7 @@ export default function ImportarBanco({ state, save, onClose }) {
           antes: accion.startsWith("enlazar:") ? fila.candidatos.find((txn) => txn.id === Number(accion.slice(8)))?.bank?.ref ?? null : null,
         })),
         bankBalance: saldoAjustado == null ? null : saldoAjustado / 100,
+        bankBalanceApproval: saldoAjustado == null ? null : firmaAjuste,
       }));
       soltar();
       vaciarSelector();
@@ -502,7 +504,7 @@ export default function ImportarBanco({ state, save, onClose }) {
           <header className="s-card-head"><h2 id="s-banco-saldo">Saldo de {cuentaRow.name}</h2></header>
           <div className="s-stats">
             <div className="s-stat"><span>Ahora</span><strong>{antes == null ? "Por confirmar" : money(antes / 100)}</strong></div>
-            <div className="s-stat"><span>Después de importar</span><strong>{sinDecidir || hayConflictos || (saldoAjustado ?? despues) == null ? "Por confirmar" : money((saldoAjustado ?? despues) / 100)}</strong></div>
+            <div className="s-stat"><span>Después de importar</span><strong>{sinDecidir || hayConflictos || referenciaDudosa || (saldoAjustado ?? despues) == null ? "Por confirmar" : money((saldoAjustado ?? despues) / 100)}</strong></div>
           </div>
           <label className="s-field">
             <span>Saldo de hoy según el banco (opcional)</span>
@@ -510,7 +512,7 @@ export default function ImportarBanco({ state, save, onClose }) {
           </label>
           {errorSaldo ? <p className="s-problem" role="alert">{errorSaldo}</p> : null}
           {antes == null ? <p className="s-muted">{aperturaAusente ? "No has confirmado el saldo inicial de esta cuenta. Los movimientos siguen siendo válidos." : "No se puede confirmar el saldo actual. Revisa la cuenta antes de ajustar su saldo inicial."}</p> : null}
-          {identidad.pendiente ? <p className="s-muted" role="status">Saldo provisional: comprueba las coincidencias antes de guardar o ajustar el saldo inicial.</p> : sinDecidir ? (
+          {referenciaDudosa ? <p className="s-muted" role="status">Saldo provisional: una referencia anterior no válida requiere revisión antes de ajustar el saldo inicial.</p> : identidad.pendiente ? <p className="s-muted" role="status">Saldo provisional: comprueba las coincidencias antes de guardar o ajustar el saldo inicial.</p> : sinDecidir ? (
             <p className="s-muted" role="status">{sinDecidir === 1 ? "Falta decidir 1 movimiento" : `Faltan decidir ${sinDecidir} movimientos`} en «Por revisar».</p>
           ) : hayConflictos ? (
             <p className="s-problem" role="alert">{conflictos.size} filas apuntan al mismo movimiento anotado. Corrige las elecciones antes de guardar.</p>

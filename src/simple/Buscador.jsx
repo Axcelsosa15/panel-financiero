@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { buildDataIndex, buildSearchIndex, searchPanel } from "./buscador.js";
 import { hrefOf } from "./routes.js";
 import { accionDeBusqueda, buscaDescargaRespaldo } from "./buscadorAcciones.js";
-import { activeModal } from "../master/modalKeyboard.js";
+import { activeModal, isComposingKey } from "../master/modalKeyboard.js";
 import {useDialogFocusTrap} from "../master/useDialogFocusTrap.js";
 
 /**
@@ -17,7 +17,7 @@ import {useDialogFocusTrap} from "../master/useDialogFocusTrap.js";
 export function useBuscadorAtajo(setOpen) {
   useEffect(() => {
     const onKey = (event) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || isComposingKey(event)) return;
       const key = event.key?.toLowerCase();
       if ((event.metaKey || event.ctrlKey) && key === "k") {
         event.preventDefault();
@@ -111,6 +111,7 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
   };
 
   const onKeyDown = (event) => {
+    if (event.defaultPrevented || isComposingKey(event)) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (results.length) setSelectedId(results[Math.min(active + 1, results.length - 1)].id);

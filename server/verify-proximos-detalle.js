@@ -32,3 +32,10 @@ assert.equal(nextPayment([rows[1]]), null);
 assert.equal(nextPayment(null), null);
 
 console.log("PASS proximos detalle");
+
+// The next-action card promises overdue first, including contractual arrears
+// when the planned payment was moved to a later date.
+const rescheduled = {name:"Cuota vencida reprogramada",status:"Pendiente",days:5,remaining:20.01,contractualLate:true};
+assert.equal(nextPayment([rows[2],rescheduled]),rescheduled);
+assert.equal(nextPayment([rescheduled,rows[0]]),rows[0],"actual overdue date still takes precedence among overdue");
+assert.equal(nextPayment([{...rescheduled,status:PAID},rows[2]]),rows[2],"paid contractual arrears are never suggested");

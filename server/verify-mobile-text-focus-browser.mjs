@@ -71,6 +71,36 @@ for(const [mode,prefs] of [["actual",{daily:"actual",full:"actual"}],["patrimoni
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),dataBefore,"cancel and navigation leave local model unmodified");
  await c.close();
 }
+
+// The visible keyboard/landscape area may be short even on a wide mobile
+// screen. At enlarged text size the complete search's result list used to
+// shrink to its 16px padding, and its dialog could extend below the window.
+for(const [width,height,zoom,full] of [[320,320,200,"actual"],[390,380,200,"patrimonial"],[430,400,100,"actual"],[844,390,200,"patrimonial"],[320,568,200,"actual"]]){
+ const cx=await browser.newContext({viewport:{width,height},isMobile:width<700,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+ await cx.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+ const page=await cx.newPage();page.setDefaultTimeout(8000);
+ const searchModel={...model,accounts:Array.from({length:30},(_,i)=>({id:i+1,name:`Banco prueba ${String(i+1).padStart(2,"0")}`,kind:"banco",openingBalance:i,sortOrder:i+1}))};
+ await page.addInitScript(({model,key,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full}));}},{model:searchModel,key,full});
+ await page.goto(base+"#/panorama");await page.locator("h1").first().waitFor();
+ await page.evaluate(zoom=>document.documentElement.style.fontSize=zoom+"%",zoom);
+ const before=await page.evaluate(k=>localStorage.getItem(k),key);
+ await page.getByRole("button",{name:"Salto rápido"}).click();
+ const dialog=page.getByRole("dialog",{name:"Salto rápido"});await dialog.waitFor();
+ await dialog.locator('input[role=combobox]').fill("Banco prueba");
+ const list=dialog.locator(".cmd-list");
+ await list.locator("[role=option]").first().waitFor();
+ const geometry=await dialog.evaluate(el=>({top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,height:innerHeight,list:el.querySelector(".cmd-list").clientHeight}));
+ assert.ok(geometry.top>=0&&geometry.bottom<=height+1,`search must stay in viewport: ${JSON.stringify(geometry)}`);
+ assert.ok(geometry.list>=Math.min(100,height*.3),`usable result viewport instead of 16px padding: ${JSON.stringify(geometry)}`);
+ const more=dialog.getByRole("button",{name:"Mostrar más resultados"});
+ await more.click();await more.click();
+ const last=list.getByRole("option",{name:/Banco prueba 30/});
+ assert.ok((await last.boundingBox()).height>=44,"result keeps touch target");
+ await last.click();
+ await page.waitForURL("**/#/cuentas#cuenta-30");
+ assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),before,"short search navigation does not alter data");
+ await cx.close();console.log("PASS short search",width,height,zoom,full,geometry.list);
+}
 }finally{await browser.close();}
 assert.deepEqual(failures,[]);
 console.log("PASS mobile text-resize and planned-payment focus/reduced-motion");

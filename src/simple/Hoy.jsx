@@ -41,6 +41,7 @@ import {
   urgenciaProximo,
   textoTopesVacios,
   ritmoDisponible,
+  textoRitmoPorConfirmar,
 } from "./hoyResumen.js";
 import { cargarPrefsControl, guardarPrefsControl, sobranteHoy } from "./controlDiario.js";
 import {
@@ -270,7 +271,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             Todavía no tienes límites de presupuesto, así que no puedo decirte cuánto te queda.
             {summary.spent > 0 ? ` Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.` : ""}
           </p>
-          {ritmoPorConfirmar ? <p className="s-hint">Presupuesto por confirmar: revisa los importes antes de calcular tu ritmo.</p> : null}
+          {ritmoPorConfirmar ? <p className="s-hint">Presupuesto por confirmar: {textoRitmoPorConfirmar(datosRitmo).toLowerCase()} antes de calcular tu ritmo.</p> : null}
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner mis límites →</a>
         </section>
       ) : summary.hasMonth ? (
@@ -282,7 +283,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           {!ritmoPorConfirmar ? <div className="s-bar" role="img" aria-label={`Usaste ${summary.usedPct}% del presupuesto`}>
             <span style={{ "--llena": `${Math.max(0, Math.min(100, summary.usedPct ?? 0))}%` }} />
           </div> : null}
-          {ritmoPorConfirmar ? <p className="s-hint" data-ritmo-por-confirmar>Presupuesto por confirmar: subtotal conocido. Revisa los importes antes de calcular tu ritmo.</p> : null}
+          {ritmoPorConfirmar ? <p className="s-hint" data-ritmo-por-confirmar>Presupuesto por confirmar: subtotal conocido. {textoRitmoPorConfirmar(datosRitmo)} antes de calcular tu ritmo.</p> : null}
           {contexto && !ritmoPorConfirmar ? <p className="s-hero-meta">{contexto}</p> : null}
           {estadoHoy ? (
             <p className={`s-hero-estado is-${estadoHoy.nivel}`}>

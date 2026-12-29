@@ -48,6 +48,18 @@ export function bankBalanceReview(account, delta, input) {
 }
 
 
+/** Approval is specific to the recorded account, exact expected delta and
+ * the selected link evidence. Both UI and the atomic import use these bytes. */
+export function bankBalanceApprovalSignature({ cuentaId, account, today, bank, delta, guardables }) {
+  return JSON.stringify([cuentaId, account?.openingBalance, account?.balanceToday, today, bank, delta,
+    guardables.map(({ fila, accion }) => {
+      const enlace = accion.startsWith("enlazar:") ? fila.candidatos.find(t => t.id === Number(accion.slice(8))) : null;
+      return [fila.ref, accion, enlace ? [enlace.bank?.ref ?? null, enlace.accountId ?? null,
+        enlace.date ?? null, enlace.amount, enlace.section, enlace.transferGroupId ?? null, enlace.transferLeg ?? null] : null];
+    })]);
+}
+
+
 /** One optional rule only after three consistent reviewed new expenses, with
  * at least one explicit category choice and confirmation of the batch. Suggested-only defaults, existing rules, conflicting/omitted links,
  * ambiguous debts, and truncated merchant text are never learning evidence. */

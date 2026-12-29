@@ -27,7 +27,7 @@ export default function DataHealth({ state }) {
             {group.count > group.items.length ? (
               <div className="ayuda-gap">
                 <span>Mostrando {group.items.length} de {group.count} revisiones.</span>
-                <a className="ayuda-gap-link" href={group.href}>Ver todas en Conciliación</a>
+                <a className="ayuda-gap-link" href={group.href}>{group.moreLink || "Ver todas en Conciliación"}</a>
               </div>
             ) : null}
           </article>

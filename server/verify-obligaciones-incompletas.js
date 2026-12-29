@@ -61,3 +61,26 @@ assert.equal(rows.some(row=>row.name==="Sin vencimiento"),true,"undated obligati
 assert.deepEqual(obligacionesIncompletas(compute({...model,settings:{...model.settings,windowDays:45}},today)),rows,"inventory does not depend on upcoming window");
 assert.deepEqual(obligacionesIncompletas({}),[],"empty input does not fabricate missing obligations");
 console.log("PASS obligaciones incompletas: 23 comprobaciones, compute real, lectura pura; null vs cero, sin fecha, reprogramado, no duplicados y ventana independiente");
+
+// Imported legacy amounts must not certify that an obligation is closed or known.
+const legacy = {debts:{rows:[
+  {id:101,name:'Saldo texto cero',currentBalance:'0',minPayment:20,nextDue:'2026-12-25'},
+  {id:102,name:'Saldo subcentavo',currentBalance:0.001,minPayment:20,nextDue:'2026-12-25'},
+  {id:103,name:'Mínimo texto',currentBalance:100,minPayment:'20.01',nextDue:'2026-12-25'},
+  {id:104,name:'Mínimo negativo',currentBalance:100,minPayment:-0.01,nextDue:'2026-12-25'},
+  {id:105,name:'Saldo a favor',currentBalance:-12.34,minPayment:null,nextDue:null},
+  {id:106,name:'Plan desbalanceado',currentBalance:100,minPayment:20.01,nextDue:null,plan:{parts:[{date:'2026-12-25',amount:10.01}]}},
+  {id:107,name:'Cuota imposible',currentBalance:100,minPayment:20.01,nextDue:'2026-12-25',plan:{parts:[{date:'2026-12-25',amount:10},{date:'2026-12-32',amount:10.01}]}},
+]},budget:{fijo:{lines:[
+  {id:201,name:'Fijo texto cero',monthlyAmount:'0',nextDue:'2026-12-25'},
+  {id:202,name:'Fijo negativo',monthlyAmount:-0.01,nextDue:'2026-12-25'},
+  {id:203,name:'Fijo subcentavo',monthlyAmount:12.345,nextDue:'2026-12-25'},
+  {id:204,name:'Fijo cuotas mal',monthlyAmount:20.01,nextDue:null,plan:{parts:[{date:'2026-12-25',amount:20}]}},
+  {id:205,name:'Fijo cuotas bien',monthlyAmount:20.01,nextDue:null,plan:{parts:[{date:'2026-12-25',amount:10.01},{date:'2026-12-26',amount:10}]}},
+]}}};
+const legacyBefore=JSON.stringify(legacy), actual=Object.fromEntries(obligacionesIncompletas(legacy).map(r=>[r.key,r]));
+for(const [key,missing] of Object.entries({'deuda:101':['Saldo de deuda'],'deuda:102':['Saldo de deuda'],'deuda:103':['Pago mínimo'],'deuda:104':['Pago mínimo'],'deuda:106':['Plan de cuotas','Fecha de pago'],'deuda:107':['Plan de cuotas'],'fijo:201':['Monto del gasto'],'fijo:202':['Monto del gasto'],'fijo:203':['Monto del gasto'],'fijo:204':['Plan de cuotas','Fecha de pago']})) assert.deepEqual(actual[key]?.missing,missing,key);
+assert.equal(actual['deuda:105'],undefined,'genuine credit balance is not debt');
+assert.equal(actual['fijo:205'],undefined,'valid contract is not flagged');
+assert.equal(JSON.stringify(legacy),legacyBefore,'legacy values remain untouched');
+console.log('PASS legacy amounts and malformed installment contracts remain incomplete');
