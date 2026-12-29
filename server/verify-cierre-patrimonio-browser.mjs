@@ -50,7 +50,17 @@ try {
     await tarjeta.getByText(/El efectivo \(\$12,500\) sale de tus movimientos/).waitFor();
     const guardar = tarjeta.getByRole("button", { name: "Guardar cierre" });
     assert.equal(await guardar.isDisabled(), true, "sin cambios no hay nada que guardar");
-    await tarjeta.getByLabel("Deudas").fill("2,000.50");
+    const beforeInvalid=await p.evaluate(k=>localStorage.getItem(k),key);
+    await tarjeta.getByLabel("Ahorro").fill("3,000.00");
+    for(const raw of ["-2,000.50","1e3","abc12","1.234"]){
+      const deuda=tarjeta.getByLabel("Deudas");await deuda.fill(raw);
+      assert.equal(await deuda.inputValue(),raw,"no transformar importe histórico inválido");
+      await guardar.click();await tarjeta.getByRole("alert").waitFor();
+      assert.equal(await deuda.getAttribute("aria-invalid"),"true");assert.equal(await deuda.evaluate(n=>document.activeElement===n),true);
+      assert.equal(await deuda.inputValue(),raw);assert.equal(await tarjeta.getByLabel("Ahorro").inputValue(),"3,000.00");
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeInvalid,"no guardar una corrección parcial");
+    }
+    await tarjeta.getByLabel("Deudas").fill("2,000.50");await tarjeta.getByRole("alert").waitFor({state:"detached"});
     for (const width of [320, 390]) {
       await p.setViewportSize({ width, height: 844 });
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `sin desborde a ${width}px`);
