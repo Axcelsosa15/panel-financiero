@@ -148,6 +148,8 @@ export function buildInvestments(model) {
         accountName: account?.name || null,
         notes: goal.notes ?? null,
         sortOrder: goal.sortOrder,
+        ...(Object.hasOwn(goal,"paused") ? {paused:goal.paused}:{}),
+        ...(Object.hasOwn(goal,"contributions") ? {contributions:goal.contributions}:{}),
         scopeValue,
         progressPct,
         remaining,

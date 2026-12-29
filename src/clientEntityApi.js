@@ -11,6 +11,7 @@ import { leerTopes, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
 import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
+import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
 
 export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId }) {
   const optionalNumber = value => parseOptionalNumber(value, fail);
@@ -386,14 +387,24 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
             investmentAccountId: requireInvestmentAccount(model, body.investmentAccountId),
             notes: optionalText(body.notes),
             sortOrder,
+            ...(Object.hasOwn(body,"paused") ? {paused:normalizeGoalPaused(body.paused,fail)} : {}),
           });
         }));
       },
 
       patchInvestmentGoal(id, body = {}) {
-        return Promise.resolve(mutate((model) => {
+        const patch = model => {
           const row = model.investmentGoals.find((item) => item.id === Number(id));
           if (!row) fail("No encontré esa meta");
+          if ("addContribution" in body || "editContribution" in body || "removeContributionId" in body) {
+            row.contributions=applyGoalContribution(row,body,fail);
+            if(!row.creationId)row.creationId=newCreationId();
+            return;
+          }
+          if ("paused" in body) {
+            row.paused=normalizeGoalPaused(body.paused,fail);
+            if(!row.creationId)row.creationId=newCreationId();
+          }
           if ("name" in body) {
             const name = String(body.name || "").trim();
             if (!name) fail("Ponle nombre a la meta");
@@ -407,7 +418,8 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           if ("targetDate" in body) row.targetDate = optionalDate(body.targetDate);
           if ("investmentAccountId" in body) row.investmentAccountId = requireInvestmentAccount(model, body.investmentAccountId);
           if ("notes" in body) row.notes = optionalText(body.notes);
-        }));
+        };
+        return Promise.resolve("removeContributionId" in body ? mutateDestructive("investmentGoal",patch) : mutate(patch));
       },
 
       deleteInvestmentGoal(id) {
@@ -415,6 +427,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const before = model.investmentGoals.length;
           model.investmentGoals = model.investmentGoals.filter((row) => row.id !== Number(id));
           if (model.investmentGoals.length === before) fail("No encontré esa meta");
+          for (const plan of model.plans || []) if (plan.investmentGoalId === Number(id)) plan.investmentGoalId=null;
         }));
       },
 

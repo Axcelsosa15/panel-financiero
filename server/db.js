@@ -279,6 +279,10 @@ function migrateSchema(db) {
       creation_id TEXT
     );
   `);
+  const goalCols=new Set(db.prepare("PRAGMA table_info(investment_goal)").all().map(column=>column.name));
+  if(!goalCols.has("paused"))db.exec("ALTER TABLE investment_goal ADD COLUMN paused INTEGER");
+  if(!goalCols.has("contributions_json"))db.exec("ALTER TABLE investment_goal ADD COLUMN contributions_json TEXT");
+  if(!goalCols.has("creation_id"))db.exec("ALTER TABLE investment_goal ADD COLUMN creation_id TEXT");
   const planCols = new Set(db.prepare("PRAGMA table_info(plan)").all().map((col) => col.name));
   if (!planCols.has("account_id")) db.exec("ALTER TABLE plan ADD COLUMN account_id INTEGER");
   if (!planCols.has("due_time")) db.exec("ALTER TABLE plan ADD COLUMN due_time TEXT");
@@ -375,6 +379,23 @@ function parsePaycheck(text) {
   }
 }
 
+/** Preserve malformed legacy metadata for read-only disclosure; never
+ * silently replace an unreadable history with an empty confirmed one. */
+export function readGoalMetadata(row) {
+  const out={};
+  if(typeof row.creation_id==="string"&&/^[a-f0-9]{32}$/.test(row.creation_id))out.creationId=row.creation_id;
+  if(row.paused!=null) out.paused=row.paused===0?false:row.paused===1?true:row.paused;
+  if(row.contributions_json!=null){
+    try{out.contributions=JSON.parse(row.contributions_json);}
+    catch{out.contributions=row.contributions_json;}
+  }
+  return out;
+}
+export function goalMetadataValues(row){
+  return [Object.hasOwn(row,"paused") ? row.paused===true?1:row.paused===false?0:row.paused : null,
+    Object.hasOwn(row,"contributions") ? JSON.stringify(row.contributions) : null,row.creationId??null];
+}
+
 export function loadModel(db, householdId = 1) {
   const household = { ...db.prepare("SELECT id, name FROM household WHERE id = ?").get(householdId) };
   const settingsRow = { ...db.prepare("SELECT * FROM settings WHERE household_id = ?").get(householdId) };
@@ -429,8 +450,11 @@ export function loadModel(db, householdId = 1) {
       cost_basis AS costBasis, notes, sort_order AS sortOrder, investment_account_id AS investmentAccountId
       FROM investment WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     investmentGoals: db.prepare(`SELECT id, name, target_amount AS targetAmount, target_date AS targetDate,
-      investment_account_id AS investmentAccountId, notes, sort_order AS sortOrder
-      FROM investment_goal WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+      investment_account_id AS investmentAccountId, notes, sort_order AS sortOrder, paused, contributions_json, creation_id
+      FROM investment_goal WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => {
+        const {paused,contributions_json,creation_id,...goal}=row;
+        return {...goal,...readGoalMetadata({paused,contributions_json,creation_id})};
+      }),
     savings: db.prepare(`SELECT id, name, balance, apr, notes, sort_order AS sortOrder
       FROM saving WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, txn_time AS time, mood, amount, notes, paid, method, sort_order AS sortOrder,
@@ -599,11 +623,11 @@ export function replaceModel(db, model, householdId = 1) {
     }
 
     const insertGoal = db.prepare(`INSERT INTO investment_goal (
-      id, household_id, name, target_amount, target_date, investment_account_id, notes, sort_order
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+      id, household_id, name, target_amount, target_date, investment_account_id, notes, sort_order, paused, contributions_json, creation_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const row of model.investmentGoals) {
       insertGoal.run(
-        row.id, hid, row.name, row.targetAmount, row.targetDate, row.investmentAccountId, row.notes, row.sortOrder,
+        row.id, hid, row.name, row.targetAmount, row.targetDate, row.investmentAccountId, row.notes, row.sortOrder, ...goalMetadataValues(row),
       );
     }
 

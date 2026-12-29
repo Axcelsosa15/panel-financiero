@@ -21,6 +21,7 @@ import { normalizeReviewEvents } from "./reconciliationReviews.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { normalizeRetos } from "./retosSettings.js";
+import { normalizeGoalMetadata } from "./goalProgress.js";
 import { normalizeTopes, pruneTopesAccounts } from "./topesSettings.js";
 import { normalizeReglas } from "./reglasSettings.js";
 import { normalizeLedgerViews } from "./ledgerViewsSettings.js";
@@ -305,6 +306,7 @@ export function normalizeImportModel(raw) {
       investmentAccountId: optionalId(item.investmentAccountId),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
+      ...normalizeGoalMetadata(item, fail),
     };
   });
 

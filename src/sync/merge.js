@@ -1,4 +1,5 @@
 import { partialTxnIds, remapPartialLinks } from "../../server/partialPlanLinks.js";
+import { assertGoalContributionIdentities, mergeGoalContributions } from "../../server/goalProgress.js";
 import { mergeReservation } from "../../server/planReservations.js";
 import { DEBT_ANCHOR_FIELDS, hasBalanceAnchor, sanitizeBalanceAnchor, remapObservedDebtPayments } from "../debtBalanceAnchor.js";
 import { bankSyncReview } from "./bankSyncReview.js";
@@ -72,6 +73,12 @@ function nombreDe(fila) {
 }
 
 function mergeValue(base, local, remote, ctx = null, collection = null) {
+  // Goal history has immutable operation identities; don't shortcut its
+  // validation even when both devices agree or one matches the base.
+  if(collection==="investmentGoals"&&[base,local,remote].every(value=>value===undefined||Array.isArray(value))
+    &&[base,local,remote].some(value=>value?.some(row=>Object.hasOwn(row||{},"contributions"))))
+    return mergeIdList(base||[],local||[],remote||[],ctx,collection);
+  if(collection==="contributions") return mergeGoalContributions(base,local,remote);
   if (sameValue(local, remote)) return local;
   if (sameValue(local, base)) return remote;
   if (sameValue(remote, base)) return local;
@@ -174,6 +181,8 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
     const b = baseMap.get(id);
     const l = localMap.get(id);
     const r = remoteMap.get(id);
+    if(collection==="investmentGoals"&&[b,l,r].some(row=>Object.hasOwn(row||{},"contributions")))
+      assertGoalContributionIdentities(b?.contributions,l?.contributions,r?.contributions);
     if (l && r) {
       if (!b && distinctNewRows(l, r)) {
         out.push(l);
@@ -192,6 +201,9 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
         const row = { ...mergeValue(strip(b),strip(l),strip(r),rowCtx), ...fields };
         if (row.section === "ingreso" && row.saved > 0) throw new Error("Un dispositivo cambió el plan a ingreso y otro apartó dinero. Revisa el tipo y el importe antes de sincronizar.");
         out.push(row);
+      } else if (collection==="investmentGoals"&&[b,l,r].some(row=>Object.hasOwn(row||{},"contributions"))) {
+        const strip=row=>{if(!row)return row;const rest={...row};delete rest.contributions;return rest;};
+        out.push({...mergeValue(strip(b),strip(l),strip(r),rowCtx),contributions:mergeGoalContributions(b?.contributions,l.contributions,r.contributions)});
       } else if (collection === "debts" && [b,l,r].some(row => row && DEBT_ANCHOR_FIELDS.some(key => Object.hasOwn(row,key)))) {
         out.push(mergeDebtSnapshot(b, l, r, rowCtx));
       } else out.push(mergeValue(b, l, r, rowCtx));
@@ -261,6 +273,25 @@ function remapRows(model, key, moves, foreignKey, collections) {
   return result;
 }
 
+/** Older imports did not know goal history/pause; omitting the fields is
+ * not an explicit clear. Recover them only for a stable matching goal
+ * identity, never for a reused numeric ID. New edits remove history entries
+ * explicitly, retaining [] even when the last entry is removed. */
+function retainOmittedGoalMetadata(base,model){
+  const older=byId(base.investmentGoals||[]);
+  if(!Array.isArray(model.investmentGoals))return model;
+  let changed=false;
+  const rows=model.investmentGoals.map(row=>{
+    const previous=older.get(String(row.id));
+    if(!previous || !row.creationId || row.creationId!==previous.creationId)return row;
+    const fields={};
+    for(const key of ["paused","contributions"])if(Object.hasOwn(previous,key)&&!Object.hasOwn(row,key))fields[key]=previous[key];
+    if(!Object.keys(fields).length)return row;
+    changed=true;return {...row,...fields};
+  });
+  return changed?{...model,investmentGoals:rows}:model;
+}
+
 function unirHogares(base, local, remote, choques) {
   let common = isPlainObject(base) ? base : {};
   // Un id nuevo puede coincidir entre aparatos sin conexión. Renombrar la
@@ -276,7 +307,7 @@ function unirHogares(base, local, remote, choques) {
     ["manualPayments", null, []],
     ["investmentAccounts", "investmentAccountId", ["investments", "investmentGoals"]],
     ["investments", null, []],
-    ["investmentGoals", null, []],
+    ["investmentGoals", "investmentGoalId", ["plans"]],
     ["savings", null, []],
     ["propEvals", null, []],
   ]);
@@ -342,6 +373,8 @@ function unirHogares(base, local, remote, choques) {
     }
     incoming = remapRows(incoming, key, moves, foreignKey, collections);
   }
+  local = retainOmittedGoalMetadata(common,local);
+  incoming = retainOmittedGoalMetadata(common,incoming);
   common = alignSharedTransferGroups(common, local, incoming);
   incoming = separateTransferGroups(common, local, incoming);
   // Directory rows are keyed by opaque string IDs/account IDs and carry
@@ -397,6 +430,7 @@ export function preserveReferencedParents(merged, local, remote) {
     ["accounts","accountId",["txns","plans","debts","recurring","recurringDrafts"]],
     ["recurring","recurringId",["recurringDrafts"]],
     ["investmentAccounts","investmentAccountId",["investments","investmentGoals"]],
+    ["investmentGoals","investmentGoalId",["plans"]],
   ]) {
     const rows = Array.isArray(result?.[parent]) ? result[parent] : [];
     const existing = byId(rows);

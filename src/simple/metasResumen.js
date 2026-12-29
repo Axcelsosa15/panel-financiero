@@ -18,6 +18,8 @@ import { liquidCashToday } from "../paycheck.js";
 import { validDate } from "../financialMap.js";
 import { exactTransferCents } from "../transferEvidence.js";
 import { AMOUNT_MAX } from "../../server/fieldParsers.js";
+import { goalContributionSummary } from "../../server/goalProgress.js";
+import { goalPlanRows } from "./goalLinks.js";
 
 /** Rutas del marco a las que lleva cada tarjeta. Una sola fuente para la pestaña y sus pruebas. */
 export const RESUMEN_LINKS = Object.freeze({
@@ -177,7 +179,7 @@ function goalMetricCents(value, max = Number.MAX_SAFE_INTEGER) {
   return cents != null && cents >= 0 && cents <= max ? cents : null;
 }
 
-function metaDe(row, index, today, holdings) {
+function metaDe(row, index, today, holdings,state) {
   const targetCents = goalMetricCents(row.targetAmount, AMOUNT_MAX * 100);
   const currentCents = goalMetricCents(row.scopeValue);
   const target = targetCents == null ? null : targetCents / 100;
@@ -195,8 +197,13 @@ function metaDe(row, index, today, holdings) {
   const date = isoDay(row.targetDate);
   const left = remaining == null ? null : Math.max(0, remaining);
   const done = !provisional && remaining != null && remaining <= 0;
-  const plan = done || provisional ? { weeksLeft: null, weekly: null } : apartarPorSemana(left, date, today);
-  const weeklyPlan = done || provisional ? null : apartarPorSemanaCentavos(left, date, today);
+  const paused = row.paused === true;
+  const pauseUnknown = Object.hasOwn(row,"paused") && typeof row.paused !== "boolean";
+  const inactive = paused || pauseUnknown;
+  const plan = done || provisional || inactive ? { weeksLeft: null, weekly: null } : apartarPorSemana(left, date, today);
+  const weeklyPlan = done || provisional || inactive ? null : apartarPorSemanaCentavos(left, date, today);
+  const history = goalContributionSummary(row,today,left,inactive||done||provisional||current==null);
+  const linkedPlans=goalPlanRows(state,row.id),linkedUpcoming=goalPlanRows(state,row.id,true);
   return {
     id: row.id ?? `meta-${index}`,
     name: text(row.name, "Meta sin nombre"),
@@ -207,13 +214,14 @@ function metaDe(row, index, today, holdings) {
     progress,
     remaining: left,
     done,
+    paused,pauseUnknown,history,linkedPlans,linkedUpcoming,
     scopeIncomplete,
     date,
     weeksLeft: plan.weeksLeft,
     weekly: plan.weekly,
     weeklyPlan,
     weeklyRecommended: weeklyPlan == null ? null : weeklyPlan.recommendedCents / 100,
-    late: Boolean(date && isoDay(today) && date < today && left != null && !done),
+    late: Boolean(date && isoDay(today) && date < today && left != null && !done && !inactive),
   };
 }
 
@@ -243,7 +251,7 @@ function sharesFundingScope(goals) {
 function metasDe(state, today) {
   const rows = rowsOf(state?.investments?.goals);
   const holdings = rowsOf(state?.investments?.rows);
-  const goals = rows.map((row, index) => metaDe(row, index, today, holdings));
+  const goals = rows.map((row, index) => metaDe(row, index, today, holdings,state));
   // Primero las que tienen fecha (la más cercana arriba), luego las cumplidas al final.
   goals.sort((a, b) => {
     if (a.done !== b.done) return a.done ? 1 : -1;
@@ -263,6 +271,7 @@ function metasDe(state, today) {
     sharedOpenScope: sharesFundingScope(goals.filter(g => !g.done || g.scopeIncomplete)),
     done: goals.filter((g) => g.done && !g.scopeIncomplete).length,
     late: goals.filter((g) => g.late).length,
+    pausedCount:goals.filter(g=>g.paused).length,
     totalTarget,
     totalMissing,
     confirmedMissing: goals.reduce((sum, g) => sum + (g.scopeIncomplete ? 0 : g.remaining ?? 0), 0),

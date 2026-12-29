@@ -1,6 +1,7 @@
 import { applyPartialLink, revokePartialLink } from "./partialPlanLinks.js";
 import { applyAssistedBatch, linkAssistedExisting, plannerId } from "./assistedPlanning.js";
 import { DEBT_STRATEGIES } from "./debtStrategy.js";
+import { applyGoalContribution, normalizeGoalPaused } from "./goalProgress.js";
 import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "./txnWriteRules.js";
 import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
 import { parseDebtAccountLink } from "./debtAccountLink.js";
@@ -14,7 +15,7 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDb, databasePath, loadModel, replaceModel, tx, writePlans, writeJournal, writeRecurring, writeRecurringDrafts, HOUSEHOLD_ID } from "./db.js";
+import { openDb, databasePath, loadModel, replaceModel, tx, writePlans, writeJournal, writeRecurring, writeRecurringDrafts, readGoalMetadata, HOUSEHOLD_ID } from "./db.js";
 import { captureDailyDbBackup, listDailyDbBackups, readDailyDbBackup, defaultBackupsDir } from "./dbBackups.js";
 import { exportJsonName, withFormatVersion } from "../src/backupHistory.js";
 import {
@@ -830,8 +831,8 @@ app.post("/api/investment-goals", (req, res) => {
   const targetAmount = optionalAmount(req.body?.targetAmount);
   if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM investment_goal WHERE household_id = ?").get(HOUSEHOLD_ID).n;
-  db.prepare(`INSERT INTO investment_goal (household_id, name, target_amount, target_date, investment_account_id, notes, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+  db.prepare(`INSERT INTO investment_goal (household_id, name, target_amount, target_date, investment_account_id, notes, sort_order, paused, creation_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     HOUSEHOLD_ID,
     name,
     targetAmount,
@@ -839,6 +840,8 @@ app.post("/api/investment-goals", (req, res) => {
     optionalInvestmentAccountId(req.body?.investmentAccountId),
     optionalText(req.body?.notes),
     sort,
+    Object.hasOwn(req.body||{},"paused") ? Number(normalizeGoalPaused(req.body.paused,fail)) : null,
+    crypto.randomUUID().replace(/-/g,""),
   );
   sendState(req, res);
 });
@@ -848,6 +851,12 @@ app.patch("/api/investment-goals/:id", (req, res) => {
   const row = db.prepare("SELECT * FROM investment_goal WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa meta", 404);
   const body = req.body || {};
+  if ("addContribution" in body || "editContribution" in body || "removeContributionId" in body) {
+    const rows=applyGoalContribution(readGoalMetadata(row),body,fail);
+    if ("removeContributionId" in body) recordUndo("investmentGoal");
+    db.prepare("UPDATE investment_goal SET contributions_json=?, creation_id=COALESCE(creation_id,?) WHERE id=? AND household_id=?").run(JSON.stringify(rows),crypto.randomUUID().replace(/-/g,""),id,HOUSEHOLD_ID);
+    sendState(req,res);return;
+  }
   let name = row.name;
   let targetAmount = row.target_amount;
   if ("name" in body) {
@@ -858,13 +867,15 @@ app.patch("/api/investment-goals/:id", (req, res) => {
     targetAmount = optionalAmount(body.targetAmount);
     if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
   }
-  db.prepare(`UPDATE investment_goal SET name=?, target_amount=?, target_date=?, investment_account_id=?, notes=? WHERE id=?`).run(
+  db.prepare(`UPDATE investment_goal SET name=?, target_amount=?, target_date=?, investment_account_id=?, notes=?, paused=?, creation_id=? WHERE id=? AND household_id=?`).run(
     name,
     targetAmount,
     "targetDate" in body ? optionalDate(body.targetDate) : row.target_date,
     "investmentAccountId" in body ? optionalInvestmentAccountId(body.investmentAccountId) : row.investment_account_id,
     "notes" in body ? optionalText(body.notes) : row.notes,
-    id,
+    "paused" in body ? Number(normalizeGoalPaused(body.paused,fail)) : row.paused,
+    row.creation_id??("paused" in body?crypto.randomUUID().replace(/-/g,""):null),
+    id,HOUSEHOLD_ID,
   );
   sendState(req, res);
 });
@@ -874,7 +885,12 @@ app.delete("/api/investment-goals/:id", (req, res) => {
   const row = db.prepare("SELECT id FROM investment_goal WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa meta", 404);
   recordUndo("investmentGoal");
-  db.prepare("DELETE FROM investment_goal WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  tx(db,()=>{
+    // The additive planned-goal reference is installed by the plan runtime.
+    if(db.prepare("PRAGMA table_info(plan)").all().some(column=>column.name==="investment_goal_id"))
+      db.prepare("UPDATE plan SET investment_goal_id=NULL WHERE investment_goal_id=? AND household_id=?").run(id,HOUSEHOLD_ID);
+    db.prepare("DELETE FROM investment_goal WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  });
   sendState(req, res);
 });
 
