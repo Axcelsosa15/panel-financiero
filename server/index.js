@@ -33,6 +33,7 @@ import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
 import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount } from "./topesSettings.js";
 import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
+import { normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -312,6 +313,12 @@ app.patch("/api/settings", (req, res) => {
     const reglas = normalizeReglas(body.reglas, fail);
     reglasJson = reglas ? JSON.stringify(reglas) : null;
   }
+  /** @type {string | null | undefined} */
+  let ledgerViewsJson;
+  if ("ledgerViews" in body) {
+    const ledgerViews = normalizeLedgerViewUpdate(body.ledgerViews,loadModel(db).settings.ledgerViews,fail);
+    ledgerViewsJson = ledgerViews ? JSON.stringify(ledgerViews) : null;
+  }
   let householdName = null;
   if ("householdName" in body) {
     householdName = String(body.householdName || "").trim();
@@ -321,6 +328,7 @@ app.patch("/api/settings", (req, res) => {
     db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?, paycheck_json = ?, retos_json = ?, topes_json = ?
       WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, paycheckJson, retosJson, topesJson, HOUSEHOLD_ID);
     if (reglasJson !== undefined) db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(reglasJson, HOUSEHOLD_ID);
+    if (ledgerViewsJson !== undefined) db.prepare("UPDATE settings SET ledger_views_json = ? WHERE household_id = ?").run(ledgerViewsJson, HOUSEHOLD_ID);
     if (householdName != null) {
       db.prepare("UPDATE household SET name = ? WHERE id = ?").run(householdName, HOUSEHOLD_ID);
     }

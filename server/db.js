@@ -5,6 +5,7 @@ import { leerMood } from "./txnMood.js";
 import { leerRetos } from "./retosSettings.js";
 import { leerTopes } from "./topesSettings.js";
 import { leerReglas } from "./reglasSettings.js";
+import { leerLedgerViews } from "./ledgerViewsSettings.js";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -184,6 +185,7 @@ function migrateSchema(db) {
   if (!settingsCols.has("topes_json")) db.exec("ALTER TABLE settings ADD COLUMN topes_json TEXT");
   if (!settingsCols.has("bank_directory_json")) db.exec("ALTER TABLE settings ADD COLUMN bank_directory_json TEXT");
   if (!settingsCols.has("reglas_json")) db.exec("ALTER TABLE settings ADD COLUMN reglas_json TEXT");
+  if (!settingsCols.has("ledger_views_json")) db.exec("ALTER TABLE settings ADD COLUMN ledger_views_json TEXT");
   const txnCols = new Set(db.prepare("PRAGMA table_info(txn)").all().map((column) => column.name));
   if (!txnCols.has("txn_time")) db.exec("ALTER TABLE txn ADD COLUMN txn_time TEXT");
   if (!txnCols.has("mood")) db.exec("ALTER TABLE txn ADD COLUMN mood TEXT");
@@ -341,6 +343,7 @@ export function loadModel(db, householdId = 1) {
       ...(leerRetos(parsePaycheck(settingsRow.retos_json)) ? { retos: leerRetos(parsePaycheck(settingsRow.retos_json)) } : {}),
       ...(leerTopes(parsePaycheck(settingsRow.topes_json)) ? { topes: leerTopes(parsePaycheck(settingsRow.topes_json)) } : {}),
       ...(leerReglas(parsePaycheck(settingsRow.reglas_json)) ? { reglas: leerReglas(parsePaycheck(settingsRow.reglas_json)) } : {}),
+      ...(leerLedgerViews(parsePaycheck(settingsRow.ledger_views_json)) ? { ledgerViews: leerLedgerViews(parsePaycheck(settingsRow.ledger_views_json)) } : {}),
       ...(settingsRow.bank_directory_json ? {bankDirectory:normalizeBankDirectory(JSON.parse(settingsRow.bank_directory_json),db.prepare("SELECT id FROM account WHERE household_id=?").all(householdId))} : {}),
       ...(settingsRow.installment_history_json ? { installmentHistory: normalizeInstallmentHistory(parsePaycheck(settingsRow.installment_history_json)) } : {}),
       ...(settingsRow.reconciliation_json ? reconciliationSettings(parsePaycheck(settingsRow.reconciliation_json)) : {}),
@@ -455,6 +458,7 @@ export function replaceModel(db, model, householdId = 1) {
       bankDirectory ? JSON.stringify(bankDirectory) : null,
     );
     if (model.settings.reglas) db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.reglas), hid);
+    if (model.settings.ledgerViews) db.prepare("UPDATE settings SET ledger_views_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.ledgerViews), hid);
 
     const insertCat = db.prepare("INSERT INTO category (id, household_id, grp, name, sort_order) VALUES (?, ?, ?, ?, ?)");
     for (const category of model.categories) {

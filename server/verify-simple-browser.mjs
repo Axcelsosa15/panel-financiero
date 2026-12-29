@@ -8,6 +8,7 @@ import { waitForPageState } from "./browserWait.mjs";
 import { verifyHerramientasSearch, verifyHerramientasPins, verifyHerramientasEvidence } from "./herramientasBrowserCases.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import { verifyLedgerViewsBrowser } from "./ledgerViewsBrowserCases.mjs";
 import { FLOWS, FULL_VIEWS } from "../src/simple/routes.js";
 
 const base = "http://127.0.0.1:4173/panel-financiero/#";
@@ -836,6 +837,7 @@ try {
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await cx.close();console.log("PASS Cheque preserva edición concurrente válida e inválida",route,width);
   }
+  await verifyLedgerViewsBrowser(browser,base);
   console.log("Simple browser checks passed.");
 } finally {
   await browser.close();
