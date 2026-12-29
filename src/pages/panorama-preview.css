@@ -62,3 +62,23 @@
 .resumen-hub.panorama-preview .pw-panel a:focus-visible { outline:2px solid var(--pano-forest); outline-offset:2px; }
 /* El margen conocido sigue en verde aunque el ritmo exija atención. */
 :is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .resumen-hub.panorama-preview .pw-panel[data-panel="kpis"] .ops-strip .ops-cell[data-pano-kpi="plan"][data-pano-positive="true"] .ops-value { color:var(--pano-forest); }
+/* The optional full-panel patrimonial summary is part of Panorama too. */
+.resumen-hub.panorama-preview .pat-overview {
+  --pat-theme-surface:#fff;
+  --pat-theme-textPrimary:var(--pano-ink);
+  --pat-theme-textSecondary:var(--pano-muted);
+  --pat-theme-warningBg:var(--pano-lavender);
+  --pat-theme-warning:var(--pano-purple);
+  --pat-theme-negative:var(--pano-blue);
+  background:var(--pano-surface); color:var(--pano-ink); border:1px solid var(--pano-border); border-radius:14px;
+  padding:12px; min-width:0; max-width:100%;
+}
+.resumen-hub.panorama-preview .pat-data-warning::before { content:"⚠ "; }
+.resumen-hub.panorama-preview .pat-data-warning a { color:var(--pano-purple); }
+.resumen-hub.panorama-preview .pat-overview .pat-range { flex-wrap:wrap; }
+.resumen-hub.panorama-preview .pat-overview :is(.pat-range button,.pat-link,.pat-chart-data summary) { min-height:44px; }
+.resumen-hub.panorama-preview .pat-overview .pat-link { display:inline-flex; align-items:center; }
+.resumen-hub.panorama-preview .disp {
+  --disp-warn:var(--pano-purple); --disp-warn-bg:var(--pano-lavender);
+  background:var(--pano-surface);
+}
