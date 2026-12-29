@@ -12,8 +12,10 @@
  * localStorage, Supabase ni logs.
  */
 
+import { preferenciasHorario } from "../supabase/functions/ritmo-push/horarioCierre.js";
+
 export const REGLAS = [
-  { id: "manana", label: "Resumen de mañana (8:00 AM)", defecto: true },
+  { id: "manana", label: "Resumen de mañana", defecto: true },
   { id: "umbral-80", label: "Al llegar al 80% de tu día", defecto: true },
   { id: "umbral-100", label: "Al pasarte de tu día", defecto: true },
   { id: "manana-baja", label: "Recordatorio de cierre en la hora elegida", defecto: true },
@@ -186,13 +188,13 @@ export async function activarNotificaciones(supabase, ownerId, vapidPublicKey, i
       auth: json.keys.auth,
       zona_horaria: Intl.DateTimeFormat().resolvedOptions().timeZone,
       aparato: navigator.userAgent.slice(0, 200),
-      reglas: existente?.reglas || { ...reglasPorDefecto(), ...Object.fromEntries(REGLAS.filter(r => typeof initialRules?.[r.id] === "boolean").map(r => [r.id,initialRules[r.id]])) },
+      reglas: existente?.reglas || { ...reglasPorDefecto(), ...Object.fromEntries(REGLAS.filter(r => typeof initialRules?.[r.id] === "boolean").map(r => [r.id,initialRules[r.id]])), ...preferenciasHorario(initialRules) },
       vapid_public_key: vapidPublicKey,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "endpoint" },
   );
-  if (error) return { ok: false, motivo: error.message };
+  if (error) return { ok: false, motivo: "base-sin-respuesta" };
   guardarClavePublica(vapidPublicKey);
   return { ok: true };
 }
@@ -224,20 +226,21 @@ export async function leerReglas(supabase) {
     .select("reglas, vapid_public_key")
     .eq("endpoint", suscripcion.endpoint)
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error("base-sin-respuesta");
   if (!data) return null;
-  return { ...reglasPorDefecto(), ...(data.reglas || {}) };
+  const guardadas=data.reglas&&typeof data.reglas==="object"&&!Array.isArray(data.reglas)?data.reglas:{};
+  return { ...reglasPorDefecto(), ...guardadas, ...Object.fromEntries(REGLAS.filter(r=>Object.hasOwn(guardadas,r.id)).map(r=>[r.id,guardadas[r.id]===true])) };
 }
 
-export async function guardarReglas(supabase, reglas) {
+export async function guardarReglas(supabase, reglas, ownerId = null) {
   const suscripcion = await suscripcionActual();
   if (!supabase || !suscripcion) return { ok: false, motivo: "sin-suscripcion" };
-  const { data, error } = await supabase
-    .from("push_subscriptions")
-    .update({ reglas, updated_at: new Date().toISOString() })
-    .eq("endpoint", suscripcion.endpoint)
-    .select("endpoint");
-  if (error) return { ok: false, motivo: error.message };
+  let query = supabase.from("push_subscriptions")
+    .update({ reglas, zona_horaria: Intl.DateTimeFormat().resolvedOptions().timeZone, updated_at: new Date().toISOString() })
+    .eq("endpoint", suscripcion.endpoint);
+  if(ownerId)query=query.eq("user_id",ownerId);
+  const {data,error}=await query.select("endpoint");
+  if (error) return { ok: false, motivo: "base-sin-respuesta" };
   // Un update que no encuentra la fila no es un error para la base.
   return data?.length ? { ok: true } : { ok: false, motivo: "aparato-sin-registro" };
 }
@@ -330,14 +333,14 @@ export async function generarTokenWidget(supabase, ownerId) {
     { user_id: ownerId, token_hash: await sha256Hex(token), created_at: new Date().toISOString() },
     { onConflict: "user_id" },
   );
-  if (error) return { ok: false, motivo: error.message };
+  if (error) return { ok: false, motivo: "base-sin-respuesta" };
   return { ok: true, token };
 }
 
 export async function revocarTokenWidget(supabase, ownerId) {
   if (!supabase || !ownerId) return { ok: false, motivo: "sin-sesion" };
   const { error } = await supabase.from("ritmo_tokens").delete().eq("user_id", ownerId);
-  return error ? { ok: false, motivo: error.message } : { ok: true };
+  return error ? { ok: false, motivo: "base-sin-respuesta" } : { ok: true };
 }
 
 export async function hayTokenWidget(supabase, ownerId) {

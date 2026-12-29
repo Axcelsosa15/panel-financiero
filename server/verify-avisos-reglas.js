@@ -28,16 +28,19 @@ function base(fila, { fallaLeer = false, fallaGuardar = false } = {}) {
     select: () => ({
       eq: () => ({ maybeSingle: async () => (fallaLeer ? { data: null, error } : { data: tabla.fila, error: null }) }),
     }),
-    update: (cambio) => ({
-      eq: () => {
-        const guardar = () => {
-          if (fallaGuardar) return { data: null, error };
-          if (tabla.fila) tabla.fila = { ...tabla.fila, ...cambio };
-          return { data: tabla.fila ? [{ endpoint: ENDPOINT }] : [], error: null };
-        };
-        return { select: async () => guardar(), then: (si, no) => Promise.resolve(guardar()).then(si, no) };
-      },
-    }),
+    update: cambio => {
+      const filtros=[];
+      const q={
+        eq: (campo,valor)=>{filtros.push([campo,valor]);return q;},
+        select:async()=>{
+          if(fallaGuardar)return {data:null,error};
+          const existe=tabla.fila&&filtros.every(([campo,valor])=>campo==="endpoint"?valor===ENDPOINT:tabla.fila[campo]===valor);
+          if(existe)tabla.fila={...tabla.fila,...cambio};
+          return {data:existe?[{endpoint:ENDPOINT}]:[],error:null};
+        },
+      };
+      return q;
+    },
     upsert: async (nueva) => {
       if (fallaGuardar) return { error };
       tabla.fila = nueva;
@@ -84,6 +87,22 @@ assert.equal(tabla.fila.reglas.manana,false);assert.equal(tabla.fila.reglas["umb
 tabla = base({reglas:apagada});await activarNotificaciones(tabla,"yo","AQID",{manana:false,"racha-7":true});
 assert.deepEqual(tabla.fila.reglas,apagada,"borrador solo se aplica en registro nuevo");
 
+// Hours selected in draft apply only to a newly registered endpoint;
+ // saved rules survive reactivation, malformed values cannot be installed.
+tabla=base(null);
+await activarNotificaciones(tabla,"yo","AQID",{manana:true,"hora-manana":7,"hora-cierre":23});
+assert.equal(tabla.fila.reglas["hora-manana"],7);assert.equal(tabla.fila.reglas["hora-cierre"],23);
+await activarNotificaciones(tabla,"yo","AQID",{"hora-manana":11,"hora-cierre":9});
+assert.equal((await leerReglas(tabla))["hora-manana"],7);
+const before={...tabla.fila.reglas};
+assert.equal((await guardarReglas(tabla,{...before,"hora-cierre":18},"otro")).ok,false,"owner mismatch cannot overwrite device rules");
+assert.equal(tabla.fila.reglas["hora-cierre"],23);
+assert.equal((await guardarReglas(tabla,{...before,"hora-cierre":null},"yo")).ok,true);
+assert.equal(tabla.fila.reglas["hora-cierre"],null);
+assert.equal(tabla.fila.zona_horaria,Intl.DateTimeFormat().resolvedOptions().timeZone);
+tabla=base(null);
+await activarNotificaciones(tabla,"yo","AQID",{"hora-manana":"7","hora-cierre":24});
+assert.equal(tabla.fila.reglas["hora-manana"],undefined);assert.equal(tabla.fila.reglas["hora-cierre"],undefined);
 assert.equal(await leerReglas(base(null)),null,"sin fila no inventa reglas");
 assert.equal(await leerReglas(null),null,"sin sesión no inventa reglas");
 let actual = suscripcion;

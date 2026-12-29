@@ -151,3 +151,7 @@
  html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span{display:inline;font-size:inherit}
  html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span::before{content:none}
 }
+
+/* Schedule controls within each notification rule, with 44px touch targets. */
+.pf-device-hour{display:grid;gap:4px;min-width:0;font-size:.83rem;color:var(--s-muted)}
+.pf-device-hour select{max-width:100%;width:100%;min-height:44px;padding:8px 10px;font:inherit;border:1px solid var(--s-line);border-radius:8px;background:var(--s-card);color:var(--s-ink)}

@@ -225,6 +225,7 @@ check("interruptores por regla con defectos del diseño", () => {
     assert.equal(reglaEncendida({ [regla]: false }, regla), false, regla);
   }
   assert.equal(reglaEncendida({ manana: false }, "manana"), false);
+  assert.equal(reglaEncendida({ manana: "false" }, "manana"), false,"configuración inválida no autoriza avisos");
   assert.equal(reglaEncendida(null, "umbral-80"), true);
 });
 

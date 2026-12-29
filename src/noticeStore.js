@@ -1,3 +1,4 @@
+import { preferenciasHorario } from "../supabase/functions/ritmo-push/horarioCierre.js";
 /** Device-local UI preferences only. Never reads/writes the financial model. */
 export const NOTICE_PREFS_KEY="panel-financiero-notice-prefs-v1";
 const MODES=new Set(["session","day","24h"]),POLICIES=new Set(["hide","compact","never"]),LEVELS=new Set(["info","caution","warn","critical"]);
@@ -75,13 +76,13 @@ export function createNoticeStore({local=null,session=null,now=()=>Date.now(),sc
  }
  function displayPrefs(){
   try{const doc=JSON.parse(displayKey&&local?.getItem(displayKey)||"null");if(doc?.version!==1)return {showAmounts:false,draftRules:null};
-   const rules=doc.draftRules&&typeof doc.draftRules==="object"&&!Array.isArray(doc.draftRules)?Object.fromEntries(Object.entries(doc.draftRules).filter(([id,value])=>ID.test(id)&&typeof value==="boolean").slice(0,30)):null;
+   const rules=doc.draftRules&&typeof doc.draftRules==="object"&&!Array.isArray(doc.draftRules)?({...Object.fromEntries(Object.entries(doc.draftRules).filter(([id,value])=>ID.test(id)&&typeof value==="boolean"&&!id.startsWith("hora-")).slice(0,30)),...preferenciasHorario(doc.draftRules)}):null;
    return {showAmounts:doc.showAmounts===true,draftRules:rules};
   }catch{return {showAmounts:false,draftRules:null};}
  }
  function saveDisplayPrefs(patch){
   const previous=displayPrefs(),next={...previous,...patch};
-  const draftRules=next.draftRules&&typeof next.draftRules==="object"&&!Array.isArray(next.draftRules)?Object.fromEntries(Object.entries(next.draftRules).filter(([id,value])=>ID.test(id)&&typeof value==="boolean").slice(0,30)):null;
+  const draftRules=next.draftRules&&typeof next.draftRules==="object"&&!Array.isArray(next.draftRules)?({...Object.fromEntries(Object.entries(next.draftRules).filter(([id,value])=>ID.test(id)&&typeof value==="boolean"&&!id.startsWith("hora-")).slice(0,30)),...preferenciasHorario(next.draftRules)}):null;
   const ok=writeDoc(displayKey,{version:1,showAmounts:next.showAmounts===true,draftRules});if(ok)emit();return ok;
  }
  function reset(){

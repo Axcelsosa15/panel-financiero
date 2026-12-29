@@ -52,6 +52,22 @@ try{for(const [daily,width,height,glass=false] of [["actual",320,650],["v3",320,
   await settings.getByRole("button",{name:/Resumen diario/}).click();assert.equal(await settings.getByRole("button",{name:/Resumen diario/}).getAttribute("aria-pressed"),"true");
   const privacy=settings.getByRole("checkbox",{name:"Ocultar importes"});assert.equal(await privacy.isChecked(),true);await privacy.uncheck();assert.match(await settings.locator(".pf-device-widget-example").innerText(),/\$42\.70/);
   await p.reload();await settings.waitFor();assert.equal(await settings.getByRole("button",{name:/Resumen diario/}).getAttribute("aria-pressed"),"true");assert.equal(await privacy.isChecked(),false);
+  await settings.getByRole("button",{name:/Personalizar/}).click();
+  const morning=settings.getByRole("combobox",{name:"Hora del resumen",exact:true});
+  const closure=settings.getByRole("combobox",{name:"Hora del cierre",exact:true});
+  await morning.selectOption("7");await closure.selectOption("23");
+  assert.equal(await morning.inputValue(),"7");assert.equal(await closure.inputValue(),"23");
+  await p.reload();await settings.waitFor();await settings.getByRole("button",{name:/Personalizar/}).click();
+  assert.equal(await morning.inputValue(),"7");assert.equal(await closure.inputValue(),"23");
+  await morning.scrollIntoViewIfNeeded();
+  if(out)await p.screenshot({path:`${out}/device-clock-${width}${suffix}.png`});
+  for(const control of [morning,closure]){const r=await control.boundingBox();assert.ok(r.height>=44&&r.x>=0&&r.x+r.width<=width+1);}
+  if(out){await closure.scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/device-close-${width}${suffix}.png`});}
+  await p.evaluate(()=>document.documentElement.style.fontSize="200%");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  for(const control of [morning,closure]){const r=await control.boundingBox();assert.ok(r.height>=44&&r.x>=0&&r.x+r.width<=width+1);}
+  await p.evaluate(()=>document.documentElement.style.fontSize="");
+  await closure.selectOption("");assert.equal(await closure.inputValue(),"");
   await privacy.check();assert.doesNotMatch(await settings.locator(".pf-device-widget-example").innerText(),/\$42/);assert.equal(await settings.getByText("Llaves VAPID",{exact:true}).isVisible(),false);
   if(out){await settings.getByRole("heading",{name:"Notificaciones y widget"}).scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/after-settings-${width}${suffix}.png`});await settings.locator(".pf-device-preview").scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/after-widget-${width}${suffix}.png`});}
   assert.equal(await read(),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);

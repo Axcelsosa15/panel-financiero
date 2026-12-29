@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { clienteSupabase, getConfig, usuarioActualId, SYNC_EVENT } from "../sync/cloud.js";
 import { leerPushPorDentro } from "../herramientas/porDentroContext.js";
+import { horaMananaAparato, preferenciasHorario } from "../../supabase/functions/ritmo-push/horarioCierre.js";
 import { leerResumenHorarioAviso } from "./resumenHorarioAviso.js";
 import { useNoticeCenter } from "../noticeCenter.js";
 import { estadoDispositivo, MODOS_AVISOS, modoDeReglas, reglasDelModo } from "./deviceNoticePrefs.js";
@@ -143,8 +144,8 @@ export default function NotificacionesWidget() {
         setMensaje(okMensaje);
       }
       return resultado;
-    } catch (failure) {
-      setError(failure?.message || "No se pudo.");
+    } catch {
+      setError("No se pudo comprobar la operación. Revisa el estado o inténtalo de nuevo.");
       return null;
     } finally {
       setBusy(false);
@@ -153,7 +154,8 @@ export default function NotificacionesWidget() {
 
   function textoMotivo(motivo, resultado = {}) {
     if (motivo === "faltan-secretos-vapid") {
-      const faltan = resultado.faltan?.length ? resultado.faltan.join(", ") : "algún secreto VAPID";
+      const nombres=["VAPID_PUBLIC_KEY","VAPID_PRIVATE_KEY","VAPID_SUBJECT"];
+      const faltan = Array.isArray(resultado.faltan)?resultado.faltan.filter(n=>nombres.includes(n)).join(", ")||"algún secreto VAPID":"algún secreto VAPID";
       return `En Supabase → Edge Functions → Secrets falta: ${faltan}. Créalo y vuelve a enviar la prueba.`;
     }
     if (motivo === "vapid-invalido") {
@@ -166,7 +168,7 @@ export default function NotificacionesWidget() {
           "El secreto VAPID_PRIVATE_KEY está mal pegado (incompleto o con caracteres de más). Genera un par nuevo aquí y actualiza los dos secretos.",
         par: "Las llaves VAPID de Supabase no encajan como par. Genera un par nuevo aquí y actualiza los dos secretos con ese par.",
       };
-      return detalles[resultado.detalle] || detalles.par;
+      return Object.hasOwn(detalles,resultado.detalle)?detalles[resultado.detalle]:detalles.par;
     }
     if (motivo === "envio-rechazado") {
       return resultado.status === 401 || resultado.status === 403
@@ -187,7 +189,7 @@ export default function NotificacionesWidget() {
       "funcion-no-disponible":
         "La función de envío no respondió como se esperaba: puede no estar desplegada en Supabase o ser una versión vieja. Redespliega ritmo-push (paso 2 de la guía) y vuelve a probar.",
     };
-    return textos[motivo] || motivo || "No se pudo.";
+    return Object.hasOwn(textos,motivo)?textos[motivo]:"No se pudo confirmar la operación. Revisa el estado del aparato.";
   }
 
   async function activar() {
@@ -205,13 +207,19 @@ export default function NotificacionesWidget() {
       if(!center.saveDisplayPrefs?.({draftRules:nuevas}))setErrorReglas("No se pudo guardar el borrador en este dispositivo.");
       return;
     }
-    const antes = reglas;
+    const antes = reglas, ownerId=usuarioActualId();
+    if(!ownerId)return;
+    invalidarConsulta();
     setReglas(nuevas);
     setErrorReglas("");
     setBusy(true);
     try {
-      const resultado = await guardarReglas(await clienteSupabase(), nuevas);
-      if (resultado.ok) return;
+      const supabase=await clienteSupabase();
+      if(ownerId!==usuarioActualId())return;
+      const resultado = await guardarReglas(supabase, nuevas, ownerId);
+      if(ownerId!==usuarioActualId())return;
+      invalidarConsulta();
+      if (resultado.ok) {setReglas(nuevas);return;}
       setReglas(antes);
       setErrorReglas(
         resultado.motivo === "aparato-sin-registro"
@@ -219,6 +227,8 @@ export default function NotificacionesWidget() {
           : "No se guardó el cambio. Revisa tu conexión y vuelve a intentarlo.",
       );
     } catch {
+      if(ownerId!==usuarioActualId())return;
+      invalidarConsulta();
       setReglas(antes);
       setErrorReglas("No se guardó el cambio. Revisa tu conexión y vuelve a intentarlo.");
     } finally {
@@ -250,8 +260,8 @@ export default function NotificacionesWidget() {
         texto:
           "Llaves generadas en este navegador. Copia las dos ahora a Supabase → Edge Functions → Secrets: la pública como VAPID_PUBLIC_KEY y la privada como VAPID_PRIVATE_KEY.",
       });
-    } catch (failure) {
-      setAvisoLlaves({ tipo: "error", texto: failure?.message || "No se pudieron generar las llaves." });
+    } catch {
+      setAvisoLlaves({ tipo: "error", texto: "No se pudieron generar las llaves en este navegador." });
     } finally {
       setBusy(false);
     }
@@ -293,6 +303,11 @@ export default function NotificacionesWidget() {
     setCustomOpen(id==="custom");
     if(id!=="custom")void cambiarReglas(reglasDelModo(id,rules));
   };
+  const schedule=preferenciasHorario(rules);
+  const canEdit=!(busy||(!editingConfirmed&&!center.store?.scope));
+  const changeHour=(key,event)=>cambiarReglas({...rules,[key]:event.target.value===""?null:Number(event.target.value)});
+
+  const hourText=hour=>`${hour%12||12}:00 ${hour<12?"AM":"PM"}`;
   const showAmounts=Boolean(center.displayPrefs?.showAmounts);
   const previewPrivacy=()=>{
     if(!center.saveDisplayPrefs?.({showAmounts:!showAmounts}))setErrorReglas("No se pudo guardar la preferencia de privacidad.");
@@ -312,11 +327,12 @@ export default function NotificacionesWidget() {
         <legend>Modo de avisos</legend>
         {MODOS_AVISOS.map(m=><button key={m.id} type="button" aria-pressed={m.id===(customOpen?"custom":mode)} disabled={busy||(!editingConfirmed&&!center.store?.scope)} onClick={()=>cambiarModo(m.id)}><strong>{m.title}</strong><small>{m.detail}</small></button>)}
       </fieldset>
+      <p className="s-muted">Resumen: {rules.manana?hourText(horaMananaAparato(rules)):"desactivado"} · cierre: {!rules["manana-baja"]?"desactivado":schedule["hora-cierre"]==null?"horario de Ajustes":hourText(schedule["hora-cierre"])}. Horas locales de la zona al activar o guardar; selecciona Personalizar para cambiarlas.</p>
       {!editingConfirmed?<p className="s-muted">Borrador local: estas reglas todavía no están confirmadas en la suscripción. Se aplican al crear un registro nuevo; las preferencias existentes no se sobrescriben.</p>:null}
       {customOpen||mode==="custom"?<fieldset className="s-notif-reglas"><legend>Qué avisos quieres</legend>{REGLAS.map(regla=><div key={regla.id} className="pf-device-rule">
         <label className="s-notif-regla"><input type="checkbox" checked={Boolean(rules[regla.id])} disabled={busy||(!editingConfirmed&&!center.store?.scope)} onChange={event=>cambiarReglas({...rules,[regla.id]:event.target.checked})}/>
         <span>{regla.id==="manana-baja"?"Recordatorio de cierre pendiente":regla.label}</span></label>
-        {regla.id==="manana"?<small>8:00 AM · horario actual del servicio</small>:regla.id==="manana-baja"?<a className="s-link" href="#/herramientas/ajustes#ajustes-cierre">Ajustar hora del cierre →</a>:null}
+        {regla.id==="manana"?<label className="pf-device-hour"><span>Hora del resumen (local)</span><select aria-label="Hora del resumen" value={horaMananaAparato(rules)} disabled={!canEdit||!rules.manana} onChange={event=>changeHour("hora-manana",event)}>{[7,8,9,10,11].map(h=><option key={h} value={h}>{hourText(h)}</option>)}</select></label>:regla.id==="manana-baja"?<label className="pf-device-hour"><span>Hora del cierre (local)</span><select aria-label="Hora del cierre" value={schedule["hora-cierre"]??""} disabled={!canEdit||!rules["manana-baja"]} onChange={event=>changeHour("hora-cierre",event)}><option value="">Horario de Ajustes</option>{Array.from({length:17},(_,i)=>i+7).map(h=><option key={h} value={h}>{hourText(h)}</option>)}</select></label>:null}
       </div>)}</fieldset>:null}
       {errorReglas ? <p className="s-error" role="alert">{errorReglas}</p> : null}
 
@@ -393,7 +409,7 @@ export default function NotificacionesWidget() {
 
       <div className="s-notif-widget">
         <h3>Hora del aviso de cierre</h3>
-        <p className="s-muted">{horario || "Horario sin confirmar. Puedes revisarlo en Ajustes."}</p>
+        <p className="s-muted">{schedule["hora-cierre"]!=null?`${hourText(schedule["hora-cierre"])} todos los días en este dispositivo.`:horario || "Horario sin confirmar. Puedes revisarlo en Ajustes."}</p>
         <div className="s-actions-inline">
           <a className="s-link" href="#/herramientas/ajustes#ajustes-cierre">Cambiar horario en Ajustes →</a>
         </div>
