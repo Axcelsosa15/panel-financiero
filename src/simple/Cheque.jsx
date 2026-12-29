@@ -1,4 +1,5 @@
 import PaycheckGap from "../PaycheckGap.jsx";
+import { ExpandableCard, PressableSurface } from "./PressableCard.jsx";
 import UnassignedNotice from "../UnassignedNotice.jsx";
 import { useMemo, useRef, useState } from "react";
 import { Weekly, Purchase } from "../Weekly";
@@ -53,6 +54,16 @@ const GROUPS = [
 
 const usd = (value) => money(value, { digits: 2 });
 
+function ChequeDueDetail({plan,payday,provisional}) {
+  const dueRows=(plan.timeline || []).filter(row=>row.date<=payday).flatMap(row=>row.items.map(item=>({...item,date:row.date})));
+  return <div className="pf-inline-trace">
+    <p className="s-hero-foot">{provisional?"Vencimientos registrados provisionales":"Vencimientos del plan antes del cobro"}.</p>
+    {dueRows.length?<dl>{dueRows.slice(0,12).map((row,i)=><div key={i}><dt>{row.name} · {fechaCorta(row.date)}</dt><dd>{usd(row.amount)}</dd></div>)}</dl>:<p className="s-hero-foot">No hay vencimientos conocidos para este período.</p>}
+    {dueRows.length>12?<p className="s-hero-foot">Mostrando 12 de {dueRows.length}; consulta la proyección completa más abajo.</p>:null}
+    <p className="s-hero-foot">Reservado en la proyección, no pagado todavía.</p>
+  </div>;
+}
+
 export default function Cheque({ state, save }) {
   const [input, setInput] = useState(() => ({ ...paycheckDefaults(state), ...savedScenario(state) }));
   const [weeks, setWeeks] = useState(4);
@@ -89,14 +100,15 @@ export default function Cheque({ state, save }) {
         {resumen ? <p>{resumen}</p> : null}
       </header>
       {plan.error ? (
-        <section className="s-hero is-compact" aria-label="Para gastar hasta el cobro">
+        <PressableSurface className="s-hero is-compact" aria-label="Para gastar hasta el cobro" action={openWeeklyPlan}>
           <p className="s-eyebrow">Para gastar hasta el cobro</p>
           <p className="s-hero-number" aria-hidden="true">—</p>
           <p className="s-hero-foot" role="status">{plan.error}</p>
           <button type="button" className="s-ghost s-cheque-complete" onClick={openWeeklyPlan}>Completar plan semanal →</button>
-        </section>
+        </PressableSurface>
       ) : (
-        <section className={`s-hero s-cheque-hero${shortage ? " is-over" : ""}`} aria-label="Para gastar hasta el cobro" aria-live="polite">
+        <ExpandableCard className={`s-hero s-cheque-hero${shortage ? " is-over" : ""}`} aria-label="Para gastar hasta el cobro" aria-live="polite"
+          label="vencimientos hasta cobrar" summary={<>
           <div className="s-cheque-hero-top">
             <div>
               <p className="s-eyebrow">{heroLabel} · hasta el {fechaCorta(input.payday)}</p>
@@ -115,7 +127,8 @@ export default function Cheque({ state, save }) {
           </dl>
           <p className="s-hero-foot">Los pagos se reservan antes del depósito, por su fecha prevista o vencimiento si es anterior.</p>
           <PendingPlansNotice plan={plan} state={state} payday={input.payday}/>
-        </section>
+          </>} details={<ChequeDueDetail plan={plan} payday={input.payday} provisional={incomplete||manualCash}/>}/>
+
       )}
 
       {cashConfidence.provisional?<p className="s-alert s-cheque-warn" data-paycheck-cash-provisional role="status">Saldo de banco y efectivo provisional: {cashConfidence.reasons.slice(0,3).join(" · ")}. <a className="s-link" href="#/patrimonio">Revisar cuentas antes de gastar →</a></p>:null}

@@ -9,6 +9,7 @@ import useSyncStatus from "../sync/useSyncStatus.js";
 import { isBlankHousehold } from "../clientStore";
 import { downloadHouseholdJson } from "../downloadBackup";
 import CifraTraza from "../CifraTraza.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
 import Disponibilidad from "../Disponibilidad.jsx";
 import { trazaPresupuesto } from "../trazaCuentas.js";
 import GastoRapido from "./GastoRapido";
@@ -659,11 +660,12 @@ function CatalogoCard({ id, state }) {
   const titleId = `s-cat-${id}`;
   const sinDatos = vista.value == null;
   return (
-    <section
+    <ExpandableCard
       className={`s-card s-widget s-widget-catalogo s-widget-${id}${vista.level === "warn" ? " is-warn" : ""}${sinDatos ? " is-empty" : ""}`}
       style={{ "--s-acc": widget.accent }}
       aria-labelledby={titleId}
-    >
+      label={vista.title}
+      summary={<>
       <header className="s-cat-head">
         <span className="s-cat-icon" aria-hidden="true"><NavIcon href={widget.icon} fallback="" /></span>
         <p className="s-eyebrow" id={titleId}>{vista.title}</p>
@@ -686,13 +688,14 @@ function CatalogoCard({ id, state }) {
         </div>
       ) : null}
       {vista.grafica ? <MiniGrafica grafica={vista.grafica} /> : null}
-      {vista.lines.length ? (
+      <a className="s-link s-cat-link" href={hrefOf(vista.href)}>{vista.label}</a>
+      </>}
+      details={vista.lines.length ? (
         <ul className="s-cat-lines">
           {vista.lines.map((line) => <li key={line}>{line}</li>)}
         </ul>
-      ) : null}
-      <a className="s-link s-cat-link" href={hrefOf(vista.href)}>{vista.label}</a>
-    </section>
+      ) : <p className="s-muted">{sinDatos ? "Completa los datos en " : "La fuente de esta cifra es "}{vista.fuente}. <a className="s-link" href={hrefOf(vista.href)}>{vista.label}</a>.</p>}
+    />
   );
 }
 

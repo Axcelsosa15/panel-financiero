@@ -9,6 +9,7 @@ import { api } from "../api";
 import { Edit } from "../ui";
 import BotonAccion from "../BotonAccion.jsx";
 import { hrefOf } from "./routes.js";
+import { ExpandableCard } from "./PressableCard.jsx";
 import ResumenMetas from "./ResumenMetas.jsx";
 import { DebtExitPlan } from "../PaymentPlan";
 import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
@@ -76,6 +77,16 @@ async function run(save, action, setBusy) {
 const montoExacto = (valor) => money(valor, { cents: !Number.isInteger(Number(valor)) });
 const resumenMonto = (valor, unknown = 0) => unknown > 0 ? (valor > 0 ? `Al menos ${money(valor)}` : "Por confirmar") : money(valor);
 const textoImportes = (count) => `${count} ${count === 1 ? "importe por confirmar" : "importes por confirmar"}`;
+
+function PlannedStatsDetail({plans,field}) {
+  const dated=field==="saved"?[...(plans.dated || []),...(plans.undated || [])]:plans.dated || [];
+  return <div className="pf-inline-trace">
+    {dated.length ? <dl>{dated.slice(0,12).map(plan=><div key={plan.id}><dt>{plan.name} · {plan.dueDate?shortDate(plan.dueDate):"Sin fecha"}</dt><dd>{plan[field]==null?"Sin confirmar":money(plan[field])}</dd></div>)}</dl> : <p className="s-muted">No hay gastos previstos {field==="saved"?"sin pagar":"con fecha"}.</p>}
+    {dated.length>12?<p className="s-muted">Mostrando 12 de {dated.length}; el total incluye todos. Consulta el listado por mes abajo.</p>:null}
+    {field==="saved"?<p className="s-muted">Lo apartado no se registra como gasto pagado.</p>:null}
+  </div>;
+}
+
 
 /** La cuenta del último gasto planeado, si todavía existe. Se ve en el formulario antes de guardar. */
 function cuentaDelUltimoPlan(state) {
@@ -302,21 +313,21 @@ function Proximos({ state, save }) {
 
       {plans.dated.length || (plans.incoming || []).length ? (
       <div className="s-stats s-stats-main">
-        <div className={plans.totalMissing > 0 || plans.unknownDatedMissing > 0 ? "s-stat is-warn is-main" : "s-stat is-good is-main"}>
+        <ExpandableCard as="div" label="falta apartar" className={plans.totalMissing > 0 || plans.unknownDatedMissing > 0 ? "s-stat is-warn is-main" : "s-stat is-good is-main"} summary={<>
           <span>Falta apartar</span>
           <strong>{resumenMonto(plans.totalMissing, plans.unknownDatedMissing)}</strong>
           {plans.unknownDatedMissing > 0 ? <small>{textoImportes(plans.unknownDatedMissing)}</small> : null}
-        </div>
-        <div className="s-stat">
+        </>} details={<PlannedStatsDetail plans={plans} field="missing"/>}/>
+        <ExpandableCard as="div" label="gasto previsto" className="s-stat" summary={<>
           <span>Previsto</span>
           <strong>{resumenMonto(plans.totalPlanned, plans.unknownDatedAmounts)}</strong>
           <small>{plans.dated.length} {plans.dated.length === 1 ? "gasto" : "gastos"} con fecha{plans.unknownDatedAmounts > 0 ? ` · ${textoImportes(plans.unknownDatedAmounts)}` : ""}</small>
-        </div>
-        <div className="s-stat">
+        </>} details={<PlannedStatsDetail plans={plans} field="amount"/>}/>
+        <ExpandableCard as="div" label="ya apartado" className="s-stat" summary={<>
           <span>Ya apartado</span>
           <strong>{resumenMonto(plans.totalSaved, plans.unknownSaved)}</strong>
           <small>No cuenta como gasto{plans.unknownSaved > 0 ? ` · ${textoImportes(plans.unknownSaved)}` : ""}</small>
-        </div>
+        </>} details={<PlannedStatsDetail plans={plans} field="saved"/>}/>
       </div>
       ) : null}
 

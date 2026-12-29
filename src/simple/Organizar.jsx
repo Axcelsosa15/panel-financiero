@@ -7,6 +7,8 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { suavizarBaja } from "./movimientoFilas.js";
 import { hrefOf } from "./routes.js";
+import { ExpandableCard } from "./PressableCard.jsx";
+import { trazaPresupuesto } from "../trazaCuentas.js";
 import RevisionSemanal from "./RevisionSemanal.jsx";
 import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
@@ -41,26 +43,51 @@ export default function Organizar({ tab, state, save }) {
   return <Varios state={state} save={save} />;
 }
 
+/** Use the same exact monthly trace; no new budget equations. */
+function BudgetStatsDetail({state,kind}) {
+  let trace=null;
+  try { trace=trazaPresupuesto(state); } catch { /* A damaged ledger should not block the regular budget controls. */ }
+  if(!trace)return <p className="s-muted">No hay un mes activo con datos para desglosar. <a className="s-link" href={hrefOf("/plan/mes")}>Revisar Mes →</a></p>;
+  const rows=trace.filas || [];
+  if(kind==="limites"){
+    const limits=rows.find(row=>row.clave==="limites")?.hijos || [];
+    return <div className="pf-inline-trace"><dl>{limits.slice(0,12).map((row,i)=><div key={i}><dt>{row.label}</dt><dd>{row.monto==null?"Sin confirmar":money(row.monto)}</dd></div>)}</dl>
+      {limits.length>12?<p className="s-muted">Mostrando 12 de {limits.length} partidas; el total las incluye todas.</p>:null}
+      {!limits.length?<p className="s-muted">Aún no hay límites registrados en este mes.</p>:null}
+      {trace.provisional?.length?<p className="s-muted">Presupuesto por confirmar: {trace.provisional.join(" ")}</p>:null}
+      <a className="s-link" href={hrefOf("/plan/presupuesto/completo")}>Ver límites completos →</a>
+    </div>;
+  }
+  const filtered=kind==="gasto"?rows.filter(row=>row.clave.includes("|")):rows;
+  return <div className="pf-inline-trace">
+    {kind==="gasto"?<p className="s-muted">Salidas registradas (restan el margen del plan).</p>:null}
+    <dl>{filtered.slice(0,12).map(row=><div key={row.clave}><dt>{row.label}</dt><dd>{row.monto==null?"Sin confirmar":money(row.monto)}</dd></div>)}</dl>
+    {filtered.length>12?<p className="s-muted">Mostrando 12 de {filtered.length} partidas; el total las incluye todas.</p>:null}
+    {!filtered.length?<p className="s-muted">No hay movimientos registrados de gasto en este mes.</p>:null}
+    {trace.provisional?.length?<p className="s-muted">Importes registrados por confirmar: {trace.provisional.join(" ")}</p>:null}
+    <a className="s-link" href={hrefOf(kind==="gasto"?"/plan/movimientos":"/plan/presupuesto/completo")}>{kind==="gasto"?"Ver movimientos →":"Ver presupuesto completo →"}</a>
+  </div>;
+}
 function Stats({ state }) {
   const summary = simpleSummary(state);
   const tieneLimites = summary.budget > 0 && summary.hasMonth;
   // Margen de los límites, no dinero disponible en las cuentas.
   return (
     <div className="s-stats s-stats-main">
-      <div className={!tieneLimites ? "s-stat is-main" : summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"}>
+      <ExpandableCard as="div" label="margen del plan" className={!tieneLimites ? "s-stat is-main" : summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"} summary={<>
         <span>Margen del plan</span>
         <strong>{tieneLimites ? money(summary.left) : summary.hasMonth ? "Sin límites" : "Sin mes"}</strong>
         <small>No es saldo bancario. <a className="s-link s-budget-cheque-link" href={hrefOf("/plan/cheque")}>Ver dinero disponible hasta el cobro</a></small>
-      </div>
-      <div className="s-stat">
+      </>} details={<BudgetStatsDetail state={state} kind="margen"/>}/>
+      <ExpandableCard as="div" label="presupuesto del mes" className="s-stat" summary={<>
         <span>Presupuesto de {summary.monthLabel || "este mes"}</span>
         <strong>{money(summary.budget)}</strong>
-      </div>
-      <div className="s-stat">
+      </>} details={<BudgetStatsDetail state={state} kind="limites"/>}/>
+      <ExpandableCard as="div" label="gasto registrado" className="s-stat" summary={<>
         <span>Ya gastaste</span>
         <strong>{tieneLimites ? `${summary.usedPct}%` : money(summary.spent)}</strong>
         <small>{tieneLimites ? money(summary.spent) : "Sin porcentaje de uso"}</small>
-      </div>
+      </>} details={<BudgetStatsDetail state={state} kind="gasto"/>}/>
     </div>
   );
 }

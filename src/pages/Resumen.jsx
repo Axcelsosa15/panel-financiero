@@ -1,4 +1,7 @@
 import Disponibilidad from "../Disponibilidad.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import { flujoDelMes } from "../simple/flujoDinero.js";
+import { trazaPresupuesto } from "../trazaCuentas.js";
 import PatrimonialOverview from "../master/PatrimonialOverview.jsx";
 import {patrimonialSummary} from "../master/patrimonialSummary.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
@@ -9,11 +12,45 @@ import DashboardWorkspace from "../DashboardWorkspace";
 import { cuenta, money, moneyWhole } from "../format";
 import {
   opsTone,
+  avalancheProgress,
+  bufferHealth,
+  budgetPace,
   panoramaKpis,
   panoramaSignals,
   signalTone,
 } from "../panoramaSignals";
 import "./panorama-preview.css";
+
+/** KPI drilldown uses already-computed monthly flow, budget trace, debt
+ * projection and buffer health; links lead to the exact source sections. */
+function PanoramaCardDetail({state,kpi}) {
+  if(kpi.id==="flow"){
+    let flow=null;
+    try{flow=flujoDelMes(state);}catch{/* keep the original indicator */}
+    const rows=flow&&!flow.vacio&&kpi.value!=="—"?[["Entró",flow.ingreso],...(flow.grupos||[]).map(group=>[group.label,-group.centavos]),["Resultado registrado",flow.queda]]:[];
+    return <div className="pf-inline-trace">
+      {kpi.provisional||flow?.incompleto?<p className="hint">Importes registrados por confirmar.</p>:null}
+      {rows.length?<dl>{rows.map(([label,cents])=><div key={label}><dt>{label}</dt><dd>{cents==null?"Sin confirmar":money(cents/100,{digits:2})}</dd></div>)}</dl>:<p className="hint">{kpi.provisional||flow?.incompleto?"Hay movimientos, pero sus importes no se pueden confirmar.":"Sin movimientos registrados para desglosar."}</p>}
+      <a href="#/patrimonio/flujo">Ver Flujo →</a>
+    </div>;
+  }
+  if(kpi.id==="plan"){
+    const pace=budgetPace(state);
+    let trace=null;try{trace=trazaPresupuesto(state);}catch{/* preserve original indicator */}
+    return <div className="pf-inline-trace">
+      <p className="hint">{pace.status}</p>
+      {pace.provisional||trace?.provisional?.length?<p className="hint">Importes registrados por confirmar. {trace?.provisional?.join(" · ")}</p>:null}
+      {trace?.filas?.length?<dl>{trace.filas.slice(0,8).map(row=><div key={row.clave}><dt>{row.label}</dt><dd>{row.monto==null?"Sin confirmar":money(row.monto,{digits:2})}</dd></div>)}</dl>:null}
+      {trace?.filas?.length>8?<p className="hint">Mostrando las primeras 8 partidas.</p>:null}
+      <a href="#/presupuesto">Revisar Presupuesto →</a>
+    </div>;
+  }
+  const info=kpi.id==="libre"?avalancheProgress(state):bufferHealth(state);
+  return <div className="pf-inline-trace">
+    <p className="hint">{info.status}</p>
+    {kpi.id==="libre"?<><p className="hint">Plazo proyectado por el simulador; no es una fecha garantizada.</p><a href="#/simulador">Ver estrategia, interés y calendario →</a></>:<a href={info.href}>Revisar fondo y gasto medio →</a>}
+  </div>;
+}
 
 function alertCount(alerts, titlePart) {
   const match = (alerts || []).find((alert) => alert.title.includes(titlePart));
@@ -261,11 +298,11 @@ export default function Resumen({ state, save }) {
       <DashboardWorkspace modules={{
         kpis: (<section className="ops-strip ops-strip-compact" aria-label="Indicadores del hub">
         {kpis.map((kpi) => (
-          <article key={kpi.id} data-pano-kpi={kpi.id} data-pano-positive={kpi.positiveRemaining?"true":undefined} className={`ops-cell ${opsTone(kpi.level)}`}>
+          <ExpandableCard as="article" key={kpi.id} data-pano-kpi={kpi.id} data-pano-positive={kpi.positiveRemaining?"true":undefined} className={`ops-cell ${opsTone(kpi.level)}`} label={kpi.label} summary={<>
             <div className="ops-label">{kpi.label}{kpi.level==="caution"?<span className="pano-status-icon" aria-hidden="true"/>:null}</div>
             <div className={`ops-value${kpi.valueSm ? " ops-value-sm" : ""}`}>{kpi.value}</div>
             <div className="ops-meta">{kpi.meta}</div>
-          </article>
+          </>} details={<PanoramaCardDetail state={state} kpi={kpi}/>}/>
         ))}
       </section>),
         rooms: (<section className="room-board" aria-label="Estado de salas">

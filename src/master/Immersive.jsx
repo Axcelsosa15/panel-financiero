@@ -2,6 +2,7 @@ import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import {useLayoutEffect,useRef} from "react";
 import NavIcon from "../NavIcon.jsx";
 import Gota from "../Gota.jsx";
+import { TabOrderEditor, useActiveTabVisibility, useTabOrder } from "../simple/TabOrderEditor.jsx";
 import {money,fechaCorta} from "../format.js";
 import {usePaycheckPeek} from "../simple/PaycheckPeek.jsx";
 import {pendingTxns,todayTxns} from "../simple/simpleModel.js";
@@ -31,17 +32,28 @@ const sections={
  patrimonio:[["/cuentas","Cuentas"],["/balance","Balance"],["/mapa-financiero","Calendario y mapa"],["/equity","Capital"],["/prop-firms","Fondeo"],["/panorama","Panorama"]],
  herramientas:[["/ajustes","Ajustes"],["/categorias","Categorías"],["/ayuda","Guía"],["/mas","Más"]]
 };
-export function ImmersiveRelated({route}){
+export function ImmersiveRelated({route,draftScope}){
  const current=immersiveRoute(route);
  const canonical=route?.split("/").slice(0,2).join("/");
  const group=current?.group||Object.entries(sections).find(([,items])=>items.some(([p])=>p===canonical))?.[0];
- if(!group||current?.kind==="home")return null;
- if(!current&&!["/cheque","/presupuesto","/deudas","/etapas","/proximos"].includes(canonical))return null;
- // Contextual workflow entry, not another global menu or layout selector.
- const items=sections[group];
- return <nav className="im-context" aria-label="Vistas del flujo"><a className="im-context-home" href={"#"+IMMERSIVE_HOME}>Hoy</a>
- {items.map(([path,label])=>{const href=link(path);return <a key={path} href={href} aria-current={href==="#"+route?"page":undefined}>{label}</a>})}
- {group==="plan"?<a href={"#"+IMMERSIVE_PURCHASE} aria-current={route===IMMERSIVE_PURCHASE?"page":undefined}>Simular compra</a>:null}</nav>;
+ const show=!!group&&current?.kind!=="home"&&(current||["/cheque","/presupuesto","/deudas","/etapas","/proximos"].includes(canonical));
+ const tabs=show?[
+   {id:"home",label:"Hoy",href:"#"+IMMERSIVE_HOME,home:true},
+   ...sections[group].map(([path,label])=>({id:path,label,href:link(path),home:false})),
+   ...(group==="plan"?[{id:"purchase",label:"Simular compra",href:"#"+IMMERSIVE_PURCHASE,home:false}]:[])
+ ]:[];
+ const active=tabs.find(tab=>tab.href==="#"+route)?.id;
+ const preference=useTabOrder({draftScope,section:group?"full/"+group:"",tabs});
+ const tabsRef=useRef(null);
+ useActiveTabVisibility(tabsRef,active,JSON.stringify([preference.order,route]));
+ if(!show)return null;
+ return <>
+   <nav className="im-context pf-ordered-tabs" aria-label="Vistas del flujo" ref={tabsRef}>
+     {preference.orderedTabs.map(tab=><a className={tab.home?"im-context-home":undefined} key={tab.id} href={tab.href} aria-current={tab.id===active?"page":undefined}>{tab.label}</a>)}
+     <Gota activa={active}/>
+   </nav>
+   <div className="pf-flow-order"><TabOrderEditor preference={preference} activeId={active} label="Vistas del flujo"/></div>
+ </>;
 }
 export function ImmersiveDock({route,navOpen,onToggle}){
  const current=immersiveRoute(route);

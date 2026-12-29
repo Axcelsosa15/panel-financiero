@@ -37,6 +37,7 @@ import { prefillDeEnlace } from "./buscadorAcciones.js";
 import { cuentaDeCategoria } from "./topes.js";
 import Avisos from "../Avisos.jsx";
 import Gota from "../Gota.jsx";
+import { TabOrderEditor, useActiveTabVisibility, useTabOrder } from "./TabOrderEditor.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
 import { Relieve, RelieveAjuste } from "./Relieve.jsx";
 import { guardarRelieve, relieveActivo } from "./relieve.js";
@@ -237,31 +238,6 @@ export default function SimpleApp({
     if (!sheetOpen) setSheetDirty(false);
   }, [sheetOpen]);
 
-  // Con 7 pestañas no caben todas en el teléfono: la activa siempre a la vista.
-  // The route is unchanged when rotating, resizing, or increasing text size.
-  // Keep the indicator visible without scrolling the reading area vertically.
-  useLayoutEffect(() => {
-    const tabs = tabsRef.current;
-    const active = tabs?.querySelector('[aria-current="page"]');
-    if (!tabs || !active) return;
-    const asegurarVisible = () => {
-      if (tabs.scrollWidth <= tabs.clientWidth) return;
-      const bar = tabs.getBoundingClientRect(), item = active.getBoundingClientRect();
-      if (item.left < bar.left || item.right > bar.right) {
-        tabs.scrollTo({ left: tabs.scrollLeft + item.left - bar.left - Math.max(0, (bar.width - item.width) / 2), behavior: "instant" });
-      }
-    };
-    asegurarVisible();
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(asegurarVisible) : null;
-    observer?.observe(tabs);
-    observer?.observe(active);
-    window.addEventListener("resize", asegurarVisible);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", asegurarVisible);
-    };
-  }, [route, layoutV3, compact]);
-
   useFrameLinks(frameRef, route);
 
   // Cada flujo recuerda su última pestaña (Plan → vuelve a la semana que tenías abierta).
@@ -272,9 +248,16 @@ export default function SimpleApp({
   const flow = current?.flow || null;
   // Cuánto espera en Pendientes y Pagos fijos, a la vista en su pestaña.
   const contadores = useMemo(() => contadoresPestanas(state), [state]);
-  const visibleTabs = !flow ? [] : layoutV3
-    ? flow.tabs.slice().sort((a,b)=>(tabOrder[flow.id]?.indexOf(a.id)??0)-(tabOrder[flow.id]?.indexOf(b.id)??0))
+  const defaultTabs = !flow ? [] : layoutV3
+    ? flow.tabs.slice().sort((a,b)=>{
+      const order=tabOrder[flow.id] || [];
+      const ia=order.indexOf(a.id),ib=order.indexOf(b.id);
+      return (ia<0?Infinity:ia)-(ib<0?Infinity:ib);
+    })
     : flow.tabs;
+  const tabsPreference = useTabOrder({ draftScope: borradorRapido?.scope, section: flow?.id || "", tabs: defaultTabs });
+  const visibleTabs = tabsPreference.orderedTabs;
+  useActiveTabVisibility(tabsRef, current?.tab?.id, JSON.stringify([tabsPreference.order, route, layoutV3, compact]));
   const onMas = current?.page === "mas";
   const Page = flow ? PAGES[flow.id] : null;
   const title = flow ? flow.label : "Más";
@@ -433,7 +416,7 @@ export default function SimpleApp({
             <h1>{title}</h1>
           </div>
           {flow ? (
-            <nav className="s-seg s-subtabs" aria-label={`Pestañas de ${flow.label}`} ref={tabsRef}>
+            <nav className="s-seg s-subtabs pf-ordered-tabs" aria-label={`Pestañas de ${flow.label}`} ref={tabsRef}>
               {visibleTabs.map((tab) => (
                 <a
                   key={tab.id}
@@ -456,6 +439,7 @@ export default function SimpleApp({
             </nav>
           ) : null}
         </div>
+        {flow ? <div className="pf-flow-order"><TabOrderEditor preference={tabsPreference} activeId={current.tab?.id} label={flow.label} /></div> : null}
 
         <DayNotice day={day?.notice} onDismiss={day?.dismiss} variant="simple" waiting={Boolean(day?.waiting)} />
 

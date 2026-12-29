@@ -953,7 +953,7 @@ export default function App() {
                   <kbd className="kbd">K</kbd> para saltar a una página.
                 </div>
               ) : null}
-              {master.powerhouse?<ImmersiveRelated route={route}/>:null}
+              {master.powerhouse?<ImmersiveRelated route={route} draftScope={draftScope}/>:null}
               <Suspense fallback={<LoadingSkeleton animated={false} />}>
               <Page
                 key={`dia-${day.epoch}`}
