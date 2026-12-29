@@ -1287,7 +1287,7 @@ export const clientApi = {
       validatePlanGoal(model,body,fail);
       const fields = "accountId" in body || body.newAccount != null ? { ...body, accountId: txnAccount(model, body) } : body;
       const plans = livePlans(model);
-      model.plans = updatePlan(plans, id, fields, fail);
+      model.plans = updatePlan(plans, id, fields, fail, Object.hasOwn(fields,"expectedProjectedAmount")?{txns:resolveExclusions(model).effectiveTxns,today:dayKey(new Date())}:undefined);
       if ("saved" in fields) {
         const index = model.plans.findIndex(row => row.id === Number(id));
         model.plans[index] = resetReservation(plans[index], model.plans[index], newCreationId(), fail);

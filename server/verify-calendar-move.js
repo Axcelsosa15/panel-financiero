@@ -51,3 +51,32 @@ assert.throws(()=>calendarMoveRequest(plannedState,plannedEvent,"2026-12-29"),/i
 assert.throws(()=>calendarMoveRequest({plans:{rows:[original,{...original,id:"01",paidTxnId:99}],pending:[original]}},plannedEvent,"2026-12-29"),/identidad|ambigu/i);
 assert.deepEqual(calendarMoveRequest({plans:{rows:[original],pending:[original]}},plannedEvent,"2026-12-29").body,request);
 console.log("PASS calendar rejects ambiguous obligation and plan identities without any financial writes");
+
+// A calendar event displays the pending remainder, not the contractual plan amount.
+const partialModel=seedToModel(initialData(new Date(2026,11,16)));
+const plan={...original,creationId:"a".repeat(32),name:"QA parcial",amount:100.01,saved:0,accountId:1};
+const payment={id:1,creationId:"b".repeat(32),monthId:partialModel.months[0].id,week:2,section:"variable",name:plan.name,amount:40.01,date:"2026-12-10",accountId:1,notes:"",paid:1,sortOrder:1};
+const evidence={txnId:1,txnCreationId:payment.creationId,cents:4001,date:payment.date,section:payment.section,accountId:1,name:payment.name,notes:"",paid:1,reviewedRemaining:10001,acceptExcess:false};
+partialModel.accounts=[{id:1,name:"QA banco",kind:"banco",openingBalance:200,sortOrder:1}];
+partialModel.plans=[{...plan,partialLinks:{["c".repeat(32)]:evidence}}];partialModel.txns=[payment];
+const ps=compute(partialModel,new Date(2026,11,16));
+const pe=buildCalendarEvents(ps).find(e=>e.kind==="planned"&&e.entityId===1);
+assert.equal(pe.amount,60);
+const move=calendarMoveRequest(ps,pe,"2026-12-29");
+assert.equal(move.body.expectedAmount,100.01,"use original amount in raw write precondition");
+assert.equal(move.body.expectedProjectedAmount,60,"also guard displayed remainder");
+const rawBefore=structuredClone(partialModel);
+const moved=updatePlan(partialModel.plans,1,move.body,fail,{txns:partialModel.txns,today:"2026-12-16"});
+assert.equal(moved[0].dueDate,"2026-12-29");assert.equal(moved[0].amount,100.01);
+assert.deepEqual(moved[0].partialLinks,partialModel.plans[0].partialLinks);
+assert.deepEqual(partialModel,rawBefore);
+const staleTxns=[{...payment,amount:39.99}];
+assert.throws(()=>updatePlan(partialModel.plans,1,move.body,fail,{txns:staleTxns,today:"2026-12-16"}),/abonos|importe|evidencia/);
+const staleState=compute({...partialModel,txns:staleTxns},new Date(2026,11,16));
+assert.throws(()=>calendarMoveRequest(staleState,pe,"2026-12-29"),/cambió|evidencia/);
+await api.importModel(partialModel,{replace:true});const rawImported=api.exportModel();
+await api.patchPlan(1,move.body);const movedModel=api.exportModel();
+assert.equal(movedModel.plans[0].dueDate,"2026-12-29");assert.equal(movedModel.plans[0].amount,100.01);
+assert.deepEqual(movedModel.plans[0].partialLinks,rawImported.plans[0].partialLinks);
+assert.deepEqual(movedModel.txns,rawImported.txns);
+console.log("PASS partial calendar move preserves original amount, link evidence, and stale remaining guard");

@@ -19,8 +19,10 @@ export function calendarMoveRequest(state,event,target,expectedDue){
   const latest=uniqueObligationById(state.plans?.rows??state.plans?.pending,event.entityId);
   if(!latest)fail("La identidad del previsto es ambigua o no válida.");
   // A confirmed or remotely modified plan is no longer the event being moved.
-  if(!latest||latest.paid||latest.paidTxnId!=null||(latest.dueDate??null)!==(event.date??null)||(latest.amount??null)!==(event.amount??null))fail("El previsto cambió. Actualiza el calendario antes de moverlo.");
-  return {kind:"planned",id:event.entityId,body:{dueDate:target,expectedDueDate:event.date??null,expectedAmount:event.amount??null}};
+  const original=Object.hasOwn(latest,"originalAmount")?latest.originalAmount:latest.amount;
+  const eventOriginal=Object.hasOwn(event,"originalAmount")?event.originalAmount:event.amount;
+  if(latest.paid||latest.paidTxnId!=null||latest.partialUncertain||(latest.dueDate??null)!==(event.date??null)||(latest.amount??null)!==(event.amount??null)||(original??null)!==(eventOriginal??null))fail("El previsto cambió. Actualiza el calendario antes de moverlo.");
+  return {kind:"planned",id:event.entityId,body:{dueDate:target,expectedDueDate:event.date??null,expectedAmount:eventOriginal??null,...(Object.hasOwn(event,"originalAmount")?{expectedProjectedAmount:event.amount??null}:{})}};
  }
  const due=calendarDueContext(state,event);
  if(!due||due.expected!==expectedDue)fail("El calendario o los abonos cambiaron. Revisa la cuota antes de moverla.");

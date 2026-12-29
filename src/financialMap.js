@@ -116,7 +116,7 @@ export function buildCalendarEvents(state) {
     const account = idOf(p.accountId);
     events.push(normalEvent("plan", {
       id: "plan:" + p.id, entityId: p.id, name: p.name || p.category || "Previsto sin concepto", date: p.dueDate, time: p.dueTime,
-      amount: p.amount, section: p.section, kind: "planned", accountIds: accounts.has(account) ? [account] : [], unassigned: !accounts.has(account),
+      amount: p.amount, originalAmount: Object.hasOwn(p,"originalAmount") ? p.originalAmount : p.amount, section: p.section, kind: "planned", accountIds: accounts.has(account) ? [account] : [], unassigned: !accounts.has(account),
       href: "#/metas", note: p.notes || null,
     }, state.today));
   }

@@ -24,7 +24,7 @@ const blank=()=>({version:1,rows:[],input:"",opening:""});
 const field=(v,max=300)=>typeof v==="string"?v.slice(0,max):"";
 function cleanRow(r) {
   if(!r||typeof r.id!=="string"||!/^[a-f0-9]{32}$/.test(r.id))return null;
-  return {id:r.id,section:field(r.section,10),name:field(r.name),amount:field(r.amount,30),date:field(r.date,10),cadence:field(r.cadence,10),future:r.future===true,category:field(r.category),accountId:Number.isSafeInteger(r.accountId)?r.accountId:null,toAccountId:Number.isSafeInteger(r.toAccountId)?r.toAccountId:null,source:field(r.source),sourceKey:field(r.sourceKey)};
+  return {id:r.id,section:field(r.section,30),name:field(r.name),amount:field(r.amount,30),date:field(r.date,10),cadence:field(r.cadence,10),future:r.future===true,category:field(r.category),accountId:Number.isSafeInteger(r.accountId)?r.accountId:null,toAccountId:Number.isSafeInteger(r.toAccountId)?r.toAccountId:null,source:field(r.source),sourceKey:field(r.sourceKey)};
 }
 export function readPlannerDraft(key,storage=draftStorage()){
   if(!key||!storage)return {document:blank(),raw:null,error:"No se pudo identificar el perfil para recuperar el borrador."};

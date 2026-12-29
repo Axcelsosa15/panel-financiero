@@ -105,7 +105,7 @@ export function addPlan(plans, body = {}, fail) {
   return [...plans, { id: nextId(plans), ...fields, paidTxnId: null, paidDate: null, sortOrder }];
 }
 
-export function updatePlan(plans, id, body = {}, fail) {
+export function updatePlan(plans, id, body = {}, fail, {txns=[],today=null} = {}) {
   const index = plans.findIndex((row) => row.id === Number(id));
   if (index < 0) fail("No encontré ese gasto planeado");
   const current = plans[index];
@@ -117,6 +117,10 @@ export function updatePlan(plans, id, body = {}, fail) {
     if (current.paidTxnId!=null) fail("Este previsto ya fue confirmado; no se cambió la fecha.");
     if ((current.dueDate??null)!==(body.expectedDueDate??null)) fail("La fecha del previsto cambió. Actualiza el calendario antes de moverlo.");
     if(Object.prototype.hasOwnProperty.call(body,"expectedAmount")&&(current.amount??null)!==(body.expectedAmount??null))fail("El importe del previsto cambió. Actualiza el calendario antes de moverlo.");
+    if(Object.hasOwn(body,"expectedProjectedAmount")){
+      const projected=projectPartialPlans(plans,txns,today)[index];
+      if(projected.partialComplete||projected.partialUncertain||(projected.amount??null)!==(body.expectedProjectedAmount??null))fail("Los abonos o el importe pendiente del previsto cambiaron. Actualiza el calendario antes de moverlo.");
+    }
   }
   const next = [...plans];
   next[index] = { ...current, ...readPlanFields(body, fail, current) };

@@ -77,3 +77,23 @@ console.log("PASS planned transfers/templates: atomic retry, no expense/ledger m
  const retired=structuredClone(left);retired.settings.assistedPlanning.transfers[transferId].deleted=true;
  assert.equal(mergeModels(left,old,retired).settings.assistedPlanning.transfers[transferId].deleted,true);
 }
+
+// Persisted planner drafts and pre-sync local templates must keep the full
+// transfer section so that they remain actionable after a page reload.
+{
+ const {plannerDraftKey,readPlannerDraft,writePlannerDraft,savePlannerTemplates,readPlannerTemplates}=await import("../src/simple/plannerDraftStorage.js");
+ const {expandPlannerRows}=await import("./assistedPlanning.js");
+ const storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
+ const scope="qa-transfer-recovery",key=plannerDraftKey(scope,1,"all");
+ const rows=[{id:"5".repeat(32),section:"transferencia",name:"QA recuperación",amount:"50.01",date:"2027-01-01",cadence:"weekly",future:true,category:"",accountId:1,toAccountId:2,source:"",sourceKey:""}];
+ const doc={version:1,rows,input:"",opening:""};
+ assert.ok(writePlannerDraft(key,doc,null).ok);
+ const recovered=readPlannerDraft(key);
+ assert.equal(recovered.error,"");assert.deepEqual(recovered.document.rows,rows,"preserve full transfer section");
+ assert.ok(savePlannerTemplates(scope,rows));
+ assert.deepEqual(readPlannerTemplates(scope).document.rows,rows,"preserve transfer template");
+ const per=plannerPeriod({year:2027,month:1},"all");
+ const expanded=expandPlannerRows(recovered.document.rows,per,[{id:1,kind:"banco"},{id:2,kind:"banco"}]);
+ assert.equal(expanded.issues.size,0);assert.ok(expanded.entries.length>0);
+ console.log("PASS transfer draft and local template recovery, intact section and expansion");
+}
