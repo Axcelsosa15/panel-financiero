@@ -1,3 +1,4 @@
+import { DEBT_STRATEGIES } from "./debtStrategy.js";
 import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "./txnWriteRules.js";
 import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
 import { parseDebtAccountLink } from "./debtAccountLink.js";
@@ -295,7 +296,7 @@ app.patch("/api/settings", (req, res) => {
     if (extra != null && extra < 0) fail("El pago extra no puede ser negativo");
   }
   if ("strategy" in body) {
-    if (!["Avalancha", "Bola de nieve"].includes(body.strategy)) fail("Estrategia no válida");
+    if (!DEBT_STRATEGIES.includes(body.strategy)) fail("Estrategia no válida");
     strategy = body.strategy;
   }
   if ("windowDays" in body) {

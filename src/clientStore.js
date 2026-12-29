@@ -1,3 +1,4 @@
+import { DEBT_STRATEGIES } from "../server/debtStrategy.js";
 import { recordReservation, resetReservation } from "../server/planReservations.js";
 import { seedToModel, migrateModel, nextDebtSourceRow, isBlankHousehold, findDuplicates, renameUses } from "./clientModel.js";
 import { createClientEntityApi } from "./clientEntityApi.js";
@@ -858,7 +859,7 @@ export const clientApi = {
         model.settings.extraPayment = extra;
       }
       if ("strategy" in body) {
-        if (!["Avalancha", "Bola de nieve"].includes(body.strategy)) fail("Estrategia no válida");
+        if (!DEBT_STRATEGIES.includes(body.strategy)) fail("Estrategia no válida");
         model.settings.strategy = body.strategy;
       }
       if ("windowDays" in body) {

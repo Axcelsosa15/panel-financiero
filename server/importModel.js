@@ -8,7 +8,8 @@ import { isTransfer } from "./ledgerRules.js";
  * Shared by Pages clientStore and Express POST /api/import.
  */
 
-const STRATEGIES = new Set(["Avalancha", "Bola de nieve"]);
+import { DEBT_STRATEGIES } from "./debtStrategy.js";
+const STRATEGIES = new Set(DEBT_STRATEGIES);
 
 import { optionalAmount, optionalTime, optionalNumber, optionalDay, optionalMonths, SECTIONS } from "./fieldParsers.js";
 import { assertApr } from "./validation.js";

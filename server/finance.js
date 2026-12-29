@@ -27,6 +27,7 @@ import { earlyPayments, splitEarly } from "./earlyPayments.js";
 import { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, roundUp, isBlank, num, weekRange, weekOf, centsOf, sumCents } from "./financePrimitives.js";
 import { accountEffect, buildAccounts, buildInvestments, buildSavings, buildEquity, buildPropFirms, buildTransfers } from "./financeBalances.js";
 import { orderDebts, simulate, monthlyDebtInterest } from "./financeSimulator.js";
+import { normalizeDebtStrategy } from "./debtStrategy.js";
 
 // Keep the existing public entry point stable for both runtimes and callers.
 export { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, weekRange, weekOf, sumCents };
@@ -881,7 +882,7 @@ export function compute(model, todayInput) {
   const start = new Date(today.getFullYear(), today.getMonth() + 1, 1);
   const simulator = simulate({
     debts: model.debts,
-    strategy: model.settings.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha",
+    strategy: normalizeDebtStrategy(model.settings.strategy),
     extra: model.settings.extraPayment,
     start,
   });
