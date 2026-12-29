@@ -468,21 +468,23 @@ export function repeatSuggestions(model, opts = {}) {
     });
   }
   const txns = [...(model?.txns || [])]
-    .filter((txn) => txn && txn.amount > 0 && txn.date && (!today || txn.date <= today) && txn.section !== "transferencia")
+    .filter((txn) => txn && SECTIONS.has(txn.section) && !isTransfer(txn) && validIso(txn.date) && (!today || txn.date <= today))
+    .map(txn=>({...txn,amount:displayedAmount(txn.amount)}))
+    .filter(txn=>txn.amount>0)
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id || 0) - (a.id || 0));
   const counts = new Map();
   for (const txn of txns) {
-    const key = `${txn.section}:${txn.name || ""}:${cents(txn.amount)}:${String(txn.notes || "").trim().toLowerCase()}`;
+    const key = `${txn.section}:${txn.name || ""}:${txn.amount}:${String(txn.notes || "").trim().toLowerCase()}`;
     counts.set(key, (counts.get(key) || 0) + 1);
   }
   for (const txn of txns) {
-    const key = `${txn.section}:${txn.name || ""}:${cents(txn.amount)}:${String(txn.notes || "").trim().toLowerCase()}`;
+    const key = `${txn.section}:${txn.name || ""}:${txn.amount}:${String(txn.notes || "").trim().toLowerCase()}`;
     if ((counts.get(key) || 0) < 2 && out.length >= Math.min(3, limit)) continue;
     push({
       source: "recent",
       id: txn.id,
       name: txn.name || txn.notes || (txn.section === "ingreso" ? "Ingreso" : "Gasto"),
-      amount: cents(txn.amount),
+      amount: txn.amount,
       section: txn.section,
       category: txn.name,
       notes: txn.notes,

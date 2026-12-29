@@ -695,6 +695,8 @@ export function dedupeBankRows(base, model) {
     ...model,
     txns: retained,
     ...(Array.isArray(model.plans) ? { plans: model.plans.map((plan) => (moved.has(plan?.paidTxnId) ? { ...plan, paidTxnId: moved.get(plan.paidTxnId) } : plan)) } : {}),
+    ...(Array.isArray(model.recurringDrafts) ? { recurringDrafts: model.recurringDrafts.map(draft =>
+      moved.has(draft?.txnId) ? {...draft,txnId:moved.get(draft.txnId)} : draft) } : {}),
   };
 }
 

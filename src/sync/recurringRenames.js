@@ -57,9 +57,9 @@ export function reconcileRecurringDraftRenames(base, local, remote, merged) {
 }
 
 /** A recorded transaction is evidence of a confirmed occurrence, even when
- * another device marked that shared pending draft skipped. Never invent a
- * transaction or reinterpret a text match; only the stable occurrence and
- * its exact linked transaction can resolve this specific status conflict.
+ * another device marked the same occurrence pending or skipped. The common
+ * base may not contain a draft if both devices proposed independently.
+ * Validate the shared rule and exact stable occurrence, never a text match.
  * @param {any} base
  * @param {any} local
  * @param {any} remote
@@ -70,13 +70,18 @@ export function reconcileRecurringDraftResolutions(base,local,remote,merged,choq
   const resolved=new Map();
   for(const d of merged.recurringDrafts||[]){
     const b=byId(base,"recurringDrafts",d.id),l=byId(local,"recurringDrafts",d.id),r=byId(remote,"recurringDrafts",d.id);
-    if(!b?.creationId||b.status!=="pending"||b.txnId!=null)continue;
-    const same=x=>x&&x.creationId===b.creationId&&x.recurringId===b.recurringId&&x.date===b.date&&x.section===b.section;
-    if(!same(d)||!same(l)||!same(r))continue;
-    const [skipped,confirmed,source]=l.status==="skipped"?[l,r,remote]:[r,l,local];
-    if(skipped.status!=="skipped"||skipped.txnId!=null||confirmed.status!=="confirmed"||!Number.isSafeInteger(confirmed.txnId)||confirmed.txnId<1)continue;
-    const rule=byId(base,"recurring",b.recurringId),identity=occurrenceIdentity(rule,b.date,"txn");
-    if(!identity||occurrenceIdentity(rule,b.date,"draft")!==b.creationId)continue;
+    if(b&&(b.status!=="pending"||b.txnId!=null))continue;
+    if(!d.creationId||!l||!r)continue;
+    const same=x=>x&&x.creationId===d.creationId&&x.recurringId===d.recurringId&&x.date===d.date&&x.section===d.section;
+    if(!same(l)||!same(r)||(b&&!same(b)))continue;
+    const [unconfirmed,confirmed,source]=l.status==="confirmed"?[r,l,local]:[l,r,remote];
+    if(!["pending","skipped"].includes(unconfirmed.status)||unconfirmed.txnId!=null||confirmed.status!=="confirmed"||
+       !Number.isSafeInteger(confirmed.txnId)||confirmed.txnId<1)continue;
+    const rule=byId(base,"recurring",d.recurringId);
+    const lr=byId(local,"recurring",d.recurringId),rr=byId(remote,"recurring",d.recurringId);
+    const identity=occurrenceIdentity(rule,d.date,"txn");
+    if(!identity||occurrenceIdentity(rule,d.date,"draft")!==d.creationId||
+       lr?.creationId!==rule.creationId||rr?.creationId!==rule.creationId)continue;
     const captured=byId(source,"txns",confirmed.txnId),txn=byId(merged,"txns",confirmed.txnId);
     if(captured?.creationId!==identity||txn?.creationId!==identity||isTransfer(captured)||isTransfer(txn)||
        (merged.txns||[]).filter(row=>row.creationId===identity).length!==1)continue;
@@ -88,8 +93,10 @@ export function reconcileRecurringDraftResolutions(base,local,remote,merged,choq
   // (including amount, name, notes) retain the usual conflict handling.
   if(choques)for(let i=choques.length-1;i>=0;i--){
     const c=choques[i];
-    if(c.lista==="recurringDrafts"&&resolved.has(c.fila)&&c.ruta?.length===1&&c.ruta[0]==="status"&&
-       new Set([c.queda,c.descartado]).has("confirmed")&&new Set([c.queda,c.descartado]).has("skipped"))choques.splice(i,1);
+    if(c.lista!=="recurringDrafts"||!resolved.has(c.fila)||c.ruta?.length!==1)continue;
+    const options=new Set([c.queda,c.descartado]);
+    if((c.ruta[0]==="status"&&options.has("confirmed")&&(options.has("skipped")||options.has("pending")))||
+       (c.ruta[0]==="txnId"&&options.has(null)&&options.has(resolved.get(c.fila))))choques.splice(i,1);
   }
   return {...merged,recurringDrafts:merged.recurringDrafts.map(d=>resolved.has(d.id)?{...d,status:"confirmed",txnId:resolved.get(d.id)}:d)};
 }

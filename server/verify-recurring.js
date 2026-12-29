@@ -18,6 +18,7 @@ import {
   confirmDraft,
   occurrencesInMonth,
   pendingDraftsForMonth,
+  repeatSuggestions,
   proposeDrafts,
   skipDraft,
   removeRecurring,
@@ -384,6 +385,71 @@ function fixture() {
  assert.equal(normalizeImportModel(model).txns.find(t=>t.id===actual.id).name,null);
  console.log("PASS uncategorized recurring remains pending after later confirmation");
 }
+
+// Never suggest a rounded or impossible historical movement as a fresh payment.
+{
+ const valid={id:1,date:"2026-12-09",section:"variable",name:"QA exacto",amount:42.01};
+ const rows=[valid,{...valid,id:2,name:"QA subcent",amount:42.015},{...valid,id:3,name:"QA fecha",date:"2026-11-31"},{...valid,id:4,name:"QA transferencia",transfer_group_id:123},{...valid,id:5,name:"QA grupo",section:"unknown"}];
+ assert.deepEqual(repeatSuggestions({txns:rows},{today:"2026-12-16"}).map(x=>[x.name,x.amount]),[["QA exacto",42.01]]);
+ console.log("PASS only valid historical evidence offered as repeat");
+}
+
+// Two devices can propose the same occurrence independently before one
+// confirms it. Establish identity from the shared rule, not a shared draft.
+{
+ const {model,jan}=fixture();model.txns=[];model.recurring=[];model.recurringDrafts=[];
+ const date=`${jan.year}-${String(jan.month).padStart(2,"0")}-08`;
+ model.recurring=addRecurring([],{kind:"recurring",cadence:"monthly",name:"QA independiente",amount:42.01,section:"fijo",category:"QA independiente",startDate:date});
+ const pending=structuredClone(model),confirmed=structuredClone(model);
+ proposeDrafts(pending,jan.id);proposeDrafts(confirmed,jan.id);
+ confirmed.recurringDrafts[0].id+=100; // different device-local numeric identity
+ const actual=confirmDraft(confirmed,confirmed.recurringDrafts[0].id);
+ for(const status of ["pending","skipped"]){
+  const other=structuredClone(pending);if(status==="skipped")skipDraft(other,other.recurringDrafts[0].id);
+  for(const [l,r] of [[other,confirmed],[confirmed,other]]){
+   const conflicts=[],merged=mergeModels(model,l,r,conflicts);
+   const [draft]=merged.recurringDrafts;assert.equal(merged.txns.length,1);
+   assert.equal(merged.txns[0].creationId,actual.creationId);
+   assert.equal(draft.status,"confirmed");assert.equal(draft.txnId,merged.txns[0].id);
+   assert.equal(pendingDraftsForMonth(merged,jan.id).length,0);
+   assert.equal(proposeDrafts(merged,jan.id),0);
+   assert.equal(normalizeImportModel(merged).recurringDrafts[0].txnId,merged.txns[0].id);
+   assert.ok(!conflicts.some(c=>c.lista==="recurringDrafts"&&["status","txnId"].includes(c.ruta?.[0])));
+  }
+ }
+ console.log("PASS independently proposed drafts resolve exact occurrence in both directions");
+}
+
+// Bank import can dedupe the independently recorded identical row. The
+// confirmed draft follows the surviving exact bank identity.
+{
+ const {model,jan}=fixture();model.txns=[];model.recurring=[];model.recurringDrafts=[];
+ const date=`${jan.year}-${String(jan.month).padStart(2,"0")}-08`;
+ model.accounts=[{id:1,name:"QA Banco",kind:"banco",openingBalance:100,sortOrder:1}];
+ model.recurring=addRecurring([],{kind:"recurring",cadence:"monthly",name:"QA Banco cargo",amount:42.01,section:"fijo",category:"QA Banco cargo",notes:"QA Banco cargo",startDate:date,accountId:1});
+ proposeDrafts(model,jan.id);
+ const confirmed=structuredClone(model),imported=structuredClone(model);
+ const actual=confirmDraft(confirmed,confirmed.recurringDrafts[0].id);
+ const row={fecha:date,centavos:-4201,ref:"b1:123abc:1",texto:"QA Banco cargo"};
+ const fail=m=>{throw new Error(m)};
+ const {aplicarImportacion}=await import("../src/banco/aplicar.js");
+ aplicarImportacion(confirmed,{accountId:1,rows:[{...row,accion:`enlazar:${actual.id}`}]},{today:date,fail});
+ aplicarImportacion(imported,{accountId:1,rows:[{...row,accion:"nuevo:fijo:QA Banco cargo"}]},{today:date,fail});
+ // Exact financial fields; only generated operation evidence/ID differs.
+ imported.txns[0].id=actual.id+100;confirmed.txns[0].paid=1;
+ assert.equal(imported.txns[0].bank.ref,confirmed.txns[0].bank.ref);
+ for(const [l,r] of [[imported,confirmed],[confirmed,imported]]){
+  const merged=mergeModels(model,l,r,[]);
+  assert.equal(merged.txns.length,1);
+  assert.equal(merged.recurringDrafts[0].status,"confirmed");
+  assert.equal(merged.recurringDrafts[0].txnId,merged.txns[0].id);
+  assert.equal(merged.txns[0].amount,42.01);
+  assert.equal(normalizeImportModel(merged).recurringDrafts[0].txnId,merged.txns[0].id);
+  assert.equal(proposeDrafts(merged,jan.id),0);
+ }
+ console.log("PASS bank deduplication preserves confirmed recurring links");
+}
+
 replaceModel(db, seed);
 const restored = compute(loadModel(db), today);
 assert.equal(restored.debts.totalPaid, 745);

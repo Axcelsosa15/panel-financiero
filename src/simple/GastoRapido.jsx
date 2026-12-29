@@ -239,11 +239,11 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const usarRepetir = (item) => {
     const categoryOption = item.category
       ? (categories.find((option) => option.name === item.category && option.group === item.section)
-        || categories.find((option) => option.name === item.category)
         || { name: item.category, group: item.section || direction })
       : null;
-    if (item.section && item.section !== direction && ["variable", "ingreso", "deuda", "ahorro"].includes(item.section)) {
-      setDirection(item.section);
+    const targetDirection = item.section === "fijo" ? "variable" : item.section;
+    if (targetDirection && targetDirection !== direction && ["variable", "ingreso", "deuda", "ahorro"].includes(targetDirection)) {
+      setDirection(targetDirection);
     }
     usarPlantilla({
       amount: item.amount,

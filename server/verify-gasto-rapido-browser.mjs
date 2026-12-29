@@ -237,6 +237,26 @@ try {
       } finally { await context.close(); }
     }
   }
+
+  // Same name in different sections must not change the actual ledger kind.
+  for(const [width,height,daily] of [[320,568,"actual"],[390,844,"v3"],[430,932,"actual"]]){
+    const fixture=structuredClone(model),debt={id:9902,name:"Visa homónima QA",currentBalance:500,minPayment:50,apr:.1,dueDay:25,sortOrder:1};
+    fixture.debts=[debt];
+    fixture.categories.push({id:9901,name:debt.name,group:"variable",sortOrder:1});
+    fixture.recurring=[{id:9901,kind:"recurring",cadence:"monthly",name:"QA deuda homónima",amount:42.01,section:"deuda",category:debt.name,startDate:today,active:true,sortOrder:1}];
+    const {context,page,hoja,monto,errores}=await open(width,height,daily,fixture);
+    try{
+      page.on("dialog",d=>d.accept());
+      await hoja.getByRole("group",{name:/^Repetir/}).getByRole("button",{name:/^QA deuda homónima/}).click();
+      assert.equal(await monto.inputValue(),"42.01");
+      assert.equal(await hoja.getByRole("group",{name:"Dirección del movimiento"}).getByRole("button",{name:"Deuda",exact:true}).getAttribute("aria-pressed"),"true");
+      await hoja.locator("form > .s-primary").click();await hoja.waitFor({state:"detached"});
+      const actual=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns.at(-1),key);
+      assert.equal(actual.section,"deuda");assert.equal(actual.name,debt.name);assert.equal(actual.amount,42.01);
+      assert.deepEqual(errores,[]);console.log(`ok  Repetir deuda homónima ${daily} ${width}px`);
+    }finally{await context.close();}
+  }
+
   // Reutilizar no duplica reglas. Un gasto con cuenta nueva + repetición
   // crea las cuatro referencias de una vez. Pausa/reanuda/elimina la regla
   // sin alterar los movimientos, y el mismo mes no propone otra ocurrencia.
