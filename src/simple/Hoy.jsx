@@ -565,7 +565,9 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
 }
 
 /** Lo que no inicia «Ordenar en pantalla» al mantenerlo presionado: los controles de cada tarjeta. */
-const INTERACTIVO = "a, button, input, select, textarea, label, summary, [role='button'], [contenteditable], .s-widgets";
+// A native/ARIA modal lives under the widget in the React tree. Its drag
+// handle must never start the underlying card's long-press arrange mode.
+const INTERACTIVO = "a, button, input, select, textarea, label, summary, dialog, [role='dialog'], [role='button'], [contenteditable], .s-widgets";
 
 /**
  * Mini gráficas del catálogo, en SVG y CSS sin librerías: una línea para el
