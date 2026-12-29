@@ -13,7 +13,16 @@ const numberOrNull = (value, allowNegative = false) => {
 };
 const dateKnown = date => typeof date === "string" && /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10) === date;
 const rowsOf = value => Array.isArray(value) ? value.filter(row => row && typeof row === "object") : [];
-const hasDate = (row, issue) => dateKnown(row.nextDue) || (!issue && rowsOf(row.plan?.parts).some(part => dateKnown(part.date)));
+const hasDate = (row, issue, today) => {
+  if (dateKnown(row.nextDue)) return true;
+  if (issue) return false;
+  const dates = rowsOf(row.plan?.parts).map(part => part.date).filter(dateKnown);
+  if (!dateKnown(today) || row.plan?.repeat === true) return dates.length > 0;
+  // A one-time plan only supplies dates for its own calendar cycle.
+  // A past day in this month remains a known overdue date, but a prior
+  // month's template cannot certify when the next installment is due.
+  return dates.some(date => date.slice(0,7) >= today.slice(0,7));
+};
 
 export function obligacionesIncompletas(state) {
   const debts = rowsOf(state?.debts?.rows);
@@ -39,7 +48,7 @@ export function obligacionesIncompletas(state) {
     if (amount == null) missing.push("Pago mínimo");
     if (issue) missing.push("Plan de cuotas");
     // A known $0 payment does not need a due date to make a payment.
-    if (amount !== 0 && !hasDate(row, issue)) missing.push("Fecha de pago");
+    if (amount !== 0 && !hasDate(row, issue, state?.today)) missing.push("Fecha de pago");
     add(row, "deuda", amount, balance, missing);
   }
   for (const row of fixed) {
@@ -51,7 +60,7 @@ export function obligacionesIncompletas(state) {
     if (!String(row.name || "").trim()) missing.push("Nombre");
     if (amount == null) missing.push("Monto del gasto");
     if (issue) missing.push("Plan de cuotas");
-    if (amount !== 0 && !hasDate(row, issue)) missing.push("Fecha de pago");
+    if (amount !== 0 && !hasDate(row, issue, state?.today)) missing.push("Fecha de pago");
     add(row, "fijo", amount, null, missing);
   }
   return output;
