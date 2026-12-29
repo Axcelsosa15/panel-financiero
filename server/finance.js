@@ -941,8 +941,8 @@ export function compute(model, todayInput) {
     if(row.pending||!row.hasData||row.flow<=0)break;
     observedStreak++;
   }
-  const activeStart = active ? new Date(active.year, active.month - 1, 1) : null;
-  const ytdRows = activeStart ? planTotals.filter((row) => new Date(row.month.year, row.month.month - 1, 1) <= activeStart) : [];
+  // YTD is the selected calendar year through its active month, not the lifetime plan.
+  const ytdRows = active ? planTotals.filter(row => Number(row.month.year) === Number(active.year) && Number(row.month.month) <= Number(active.month)) : [];
   const sumRows = (rows, key) => rows.reduce((sum, row) => sum + centsOf(row[key]), 0)/100;
   const trendSlope = averageProvisional ? null : slope(closedRows.map((row) => row.x), closedRows.map((row) => row.flow));
   let forecast = null;

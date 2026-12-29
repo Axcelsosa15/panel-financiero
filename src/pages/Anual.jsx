@@ -22,7 +22,8 @@ export default function Anual({ state, inFrame = false }) {
   const currentMonth = typeof state.today === "string" ? state.today.slice(0,7) : null;
   const monthKey = row => `${row.month.year}-${String(row.month.month).padStart(2,"0")}`;
   const selected = annual.rows.findIndex(row=>row.monthId===activeId);
-  const hasAccumulatedData = selected >= 0 && annual.rows.slice(0,selected+1).some(row=>row.hasData);
+  const ytdRows = selected < 0 ? [] : annual.rows.filter(row => Number(row.month.year) === Number(state.activeMonth.year) && Number(row.month.month) <= Number(state.activeMonth.month));
+  const hasAccumulatedData = ytdRows.some(row=>row.hasData);
 
   // Los promedios salen de meses cerrados; el primer mes, de lo que lleves.
   const provisional=Boolean(annual.average.provisional),pendingMonths=annual.evidence?.pendingMonths||[];
@@ -55,15 +56,15 @@ export default function Anual({ state, inFrame = false }) {
         <WorkspacePanel id="metrics" label="Indicadores anuales" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores anuales">
         <ExpandableCard as="article" className="ops-cell" label="ingreso acumulado" summary={<>
-          <div className="ops-label">Ingreso acumulado del plan</div>
+          <div className="ops-label">Ingreso acumulado del año</div>
           <div className="ops-value">{hasAccumulatedData ? money(annual.ytd.ingreso) : "—"}</div>
           <div className="ops-meta">Hasta {state.activeMonth?.label ? mesLegible(state.activeMonth.label) : "hoy"}</div>
-        </>} details={<CardDetailRows rows={selected<0?[]:annual.rows.slice(0,selected+1).filter(row=>row.hasData).map(row=>[mesLegible(row.label),moneyRecorded(row.ingreso)])} note="Plan registrado hasta el mes activo; no es una observación confirmada de cada mes."/>}/>
+        </>} details={<CardDetailRows rows={ytdRows.filter(row=>row.hasData).map(row=>[mesLegible(row.label),moneyRecorded(row.ingreso)])} note="Plan del año seleccionado hasta el mes activo; no es una observación confirmada de cada mes."/>}/>
         <ExpandableCard as="article" className={`ops-cell ${!hasAccumulatedData ? "" : annual.ytd.flow >= 0 ? "ops-good" : "ops-warn"}`} label="flujo acumulado" summary={<>
           <div className="ops-label">{annual.ytd.flow >= 0 ? "Sobrante del plan hasta el mes" : "Faltante del plan hasta el mes"}</div>
           <div className="ops-value">{hasAccumulatedData ? money(annual.ytd.flow) : "—"}</div>
           <div className="ops-meta">{hasAccumulatedData ? `Ahorrado del plan ${money(annual.ytd.ahorro)}` : "Sin movimientos en ese período"}</div>
-        </>} details={<CardDetailRows rows={selected<0?[]:annual.rows.slice(0,selected+1).filter(row=>row.hasData).map(row=>[mesLegible(row.label),moneyRecorded(row.flow)])} note="Flujo registrado de los meses del plan."/>}/>
+        </>} details={<CardDetailRows rows={ytdRows.filter(row=>row.hasData).map(row=>[mesLegible(row.label),moneyRecorded(row.flow)])} note="Flujo registrado del año seleccionado hasta el mes activo."/>}/>
         <ExpandableCard as="article" className={`ops-cell${provisional?" ops-caution":""}`} label="ingreso promedio" summary={<>
           <div className="ops-label">Ingreso promedio</div>
           <div className="ops-value">{annual.average.months ? money(annual.average.ingreso) : "—"}</div>
@@ -144,7 +145,7 @@ export default function Anual({ state, inFrame = false }) {
               <td data-label=""></td>
             </tr>
             <tr className="table-total">
-              <td className="name" data-label="Hasta ahora"><strong>Plan hasta {state.activeMonth?.label ? mesLegible(state.activeMonth.label) : "hoy"}</strong></td>
+              <td className="name" data-label="Hasta ahora"><strong>Año hasta {state.activeMonth?.label ? mesLegible(state.activeMonth.label) : "hoy"}</strong></td>
               <td className="num" data-label="Ingreso">{money(annual.ytd.ingreso)}</td>
               <td className="num" data-label="Fijos">{money(annual.ytd.fijo)}</td>
               <td className="num" data-label="Variables">{money(annual.ytd.variable)}</td>
