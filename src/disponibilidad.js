@@ -22,6 +22,8 @@
  * cifra (`monto: null`) y `faltan` dice cuál es.
  */
 import { planPaycheck } from "./paycheck.js";
+import { transferEvidenceLookups } from "./transferEvidence.js";
+import { planIdentityEvidence } from "./planIdentityEvidence.js";
 import { asDate, isoDate, roundHalfAway } from "../server/finance.js";
 
 const cents = (n) => Math.round(roundHalfAway(Number(n), 2) * 100);
@@ -92,12 +94,24 @@ function fechaValida(value) {
  * ya apartaste, y restarlo otra vez sería contar doble. Se enseñan aparte.
  */
 function previstosPendientes(state) {
-  return (state.plans?.pending || [])
-    .filter((row) => !row.paid && row.paidTxnId == null && row.section !== "ingreso")
-    .map((row) => ({
+  const {accountFor} = transferEvidenceLookups(state.accounts?.rows || [], []);
+  const ambiguous = planIdentityEvidence(state);
+  const caja = [], tarjeta = [];
+  for (const row of state.plans?.pending || []) {
+    if (row.paid || row.paidTxnId != null || row.section === "ingreso") continue;
+    const item = {
       date: fechaValida(row.dueDate) ? row.dueDate : null,
       monto: known(row.amount) && Number(row.amount) >= 0 ? cents(row.amount) : null,
-    }));
+    };
+    // A uniquely assigned fixed/variable card purchase is a liability, not
+    // a debit of bank or cash at its planned date. A debt payment or an
+    // ambiguous/unassigned plan cannot establish that distinction: retain
+    // its possible cash exposure rather than declaring money free.
+    const purchase = ["fijo", "variable"].includes(row.section) &&
+      accountFor(row)?.kind === "tarjeta" && !ambiguous(row);
+    (purchase ? tarjeta : caja).push(item);
+  }
+  return { caja, tarjeta };
 }
 
 function resumen(rows) {
@@ -234,7 +248,8 @@ export function disponibilidad(state, input) {
   const netoSemana = completo ? minimoDesde(puntos, state.today, horizonte) - floor : margenCobro;
   const semanaNeta = Math.min(margenCobro, netoSemana);
   // Lo mismo si los previstos fueran aparte: cada uno baja la curva desde su fecha.
-  const pendientes = previstosPendientes(state);
+  const { caja: pendientes, tarjeta: comprasTarjeta } = previstosPendientes(state);
+  const tarjetaEnPlazo = comprasTarjeta.filter(row => !row.date || row.date <= horizonte);
   const conFecha = pendientes.filter((row) => row.date && row.date <= horizonte);
   const curvaSi = curvaConPrevistos(puntos, conFecha, state.today);
   const antesCobro = conFecha.filter((row) => row.date <= input.payday);
@@ -312,12 +327,13 @@ export function disponibilidad(state, input) {
   // Cada previsto en un solo plazo. Todos los que tienen fecha pesan en la
   // semana y en el mes: la semana también guarda para lo que vence después.
   const corte = input.payday > finMes ? input.payday : finMes;
-  const previstos = conFecha.length || pendientes.some((row) => !row.date) ? {
+  const previstos = conFecha.length || pendientes.some((row) => !row.date) || tarjetaEnPlazo.length ? {
     cobro: resumen(antesCobro),
     mes: resumen(conFecha.filter((row) => row.date > input.payday && row.date <= finMes)),
     despues: resumen(conFecha.filter((row) => row.date > corte)),
     corte,
     sinFecha: resumen(pendientes.filter((row) => !row.date)),
+    ...(tarjetaEnPlazo.length ? { tarjeta: resumen(tarjetaEnPlazo) } : {}),
     // Los que ninguna cuenta puede incluir, cada uno una sola vez.
     sinContar: { sinFecha: pendientes.filter((row) => !row.date).length, sinMonto: resumen(conFecha)?.sinMonto || 0 },
     si: suma(conFecha) > 0 ? { semana: dollars(semanaSi), mes: mesSi == null ? null : dollars(mesSi) } : null,

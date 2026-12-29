@@ -523,6 +523,34 @@ try {
   });
   console.log("ok  la hoja dice cuándo la cifra es provisional aunque cuadre");
 
+  // A planned card purchase is visible as debt, not deducted from the bank
+  // cash scenario. On each phone width the independent bank plan counts
+  // exactly once, and no local writes occur.
+  for (const width of [320,390,430]) {
+    const plan = (id, accountId, amount) => ({id,name:`Compra QA ${id}`,section:"variable",dueDate:"2026-12-17",amount,accountId,saved:0,paidTxnId:null,paidDate:null,sortOrder:id});
+    const model=hogar({paycheck:{net:0,hourlyNet:0,essentials:0,weekly:0,floor:0},previsto:false});
+    model.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:100,sortOrder:1},{id:3,kind:"tarjeta",name:"Tarjeta QA",openingBalance:20,sortOrder:2}];
+    model.budgetLines=[];model.txns=[];model.debts=[];
+    model.plans=[plan(1,3,29.99),plan(2,1,30.01)];
+    const t=await abrir("/hoy",model,{daily:width===390?"v3":"actual",width});
+    try {
+      const before=await t.modelo();
+      assert.equal(await t.card.locator('[data-disp="semana"]').innerText(),"$100.00");
+      assert.match(await t.card.locator('[data-disp-aparte="semana"]').innerText(),/Con previstos: \$69\.99/);
+      assert.match(await t.card.locator('[data-disp-card-plans]').innerText(),/1 compra prevista en tarjeta.*No saldrán de banco o efectivo/);
+      assert.match(await t.card.innerText(),/ni confirma el saldo disponible del banco/);
+      await t.card.locator('.disp-detalle > summary').click();
+      const details=await t.card.locator('.disp-previstos').innerText();
+      assert.match(details,/Compras en tarjeta \(1\)[\s\S]*\$29\.99/);
+      assert.match(details,/Hasta el cobro \(1\)[\s\S]*\$30\.01/);
+      assert.deepEqual(await importesRotos(t.card),[]);
+      assert.ok(await t.p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      assert.equal(await t.modelo(),before);assert.deepEqual(t.errores,[]);
+      if(process.env.CAPTURAS && width===390)await t.card.screenshot({path:`${process.env.CAPTURAS}/card-cash-availability-390.png`});
+    }finally{await t.cx.close();}
+  }
+  console.log("ok  compras previstas en tarjeta no son salidas de banco en 320/390/430");
+
   // Con movimiento, la hoja sale (baja en el teléfono, se encoge en escritorio)
   // antes de desmontarse, por la X, Esc o el dedo; mientras sale no se toca.
   await enParalelo(async ([ruta, prefs, nombre]) => {
