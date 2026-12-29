@@ -478,6 +478,38 @@ ok("L2-4: $20 sin categoría se informa aparte, al asignarla el tope baja $20");
   assert.deepEqual(topesModel.topesSinCategoria({today:"2027-02-30",ledger:"x"}),{dia:0,semana:0,mes:0});
 }
 ok("L2-4: centavos, semana entre años, mes activo, sin fecha, exclusiones y estado vacío");
+
+// A monthly category must not promise a remainder if the same budget
+// ledger evidence is uncertain. The raw budget arithmetic is unchanged.
+{
+ const date=new Date(2026,11,16,12), model=seedToModel(initialData(date));
+ model.months=[{id:1,kind:"plan",year:2026,month:12,label:"Dic-2026",sortOrder:1},{id:2,kind:"plan",year:2026,month:11,label:"Nov-2026",sortOrder:2}];
+ model.settings.monthChoice="AUTO";model.budgetLines=[{id:1,name:"Comida QA",group:"variable",monthlyAmount:100,sortOrder:1},{id:2,name:"Gas QA",group:"variable",monthlyAmount:50,sortOrder:2}];
+ model.txns=[
+  {id:1,monthId:1,week:2,section:"variable",name:"Comida QA",amount:10.01,date:"2026-12-08",sortOrder:1},
+  {id:2,monthId:1,week:2,section:"variable",name:"Gas QA",amount:5.01,date:"2026-12-08",sortOrder:2}
+ ];
+ const caps=s=>Object.fromEntries(topesHoy(s).map(r=>[r.categoria,r.mes]));
+ assert.equal(caps(compute(model,date))["Comida QA"].spendProvisional,undefined);
+ for(const row of [
+  {id:3,monthId:1,week:2,section:"variable",name:"Comida QA",amount:.005,date:"2026-12-09",sortOrder:3},
+  {id:3,monthId:1,week:2,section:"variable",name:"Comida QA",amount:10,date:"2026-12-00",sortOrder:3},
+  {id:3,monthId:1,week:2,section:"variable",name:"Comida QA",amount:10,date:"2026-11-30",sortOrder:3},
+  {id:"1",monthId:1,week:2,section:"variable",name:"Comida QA",amount:10,date:"2026-12-09",sortOrder:3},
+  {id:3,monthId:2,week:2,section:"variable",name:"Comida QA",amount:10,date:"2026-12-09",sortOrder:3},
+  {id:3,monthId:1,week:2,section:"fijo",name:"Comida QA",amount:null,date:"2026-12-09",sortOrder:3},
+ ]){
+  const fixture=structuredClone(model);fixture.txns.push(row);
+  const s=compute(fixture,date), by=caps(s);
+  assert.equal(by["Comida QA"].spendProvisional,true);
+  assert.equal(by["Comida QA"].pct,null);assert.equal(by["Comida QA"].over,false);
+  assert.equal(by["Comida QA"].gastado,categoryBars(s).find(r=>r.name==="Comida QA").spent);
+  assert.equal(by["Gas QA"].spendProvisional,undefined,"otra categoría no pierde certeza");
+  assert.equal(by["Gas QA"].pct,10);
+ }
+}
+ok("tope mensual: no certifica saldo ni porcentaje con movimientos relevantes por confirmar");
+
 // Legacy numeric-looking text and snake_case transfer identifiers cannot be expense evidence.
 // Numeric subcent records use the same per-row cent rounding as the existing ledger.
 {
