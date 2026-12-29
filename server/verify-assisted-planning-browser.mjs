@@ -155,6 +155,14 @@ try{
      await row.getByLabel("Cuenta de destino").selectOption("2");
      await row.getByLabel("Repetición").selectOption("weekly");
      await row.getByLabel("Aplicación").selectOption("future");
+     await page.reload();
+     await region.getByRole("button",{name:"Continuar borrador"}).click();
+     const recovered=rowBy(region,"Transferencia QA");
+     assert.equal(await recovered.getByLabel("Monto").inputValue(),"50.01");
+     assert.equal(await recovered.getByLabel("Cuenta de origen").inputValue(),"1");
+     assert.equal(await recovered.getByLabel("Cuenta de destino").inputValue(),"2");
+     assert.equal(await recovered.getByLabel("Aplicación").inputValue(),"future");
+     assert.match(await region.innerText(),/2027-01-01 a 2027-01-07/);
      const summary=region.getByLabel("Resumen del borrador");assert.match(await summary.innerText(),/Salidas previstas\s*\$0\.00/);
      await region.getByRole("checkbox",{name:/Revisé las coincidencias/}).check();
      await region.getByRole("button",{name:"Guardar 1 previsto",exact:true}).click();

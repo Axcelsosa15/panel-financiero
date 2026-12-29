@@ -1295,9 +1295,10 @@ app.post("/api/plans/unlink-transfer",(req,res)=>{
 app.patch("/api/plans/:id", (req, res) => {
   tx(db, () => {
     const body = req.body || {};
-    validatePlanGoal(loadModel(db),body,fail);
+    const model=loadModel(db);
+    validatePlanGoal(model,body,fail);
     const fields = "accountId" in body || body.newAccount != null ? { ...body, accountId: txnAccount(body) } : body;
-    const plans = updatePlan(currentPlans(), req.params.id, fields, fail);
+    const plans = updatePlan(currentPlans(), req.params.id, fields, fail, Object.hasOwn(fields,"expectedProjectedAmount")?{txns:resolveExclusions(model).effectiveTxns,today:isoDate(new Date())}:undefined);
     db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
     writePlans(db, plans, HOUSEHOLD_ID);
   });

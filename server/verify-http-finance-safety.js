@@ -18,6 +18,10 @@ const month=model.months[0];
 model.txns=[{id:1,monthId:month.id,week:3,section:"variable",name:"Previsto QA",amount:100,date:"2026-12-16",accountId:1,sortOrder:1},{id:2,monthId:month.id,week:3,section:"variable",name:"Previsto QA",amount:99.99,date:"2026-12-17",accountId:1,sortOrder:2}];
 model.plans=[{id:1,name:"Previsto QA",section:"variable",amount:100,dueDate:"2026-12-16",paidTxnId:1,paidDate:"2026-12-16",accountId:1,sortOrder:1},{id:2,name:"Pendiente QA",section:"variable",amount:50,dueDate:"2026-12-20",accountId:1,sortOrder:2}];
 model.settings.planConfirmationConflicts={"1:1-2":{planId:1,ids:[1,2]}};
+const partialTxn={id:3,creationId:"d".repeat(32),monthId:month.id,week:3,section:"variable",name:"Pago parcial QA",amount:40.01,date:"2026-12-16",accountId:1,sortOrder:3,notes:"",paid:1};
+model.txns.push(partialTxn);
+model.plans.push({id:3,creationId:"e".repeat(32),name:partialTxn.name,section:"variable",amount:100.01,dueDate:"2026-12-21",accountId:1,sortOrder:3,partialLinks:{["f".repeat(32)]:{txnId:3,txnCreationId:partialTxn.creationId,cents:4001,date:partialTxn.date,section:partialTxn.section,accountId:1,name:partialTxn.name,notes:"",paid:1,reviewedRemaining:10001,acceptExcess:false}}});
+
 let server;
 try{
  const db=openDb(dbPath);try{replaceModel(db,normalizeImportModel(model));}finally{db.close();}
@@ -53,6 +57,16 @@ try{
  assert.equal((await call("PATCH","/api/plans/2",move)).status,200);
  assert.equal((await call("PATCH","/api/plans/2",move)).status,400);
  assert.equal((await call("PATCH","/api/plans/1",{dueDate:"2026-12-24",expectedDueDate:"2026-12-16",expectedAmount:100})).status,400);
+ const partialMove={dueDate:"2026-12-29",expectedDueDate:"2026-12-21",expectedAmount:100.01,expectedProjectedAmount:60};
+ const rawBeforePartial=(await call("GET","/api/export.json")).data;
+ assert.equal((await call("PATCH","/api/plans/3",{...partialMove,expectedProjectedAmount:59.99})).status,400);
+ assert.deepEqual((await call("GET","/api/export.json")).data,rawBeforePartial);
+ assert.equal((await call("PATCH","/api/plans/3",partialMove)).status,200);
+ const rawAfterPartial=(await call("GET","/api/export.json")).data;
+ assert.equal(rawAfterPartial.plans.find(p=>p.id===3).dueDate,"2026-12-29");
+ assert.equal(rawAfterPartial.plans.find(p=>p.id===3).amount,100.01);
+ assert.deepEqual(rawAfterPartial.plans.find(p=>p.id===3).partialLinks,rawBeforePartial.plans.find(p=>p.id===3).partialLinks);
+ assert.deepEqual(rawAfterPartial.txns,rawBeforePartial.txns);
  const moved=(await call("GET","/api/export.json")).data;assert.equal(moved.plans.find(p=>p.id===2).dueDate,"2026-12-23");assert.deepEqual(moved.txns,after.txns);
  const reviews={ids:[1,2],key:pairKey(...moved.txns)};
  assert.equal((await call("POST","/api/reconciliation/reviews",{...reviews,action:"distinct"})).status,200);
