@@ -21,6 +21,9 @@ try {
   if(reducedMotion==="reduce") {
     assert.equal(await p.evaluate(()=>window.__sheetReturns.length),0);
     assert.ok(Math.abs((await y())-rest)<2,"Reduced motion returns immediately");
+    await p.emulateMedia({reducedMotion:"no-preference"});await p.waitForTimeout(32);
+    assert.ok(Math.abs((await y())-rest)<2,"A sheet opened in reduced motion must never enter later");
+    await p.emulateMedia({reducedMotion:"reduce"});
   } else {
     assert.equal(await p.evaluate(()=>window.__sheetReturns.length),1);
     const mid=await y();assert.ok(mid>rest&&mid<rest+60);
@@ -40,7 +43,13 @@ try {
     // Escape can dismiss while a finger is still holding the sheet down.
     // The closing animation must start at the visible offset, not jump up to
     // its rest position, and the old surface must release its pointer.
-    await p.emulateMedia({reducedMotion:"no-preference"});await p.waitForTimeout(350);
+    await p.emulateMedia({reducedMotion:"no-preference"});
+    // The open sheet must not re-enter, even on the very next frame. Old
+    // code restarted the CSS entrance, so the pointer moved 60px while
+    // the sheet advanced only ~46px from the previously visible position.
+    await p.waitForTimeout(32);
+    assert.ok(Math.abs((await y())-rest)<2,"Re-enabling motion must not replay an open sheet's entrance");
+    assert.equal(await sheet.evaluate(el=>el.getAnimations().filter(a=>a.animationName==="s-hoja-sube"||a.animationName==="s-hoja-crece").length),0);
     const beforeCloseRest=await y();
     await p.evaluate(()=>{
       const sheet=document.querySelector(".s-sheet-quick"),handle=sheet.querySelector(".s-card-head");
