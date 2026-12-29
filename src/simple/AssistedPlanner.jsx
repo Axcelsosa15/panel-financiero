@@ -161,7 +161,7 @@ function Planner({state,save,month,week,scope,leaveGuard}) {
     edit({rows:emptySlots([...present,...parsed]),input:""});setMessage(`${parsed.length} filas añadidas. Confirma importes, tipos y fechas antes de guardar.`);
   }
   async function submit(){
-    if(busyRef.current||!knownRows.length||issues.has("limit")||matches.size&&!duplicatesOk||!api.isClientStore||!key||writeBlocked.current||!currentScope())return;
+    if(busyRef.current||!knownRows.length||issues.has("limit")||matches.size&&!duplicatesOk||!key||writeBlocked.current||!currentScope())return;
     if(!persist(docRef.current))return;
     busyRef.current=true;setBusy(true);setMessage("");
     const approved=knownRows.map(e=>({creationId:e.creationId,name:e.name,amount:e.amount,section:e.section,dueDate:e.dueDate,category:e.category,accountId:e.accountId}));
@@ -189,7 +189,7 @@ function Planner({state,save,month,week,scope,leaveGuard}) {
     raw.current=null;docRef.current={version:1,rows:emptySlots([]),input:"",opening:""};setDoc(docRef.current);setMessage("Borrador descartado.");setReviewedMatches(null);setScenario(null);setStorageError("");
   }
   async function link(plan,t){
-    if(busy||!api.isClientStore||!currentScope())return;
+    if(busy||!currentScope())return;
     if(!window.confirm(`¿Vincular el previsto «${plan.name}» con el movimiento registrado de ${fmt(t.amount)}? No se creará otro movimiento.`))return;
     setBusy(true);
     try{await save(()=>{if(!currentScope())throw new Error("Cambió el perfil.");return api.linkAssistedExisting(plan.id,t.id,generation.current);});setMessage("Vínculo confirmado sin crear movimientos.");}
@@ -205,7 +205,6 @@ function Planner({state,save,month,week,scope,leaveGuard}) {
       <h3>Escribe ahora, confirma después</h3>
       <p className="s-hint">{period.from} a {period.to}. Las semanas del libro son días 1–7, 8–14, 15–21 y 22–fin. No crea ingresos cobrados ni gastos pagados.</p>
       {storageError?<p className="s-ap-warning" role="alert">{storageError}</p>:<small className="s-ap-saved">Borrador recuperable en este perfil y dispositivo.</small>}
-      {!api.isClientStore?<p className="s-ap-warning">Este servidor local permite ensayar el borrador, pero no confirmar el lote: no conserva identidades de operación para reintentos seguros. Usa la vista de navegador con almacén del panel.</p>:null}
     </header>
     <div className="s-ap-text">
       <label htmlFor="s-ap-natural">Prepara un borrador</label>
@@ -253,7 +252,7 @@ function Planner({state,save,month,week,scope,leaveGuard}) {
       </>}
     </section>
     <div className="s-ap-actions s-ap-confirm">
-      <button type="button" className="s-primary" disabled={busy||!knownRows.length||issues.has("limit")||matches.size>0&&!duplicatesOk||!api.isClientStore||!!storageError} onClick={submit}>{busy?"Guardando…":`Guardar ${knownRows.length} ${knownRows.length===1?"previsto":"previstos"}${issues.size?(knownRows.length===1?" válido":" válidos"):""}`}</button>
+      <button type="button" className="s-primary" disabled={busy||!knownRows.length||issues.has("limit")||matches.size>0&&!duplicatesOk||!!storageError} onClick={submit}>{busy?"Guardando…":`Guardar ${knownRows.length} ${knownRows.length===1?"previsto":"previstos"}${issues.size?(knownRows.length===1?" válido":" válidos"):""}`}</button>
       <button type="button" className="s-ghost" disabled={busy||!dirty||!!storageError} onClick={discard}>Descartar borrador</button>
     </div>
     {message?<p className="s-ap-message" role="status">{message}</p>:null}
@@ -262,7 +261,7 @@ function Planner({state,save,month,week,scope,leaveGuard}) {
       {showSaved?saved.map(plan=>{
         const linked=(savedMatches.get(plan.creationId||"plan:"+plan.id)?.recorded||[]).filter(t=>t.date<=state.today);
         const exact=linked.filter(t=>amountCents(t.amount)>0&&amountCents(t.amount)===amountCents(plan.amount)&&(t.section!=="fijo"||t.paid===1));
-        return <div className="s-ap-existing-row" key={plan.id}><strong>{plan.name} · {fmt(plan.amount)} · {plan.dueDate}</strong><a className="s-link" href={`#/metas/proximos#plan-${plan.id}`}>Editar en Próximos →</a>{linked.length?<div><p className="s-hint">Movimientos parecidos registrados. Revisa si satisfacen este previsto.</p>{exact.map(t=><button key={t.id} type="button" className="s-ghost" disabled={!api.isClientStore||busy} onClick={()=>link(plan,t)}>Vincular movimiento #{t.id} · {fmt(t.amount)}</button>)}{linked.length>exact.length?<small>Hay importes distintos, parciales o todavía sin confirmar. No se enlazan automáticamente ni se borra el saldo pendiente.</small>:null}</div>:null}</div>;
+        return <div className="s-ap-existing-row" key={plan.id}><strong>{plan.name} · {fmt(plan.amount)} · {plan.dueDate}</strong><a className="s-link" href={`#/metas/proximos#plan-${plan.id}`}>Editar en Próximos →</a>{linked.length?<div><p className="s-hint">Movimientos parecidos registrados. Revisa si satisfacen este previsto.</p>{exact.map(t=><button key={t.id} type="button" className="s-ghost" disabled={busy} onClick={()=>link(plan,t)}>Vincular movimiento #{t.id} · {fmt(t.amount)}</button>)}{linked.length>exact.length?<small>Hay importes distintos, parciales o todavía sin confirmar. No se enlazan automáticamente ni se borra el saldo pendiente.</small>:null}</div>:null}</div>;
       }):null}
     </section>
   </div>;

@@ -14,7 +14,7 @@ const STRATEGIES = new Set(DEBT_STRATEGIES);
 import { optionalAmount, optionalTime, optionalNumber, optionalDay, optionalMonths, SECTIONS } from "./fieldParsers.js";
 import { assertApr } from "./validation.js";
 import { validatePlan, normalizeInstallmentHistory } from "./installments.js";
-import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
+import { normalizeJournalEntry, normalizePlan, validatePlanGoal } from "./plansJournal.js";
 import { DRAFT_STATUSES, RECURRING_KINDS, RECURRING_CADENCES, normalizeDraft, normalizeRecurring } from "./recurring.js";
 import { normalizeReviewEvents } from "./reconciliationReviews.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
@@ -385,6 +385,7 @@ export function normalizeImportModel(raw) {
   const plans = asArray(data.plans, "plans").map((row, index) => {
     const item = asObject(row, "movimiento planeado");
     const plan = normalizePlan(item, index);
+    validatePlanGoal({investmentGoals},item,fail);
     const accountId = optionalId(plan.accountId);
     if (accountId != null && !accounts.some((a) => a.id === accountId)) fail("Cuenta de movimiento planeado no válida");
     const saved = money(plan.saved, "Apartado");

@@ -41,6 +41,7 @@ export function normalizePlan(item, index = 0) {
   return {
     id: Number(item.id ?? index + 1),
     ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
+    ...(item.investmentGoalId != null ? { investmentGoalId: item.investmentGoalId } : {}),
     name: String(item.name || "").trim(),
     amount: item.amount ?? null,
     dueDate: item.dueDate ?? null,
@@ -65,6 +66,11 @@ export function normalizeJournalEntry(item, index = 0) {
   };
 }
 
+export function validatePlanGoal(model,body,fail) {
+  if(!Object.hasOwn(body,"investmentGoalId")||body.investmentGoalId==null)return;
+  const id=body.investmentGoalId;
+  if(!Number.isSafeInteger(id)||id<=0||(model.investmentGoals||[]).filter(goal=>goal.id===id).length!==1)fail("Meta de inversión no válida");
+}
 function readPlanFields(body, fail, current = {}) {
   const has = (key) => key in body;
   const name = has("name") ? String(body.name || "").trim() : current.name;
@@ -77,6 +83,7 @@ function readPlanFields(body, fail, current = {}) {
   if (!PLAN_SECTIONS.has(section)) fail("Tipo de movimiento no válido");
   if (section === "ingreso" && saved > 0) fail("Un ingreso esperado no se puede apartar antes de recibirlo");
   return {
+    ...(has("investmentGoalId") ? {investmentGoalId:body.investmentGoalId??null}:{}),
     name,
     amount,
     saved,

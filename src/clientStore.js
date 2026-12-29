@@ -1,5 +1,5 @@
 import { DEBT_STRATEGIES } from "../server/debtStrategy.js";
-import { addAssistedPlans, linkAssistedExisting, plannerMatchProof } from "../server/assistedPlanning.js";
+import { applyAssistedBatch, linkAssistedExisting } from "../server/assistedPlanning.js";
 import { recordReservation, resetReservation } from "../server/planReservations.js";
 import { seedToModel, migrateModel, nextDebtSourceRow, isBlankHousehold, findDuplicates, renameUses } from "./clientModel.js";
 import { createClientEntityApi } from "./clientEntityApi.js";
@@ -37,6 +37,7 @@ import {
   setAsidePlan,
   unlinkDeletedTxns,
   updatePlan,
+  validatePlanGoal,
   upsertJournal,
 } from "../server/plansJournal.js";
 import {
@@ -1211,6 +1212,7 @@ export const clientApi = {
   // --- Modo simple: gastos planeados y cierre del día (reglas en plansJournal.js) ---
   createPlan(body = {}) {
     return Promise.resolve(mutate((model) => {
+      validatePlanGoal(model,body,fail);
       const accountId = txnAccount(model, body);
       model.plans = addPlan(livePlans(model), { ...body, accountId }, fail);
       // Only the newly submitted plan receives a new stable operation identity.
@@ -1221,16 +1223,7 @@ export const clientApi = {
   createAssistedPlans(entries, generation = getHouseholdGeneration(), reviewedProof = "") {
     exigirMismoHogar(generation);
     return Promise.resolve(mutate((model) => {
-      if (!Array.isArray(entries) || !entries.length || entries.length > 240) fail("Elige partidas válidas");
-      const validated = entries.map(row => {
-        if (!row || row.newAccount != null) fail("Usa solo una cuenta existente");
-        if(row.accountId!=null&&model.accounts.filter(a=>String(a.id)===String(row.accountId)).length!==1)fail("Identidad de cuenta no confirmada");
-        return { ...row, accountId: txnAccount(model, row) };
-      });
-      const current=livePlans(model);
-      const proof=plannerMatchProof(validated,{storedPlans:current,ledger:[{transactions:resolveExclusions(model).effectiveTxns}]});
-      if(proof!==reviewedProof)fail("Las coincidencias del borrador cambiaron. Revisa los previstos y movimientos antes de confirmar.");
-      model.plans = addAssistedPlans(current, validated, message=>{fail(message);throw new Error(message);});
+      model.plans=applyAssistedBatch(model,entries,reviewedProof,message=>{fail(message);throw new Error(message);});
     }));
   },
 
@@ -1249,6 +1242,7 @@ export const clientApi = {
 
   patchPlan(id, body = {}) {
     return Promise.resolve(mutate((model) => {
+      validatePlanGoal(model,body,fail);
       const fields = "accountId" in body || body.newAccount != null ? { ...body, accountId: txnAccount(model, body) } : body;
       const plans = livePlans(model);
       model.plans = updatePlan(plans, id, fields, fail);

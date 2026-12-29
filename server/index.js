@@ -1,3 +1,4 @@
+import { applyAssistedBatch, linkAssistedExisting, plannerId } from "./assistedPlanning.js";
 import { DEBT_STRATEGIES } from "./debtStrategy.js";
 import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "./txnWriteRules.js";
 import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
@@ -7,7 +8,7 @@ import { assertSuggestedBalance } from "../src/deudasStats.js";
 import { applyBatchMethod } from "../src/batchMethod.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
-import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage } from "./reconciliationReviews.js";
+import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage, resolveExclusions } from "./reconciliationReviews.js";
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
@@ -24,6 +25,7 @@ import {
   setAsidePlan,
   unlinkDeletedTxns,
   updatePlan,
+  validatePlanGoal,
   upsertJournal,
 } from "./plansJournal.js";
 import {
@@ -1188,16 +1190,39 @@ function saveRecurringState(mutator) {
 app.post("/api/plans", (req, res) => {
   tx(db, () => {
     const body = req.body || {};
+    validatePlanGoal(loadModel(db),body,fail);
     const plans = addPlan(currentPlans(), { ...body, accountId: txnAccount(body) }, fail);
+    plans.at(-1).creationId=plannerId();
     db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
     writePlans(db, plans, HOUSEHOLD_ID);
   });
   sendState(req, res);
 });
 
+app.post("/api/plans/assisted", (req,res)=>{
+  tx(db,()=>{
+    const model=loadModel(db);
+    const plans=applyAssistedBatch(model,req.body?.entries,req.body?.reviewedProof,message=>{fail(message);throw new Error(message);});
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db,plans,HOUSEHOLD_ID);
+  });
+  sendState(req,res);
+});
+app.post("/api/plans/:id/link-existing",(req,res)=>{
+  tx(db,()=>{
+    const model=loadModel(db),planId=Number(req.params.id),txnId=req.body?.txnId;
+    const selected=model.txns.filter(t=>t.id===txnId);
+    if(selected.length!==1||!selected[0].date||selected[0].date>isoDate(new Date())||resolveExclusions(model).excludedIds.has(txnId))fail("Movimiento real no disponible");
+    const plans=linkAssistedExisting(unlinkDeletedTxns(model.plans,model.txns.map(t=>t.id)),model.txns,planId,txnId,message=>{fail(message);throw new Error(message);});
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db,plans,HOUSEHOLD_ID);
+  });
+  sendState(req,res);
+});
 app.patch("/api/plans/:id", (req, res) => {
   tx(db, () => {
     const body = req.body || {};
+    validatePlanGoal(loadModel(db),body,fail);
     const fields = "accountId" in body || body.newAccount != null ? { ...body, accountId: txnAccount(body) } : body;
     const plans = updatePlan(currentPlans(), req.params.id, fields, fail);
     db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);

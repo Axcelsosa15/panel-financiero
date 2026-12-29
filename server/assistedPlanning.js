@@ -1,9 +1,10 @@
 /** Local assisted planner. A draft is NOT a transaction. Explicitly approved rows
  * become ordinary pending plans, with stable operation IDs (not fuzzy dedup). */
-import { addPlan, markPlanPaid, PLAN_SECTIONS } from "./plansJournal.js";
+import { addPlan, markPlanPaid, PLAN_SECTIONS, unlinkDeletedTxns, validatePlanGoal } from "./plansJournal.js";
 import { optionalUserAmount, AMOUNT_MAX } from "./fieldParsers.js";
 import { occurrencesInMonth } from "./recurring.js";
 import { isTransfer } from "./ledgerRules.js";
+import { resolveExclusions } from "./reconciliationReviews.js";
 
 const ID = /^[a-f0-9]{32}$/;
 const PERIOD_LIMIT = 240;
@@ -186,7 +187,7 @@ export function plannerMatchProof(entries,state) {
   return JSON.stringify([...matches.entries()].map(([id,{maybePlans,recorded,local}])=>[id,maybePlans.map(planView).sort(),recorded.map(txnView).sort(),local.map(planView).sort()]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
 }
 function assertIdempotentPayload(existing,payload,fail) {
-  if(existing.name!==payload.name||existing.section!==payload.section||storedCents(existing.amount)!==storedCents(payload.amount)||existing.dueDate!==payload.dueDate||(existing.category??null)!==(payload.category??null)||(existing.accountId??null)!==(payload.accountId??null))fail("Una partida de este borrador ya fue guardada y cambió. Revisa los previstos antes de volver a guardar.");
+  if(existing.name!==payload.name||existing.section!==payload.section||storedCents(existing.amount)!==storedCents(payload.amount)||existing.dueDate!==payload.dueDate||(existing.category??null)!==(payload.category??null)||(existing.accountId??null)!==(payload.accountId??null)||(existing.investmentGoalId??null)!==(payload.investmentGoalId??null))fail("Una partida de este borrador ya fue guardada y cambió. Revisa los previstos antes de volver a guardar.");
 }
 /** Pure all-or-nothing. No fuzzy matches are dropped. Payload identity survives
  * a reload or lost acknowledgement and is the existing sync creationId. */
@@ -196,13 +197,28 @@ export function addAssistedPlans(plans, entries, fail=failDefault) {
   for(const raw of entries){
     if(!raw||!ID.test(raw.creationId)||seen.has(raw.creationId)||!validCivilDate(raw.dueDate)||storedCents(raw.amount)==null||typeof raw.name!=="string"||!raw.name.trim()||raw.name!==raw.name.trim()||!PLAN_SECTIONS.has(raw.section))fail("Partida no válida");
     seen.add(raw.creationId);
-    const payload={name:raw.name,amount:raw.amount,dueDate:raw.dueDate,section:raw.section,category:raw.category??null,accountId:raw.accountId??null};
+    const payload={name:raw.name,amount:raw.amount,dueDate:raw.dueDate,section:raw.section,category:raw.category??null,accountId:raw.accountId??null,...(raw.investmentGoalId!=null?{investmentGoalId:raw.investmentGoalId}:{})};
     const existing=result.filter(p=>p.creationId===raw.creationId);
     if(existing.length>1)fail("Identidad de partida duplicada; revisa los previstos");
     if(existing.length){assertIdempotentPayload(existing[0],payload,fail);continue;}
     result=addPlan(result,payload,fail);result[result.length-1].creationId=raw.creationId;
   }
   return result;
+}
+/** Shared batch entry point used by localStorage and transactional SQLite.
+ * No account creation, no financial movements, no fuzzy auto-dedup. */
+export function applyAssistedBatch(model,entries,reviewedProof,fail=failDefault) {
+  if(!Array.isArray(entries)||!entries.length||entries.length>PERIOD_LIMIT)fail("Elige partidas válidas");
+  const validated=entries.map(row=>{
+    if(!row||row.newAccount!=null)fail("Usa solo una cuenta existente");
+    if(row.accountId!=null&&(!Number.isSafeInteger(row.accountId)||(model.accounts||[]).filter(a=>String(a.id)===String(row.accountId)).length!==1))fail("Identidad de cuenta no confirmada");
+    validatePlanGoal(model,row,fail);
+    return {...row,accountId:row.accountId??null};
+  });
+  const current=unlinkDeletedTxns(model.plans||[],(model.txns||[]).map(row=>row.id));
+  const proof=plannerMatchProof(validated,{storedPlans:current,ledger:[{transactions:resolveExclusions(model).effectiveTxns}]});
+  if(proof!==reviewedProof)fail("Las coincidencias del borrador cambiaron. Revisa los previstos y movimientos antes de confirmar.");
+  return addAssistedPlans(current,validated,fail);
 }
 /** Exactly one actual transaction may satisfy one full plan. Partial or
  * mismatched payments require explicit handling rather than hiding residuals. */
