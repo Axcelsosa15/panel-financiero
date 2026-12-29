@@ -1,5 +1,5 @@
-import { readAssistedMetadata, remapAssistedMetadata } from "../../server/assistedMetadata.js";
-import { partialTxnIds, remapPartialLinks } from "../../server/partialPlanLinks.js";
+import { readAssistedMetadata, remapAssistedMetadata, mergeAssistedMetadata } from "../../server/assistedMetadata.js";
+import { partialTxnIds, remapPartialLinks, mergePartialLinks } from "../../server/partialPlanLinks.js";
 import { assertGoalContributionIdentities, mergeGoalContributions } from "../../server/goalProgress.js";
 import { mergeReservation } from "../../server/planReservations.js";
 import { DEBT_ANCHOR_FIELDS, hasBalanceAnchor, sanitizeBalanceAnchor, remapObservedDebtPayments } from "../debtBalanceAnchor.js";
@@ -78,6 +78,9 @@ function mergeValue(base, local, remote, ctx = null, collection = null) {
   // validation even when both devices agree or one matches the base.
   if(collection==="investmentGoals"&&[base,local,remote].every(value=>value===undefined||Array.isArray(value))
     &&[base,local,remote].some(value=>value?.some(row=>Object.hasOwn(row||{},"contributions"))))
+    return mergeIdList(base||[],local||[],remote||[],ctx,collection);
+  if(collection==="plans"&&[base,local,remote].every(value=>value===undefined||Array.isArray(value))
+    &&[base,local,remote].some(value=>value?.some(row=>row?.partialLinks!=null)))
     return mergeIdList(base||[],local||[],remote||[],ctx,collection);
   if(collection==="contributions") return mergeGoalContributions(base,local,remote);
   if (sameValue(local, remote)) return local;
@@ -191,17 +194,22 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
         continue;
       }
       const rowCtx = ctx && { choques: ctx.choques, lista: ctx.lista || ctx.ruta.join("."), fila: l };
+      const protectedLinks=collection==="plans"&&[b,l,r].some(row=>row?.partialLinks!=null);
+      const links=protectedLinks?mergePartialLinks(b?.partialLinks,l?.partialLinks,r?.partialLinks,sameValue):null;
+      const withoutLinks=row=>{if(!row||!protectedLinks)return row;const rest={...row};delete rest.partialLinks;return rest;};
       const reservation = collection === "plans" ? mergeReservation(b,l,r) : null;
       if (reservation) {
-        const strip = row => { const rest = { ...row }; delete rest.saved; delete rest.reservationState; return rest; };
+        const strip = row => { const rest = { ...withoutLinks(row) }; delete rest.saved; delete rest.reservationState; return rest; };
         const { conflict, ...fields } = reservation;
         if (conflict) {
           if (!rowCtx) throw new Error("Dos dispositivos cambiaron el importe apartado sin una base común. Revisa ambos importes antes de sincronizar.");
           anotarChoque(dentro(rowCtx,"saved"),conflict.queda,conflict.descartado);
         }
-        const row = { ...mergeValue(strip(b),strip(l),strip(r),rowCtx), ...fields };
+        const row = { ...mergeValue(strip(b),strip(l),strip(r),rowCtx), ...fields, ...(links?{partialLinks:links}:{}) };
         if (row.section === "ingreso" && row.saved > 0) throw new Error("Un dispositivo cambió el plan a ingreso y otro apartó dinero. Revisa el tipo y el importe antes de sincronizar.");
         out.push(row);
+      } else if(protectedLinks){
+        out.push({...mergeValue(withoutLinks(b),withoutLinks(l),withoutLinks(r),rowCtx),...(links?{partialLinks:links}:{})});
       } else if (collection==="investmentGoals"&&[b,l,r].some(row=>Object.hasOwn(row||{},"contributions"))) {
         const strip=row=>{if(!row)return row;const rest={...row};delete rest.contributions;return rest;};
         out.push({...mergeValue(strip(b),strip(l),strip(r),rowCtx),contributions:mergeGoalContributions(b?.contributions,l.contributions,r.contributions)});
@@ -383,8 +391,13 @@ function unirHogares(base, local, remote, choques) {
   // relationships; the generic numeric-ID merge cannot safely union them.
   const directoryPresent=[common,local,incoming].some(model=>model.settings?.bankDirectory!=null);
   const viewsPresent=[common,local,incoming].some(model=>model.settings?.ledgerViews!=null);
-  const strip=model=>{const settings={...model.settings};if(directoryPresent)delete settings.bankDirectory;if(viewsPresent)delete settings.ledgerViews;return {...model,settings};};
-  let mergedModel=directoryPresent||viewsPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  const assistedPresent=[common,local,incoming].some(model=>model.settings?.assistedPlanning!=null);
+  const strip=model=>{const settings={...model.settings};if(directoryPresent)delete settings.bankDirectory;if(viewsPresent)delete settings.ledgerViews;if(assistedPresent)delete settings.assistedPlanning;return {...model,settings};};
+  let mergedModel=directoryPresent||viewsPresent||assistedPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  if(assistedPresent){
+    const assistedPlanning=mergeAssistedMetadata(common.settings?.assistedPlanning,local.settings?.assistedPlanning,incoming.settings?.assistedPlanning,sameValue);
+    if(assistedPlanning)mergedModel={...mergedModel,settings:{...mergedModel.settings,assistedPlanning}};
+  }
   let viewNotices=[];
   if(viewsPresent){
     const {views,notices}=mergeSavedLedgerViews(common.settings?.ledgerViews,local.settings?.ledgerViews,incoming.settings?.ledgerViews,sameValue);

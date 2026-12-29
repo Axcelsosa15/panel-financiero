@@ -65,3 +65,15 @@ assert.equal(parsePlannerText("renta 900 el día 1",cross)[0].date,"2028-01-01")
 assert.equal(parsePlannerText("Cobro 600 cada viernes",cross)[0].date,"2027-12-31");
 assert.equal(plannerPeriod({year:2027,month:12},4).from,"2027-12-22","legacy ledger weeks unchanged");
 console.log("PASS planned transfers/templates: atomic retry, no expense/ledger mutation, exact two-leg linkage, invalidation, sync/import, liquid boundary, Friday–Thursday year crossing");
+
+// No device can drop or rewrite a template/transfer identity by omitting or
+// reusing its key; tombstones win, independent edits remain.
+{
+ const old=structuredClone(left);delete old.settings.assistedPlanning;
+ assert.deepEqual(mergeModels(left,old,left).settings.assistedPlanning,left.settings.assistedPlanning);
+ const transferId=Object.keys(left.settings.assistedPlanning.transfers)[0];
+ const tampered=structuredClone(left);tampered.settings.assistedPlanning.transfers[transferId].amount=50.02;
+ assert.throws(()=>mergeModels(left,tampered,tampered),/Identidad de evidencia/);
+ const retired=structuredClone(left);retired.settings.assistedPlanning.transfers[transferId].deleted=true;
+ assert.equal(mergeModels(left,old,retired).settings.assistedPlanning.transfers[transferId].deleted,true);
+}

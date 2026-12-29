@@ -1,3 +1,4 @@
+import { mergeEvidenceMap, mergeEvidenceRow } from "./immutableEvidence.js";
 /** Actual payment references only: never create/modify a ledger transaction.
  * Concurrent offline additions union by operation key; credit only unchanged,
  * unique evidence, and fail closed on ambiguity or unreviewed overpayment. */
@@ -138,4 +139,12 @@ export function remapPartialLinks(plan,moves,field="txnId"){
  if(!plan?.partialLinks)return plan;
  const entries=partialEntries(plan);if(!entries.some(([,e])=>moves.has(String(e?.[field]))))return plan;
  return {...plan,partialLinks:Object.fromEntries(entries.map(([id,e])=>[id,moves.has(String(e[field]))?{...e,[field]:moves.get(String(e[field]))}:e]))};
+}
+
+/** The same operation ID cannot be rewritten to a different payment. */
+export function mergePartialLinks(base,local,remote,sameValue){
+ const versions=[base,local,remote].map(value=>normalizePartialLinks(value));
+ if(versions.every(value=>value==null))return null;
+ const merged=mergeEvidenceMap(...versions,(b,l,r)=>mergeEvidenceRow(b,l,r,sameValue,{refs:["txnId","accountId"],flags:["revoked","invalidated"]}));
+ return normalizePartialLinks(merged);
 }

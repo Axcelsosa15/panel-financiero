@@ -71,3 +71,14 @@ const deleted=mergeModels(legacyBase,{...legacyBase,txns:[]},legacyLinked);
 assert.equal(deleted.txns.length,0,"identity-only metadata must not defeat offline deletion");
 assert.equal(compute(deleted,today).plans.pending[0].amount,null);
 console.log("PASS partial plan evidence: cents, exact remaining, explicit overage, no ledger writes, invalid/changed/deleted evidence, revocation, import, concurrent rekey/cross-plan reuse");
+
+// Older clients may omit metadata, but only explicit revocation removes it.
+{
+ const old=structuredClone(local);delete old.plans[0].partialLinks;
+ const kept=mergeModels(local,old,local);
+ assert.deepEqual(kept.plans[0].partialLinks,local.plans[0].partialLinks);
+ const tampered=structuredClone(local);tampered.plans[0].partialLinks["3".repeat(32)].cents=3002;
+ assert.throws(()=>mergeModels(local,tampered,tampered),/Identidad de evidencia/);
+ const tombstone=structuredClone(local);tombstone.plans[0].partialLinks["3".repeat(32)].revoked=true;
+ assert.equal(mergeModels(local,old,tombstone).plans[0].partialLinks["3".repeat(32)].revoked,true);
+}

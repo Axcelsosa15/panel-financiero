@@ -1,3 +1,4 @@
+import { mergeEvidenceMap, mergeEvidenceRow } from "./immutableEvidence.js";
 /** Additive household metadata. Ordinary plans stay income/expense only;
  * old clients ignore these transfers/templates rather than treating them as
  * expenses. Nothing here creates a booked transaction. */
@@ -133,4 +134,18 @@ export function remapAssistedMetadata(raw,key,moves){
   return next;
  };
  return {...metadata,transfers:Object.fromEntries(Object.entries(metadata.transfers).map(([id,r])=>[id,remap(r)])),templates:Object.fromEntries(Object.entries(metadata.templates).map(([id,r])=>[id,key==="accounts"?remap(r):r]))};
+}
+
+/** Metadata is independent of the old plan list; older devices may omit it.
+ * The only way to retire a record or link is its explicit tombstone. */
+export function mergeAssistedMetadata(base,local,remote,sameValue){
+ const [b,l,r]=[base,local,remote].map(value=>normalizeAssistedMetadata(value));
+ if(!b&&!l&&!r)return null;
+ const transfer=(b,l,r)=>{
+   const row=mergeEvidenceRow(b,l,r,sameValue,{refs:["accountId","toAccountId"],flags:["deleted"],nested:["links"]});
+   const links=mergeEvidenceMap(b?.links,l?.links,r?.links,(b,l,r)=>mergeEvidenceRow(b,l,r,sameValue,{refs:["outId","inId","accountId","toAccountId"],flags:["revoked","invalidated"]}));
+   return Object.keys(links).length?{...row,links}:row;
+ };
+ const templates=mergeEvidenceMap(b?.templates,l?.templates,r?.templates,(b,l,r)=>mergeEvidenceRow(b,l,r,sameValue,{refs:["accountId","toAccountId"],flags:["deleted"]}));
+ return normalizeAssistedMetadata({version:1,transfers:mergeEvidenceMap(b?.transfers,l?.transfers,r?.transfers,transfer),templates});
 }

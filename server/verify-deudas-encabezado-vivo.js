@@ -78,7 +78,10 @@ try {
 
   assert.doesNotMatch(html, /role="status"/, "sin un cambio hecho aquí no hay ningún aviso de estado");
   html = renderToString(createElement(DeudasEncabezado, { state }));
-  assert.doesNotMatch(html, /<button/, "sin save no hay botones: solo lectura");
+  const buttons=[...html.matchAll(/<button[^>]*>/g)].map(match=>match[0]);
+  assert.equal(buttons.length,1,"solo el control de detalle de lectura");
+  assert.match(buttons[0],/class="pf-card-detail-toggle"[^>]*aria-expanded="false"/);
+  assert.doesNotMatch(html, /<button[^>]*aria-pressed=/,"sin save no hay controles de estrategia o extra");
   assert.doesNotMatch(html, /s-deudas-impacto/, "sin save no hay línea de impacto");
   ok("sin save, el encabezado sigue siendo solo lectura");
 
