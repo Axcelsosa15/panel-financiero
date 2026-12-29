@@ -9,6 +9,8 @@ import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
 import { leerTopes, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
+import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
+import { assertSuggestedBalance } from "./deudasStats.js";
 
 export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId }) {
   const optionalNumber = value => parseOptionalNumber(value, fail);
@@ -44,6 +46,12 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
             decision: null,
             overdueOverride: null,
             overdueMonths: null,
+            balanceConfirmedAt: null,
+            balanceConfirmedTxnId: null,
+            balanceConfirmedPayId: null,
+            balanceConfirmedTxnKeys: null,
+            balanceConfirmedPayKeys: null,
+            balanceAnchorEvidence: null,
             sourceRow,
             sortOrder,
           });
@@ -54,6 +62,15 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
         return Promise.resolve(mutate((model) => {
           const debt = model.debts.find((row) => row.id === Number(id));
           if (!debt) fail("No encontré esa deuda");
+          let interestStart = null;
+          if (body.applySuggestedBalance === true) {
+            if (Object.keys(body).some(key => !["currentBalance", "applySuggestedBalance"].includes(key))) fail("Confirma solo el saldo sugerido");
+            interestStart = assertSuggestedBalance(model, debt.id, optionalAmount(body.currentBalance), new Date(), fail).interestStart;
+          }
+          if (body.confirmCurrentBalance === true) {
+            if (Object.keys(body).some(key => !["currentBalance", "confirmCurrentBalance"].includes(key))
+              || optionalAmount(body.currentBalance) == null || optionalAmount(body.currentBalance) !== debt.currentBalance) fail("El saldo guardado cambió. Revisa el estado de cuenta.");
+          }
           if ("name" in body) {
             const name = String(body.name || "").trim();
             if (!name) fail("El nombre no puede quedar vacío");
@@ -63,7 +80,10 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           }
           if ("debtType" in body) debt.debtType = optionalText(body.debtType);
           if ("originalBalance" in body) debt.originalBalance = optionalAmount(body.originalBalance);
-          if ("currentBalance" in body) debt.currentBalance = optionalAmount(body.currentBalance);
+          if ("currentBalance" in body) {
+            debt.currentBalance = optionalAmount(body.currentBalance);
+            stampBalanceAnchor(debt, model, undefined, interestStart ?? undefined);
+          }
           if ("apr" in body) debt.apr = assertApr(optionalNumber(body.apr), fail);
           if ("minPayment" in body) debt.minPayment = optionalAmount(body.minPayment);
           debt.plan = validatePlan("plan" in body ? body.plan : debt.plan, debt.minPayment, fail);
@@ -243,6 +263,9 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           }
           if (model.settings.bankDirectory != null) model.settings.bankDirectory = unlinkBankDirectoryAccount(model.settings.bankDirectory, accountId);
           unlinkDebtsFromAccount(model.debts, accountId);
+          for (const rows of [model.recurring || [], model.recurringDrafts || []]) {
+            for (const row of rows) if (row.accountId === accountId) row.accountId = null;
+          }
           model.accounts = model.accounts.filter((account) => account.id !== accountId);
         }));
       },

@@ -8,12 +8,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { compute } from "./finance.js";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { openDb, loadModel, replaceModel } from "./db.js";
 import { normalizeImportModel } from "./importModel.js";
 import {
   addRecurring,
+  captureRecurring,
   confirmDraft,
   occurrencesInMonth,
+  pendingDraftsForMonth,
   proposeDrafts,
   skipDraft,
   removeRecurring,
@@ -105,7 +109,17 @@ function fixture() {
     id: 999001, monthId: recorded.jan.id, week: 4, section: "fijo", name: "Renta",
     amount: 900, date: `${recorded.jan.year}-${String(recorded.jan.month).padStart(2, "0")}-28`,
   }];
-  assert.equal(proposeDrafts(recorded.model, recorded.jan.id), 0, "si el movimiento ya está anotado, no se propone otra vez");
+  // Two independent same-name/same-amount obligations can share their date.
+  // Similarity cannot prove an occurrence is paid; the draft stays read-only
+  // with a warning until the user decides. An exact linked occurrence still
+  // never duplicates itself (confirmed draft and stable txn identity cases).
+  recorded.model.recurring=addRecurring(recorded.model.recurring,{kind:"recurring",cadence:"monthly",name:"Renta",category:"Renta",section:"fijo",amount:900,startDate:recorded.model.txns.at(-1).date});
+  const recordedCount=recorded.model.txns.length;
+  assert.equal(proposeDrafts(recorded.model, recorded.jan.id),2,"no inferir dos obligaciones pagadas a partir de una coincidencia");
+  const proposed=pendingDraftsForMonth(recorded.model,recorded.jan.id);assert.equal(proposed.length,2);assert.ok(proposed.every(d=>d.possibleRecorded));
+  assert.equal(recorded.model.txns.length,recordedCount,"advertir no duplica movimientos");
+  const paid=confirmDraft(recorded.model,proposed[0].id);recorded.model.recurringDrafts=recorded.model.recurringDrafts.filter(d=>d.id!==proposed[0].id);
+  assert.ok(paid.creationId);assert.equal(proposeDrafts(recorded.model,recorded.jan.id),0,"identidad estable registrada no se propone otra vez");
   console.log("ok  al abrir el mes salen borradores y ningún total cambia");
 
   const draft = model.recurringDrafts.find((row) => row.monthId === jan.id && row.status === "pending");
@@ -195,6 +209,93 @@ function fixture() {
   assert.equal(model.recurring[0].category,"Después QA");
   assert.equal(confirmDraft(model,model.recurringDrafts[0].id).name,"Después QA");
   console.log("ok  renombrar conserva la relación al confirmar");
+}
+
+// A debt rename and confirmation on two devices must retain the linked
+// payment. A separately edited amount/name is never overwritten by guessing.
+{
+  const now=new Date(2026,11,16,12),original=seedToModel(initialData(now));
+  original.txns=[];original.manualPayments=[];
+  original.debts=[{id:1,name:"Old QA card",currentBalance:1000,minPayment:20,apr:0,dueDay:15,sortOrder:1},{id:2,name:"Other QA card",currentBalance:200,minPayment:10,apr:0,dueDay:20,sortOrder:2}];
+  original.recurring=addRecurring([],{kind:"recurring",cadence:"monthly",name:"Old QA card",category:"Old QA card",section:"deuda",amount:42.01,startDate:"2026-12-08"});
+  original.recurringDrafts=[];
+  const month=original.months.find(x=>x.kind==="plan"&&x.year===2026&&x.month===12);
+  assert.ok(month);assert.equal(proposeDrafts(original,month.id),1);
+  for(const variant of ["normal","amount","independent-name"]){
+    const base=structuredClone(original),rename=structuredClone(base),confirm=structuredClone(base);
+    rename.debts[0].name="New QA card";renameUses(rename,"Old QA card","New QA card","deuda");
+    const captured=confirmDraft(confirm,confirm.recurringDrafts[0].id);
+    if(variant==="amount")captured.amount=45.67;
+    if(variant==="independent-name")captured.name="Other QA card";
+    const expectedName=variant==="independent-name"?"Other QA card":"New QA card",expectedAmount=variant==="amount"?45.67:42.01;
+    for(const [local,remote] of [[rename,confirm],[confirm,rename]]){
+      const before=structuredClone({base,local,remote}),merged=mergeModels(base,local,remote);
+      assert.deepEqual({base,local,remote},before,"merge is read only on source models");
+      assert.equal(merged.txns.length,1);assert.equal(merged.txns[0].name,expectedName);assert.equal(merged.txns[0].amount,expectedAmount);
+      assert.equal(merged.txns[0].creationId,captured.creationId);assert.equal(merged.recurringDrafts[0].txnId,merged.txns[0].id);
+      assert.equal(compute(merged,now).debts.totalPaid,expectedAmount);
+      assert.equal(compute(normalizeImportModel(merged),now).debts.totalPaid,expectedAmount);
+    }
+  }
+  console.log("ok  renombrado concurrente y confirmación conservan identidad, total y ediciones independientes");
+}
+
+// The quick-capture API records the transaction, the newly created account and
+// the rule together. An invalid cadence must leave no partial transaction.
+{
+  const {model,jan}=fixture();
+  const date=`${jan.year}-${String(jan.month).padStart(2,"0")}-08`;
+  const txn={id:123,monthId:jan.id,date,amount:10.01,section:"variable",name:"QA atómico",accountId:17};
+  const saved=captureRecurring([],[],"monthly",txn);
+  assert.equal(saved.recurring[0].accountId,17);
+  assert.equal(saved.recurringDrafts[0].txnId,123);
+  assert.equal(saved.recurringDrafts[0].status,"confirmed");
+  assert.equal(proposeDrafts({...model,...saved},jan.id),0,"no repropone la primera ocurrencia vinculada");
+  assert.throws(()=>captureRecurring([],[],"invalid",txn),/frecuencia/);
+  const cache=new Map();globalThis.localStorage={getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)};
+  const {clientApi}=await import("../src/clientStore.js");
+  await clientApi.applySyncedModel(model);
+  const body={monthId:jan.id,section:"variable",date,amount:10.01,name:"QA atómico",newAccount:{name:"Banco nuevo QA",kind:"banco",openingBalance:100}};
+  const before=clientApi.exportModel();
+  await assert.rejects(async()=>clientApi.createTxn({...body,repeatMode:"invalid"}),/frecuencia/);
+  assert.deepEqual(clientApi.exportModel(),before);
+  await clientApi.createTxn({...body,repeatMode:"monthly"});
+  const captured=clientApi.exportModel(),rule=captured.recurring.at(-1),record=captured.txns.at(-1),draft=captured.recurringDrafts.at(-1);
+  assert.equal(rule.accountId,record.accountId);assert.ok(record.accountId);
+  assert.equal(draft.txnId,record.id);assert.equal(draft.accountId,record.accountId);
+  assert.equal(normalizeImportModel(captured).recurring.at(-1).accountId,record.accountId);
+  await clientApi.deleteTxn(record.id);
+  const deleted=clientApi.exportModel(),resolved=deleted.recurringDrafts.at(-1);
+  assert.equal(resolved.txnId,null);assert.equal(resolved.status,"skipped");
+  assert.equal(proposeDrafts(deleted,jan.id),0);
+  await clientApi.deleteAccount(record.accountId);
+  const unlinked=clientApi.exportModel();assert.equal(unlinked.recurring.at(-1).accountId,null);assert.equal(unlinked.recurringDrafts.at(-1).accountId,null);assert.doesNotThrow(()=>normalizeImportModel(unlinked));
+  console.log("ok  captura client atómica, cuenta inline y primer borrador vinculado");
+}
+{
+  const {model,jan}=fixture(),date=`${jan.year}-${String(jan.month).padStart(2,"0")}-08`;
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"recurring-http-"));
+  const file=path.join(dir,"qa.db"),qadb=openDb(file);replaceModel(qadb,model);qadb.close();
+  // Reserve an ephemeral loopback port, no real data or shared server.
+  const {createServer}=await import("node:net");const sock=createServer();await new Promise(r=>sock.listen(0,"127.0.0.1",r));const address=sock.address();if(!address||typeof address==="string")throw Error("port unavailable");const port=address.port;await new Promise(r=>sock.close(r));
+  const processServer=spawn(process.execPath,[fileURLToPath(new URL("./index.js",import.meta.url))],{env:{...process.env,DB_PATH:file,PANEL_BACKUPS_DIR:path.join(dir,"backup"),PORT:String(port),PANEL_HOST:"127.0.0.1"},stdio:"ignore"});
+  const request=async(method,route,body)=>{const r=await fetch(`http://127.0.0.1:${port}${route}`,{method,headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json()};};
+  try{
+    let ready=false;for(let i=0;i<50;i++){try{if((await request("GET","/api/export.json")).status===200){ready=true;break;}}catch{/* servidor iniciando */}await new Promise(r=>setTimeout(r,100));}assert.equal(ready,true);
+    const before=(await request("GET","/api/export.json")).data;
+    const body={monthId:jan.id,section:"variable",date,amount:10.01,name:"QA atómico",newAccount:{name:"Banco nuevo QA",kind:"banco",openingBalance:100}};
+    assert.equal((await request("POST","/api/txns",{...body,repeatMode:"invalid"})).status,400);
+    assert.deepEqual((await request("GET","/api/export.json")).data,before);
+    assert.equal((await request("POST","/api/txns",{...body,repeatMode:"monthly"})).status,200);
+    const after=(await request("GET","/api/export.json")).data,record=after.txns.find(r=>r.name==="QA atómico"),rule=after.recurring.at(-1),draft=after.recurringDrafts.at(-1);
+    assert.ok(record.accountId);assert.equal(record.accountId,rule.accountId);assert.equal(draft.txnId,record.id);assert.equal(draft.accountId,record.accountId);
+    assert.equal(normalizeImportModel(after).recurring.at(-1).accountId,record.accountId);
+    assert.equal((await request("DELETE",`/api/txns/${record.id}`)).status,200);
+    const deleted=(await request("GET","/api/export.json")).data;assert.equal(deleted.recurringDrafts.at(-1).txnId,null);assert.equal(deleted.recurringDrafts.at(-1).status,"skipped");
+    assert.equal((await request("DELETE",`/api/accounts/${record.accountId}`)).status,200);
+    const unlinked=(await request("GET","/api/export.json")).data;assert.equal(unlinked.recurring.at(-1).accountId,null);assert.equal(unlinked.recurringDrafts.at(-1).accountId,null);assert.doesNotThrow(()=>normalizeImportModel(unlinked));
+    console.log("ok  captura HTTP SQLite atómica, cuenta inline y primer borrador vinculado");
+  }finally{if(processServer.exitCode===null){processServer.kill();await new Promise(r=>processServer.once("exit",r));}fs.rmSync(dir,{recursive:true,force:true});}
 }
 
 replaceModel(db, seed);

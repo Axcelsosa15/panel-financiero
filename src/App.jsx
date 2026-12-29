@@ -36,7 +36,7 @@ import TopShell from "./TopShell";
 import { DayNotice } from "./DayClock.jsx";
 import { useDayRollover } from "./useDayRollover.js";
 import { automaticPlanMonthTarget } from "./planMonths.js";
-import { activeModal } from "./master/modalKeyboard.js";
+import { activeModal, isComposingKey } from "./master/modalKeyboard.js";
 import { useMobileDrawer } from "./useMobileDrawer";
 import { useShellOffset } from "./useShellOffset";
 // Las páginas del modo completo se cargan al visitarlas (React.lazy): el
@@ -603,7 +603,7 @@ export default function App() {
   useEffect(() => {
     if (!editMode) return undefined;
     const onKey = (event) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !activeModal()) setEditMode(false);
+      if (event.key === "Escape" && !event.defaultPrevented && !isComposingKey(event) && !activeModal()) setEditMode(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -713,7 +713,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (event) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || isComposingKey(event)) return;
       // En el modo simple solo vale deshacer: la paleta, «n» y «/» son del
       // panel completo y aquí abrirían cosas que no se ven.
       if (simpleMode) {

@@ -252,7 +252,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       method: item.method,
       accountId: item.accountId,
     });
-    if (item.source === "recurring" && item.cadence) setRepeatMode(item.cadence);
+    // Reutilizar una sugerencia rellena el movimiento, no crea otra regla.
+    setRepeatMode("");
   };
   // La emoción solo se pregunta en gastos ya hechos: un toque y opcional.
   const askMood = !planned && direction === "variable";
@@ -338,23 +339,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         const built = quickTxnBody(fresh, input);
         if (built.error) throw new Error(built.error);
         body = built.body;
-        let saved = await api.createTxn(body);
-        if (repeatMode) {
-          saved = await api.createRecurring({
-            kind: repeatMode === "template" ? "template" : "recurring",
-            cadence: repeatMode === "template" ? null : repeatMode,
-            name: body.name || notes.trim() || (body.section === "ingreso" ? "Ingreso" : "Gasto"),
-            amount: body.amount,
-            section: body.section,
-            category: body.name,
-            notes: body.notes,
-            method: body.method,
-            accountId: body.accountId,
-            startDate: body.date,
-            dayOfMonth: Number(String(body.date).slice(-2)),
-          });
-        }
-        return saved;
+        // Movimiento y regla forman una única escritura; no repetir un cargo
+        // si falla la validación de su plantilla o recurrente.
+        return api.createTxn(repeatMode ? { ...body, repeatMode } : body);
       });
       }
       const kind = category?.group || direction;
@@ -447,33 +434,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
           <button type="button" className="s-link-btn" onClick={() => { limpiar(); inputRef.current?.focus({ preventScroll: true }); }}>Empezar de cero</button>
         </p>
       ) : null}
-      {(repetir.length || plantillas.length) ? (
-        <div className="s-field s-quick-plantillas">
-          <span id="s-quick-plantillas">Repetir <span className="s-muted">· Plantillas y lo último frecuente</span></span>
-          <div className="s-chips" role="group" aria-labelledby="s-quick-plantillas">
-            {repetir.map((item) => (
-              <button
-                type="button"
-                key={`r:${item.source}:${item.id}:${item.amount}:${item.notes || ""}`}
-                className="s-chip"
-                onClick={() => usarRepetir(item)}
-              >
-                {item.notes ? `${item.name} · ${item.notes.length > 20 ? `${item.notes.slice(0, 19)}…` : item.notes}` : item.name} · {money(item.amount, { cents: !Number.isInteger(item.amount) })}
-              </button>
-            ))}
-            {plantillas.filter((plantilla) => !repetir.some((item) => item.category === plantilla.category.name && item.amount === plantilla.amount && (item.notes || "") === (plantilla.notes || ""))).map((plantilla) => (
-              <button
-                type="button"
-                key={`${plantilla.category.group}:${plantilla.category.name}:${plantilla.amount}:${plantilla.notes}`}
-                className="s-chip"
-                onClick={() => usarPlantilla(plantilla)}
-              >
-                {plantilla.notes ? `${plantilla.category.name} · ${plantilla.notes.length > 20 ? `${plantilla.notes.slice(0, 19)}…` : plantilla.notes}` : plantilla.category.name} · {money(plantilla.amount, { cents: !Number.isInteger(plantilla.amount) })}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
       <label className="s-amount" htmlFor="s-quick-amount">
         <span className="s-amount-label">
           Monto <span className="s-tag">Obligatorio</span>
@@ -493,7 +453,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
             onChange={(event) => {
               setProblem(null);
               setMessage("");
-              setAmount(event.target.value.replace(/[^0-9.,]/g, ""));
+              // Keep the raw draft; leerMonto rejects ambiguous/invalid input.
+              setAmount(event.target.value);
             }}
           />
         </span>
@@ -573,6 +534,34 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
                 onClick={() => setMood(mood === id ? null : id)}
               >
                 {TXN_MOOD_LABEL[id]}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {(repetir.length || plantillas.length) ? (
+        <div className="s-field s-quick-plantillas">
+          <span id="s-quick-plantillas">Repetir <span className="s-muted">· Plantillas y lo último frecuente</span></span>
+          <div className="s-chips" role="group" aria-labelledby="s-quick-plantillas">
+            {repetir.map((item) => (
+              <button
+                type="button"
+                key={`r:${item.source}:${item.id}:${item.amount}:${item.notes || ""}`}
+                className="s-chip"
+                onClick={() => { usarRepetir(item); inputRef.current?.focus({ preventScroll: true }); }}
+              >
+                {item.notes ? `${item.name} · ${item.notes.length > 20 ? `${item.notes.slice(0, 19)}…` : item.notes}` : item.name} · {money(item.amount, { cents: !Number.isInteger(item.amount) })}
+              </button>
+            ))}
+            {plantillas.filter((plantilla) => !repetir.some((item) => item.category === plantilla.category.name && item.amount === plantilla.amount && (item.notes || "") === (plantilla.notes || ""))).map((plantilla) => (
+              <button
+                type="button"
+                key={`${plantilla.category.group}:${plantilla.category.name}:${plantilla.amount}:${plantilla.notes}`}
+                className="s-chip"
+                onClick={() => { usarPlantilla(plantilla); inputRef.current?.focus({ preventScroll: true }); }}
+              >
+                {plantilla.notes ? `${plantilla.category.name} · ${plantilla.notes.length > 20 ? `${plantilla.notes.slice(0, 19)}…` : plantilla.notes}` : plantilla.category.name} · {money(plantilla.amount, { cents: !Number.isInteger(plantilla.amount) })}
               </button>
             ))}
           </div>

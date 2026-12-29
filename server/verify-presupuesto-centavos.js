@@ -60,3 +60,24 @@ assert.deepEqual([t.plan, t.spent, t.difference, t.used], [0.3, 0.3, 0, 1]);
 assert.equal(weeklyLinesOf([{ week: 1, monthlyAmount: 0.1 }, { week: 1, monthlyAmount: 0.2 }])[0].plan, 0.3);
 
 console.log(`PASS presupuesto en centavos: ${casos} casos de mes y semana, sin «Te pasaste» fantasma`);
+
+const { budgetTiming, budgetTimingNote } = await import("../src/budgetTiming.js");
+{
+  const m = structuredClone(base);
+  m.budgetLines = [
+    {id: 91, group: "variable", name: "Comida QA", monthlyAmount:100, week:4, sortOrder:1},
+    {id: 92, group: "variable", name: "Gas QA", monthlyAmount:20, week:3, sortOrder:2}
+  ];
+  m.txns = [
+    [111,4,"Comida QA",10.01,"2026-12-24"],
+    [112,4,"Comida QA",20.02,"2026-12-28"],
+    [113,4,"Comida QA",0.01,"2026-12-32"],
+    [114,3,"Gas QA",2,"2026-12-18"]
+  ].map(([id,week,name,amount,date])=>({id,monthId:month.id,week,name,amount,date,section:"variable",sortOrder:id}));
+  const s=compute(m,new Date(2026,11,24));
+  assert.deepEqual(budgetTiming(s),{consistent:true,dated:12.01,future:20.02,undated:.01});
+  assert.deepEqual(budgetTiming(s,4),{consistent:true,dated:10.01,future:20.02,undated:.01});
+  assert.equal(budgetTiming(s,3),null);
+  assert.equal(budgetTiming({...s,budgetSpent:s.budgetSpent+.01}).consistent,false);
+  assert.match(budgetTimingNote({consistent:false}),/por confirmar/);
+}

@@ -5,8 +5,9 @@ import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import { api } from "../api";
 import { money, cuenta, fecha, mesLegible } from "../format";
-import { accountActivity, accountTotals, balanceHoy, accountAmount, parseAmount, transferProblem, transferMonthForDate, transfersTotal } from "../cuentasStats";
+import { accountActivity, accountTotals, balanceHoy, accountAmount, parseAmount, transferProblem, transferMonthForDate, transfersTotal, selectedTransferAccount } from "../cuentasStats";
 import { accountWidgets } from "../accountWidgets.js";
+import { transferEvidenceLookups } from "../transferEvidence.js";
 import { CashWidget, DistributionWidget, ActivityWidget, QualityWidget } from "./AccountWidgets.jsx";
 import AccountActivityDetails from "./AccountActivityDetails.jsx";
 import AccountWidgetControls from "./AccountWidgetControls.jsx";
@@ -32,7 +33,7 @@ const KINDS = [
 export default function Cuentas({ state, save }) {
   const {powerhouse}=useMaster();
   const widgetPrefs=useAccountWidgetPrefs(powerhouse?"patrimonial":"actual");
-  const accounts = state.accounts?.rows || [];
+  const accounts = useMemo(() => state.accounts?.rows || [], [state.accounts?.rows]);
   const transfers = state.transfers || [];
   const months = [...state.months.plan, ...state.months.history];
   const defaultMonthId = state.activeMonth?.id || months[0]?.id || "";
@@ -66,6 +67,16 @@ export default function Cuentas({ state, save }) {
   const widgets = useMemo(()=>accountWidgets(state),[state]);
   const incompleteOpening = accounts.some(account=>account.kind!=="tarjeta" && (account.openingBalance == null || account.openingBalance===""));
   const saldoCalidad = useMemo(()=>calidadSaldos(state),[state]);
+  const accountIdentity=useMemo(()=>{
+    const lookup=transferEvidenceLookups(accounts,[]),raw=new Map(),anchors=new Map();
+    for(const account of accounts){
+      raw.set(account.id,(raw.get(account.id)||0)+1);
+      const id=String(account.id);anchors.set(id,(anchors.get(id)||0)+1);
+    }
+    return {ambiguous:account=>lookup.accountFor({accountId:account.id})!==account,
+      traceable:account=>account.id!=null&&raw.get(account.id)===1,
+      anchor:account=>account.id!=null&&anchors.get(String(account.id))===1};
+  },[accounts]);
   const sinTarjetasProvisional = accounts.some(a=>a.kind!=="tarjeta" && saldoCalidad.get(a.id)?.length);
   const tarjetasProvisional = accounts.some(a=>a.kind==="tarjeta" && saldoCalidad.get(a.id)?.length);
   const incompleteDistribution = sinTarjetasProvisional || widgets.distribution.some(row=>row.provisional);
@@ -80,7 +91,7 @@ export default function Cuentas({ state, save }) {
   const showIssue = accounts.length < 2 || fromId || toId || amount;
   const fieldIssue = field => Boolean(showIssue && problem?.field===field);
   const fieldDescription = field => fieldIssue(field) ? transferIssueId : undefined;
-  const selectedTransferAccounts = [["Origen",fromId],["Destino",toId]].map(([label,id])=>({label,account:accounts.find(a=>String(a.id)===id)})).filter(row=>row.account);
+  const selectedTransferAccounts = [["Origen",fromId],["Destino",toId]].map(([label,id])=>({label,account:selectedTransferAccount(accounts,id)})).filter(row=>row.account);
   const accountDescription = field => [fieldDescription(field),selectedTransferAccounts.length?transferBalanceId:null].filter(Boolean).join(" ")||undefined;
 
   const openingParsed = accountAmount(opening);
@@ -99,7 +110,8 @@ export default function Cuentas({ state, save }) {
   }, [state.plans?.rows]);
   const planHref = plan => (plan.dueDate || plan.paid || plan.section === "ingreso" ? "#/metas#plan-" : "#/metas/ideas#plan-") + plan.id;
   const monthLabel = Object.fromEntries(months.map((month) => [month.id, month.label]));
-  const transferRows = useMemo(()=>[...transfers].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))),[transfers]);
+  const transferRows = transfers;
+  const hasConfirmedTransfer=transferRows.some(t=>t.complete);
   const change = totals.liquid - totals.liquidOpening;
 
   return (
@@ -276,38 +288,39 @@ export default function Cuentas({ state, save }) {
               </tr>
             </thead>
             <tbody>
-              {accounts.map((account) => {
-                const linkedPlans = plansByAccount.get(String(account.id)) || [];
+              {accounts.map((account,index) => {
+                const identity=accountIdentity.ambiguous(account);
+                const linkedPlans = identity?[]:plansByAccount.get(String(account.id)) || [];
                 const linkedId = `cuenta-plan-vinculado-${account.id}`;
-                const linkedTopes = topesLinkedToAccount(leerTopes(state.settings?.topes), account.id);
+                const linkedTopes = identity?[]:topesLinkedToAccount(leerTopes(state.settings?.topes), account.id);
                 const linkedTopesId = `cuenta-topes-vinculados-${account.id}`;
                 const use = activity(account.id);
                 const razonesSaldo = saldoCalidad.get(account.id) || [];
                 return (
-                <tr key={account.id} id={`cuenta-${account.id}`}>
+                <tr key={identity?`ambiguous-${index}`:account.id} id={accountIdentity.anchor(account)?`cuenta-${account.id}`:undefined} data-account-identity-uncertain={identity?"":undefined}>
                   <td className="name" data-label="Cuenta">
-                    <Edit label={`Nombre de ${account.name}`} value={account.name} validate={value => !value.trim() ? "Ponle nombre a la cuenta." : accountNameTaken(accounts,value,account) ? "Ya tienes una cuenta con ese nombre." : ""} onSave={(value) => save(() => api.patchAccount(account.id, { name: value }))} />
+                    {identity ? <span>{account.name||"Cuenta sin nombre"}</span> : <Edit label={`Nombre de ${account.name}`} value={account.name} validate={value => !value.trim() ? "Ponle nombre a la cuenta." : accountNameTaken(accounts,value,account) ? "Ya tienes una cuenta con ese nombre." : ""} onSave={(value) => save(() => api.patchAccount(account.id, { name: value }))} />}
                   </td>
                   <td data-label="Tipo">
-                    <select
+                    {identity?<span>{KINDS.find(([value])=>value===account.kind)?.[1]||String(account.kind||"—")}</span>:<select
                       className="edit"
                       aria-label={`Tipo de ${account.name}`}
                       value={account.kind}
                       onChange={({ target: { value } }) => save(() => api.patchAccount(account.id, { kind: value }))}
                     >
                       {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                    </select>
+                    </select>}
                   </td>
                   <td data-label="Inicial">
-                    <Edit
+                    {identity?<span>{account.openingBalance==null||account.openingBalance===""?"—":money(account.openingBalance)}</span>:<Edit
                       kind="number"
                       label={`Saldo inicial de ${account.name}`}
                       value={account.openingBalance}
                       onSave={(value) => save(() => api.patchAccount(account.id, { openingBalance: value }))}
-                    />
+                    />}
                   </td>
                   <td className="num calc" data-label={account.kind === "tarjeta" ? "Debes" : "Actual"}>
-                    <CifraTraza traza={() => trazaCuenta(state, account.id)} nombre={`el saldo de ${account.name}`}>{money(balanceHoy(account))}</CifraTraza>
+                    {accountIdentity.traceable(account)?<CifraTraza traza={() => trazaCuenta(state, account.id)} nombre={`el saldo de ${account.name}`}>{money(balanceHoy(account))}</CifraTraza>:money(balanceHoy(account))}
                     {balanceHoy(account) !== account.balance ? <span className="cta-note">Previsto {money(account.balance)}</span> : null}
                     {account.kind === "tarjeta" ? <span className="cta-note">Lo que debes</span> : null}
                     {razonesSaldo.length ? <span className="cta-note cta-warn" data-saldo-provisional="" role="note">Saldo registrado provisional · {razonesSaldo.join(" · ")}</span> : null}
@@ -323,7 +336,7 @@ export default function Cuentas({ state, save }) {
                     );
                   })()}
                   <td className="muted" data-label="Uso">
-                    {use.txns || use.transfers
+                    {identity ? "Identidad por confirmar; edición bloqueada" : use.txns || use.transfers
                       ? `${cuenta(use.txns, "movimiento", "movimientos")}${use.transfers ? ` · ${cuenta(use.transfers, "transferencia", "transferencias")}` : ""}${use.lastDate ? ` · último ${fecha(use.lastDate)}` : ""}`
                       : linkedPlans.length || linkedTopes.length ? "Sin movimientos registrados" : "Sin movimientos"}
                     {linkedPlans.length ? <div id={linkedId} className="cta-note cta-warn">
@@ -340,10 +353,10 @@ export default function Cuentas({ state, save }) {
                       className="danger"
                       type="button"
                       aria-label={`Quitar ${account.name}`}
-                      disabled={linkedPlans.length>0||linkedTopes.length>0}
+                      disabled={identity||linkedPlans.length>0||linkedTopes.length>0}
                       aria-describedby={[linkedPlans.length?linkedId:null,linkedTopes.length?linkedTopesId:null].filter(Boolean).join(" ")||undefined}
                       onClick={() => {
-                        if (linkedPlans.length||linkedTopes.length) return;
+                        if (identity||linkedPlans.length||linkedTopes.length) return;
                         if (use.txns || use.transfers) {
                           window.alert(`No puedo quitar ${account.name}: tiene ${cuenta(use.txns + use.transfers, "movimiento", "movimientos")}. Primero cámbialos a otra cuenta en Detalle.`);
                           return;
@@ -452,35 +465,38 @@ export default function Cuentas({ state, save }) {
             </thead>
             <tbody>
               {transferRows.map((transfer) => (
-                <tr key={transfer.groupId}>
+                <tr key={transfer.key}>
                   <td data-label="Fecha">{fecha(transfer.date)}</td>
                   <td className="muted" data-label="Mes">{monthLabel[transfer.monthId] || "—"}</td>
                   <td data-label="Desde">{transfer.fromName}</td>
                   <td data-label="Hacia">{transfer.toName}</td>
-                  <td className="num" data-label="Monto">{money(transfer.amount)}</td>
+                  <td className="num" data-label="Monto">{transfer.complete?money(transfer.amount):"Monto por confirmar"}</td>
                   <td className="muted" data-label="Notas">{transfer.notes || ""}</td>
                   <td data-label="">
-                    <button
+                    {transfer.deletable?<button
                       className="danger"
                       type="button"
                       onClick={() => {
-                        if (window.confirm(`¿Quitar la transferencia de ${money(transfer.amount)} de ${transfer.fromName} a ${transfer.toName}? Se borran los dos lados y los saldos vuelven a como estaban.`)) {
+                        if (window.confirm(transfer.complete?`¿Quitar la transferencia de ${money(transfer.amount)} de ${transfer.fromName} a ${transfer.toName}? Se borran los dos lados y los saldos vuelven a como estaban.`:"¿Quitar los dos movimientos de esta transferencia? Sus importes, fechas o cuentas necesitan revisión; ambos registros se borrarán.")) {
                           save(() => api.deleteTransfer(transfer.groupId));
                         }
                       }}
                     >
                       Quitar
-                    </button>
+                    </button>:<>
+                      <span>Identidad por confirmar</span><br />
+                      <a className="button ghost" href="#/mapa-bancario">Revisar en mapa bancario</a>
+                    </>}
                   </td>
                 </tr>
               ))}
               {transferRows.length > 1 ? (
                 <tr className="table-total">
-                  <td data-label="Total">Total</td>
+                  <td data-label="Total">{!hasConfirmedTransfer?"Sin importes confirmados":transferRows.some(t=>!t.complete)?"Subtotal confirmado":"Total"}</td>
                   <td data-label="">{cuenta(transferRows.length, "transferencia", "transferencias")}</td>
                   <td data-label=""></td>
                   <td data-label=""></td>
-                  <td className="num" data-label="Monto">{money(transfersTotal(transferRows))}</td>
+                  <td className="num" data-label="Monto">{hasConfirmedTransfer?money(transfersTotal(transferRows)):"—"}</td>
                   <td data-label=""></td>
                   <td data-label=""></td>
                 </tr>

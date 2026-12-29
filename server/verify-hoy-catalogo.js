@@ -89,6 +89,20 @@ check("Avance de la deuda: la fecha solo va sin aviso si no falta ningún dato",
   assert.equal(sinSaldo.lines[1], "Sin saldo, no entran: Multa");
 });
 
+check("vistas de movimientos: sin guardar lo dice, con vistas las nombra", () => {
+  const vacia = vistaCatalogo("vistas-movimientos", { today: TODAY, settings: {} });
+  formaValida(vacia, "vistas-movimientos");
+  assert.equal(vacia.value, null);
+  const conVista = vistaCatalogo("vistas-movimientos", {
+    today: TODAY,
+    settings: { ledgerViews: [{ id: 1, name: "Suscripciones", filter: { query: "", sectionId: "all", fromMonthId: null, toMonthId: null, accountId: "all", method: "all", minAmount: null, maxAmount: null, paid: "all", avisos: "all" } }] },
+  });
+  formaValida(conVista, "vistas-movimientos");
+  assert.equal(conVista.value, "1 vista");
+  assert.ok(conVista.lines.includes("Suscripciones"));
+  assert.equal(conVista.href, "/plan/movimientos#vista-1");
+});
+
 check("sin datos: cada tarjeta lo dice y no inventa un $0", () => {
   for (const id of ids) {
     const vista = vistaCatalogo(id, { today: TODAY });

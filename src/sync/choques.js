@@ -6,6 +6,10 @@
  * dentro del hogar para que el aviso salga en los dos aparatos: quien perdió
  * el dato suele estar en el otro.
  */
+import { isTransfer } from "../../server/ledgerRules.js";
+import { validDate } from "../financialMap.js";
+import { transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "../transferEvidence.js";
+
 export const MAX_CHOQUES = 50;
 
 /** El mismo choque no se anota dos veces si la subida se reintenta. */
@@ -42,16 +46,28 @@ function sinEcos(choques) {
  * dos aparatos tienen su propio aviso en Próximos (installmentHistory).
  */
 function sinRepetidos(choques, model) {
-  const grupos = new Map((model.txns || []).filter((txn) => txn.transferGroupId != null).map((txn) => [txn.id, txn.transferGroupId]));
+  const txns = model.txns || [];
+  const lookup = transferEvidenceLookups(model.accounts || [], txns);
+  const grupos = new Map();
+  // Only a verified, two-leg relationship can justify compacting duplicate
+  // shared-field notices. A malformed legacy reference or duplicate identity
+  // must not hide either alternative.
+  for (const patas of transferEvidenceGroups(txns, isTransfer).values()) {
+    const pair = verifiedTransferPair(patas, { ...lookup, validDate });
+    if (pair) for (const pata of [pair.out, pair.inn]) grupos.set(pata.id, pata.transferGroupId);
+  }
+  const camposCompartidos = new Set(["amount", "date", "week", "time", "notes"]);
   const conFecha = new Set(choques.filter((choque) => choque.lista === "txns" && choque.ruta[0] === "date").map((choque) => choque.fila));
   const movidas = new Set(Object.values(model.settings?.installmentHistory || {}).map((cambio) => `${cambio?.source === "deuda" ? "debts" : "budgetLines"}|${cambio?.id}`));
   const vistos = new Set();
-  return choques.filter(({ lista, fila, ruta }) => {
+  return choques.filter(({ lista, fila, ruta, queda, descartado }) => {
     if (ruta[0] === "plan" && movidas.has(`${lista}|${fila}`)) return false;
     if (lista !== "txns") return true;
     if (ruta[0] === "week" && conFecha.has(fila)) return false;
-    if (!grupos.has(fila)) return true;
-    const clave = `${grupos.get(fila)}|${ruta.join("/")}`;
+    if (!grupos.has(fila) || ruta.length !== 1 || !camposCompartidos.has(ruta[0])) return true;
+    // Incluso en campos normalmente compartidos, dos valores descartados
+    // diferentes son evidencia distinta y no deben desaparecer.
+    const clave = JSON.stringify([grupos.get(fila), ruta, queda, descartado]);
     if (vistos.has(clave)) return false;
     vistos.add(clave);
     return true;

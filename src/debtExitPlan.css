@@ -1,0 +1,84 @@
+/* Plan de salida: toques ≥44px, letra ≥0.8rem, sin desborde. */
+.debt-exit {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.debt-exit h2,
+.debt-exit h3 {
+  margin: 0;
+}
+.debt-exit h3 {
+  font-size: 1rem;
+}
+.debt-exit .hint,
+.debt-exit caption {
+  font-size: 0.8rem;
+}
+.debt-exit caption {
+  caption-side: top;
+  text-align: start;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+.debt-exit-strategies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.debt-exit-strategies button.ghost,
+.debt-exit button.ghost,
+.debt-exit .hint a {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.debt-exit .hint a {
+  display: inline-flex;
+  align-items: center;
+}
+.debt-exit-strategies button.ghost[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+  font-weight: 700;
+}
+.debt-exit-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.debt-exit-timeline li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #cfd8d3);
+  border-radius: 8px;
+}
+.debt-exit-timeline strong,
+.debt-exit-timeline span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.debt-exit .table-wrap th {
+  font-size: 0.8rem;
+}
+.debt-exit.is-compact {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--border, #cfd8d3);
+  border-radius: 12px;
+}
+.simple .debt-exit.is-compact {
+  background: var(--s-card, var(--surface, #fff));
+}
+
+/* Un saldo proyectado puede exceder los centavos seguros de Number. */
+.debt-exit td.num {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

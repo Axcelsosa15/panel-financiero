@@ -50,5 +50,5 @@ export function filterCounts(rows) {
 export function nextPayment(rows) {
   const pending = (rows || []).filter((row) => row.status !== PAID && Number(row.remaining) > 0);
   if (!pending.length) return null;
-  return [...pending].sort((a, b) => (a.days - b.days) || (b.remaining - a.remaining))[0];
+  return [...pending].sort((a, b) => Number(matchesFilter(b, "late")) - Number(matchesFilter(a, "late")) || (a.days - b.days) || (b.remaining - a.remaining))[0];
 }

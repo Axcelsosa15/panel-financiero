@@ -93,6 +93,74 @@ const pruebas = {
     assert.equal(n.gastadoHoy(), 10);
     assert.equal(n.gastadoHoy("u2"), 15);
   },
+  "salir mientras se lee la nube invalida la subida vieja antes de escribir": async () => {
+    const gastar = await empezar();
+    await gastar(10);
+    const n = nube();
+    const from = n.cliente.from;
+    let release, started = false;
+    const wait = new Promise(resolve => { release = resolve; });
+    n.cliente.from = () => ({ ...from(), select: () => ({ eq: (_c, id) => ({ maybeSingle: async () => {
+      started = true; await wait; return { data:n.filas[id] ?? null, error:null };
+    } }) }) });
+    const first = publicarSnapshotRitmo(n.cliente, YO);
+    while (!started) await turno();
+    olvidarSnapshotPublicado();
+    release();
+    assert.equal(await first, false);
+    assert.equal(n.subidas, 0, "una lectura que termina después de salir no debe autorizar el envío");
+    assert.equal(n.avisos, 0);
+  },
+  "reemplazar el hogar mientras se lee no sube el snapshot anterior": async () => {
+    const gastar = await empezar();
+    await gastar(10);
+    const n = nube();
+    const from = n.cliente.from;
+    let release, started = false;
+    const wait = new Promise(resolve => { release = resolve; });
+    n.cliente.from = () => ({ ...from(), select: () => ({ eq: (_c,id) => ({ maybeSingle: async () => {
+      started = true; await wait; return { data:n.filas[id] ?? null,error:null };
+    } }) }) });
+    const first = publicarSnapshotRitmo(n.cliente, YO);
+    while (!started) await turno();
+    await clientApi.importModel(seedToModel(initialData(new Date())), { replace: true });
+    release();
+    assert.equal(await first, false);
+    assert.equal(n.subidas, 0);
+    assert.equal(await publicarSnapshotRitmo(n.cliente, YO), true);
+    assert.equal(n.gastadoHoy(), 0);
+  },
+  "una subida vieja que termina después de salir no bloquea al usuario nuevo con el mismo snapshot": async () => {
+    const gastar = await empezar();
+    await gastar(10);
+    const n = nube();
+    const from = n.cliente.from;
+    let release, started = false;
+    const wait = new Promise(resolve => { release = resolve; });
+    n.cliente.from = () => ({ ...from(), upsert: async (fila) => {
+      if (fila.user_id === YO) { started = true; await wait; }
+      return from().upsert(fila);
+    } });
+    const first = publicarSnapshotRitmo(n.cliente, YO);
+    while (!started) await turno();
+    olvidarSnapshotPublicado();
+    // Coincidence is legitimate: each household can have identical visible totals.
+    await publicarSnapshotRitmo(n.cliente, "u2");
+    release();
+    await first;
+    assert.equal(n.gastadoHoy(), 10, "la solicitud ya iniciada no se puede retirar");
+    assert.equal(n.gastadoHoy("u2"), 10, "el usuario nuevo tiene su propia fila aun con el mismo snapshot");
+    assert.equal(n.avisos, 1, "solo el usuario vigente recibe la llamada de notificación");
+  },
+  "el caché de un usuario no sustituye la fila de otro aunque no haya evento de salida": async () => {
+    const gastar = await empezar();
+    await gastar(10);
+    const n = nube();
+    assert.equal(await publicarSnapshotRitmo(n.cliente, YO), true);
+    assert.equal(await publicarSnapshotRitmo(n.cliente, "u2"), true);
+    assert.equal(n.gastadoHoy("u2"), 10);
+    assert.equal(n.subidas, 2);
+  },
   "sin red no revienta, y al volver se publica": async () => {
     const gastar = await empezar();
     const n = nube();

@@ -89,3 +89,16 @@ export function restore(store,view,scope="actual"){
   }
   try{discardViewRecovery(store,scope);}catch{/* target verified; keep prior presentation recoverable */}
 }
+
+/** Vistas de movimientos: el filtro con nombre vive en settings, no en localStorage. */
+export {
+  emptyLedgerFilter,
+  leerLedgerFilter,
+  leerLedgerViews,
+  ledgerViewAnchor,
+  ledgerViewIdFromAnchor,
+  nextLedgerViewId,
+  newLedgerViewCreationId,
+  normalizeLedgerViews,
+  remapLedgerViews,
+} from "../server/ledgerViewsSettings.js";

@@ -109,6 +109,9 @@ function liquidAccountIds(state) {
 function obligations(state) {
   const bills = [];
   const warnings = [];
+  // Structured omission evidence for the forecast; do not interpret generic
+  // informational warnings as incomplete coverage.
+  const omittedBills = [];
   const simultaneous=(state.planConfirmationConflicts||[]).filter(e=>e.pending).length;
   if(simultaneous)warnings.push(`${simultaneous} confirmaciones simultáneas por revisar en Movimientos; ambos registros cuentan hasta decidir.`);
   const debts = new Set(state.debts.rows.map((d) => d.name));
@@ -155,7 +158,9 @@ function obligations(state) {
     if (d.currentBalance != null && d.currentBalance <= 0) continue;
     reviewPlan(d,d.minPayment);
     if (d.currentBalance == null || !d.nextDue || !(d.minPayment > 0)) {
-      warnings.push(d.name || "Deuda sin nombre");
+      const name = d.name || "Deuda sin nombre";
+      warnings.push(name);
+      omittedBills.push(name);
       continue;
     }
     if (d.plan && partsFor(d.plan, state.today.slice(0,7),d.minPayment)) {
@@ -209,7 +214,11 @@ function obligations(state) {
       continue;
     }
     if (!(line.monthlyAmount > 0) || !line.name) {
-      warnings.push(line.name || "Gasto sin nombre");
+      const name = line.name || "Gasto sin nombre";
+      warnings.push(name);
+      // A confirmed zero does not hide an unknown payment. An empty/invalid
+      // amount, or a positive amount without identity, does.
+      if (line.monthlyAmount !== 0) omittedBills.push(name);
       continue;
     }
 
@@ -226,7 +235,9 @@ function obligations(state) {
     }
 
     if (!line.nextDue) {
-      warnings.push(line.name || "Gasto sin nombre");
+      const name = line.name || "Gasto sin nombre";
+      warnings.push(name);
+      omittedBills.push(name);
       continue;
     }
 
@@ -274,7 +285,7 @@ function obligations(state) {
   }
 
   for(const account of state.accounts.rows||[])if(liquidIds.has(account.id)&&account.openingBalance==null)warnings.push(`${account.name}: falta saldo inicial; confirma el efectivo disponible a hoy`);
-  return { bills, warnings, txns, liquidIds, verifiedTransfers, early };
+  return { bills, warnings, txns, liquidIds, verifiedTransfers, early, omittedBills, unverifiedTransferCount: affected };
 }
 
 function expandBillSlots(bills) {
@@ -370,10 +381,17 @@ export function accountLiquidityUntilPayday(state, txns, payday) {
   return { risks, unknownAccounts, includesFutureInflows: false };
 }
 
-export function planPaycheck(state, input) {
-  const today = asDate(state.today);
-  const payday = asDate(input.payday);
-  const { bills, warnings, txns, liquidIds, verifiedTransfers, early } = obligations(state);
+/** Remaining dated outflows after matching recorded payments: fixed bills,
+ * debt minimums, installments and future liquid ledger exits. Same rules as
+ * Cheque. Does not add the net paycheck, weekly reserve, essentials or extra. */
+export function paycheckCashSchedule(state, { replayIndependentIncome = false } = {}) {
+  const { bills, warnings, txns, liquidIds, verifiedTransfers, early, omittedBills, unverifiedTransferCount } = obligations(state);
+  if (replayIndependentIncome) {
+    // The long-range forecast replays independent booked income. Cheque keeps
+    // its existing scenario semantics.
+    const old = warnings.indexOf("Hay ingresos futuros en el libro; se usa el cheque neto indicado en el escenario, sin contar esos ingresos otra vez.");
+    if (old >= 0) warnings.splice(old, 1);
+  }
   // Aviso de deuda sin acreedor inequívoco: depende solo del estado, no del
   // cobro ni de los importes, así que se calcula antes de validar el escenario
   // para que el error de cobro no lo tape. No cambia ningún número del plan.
@@ -383,22 +401,6 @@ export function planPaycheck(state, input) {
       if (!warnings.includes(warning)) warnings.push(warning);
     }
   }
-  if (!payday || isoDate(payday) !== input.payday || payday <= today || payday > offset(today, 7)) {
-    return { error: "Elige el próximo cobro entre mañana y los próximos 7 días.", warnings };
-  }
-  const amounts = {};
-  for (const key of ["cash", "net", "essentials", "weekly", "floor", "extra", "hours", "hourlyNet"]) {
-    const raw = String(input[key] ?? "").trim();
-    if (!/^-?\d+(\.\d{1,2})?$/.test(raw) || Math.abs(Number(raw)) > 1e9 || (key !== "cash" && Number(raw) < 0)) {
-      return { error: "Completa los importes en dólares, con hasta dos decimales. Usa 0 si no aplica.", warnings };
-    }
-    amounts[key] = cents(raw);
-  }
-  const { cash, net, essentials, weekly, floor, extra } = amounts;
-  if (amounts.hours > 16800 || (amounts.hours > 0 && !amounts.hourlyNet)) {
-    return { error: "Revisa las horas extra y el importe neto por hora.", warnings };
-  }
-
   const slots = expandBillSlots(bills);
   const credited=new Map();
   const assignments=state.debtPaymentAssignments;
@@ -421,7 +423,6 @@ export function planPaycheck(state, input) {
     },
   });
 
-  const overtime = Math.round((amounts.hours * amounts.hourlyNet) / 100);
   const events = new Map();
   const creditedFuture=new Map();
   // `ref` dice de dónde sale cada salida (deuda, fijo, movimiento o
@@ -482,11 +483,65 @@ export function planPaycheck(state, input) {
       }
       const key=`${t.transferGroupId??t.id}|${t.date}`;
       const old=futureTransfers.get(key)||{date:t.date,amount:0,ref:{tipo:"transferencia",id:t.transferGroupId??t.id,monthId:t.monthId,txnId:t.id}};
-      old.amount+=t.transferLeg==="out"?cents(t.amount):t.transferLeg==="in"?-cents(t.amount):0;
+      old.amount+=t.transferLeg==="out"?exactTransferCents(t.amount):t.transferLeg==="in"?-exactTransferCents(t.amount):0;
       futureTransfers.set(key,old);
     }else if(FLOW_OUT.has(t.section))addOutflow(t.date,"Registrado · "+(t.name||"Salida"),Math.max(0,cents(t.amount)-(creditedFuture.get(t.id)||0)),{tipo:"movimiento",id:t.id,monthId:t.monthId,date:t.date});
   }
-  for(const transfer of futureTransfers.values())addOutflow(transfer.date,"Transferencia registrada",transfer.amount,transfer.ref);
+  const incomingTransfers = [];
+  for (const transfer of futureTransfers.values()) {
+    if (transfer.amount > 0) addOutflow(transfer.date,"Transferencia registrada",transfer.amount,transfer.ref);
+    // This signed total uses only bank/cash legs of an already verified
+    // pair. Two liquid legs cancel; a non-liquid source (including a card
+    // advance) increases liquid cash exactly once. Cheque keeps excluding
+    // future income by design; only the separate long-range forecast replays it.
+    else if (transfer.amount < 0) incomingTransfers.push({...transfer,amount:-transfer.amount});
+  }
+  return { bills, warnings, txns, liquidIds, verifiedTransfers, early, events, slots, omittedBills, unverifiedTransferCount, incomingTransfers };
+}
+
+function cloneCashEvents(events) {
+  return new Map([...events].map(([date, items]) => [date, items.map((item) => ({ ...item, ref: item.ref ? { ...item.ref } : item.ref }))]));
+}
+
+function paycheckScenarioWarnings(state) {
+  const { warnings } = obligations(state);
+  for (const debt of state.debts.rows) {
+    if (debt.recordedAllocationAmbiguous || debt.paymentAllocationAmbiguous) {
+      const warning = `${debt.name}: hay pagos sin acreedor inequívoco; se mantiene la reserva hasta revisar`;
+      if (!warnings.includes(warning)) warnings.push(warning);
+    }
+  }
+  return warnings;
+}
+
+export function planPaycheck(state, input) {
+  const today = asDate(state.today);
+  const payday = asDate(input.payday);
+  if (!payday || isoDate(payday) !== input.payday || payday <= today || payday > offset(today, 7)) {
+    return { error: "Elige el próximo cobro entre mañana y los próximos 7 días.", warnings: paycheckScenarioWarnings(state) };
+  }
+  const amounts = {};
+  for (const key of ["cash", "net", "essentials", "weekly", "floor", "extra", "hours", "hourlyNet"]) {
+    const raw = String(input[key] ?? "").trim();
+    if (!/^-?\d+(\.\d{1,2})?$/.test(raw) || Math.abs(Number(raw)) > 1e9 || (key !== "cash" && Number(raw) < 0)) {
+      return { error: "Completa los importes en dólares, con hasta dos decimales. Usa 0 si no aplica.", warnings: paycheckScenarioWarnings(state) };
+    }
+    amounts[key] = cents(raw);
+  }
+  const { cash, net, essentials, weekly, floor, extra } = amounts;
+  if (amounts.hours > 16800 || (amounts.hours > 0 && !amounts.hourlyNet)) {
+    return { error: "Revisa las horas extra y el importe neto por hora.", warnings: paycheckScenarioWarnings(state) };
+  }
+
+  const schedule = paycheckCashSchedule(state);
+  const { warnings, txns } = schedule;
+  const overtime = Math.round((amounts.hours * amounts.hourlyNet) / 100);
+  const events = cloneCashEvents(schedule.events);
+  const addOutflow=(date,name,amount,ref)=>{
+    if(!(amount>0))return;
+    if(!events.has(date))events.set(date,[]);
+    events.get(date).push(ref?{name,amount,ref}:{name,amount});
+  };
   // Lo que prueba un escenario del Simulador. Solo existe si quien llama lo
   // pasa; nunca se guarda: salidas y entradas con fecha, y semanas sin cobrar.
   const deEscenario=rows=>(Array.isArray(rows)?rows:[]).filter(row=>typeof row?.date==="string"&&row.date>=state.today&&/^\d+(\.\d{1,2})?$/.test(String(row.amount??"").trim()));

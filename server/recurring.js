@@ -11,6 +11,7 @@
 import { optionalUserAmount as optionalAmount, optionalDate, optionalText, SECTIONS } from "./fieldParsers.js";
 import { asDate, weekOf } from "./finance.js";
 import { nextIdAbove } from "./plansJournal.js";
+import { isTransfer } from "./ledgerRules.js";
 
 export const RECURRING_KINDS = new Set(["recurring", "template"]);
 export const RECURRING_CADENCES = new Set(["monthly", "biweekly", "weekly"]);
@@ -55,7 +56,7 @@ function creationIdOf(item) {
 
 // Identidad de operación, no un secreto: una regla aleatoria de 128 bits y
 // una fecha civil identifican una ocurrencia aunque cambien los IDs locales.
-function occurrenceIdentity(rule, date, kind) {
+export function occurrenceIdentity(rule, date, kind) {
   const identity = creationIdOf(rule);
   if (!identity || !validIso(date)) return undefined;
   const mask = (BigInt(kind === "draft" ? 1 : 2) << 64n) | BigInt(date.replaceAll("-", ""));
@@ -162,6 +163,40 @@ export function addRecurring(list, body = {}, fail) {
   return [...(list || []), { id: nextId(list), creationId: Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join(""), ...fields, sortOrder }];
 }
 
+/** Guarda la regla del movimiento que se acaba de registrar. La primera
+ * ocurrencia queda vinculada por ID, nunca por parecido de importe/nombre.
+ * El llamador guarda libro y regla dentro de una sola transacción.
+ * @param {any[]} recurring
+ * @param {any[]} recurringDrafts
+ * @param {string} mode
+ * @param {any} txn
+ * @param {(message: string) => void} fail
+ */
+export function captureRecurring(recurring, recurringDrafts, mode, txn, fail = defaultFail) {
+  if (mode == null || mode === "") return null;
+  if (mode !== "template" && !RECURRING_CADENCES.has(mode)) fail("Elige una frecuencia válida.");
+  const kind = mode === "template" ? "template" : "recurring";
+  const next = addRecurring(recurring || [], {
+    kind, cadence: kind === "recurring" ? mode : null,
+    name: txn.name || txn.notes || (txn.section === "ingreso" ? "Ingreso" : "Gasto"),
+    amount: txn.amount, section: txn.section, category: txn.name,
+    notes: txn.notes, method: txn.method, accountId: txn.accountId,
+    startDate: txn.date,
+  }, fail);
+  const rule = next.at(-1);
+  const drafts = recurringDrafts || [];
+  if (kind === "template") return { recurring:next, recurringDrafts:drafts };
+  if (!Number.isSafeInteger(txn.id) || !Number.isSafeInteger(txn.monthId)) fail("No se pudo vincular el movimiento a la regla.");
+  const draft = {
+    id:nextId(drafts), creationId:occurrenceIdentity(rule, txn.date, "draft"),
+    recurringId:rule.id, monthId:txn.monthId, txnId:txn.id, date:txn.date,
+    amount:txn.amount, section:txn.section, name:txn.name,
+    notes:txn.notes, method:txn.method, accountId:txn.accountId,
+    status:"confirmed", sortOrder:drafts.reduce((max, row) => Math.max(max, row.sortOrder || 0), 0)+1,
+  };
+  return { recurring:next, recurringDrafts:[...drafts,draft] };
+}
+
 export function updateRecurring(list, id, body = {}, fail) {
   if (typeof fail !== "function") fail = defaultFail;
   const index = (list || []).findIndex((row) => row.id === Number(id));
@@ -228,6 +263,7 @@ export function proposeDrafts(model, monthId, fail) {
   if (typeof fail !== "function") fail = defaultFail;
   const month = (model.months || []).find((row) => row.id === Number(monthId));
   if (!month) fail("No encontré ese mes");
+  if (month.kind === "history") return 0;
   if (!Array.isArray(model.recurring)) model.recurring = [];
   if (!Array.isArray(model.recurringDrafts)) model.recurringDrafts = [];
   let created = 0;
@@ -237,7 +273,7 @@ export function proposeDrafts(model, monthId, fail) {
     for (const date of occurrencesInMonth(rule, month.year, month.month)) {
       const exists = model.recurringDrafts.some((draft) => Number(draft.recurringId) === rule.id && draft.date === date);
       if (exists) continue;
-      if (alreadyRecorded(model, rule, date)) continue;
+      if (recordedOccurrence(model, rule, date)) continue;
       const sortOrder = model.recurringDrafts.reduce((max, row) => Math.max(max, row.sortOrder || 0), 0) + 1;
       model.recurringDrafts.push({
         id: nextId(model.recurringDrafts),
@@ -261,20 +297,29 @@ export function proposeDrafts(model, monthId, fail) {
   return created;
 }
 
-function alreadyRecorded(model, rule, date) {
-  const labels = new Set([rule.category, rule.name].filter(Boolean).map(String));
-  return (model.txns || []).some((txn) => {
-    if (!txn || txn.date !== date || cents(txn.amount) !== cents(rule.amount) || txn.section !== rule.section) return false;
-    const txnName = String(txn.name || "");
-    if (txnName) return labels.has(txnName);
-    return !rule.category;
-  });
+// Coincidir en cuenta, fecha, nombre y cantidad es solo una pista: dos
+// obligaciones independientes pueden costar exactamente lo mismo. Suprimir
+// solo cuando la identidad estable demuestra la ocurrencia ya registrada.
+function recordedOccurrence(model, rule, date) {
+  const identity = occurrenceIdentity(rule, date, "txn");
+  if (!identity) return false;
+  const matches = (model.txns || []).filter(row=>creationIdOf(row)===identity);
+  return matches.length===1 && matches[0].date===date && !isTransfer(matches[0]);
+}
+
+function possibleRecorded(txns, draft) {
+  return txns.some(txn=>txn && !isTransfer(txn) && txn.date===draft.date &&
+    typeof txn.amount==="number" && Number.isFinite(txn.amount) && Math.abs(txn.amount*100-Math.round(txn.amount*100))<1e-5 &&
+    cents(txn.amount)===draft.amount && txn.section===draft.section &&
+    (txn.accountId ?? null)===(draft.accountId ?? null) && (txn.name||null)===(draft.name||null));
 }
 
 export function pendingDraftsForMonth(model, monthId) {
+  const txns=Array.isArray(model.txns)?model.txns:(model.ledger || []).flatMap(block=>block.transactions||[]);
   return (model.recurringDrafts || [])
     .map((row, index) => normalizeDraft(row, index))
-    .filter((draft) => draft.monthId === Number(monthId) && draft.status === "pending" && draft.date);
+    .filter((draft) => draft.monthId === Number(monthId) && draft.status === "pending" && draft.date)
+    .map(draft=>({...draft,possibleRecorded:possibleRecorded(txns,draft)}));
 }
 
 function monthForDate(model, iso) {

@@ -9,6 +9,7 @@ import DebtComparison from "../DebtComparison";
 import { useMemo, useState } from "react";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
+import { paycheckCashConfidence } from "../paycheckConfidence.js";
 import { savedScenario, usePaycheckSuggestions, useAccionesEscenario, useSharedScenario } from "../paycheckScenario";
 import "../paycheck.css";
 
@@ -34,7 +35,8 @@ export default function Paycheck({state, save}) {
   const horizon = plan.horizons?.find(h=>h.days===days);
   const shortage = plan.shortfall > 0;
   const withoutAccount = state.accounts?.withoutAccount || 0;
-  const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0;
+  const cashConfidence=useMemo(()=>paycheckCashConfidence(state),[state]);
+  const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0 || cashConfidence.provisional || cashConfidence.projectionProvisional;
   const rows = plan.timeline?.filter(row=>Date.parse(row.date)-Date.parse(state.today)<days*86400000);
   return <main className="tower paycheck">
     <header className="tower-head">
@@ -42,8 +44,8 @@ export default function Paycheck({state, save}) {
       <button className="button ghost" onClick={actualizar}>Actualizar saldo y fecha</button>
     </header>
       <WorkflowBar />
-    {!powerhouse && !plan.error && <Weekly plan={plan} input={input}/>}
-    {!powerhouse && !plan.error && <Purchase plan={plan} input={input} today={state.today}/>}
+    {!powerhouse && !plan.error && <Weekly plan={plan} input={input} provisional={incomplete||manualCash}/>}
+    {!powerhouse && !plan.error && <Purchase plan={plan} input={input} today={state.today} provisional={incomplete||manualCash}/>}
     <PanelWorkspace page="cheque" defaultOrder={powerhouse?["available","plan","decision-tools"]:undefined}>
       <WorkspacePanel id="plan" label="Plan semanal" span={5} minSpan={4}>
       <section className="pay-box">
@@ -61,6 +63,8 @@ export default function Paycheck({state, save}) {
       </section>
       </WorkspacePanel>
       <WorkspacePanel id="available" label="Disponible hasta el cobro" span={7} minSpan={4}>
+        {cashConfidence.provisional?<div className="pay-alert" data-paycheck-cash-provisional role="status"><strong>Saldo de banco y efectivo provisional</strong><p>{cashConfidence.reasons.slice(0,3).join(" · ")}. <a href="#/cuentas">Revisar cuentas antes de gastar →</a></p></div>:null}
+        {cashConfidence.projectionProvisional?<div className="pay-alert" data-paycheck-projection-provisional role="status"><strong>Proyección provisional</strong><p>{cashConfidence.projectionReasons.join(" · ")}. <a href="#/detalle">Revisar movimientos futuros →</a></p></div>:null}
         {plan.warnings.length>0 && <div className="pay-alert" role="alert">
           <strong>Estimación incompleta</strong>
           <p>Revisa los importes o fechas excluidos antes de gastar.</p>
@@ -69,11 +73,11 @@ export default function Paycheck({state, save}) {
         <UnassignedNotice state={state} className="pay-alert" href="#/detalle#sin-cuenta"><span>{withoutAccount === 1 ? "1 movimiento sin cuenta. No se considera pago" : `${withoutAccount} movimientos sin cuenta. No se consideran pagos`} para el disponible hasta que indiques la cuenta líquida.</span></UnassignedNotice>
         {plan.error ? <section className="pay-box"><h2>Disponible hasta el cobro</h2><p role="status">{plan.error}</p></section> : (
           <section className={shortage?"pay-box":"pay-box is-holgado"} aria-live="polite">
-            <div className="tower-eyebrow">{manualCash?(shortage?"Falta en simulación manual":"Margen de simulación manual"):shortage?"Falta para cubrir el plan":incomplete?(plan.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Margen estimado"} · hasta el {fechaCorta(input.payday)}</div>
+            <div className="tower-eyebrow">{manualCash?(shortage?"Falta en simulación manual":"Margen de simulación manual"):shortage?(cashConfidence.provisional?"Falta provisional para cubrir el plan":"Falta para cubrir el plan"):incomplete?(plan.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Margen estimado"} · hasta el {fechaCorta(input.payday)}</div>
             <strong className={shortage?"pay-hero pay-red":"pay-hero"}>{usd(shortage?plan.shortfall:plan.available)}</strong>
             <p>No descuenta pagos posteriores al cobro.</p>
             {manualCash ? <p className="hint">Solo simulación. {accountCash === "" ? "Tus cuentas están sin saldo confirmado." : `Tus cuentas muestran ${usd(accountCash)}.`} No es dinero confirmado para gastar.</p> : null}
-            <div className="pay-line"><span>{manualCash ? "Saldo manual de simulación" : "Banco y efectivo"}</span><b>{usd(input.cash)}</b></div>
+            <div className="pay-line"><span>{manualCash ? "Saldo manual de simulación" : cashConfidence.provisional?"Banco y efectivo registrado · provisional":"Banco y efectivo"}</span><b>{usd(input.cash)}</b></div>
             <div className="pay-line"><span>Pagos y vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
             <div className="pay-line"><span>Gastos y pago extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>
             <div className="pay-line"><span>Saldo protegido</span><b>− {usd(input.floor)}</b></div>
@@ -84,7 +88,7 @@ export default function Paycheck({state, save}) {
           </section>
         )}
       </WorkspacePanel>
-      {powerhouse?<WorkspacePanel id="decision-tools" label="Decisiones sobre el próximo cheque" span={12} enabled={!plan.error}><section className="ph-scenario-tools"><h2>Decisiones sobre el próximo cheque</h2><p>Usa estas herramientas después de revisar tu margen.</p><div className="ph-scenario-tools-grid"><Weekly plan={plan} input={input}/><Purchase plan={plan} input={input} today={state.today}/></div></section></WorkspacePanel>:null}
+      {powerhouse?<WorkspacePanel id="decision-tools" label="Decisiones sobre el próximo cheque" span={12} enabled={!plan.error}><section className="ph-scenario-tools"><h2>Decisiones sobre el próximo cheque</h2><p>Usa estas herramientas después de revisar tu margen.</p><div className="ph-scenario-tools-grid"><Weekly plan={plan} input={input} provisional={incomplete||manualCash}/><Purchase plan={plan} input={input} today={state.today} provisional={incomplete||manualCash}/></div></section></WorkspacePanel>:null}
       <WorkspacePanel id="audit" label="Auditoría de datos" span={5} minSpan={4}><Audit state={state} /></WorkspacePanel>
       <WorkspacePanel id="emergency" label="Fondo de emergencia" span={7} minSpan={4} enabled={!plan.error}>
         {!plan.error && <Emergency state={state} input={input} plan={plan} weeks={weeks} setWeeks={setWeeks} />}

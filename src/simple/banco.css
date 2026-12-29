@@ -45,3 +45,5 @@
 .s-banco .s-banco-revision-bar button[aria-pressed="true"] { border:1px solid currentColor; font-weight:700; }
 .s-banco .s-banco-fila .s-banco-conflicto { font-weight:700; overflow-wrap:anywhere; }
 .s-banco select[aria-invalid="true"] { outline:2px solid currentColor; outline-offset:-2px; }
+
+.s-banco-archivo { overflow-wrap: anywhere; }

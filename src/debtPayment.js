@@ -16,7 +16,9 @@
  * contaría dos veces.
  */
 import { asDate, isoDate } from "../server/finance.js";
-import { leerMonto } from "../server/fieldParsers.js";
+import { AMOUNT_MAX, leerMonto } from "../server/fieldParsers.js";
+import { isTransfer } from "../server/ledgerRules.js";
+import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
 
 /**
  * Meses de atraso que quedan tras pagar `amount`.
@@ -90,23 +92,25 @@ export function ultimaCuentaPago(state, name, section, today = state?.today) {
   const key = (value) => typeof value !== "string" ? "" : section === "fijo"
     ? value.trim().toLocaleLowerCase("es") : value;
   const target = key(name);
-  const accounts = new Set((Array.isArray(state?.accounts?.rows) ? state.accounts.rows : [])
-    .map(row => Number(row?.id)).filter(id => Number.isSafeInteger(id) && id > 0));
+  const accounts = Array.isArray(state?.accounts?.rows) ? state.accounts.rows : [];
+  const txns = (Array.isArray(state?.ledger) ? state.ledger : [])
+    .flatMap(month => Array.isArray(month?.transactions) ? month.transactions : []);
+  const { accountFor, duplicateTxn } = transferEvidenceLookups(accounts, txns);
   let best = null;
-  for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
-    for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
-      if (!txn || txn.section !== section || key(txn.name) !== target
-        || txn.transferGroupId != null || txn.transferLeg != null
-        || !fechaValida(txn.date) || txn.date > today) continue;
-      const amount = Number(txn.amount);
-      const accountId = Number(txn.accountId);
-      if (!Number.isFinite(amount) || amount <= 0 || !accounts.has(accountId)) continue;
-      const date = txn.date, time = horaValida(txn.time);
-      const id = Number(txn.id) || 0;
-      if (!best || date > best.date || (date === best.date
-        && (time > best.time || (time === best.time && id > best.id)))) {
-        best = { date, time, id, accountId };
-      }
+  for (const txn of txns) {
+    if (!txn || txn.section !== section || key(txn.name) !== target
+      || isTransfer(txn) || txn.transferLeg != null || txn.transfer_leg != null
+      || !fechaValida(txn.date) || txn.date > today
+      || !Number.isSafeInteger(txn.id) || txn.id <= 0 || duplicateTxn(txn)) continue;
+    const amount = exactTransferCents(txn.amount);
+    const account = accountFor(txn);
+    if (amount == null || amount <= 0 || amount > AMOUNT_MAX * 100
+      || !account || !Number.isSafeInteger(account.id) || account.id <= 0) continue;
+    const date = txn.date, time = horaValida(txn.time);
+    const id = txn.id, accountId = account.id;
+    if (!best || date > best.date || (date === best.date
+      && (time > best.time || (time === best.time && id > best.id)))) {
+      best = { date, time, id, accountId };
     }
   }
   return best?.accountId ?? null;

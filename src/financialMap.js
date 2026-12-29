@@ -29,6 +29,12 @@ export function shiftMonth(date, delta) {
   return month.slice(0, 8) + String(Math.min(d, Number(monthBounds(month).to.slice(-2)))).padStart(2, "0");
 }
 
+/** Inclusive cash-forecast window: today through today+days-1. */
+export function forecastWindow(today, days = 30) {
+  const length = Math.min(90, Math.max(1, Number.isFinite(Number(days)) ? Math.round(Number(days)) : 30));
+  return { from: today, to: shiftDay(today, length - 1), days: length };
+}
+
 export function calendarRange(date, mode = "month") {
   const target = mode === "week" ? date : monthBounds(date).from;
   const weekday = (new Date(target + "T00:00:00Z").getUTCDay() + 6) % 7;

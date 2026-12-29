@@ -16,6 +16,8 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { useBajarAMovimiento, useFilasPorPartes } from "../porPartes.js";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
+import MonthReport from "../MonthReport.jsx";
+import { isMonthReportRoute, monthReportHref } from "../monthReport.js";
 import "./mes.css";
 
 const COL_WEEKS = [
@@ -120,7 +122,7 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
 
 const SIN_CUENTAS = [];
 
-export default function Mes({ state, save, route }) {
+export default function Mes({ state, save, route, inFrame = false }) {
   const { current, ledger } = resolveMonth(state, route);
   const todayParts = String(state.today || "").split("-").map(Number);
   const [year, setYear] = useState(todayParts[0] || new Date().getFullYear());
@@ -161,6 +163,9 @@ export default function Mes({ state, save, route }) {
     () => [...selected].filter((id) => visibleIds.has(id)),
     [selected, visibleIds],
   );
+  if (isMonthReportRoute(route)) {
+    return <MonthReport state={state} route={route} inFrame={inFrame} />;
+  }
   const canMarkPaid = selectedVisible.some((id) => {
     const txn = allTxns.find((row) => row.id === id);
     return txn?.section === "fijo";
@@ -335,6 +340,9 @@ export default function Mes({ state, save, route }) {
         >
           Exportar CSV
         </button>
+        <a className="ledger-week-link ledger-report" href={monthReportHref(current.id, inFrame)}>
+          Reporte del mes
+        </a>
       </nav>
 
       <PanelWorkspace page="mes" title="Distribución de paneles">

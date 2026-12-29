@@ -35,6 +35,7 @@ suite() {
 declare_suites() {
 suite node server/verify-workspace-browser.mjs
 suite node server/verify-panel-browser.mjs
+suite node server/verify-month-report-browser.mjs
 suite node server/verify-panel-quitar-browser.mjs
 suite node server/verify-design-browser.mjs
 suite node server/verify-undo-browser.mjs
@@ -107,6 +108,7 @@ suite node server/verify-motion-polish-browser.mjs
 suite node server/verify-sheet-interruption-browser.mjs
 suite node server/verify-financial-typography-browser.mjs
 suite node server/verify-liquidity-chart-detail-browser.mjs
+suite node server/verify-cash-forecast-browser.mjs
 suite node server/verify-graficos-browser.mjs
 suite node server/verify-payment-sheet-validation-browser.mjs
 suite node server/verify-r6-budget-total-detail-browser.mjs

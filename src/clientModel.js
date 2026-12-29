@@ -3,12 +3,14 @@
  */
 import { normalizeBankDirectory, bankDirectorySignature } from "../server/bankDirectory.js";
 import { cleanDebtAccountLinks } from "../server/debtAccountLink.js";
+import { hasBalanceAnchor, sanitizeBalanceAnchor } from "./debtBalanceAnchor.js";
 import { bankDistinct } from "../server/reconciliationReviews.js";
 import { initialData } from "../server/initial.js";
 import { leerMood } from "../server/txnMood.js";
 import { leerRetos, renameRetoCategory } from "../server/retosSettings.js";
 import { leerTopes, renameTopes } from "../server/topesSettings.js";
 import { leerReglas, renameReglas } from "../server/reglasSettings.js";
+import { leerLedgerViews } from "../server/ledgerViewsSettings.js";
 import { leerPatrimonioMensual } from "./patrimonioMensual.js";
 import { normalizarHorarioCierre } from "../supabase/functions/ritmo-push/horarioCierre.js";
 import { MODEL_VERSION } from "./storageSafety.js";
@@ -28,6 +30,7 @@ export function seedToModel(data) {
     ...(leerRetos(data.settings.retos) ? { retos: leerRetos(data.settings.retos) } : {}),
     ...(leerTopes(data.settings.topes) ? { topes: leerTopes(data.settings.topes) } : {}),
     ...(leerReglas(data.settings.reglas) ? { reglas: leerReglas(data.settings.reglas) } : {}),
+    ...(leerLedgerViews(data.settings.ledgerViews) ? { ledgerViews: leerLedgerViews(data.settings.ledgerViews) } : {}),
     ...(data.settings.bankDirectory != null ? {bankDirectory:normalizeBankDirectory(data.settings.bankDirectory)} : {}),
   };
   const categories = data.categories.map((category, index) => ({
@@ -141,7 +144,10 @@ export function migrateModel(model) {
   if (!Array.isArray(model.recurring)) model.recurring = [];
   if (!Array.isArray(model.recurringDrafts)) model.recurringDrafts = [];
   if (model.settings?.bankDirectory != null) model.settings.bankDirectory=normalizeBankDirectory(model.settings.bankDirectory,model.accounts);
-  if (Array.isArray(model.debts)) cleanDebtAccountLinks(model.debts, model.accounts);
+  if (Array.isArray(model.debts)) {
+    cleanDebtAccountLinks(model.debts, model.accounts);
+    if (model.debts.some(hasBalanceAnchor)) model.debts = model.debts.map(sanitizeBalanceAnchor);
+  }
   if (model.settings && "retos" in model.settings) {
     const retos = leerRetos(model.settings.retos);
     if (retos) model.settings.retos = retos;
@@ -156,6 +162,11 @@ export function migrateModel(model) {
     const reglas = leerReglas(model.settings.reglas);
     if (reglas) model.settings.reglas = reglas;
     else delete model.settings.reglas;
+  }
+  if (model.settings && "ledgerViews" in model.settings) {
+    const ledgerViews = leerLedgerViews(model.settings.ledgerViews);
+    if (ledgerViews) model.settings.ledgerViews = ledgerViews;
+    else delete model.settings.ledgerViews;
   }
   if (model.settings && "patrimonioMensual" in model.settings) {
     const mensual = leerPatrimonioMensual(model.settings.patrimonioMensual);
@@ -269,6 +280,7 @@ function settingsAreDefault(model) {
     && !s.retos
     && !s.topes
     && !s.reglas
+    && !s.ledgerViews
     // A closing-hour preference is user data even if no transactions exist yet.
     && s.cierrePorDia == null
     && bankDirectoryEmpty

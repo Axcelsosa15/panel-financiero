@@ -1,4 +1,5 @@
 import { normalizeBankDirectory } from "./bankDirectory.js";
+import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { normalizeDraft, normalizeRecurring } from "./recurring.js";
 import { normalizeInstallmentHistory } from "./installments.js";
 import { reconciliationSettings,reconciliationStorage } from "./reconciliationReviews.js";
@@ -6,6 +7,7 @@ import { leerMood } from "./txnMood.js";
 import { leerRetos } from "./retosSettings.js";
 import { leerTopes } from "./topesSettings.js";
 import { leerReglas } from "./reglasSettings.js";
+import { leerLedgerViews } from "./ledgerViewsSettings.js";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -185,6 +187,7 @@ function migrateSchema(db) {
   if (!settingsCols.has("topes_json")) db.exec("ALTER TABLE settings ADD COLUMN topes_json TEXT");
   if (!settingsCols.has("bank_directory_json")) db.exec("ALTER TABLE settings ADD COLUMN bank_directory_json TEXT");
   if (!settingsCols.has("reglas_json")) db.exec("ALTER TABLE settings ADD COLUMN reglas_json TEXT");
+  if (!settingsCols.has("ledger_views_json")) db.exec("ALTER TABLE settings ADD COLUMN ledger_views_json TEXT");
   const txnCols = new Set(db.prepare("PRAGMA table_info(txn)").all().map((column) => column.name));
   if (!txnCols.has("txn_time")) db.exec("ALTER TABLE txn ADD COLUMN txn_time TEXT");
   if (!txnCols.has("mood")) db.exec("ALTER TABLE txn ADD COLUMN mood TEXT");
@@ -291,6 +294,12 @@ function migrateSchema(db) {
   if (!debtCols.has("overdue_override")) db.exec("ALTER TABLE debt ADD COLUMN overdue_override REAL");
   if (!debtCols.has("overdue_months")) db.exec("ALTER TABLE debt ADD COLUMN overdue_months INTEGER");
   if (!debtCols.has("account_id")) db.exec("ALTER TABLE debt ADD COLUMN account_id INTEGER");
+  if (!debtCols.has("balance_confirmed_at")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_at TEXT");
+  if (!debtCols.has("balance_confirmed_txn_id")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_txn_id INTEGER");
+  if (!debtCols.has("balance_confirmed_pay_id")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_pay_id INTEGER");
+  if (!debtCols.has("balance_confirmed_txn_keys")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_txn_keys TEXT");
+  if (!debtCols.has("balance_confirmed_pay_keys")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_pay_keys TEXT");
+  if (!debtCols.has("balance_anchor_evidence")) db.exec("ALTER TABLE debt ADD COLUMN balance_anchor_evidence TEXT");
 }
 
 function seedIfEmpty(db) {
@@ -378,6 +387,7 @@ export function loadModel(db, householdId = 1) {
       ...(leerRetos(parsePaycheck(settingsRow.retos_json)) ? { retos: leerRetos(parsePaycheck(settingsRow.retos_json)) } : {}),
       ...(leerTopes(parsePaycheck(settingsRow.topes_json)) ? { topes: leerTopes(parsePaycheck(settingsRow.topes_json)) } : {}),
       ...(leerReglas(parsePaycheck(settingsRow.reglas_json)) ? { reglas: leerReglas(parsePaycheck(settingsRow.reglas_json)) } : {}),
+      ...(leerLedgerViews(parsePaycheck(settingsRow.ledger_views_json)) ? { ledgerViews: leerLedgerViews(parsePaycheck(settingsRow.ledger_views_json)) } : {}),
       ...(settingsRow.bank_directory_json ? {bankDirectory:normalizeBankDirectory(JSON.parse(settingsRow.bank_directory_json),db.prepare("SELECT id FROM account WHERE household_id=?").all(householdId))} : {}),
       ...(settingsRow.installment_history_json ? { installmentHistory: normalizeInstallmentHistory(parsePaycheck(settingsRow.installment_history_json)) } : {}),
       ...(settingsRow.reconciliation_json ? reconciliationSettings(parsePaycheck(settingsRow.reconciliation_json)) : {}),
@@ -389,8 +399,16 @@ export function loadModel(db, householdId = 1) {
       current_balance AS currentBalance, apr, min_payment AS minPayment, due_day AS dueDay, status, notes,
       in_collection AS inCollection, collector, collection_date AS collectionDate, settlement_offer AS settlementOffer,
       settlement_deadline AS settlementDeadline, decision, overdue_override AS overdueOverride,
-      overdue_months AS overdueMonths, account_id AS accountId, source_row AS sourceRow, sort_order AS sortOrder
-      FROM debt WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row, plan: JSON.parse(row.plan) })),
+      overdue_months AS overdueMonths, account_id AS accountId, source_row AS sourceRow, sort_order AS sortOrder,
+      balance_confirmed_at AS balanceConfirmedAt, balance_confirmed_txn_id AS balanceConfirmedTxnId,
+      balance_confirmed_pay_id AS balanceConfirmedPayId,
+      balance_confirmed_txn_keys AS balanceConfirmedTxnKeys, balance_confirmed_pay_keys AS balanceConfirmedPayKeys,
+      balance_anchor_evidence AS balanceAnchorEvidence
+      FROM debt WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({
+      ...row,
+      plan: JSON.parse(row.plan),
+      ...normalizeBalanceAnchor(row),
+    })),
     budgetLines: db.prepare(`SELECT id, plan, grp AS grp, name, monthly_amount AS monthlyAmount, due_day AS dueDay, week, sort_order AS sortOrder
       FROM budget_line WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({
       id: row.id, plan: JSON.parse(row.plan), group: row.grp, name: row.name, monthlyAmount: row.monthlyAmount, dueDay: row.dueDay,
@@ -504,6 +522,7 @@ export function replaceModel(db, model, householdId = 1) {
       bankDirectory ? JSON.stringify(bankDirectory) : null,
     );
     if (model.settings.reglas) db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.reglas), hid);
+    if (model.settings.ledgerViews) db.prepare("UPDATE settings SET ledger_views_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.ledgerViews), hid);
 
     const insertCat = db.prepare("INSERT INTO category (id, household_id, grp, name, sort_order) VALUES (?, ?, ?, ?, ?)");
     for (const category of model.categories) {
@@ -513,14 +532,20 @@ export function replaceModel(db, model, householdId = 1) {
     const insertDebt = db.prepare(`INSERT INTO debt (
       id, household_id, name, debt_type, original_balance, current_balance, apr, min_payment, due_day,
       status, notes, in_collection, collector, collection_date, settlement_offer, settlement_deadline,
-      decision, overdue_override, overdue_months, account_id, source_row, sort_order
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      decision, overdue_override, overdue_months, account_id, source_row, sort_order,
+      balance_confirmed_at, balance_confirmed_txn_id, balance_confirmed_pay_id,
+      balance_confirmed_txn_keys, balance_confirmed_pay_keys, balance_anchor_evidence
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const debt of model.debts) {
       insertDebt.run(
         debt.id, hid, debt.name, debt.debtType, debt.originalBalance, debt.currentBalance, debt.apr, debt.minPayment,
         debt.dueDay, debt.status, debt.notes, debt.inCollection, debt.collector, debt.collectionDate,
         debt.settlementOffer, debt.settlementDeadline, debt.decision, debt.overdueOverride ?? null,
         debt.overdueMonths ?? null, debt.accountId ?? null, debt.sourceRow, debt.sortOrder,
+        debt.balanceConfirmedAt ?? null, debt.balanceConfirmedTxnId ?? null, debt.balanceConfirmedPayId ?? null,
+        debt.balanceConfirmedTxnKeys ? JSON.stringify(debt.balanceConfirmedTxnKeys) : null,
+        debt.balanceConfirmedPayKeys ? JSON.stringify(debt.balanceConfirmedPayKeys) : null,
+        debt.balanceAnchorEvidence ? JSON.stringify(debt.balanceAnchorEvidence) : null,
       );
     }
 

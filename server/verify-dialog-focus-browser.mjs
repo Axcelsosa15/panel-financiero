@@ -70,6 +70,13 @@ for (const [daily,width,motion] of [["actual",320,"reduce"],["v3",390,"no-prefer
  await amount.evaluate(el=>el.addEventListener("keydown",event=>{if(event.key==="Escape")event.preventDefault();},{once:true}));
  await amount.press("Escape");await p.waitForTimeout(50);
  assert.ok(await sheet.isVisible(),"an editor-consumed Escape must not close its containing sheet");
+ // Escape from an IME first dismisses its candidate popup, not the
+ // unsaved sheet (including Safari-style legacy 229 event indications).
+ for(const opts of [{isComposing:true},{keyCode:229}]){
+  assert.ok(await amount.evaluate((el,opts)=>el.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true,...opts})),opts),"composing Escape must reach the IME");
+  assert.ok(await sheet.isVisible(),"composing Escape leaves editor open");
+  assert.equal(await amount.inputValue(),"7");
+ }
  await amount.press("Escape");await sheet.waitFor({state:"detached"});
  await p.waitForTimeout(80);assert.ok(await searchTrigger.evaluate(el=>document.activeElement===el),"handoff restores original search trigger");
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),stored);
