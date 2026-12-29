@@ -25,12 +25,13 @@ const EXCEPCIONES = {
   "verify-check.js": "fábrica de `check` que importan las suites",
   "verify-perf-model.mjs": "modelo compartido de las suites de rendimiento",
   // QA opt-in: pesadas o con requisitos locales; se corren a mano con QA_*.
-  "verify-amortization-generated.js": "QA opt-in (QA_AMORTIZATION_SEEDS)",
-  "verify-year-workflow.js": "QA opt-in (QA_HOUSEHOLDS)",
+  // amortization-generated, year-workflow y three-device-generated ya no
+  // están aquí: con sus valores por defecto son ligeras, así que corren en
+  // SUITES en cada verificación; la puerta de release las repite pesadas
+  // con QA_* desde patrimonial-release.sh.
   "verify-household-lifecycle-scale.js": "QA opt-in (QA_SCALE_WEEKS)",
   "verify-http-year-parity.js": "QA opt-in (QA_HTTP_PARITY_PORT)",
   "verify-old-main-backup-browserless.js": "QA opt-in (QA_OLD_ROOT, pide un checkout anterior)",
-  "verify-three-device-generated.js": "QA opt-in (QA_THREE_DEVICE_SEEDS)",
   // De navegador con montaje especial: se corren a mano, no en el CI.
   "verify-real-upgrade-browser.mjs": "manual: pide QA_OLD_DIST y QA_NEW_DIST, dos builds compilados",
   "verify-http-ui-workflow.mjs": "manual: pide un build en modo servidor en una copia aislada",
