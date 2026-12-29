@@ -34,6 +34,13 @@
   box-sizing: border-box;
 }
 
+/* The concept picker shares space with the scheduler actions. Let it
+   take a full row when a narrow panel would crop its selected label. */
+.proximos-tower [data-panel="create"] .pf-tools > select.edit {
+  flex: 1 1 min(100%, 18rem);
+  max-width: 100%;
+}
+
 .proximos-tower .pw-jump,
 .proximos-tower .pw-toolbar .workspace-button,
 .proximos-tower .pw-toolbar button {
