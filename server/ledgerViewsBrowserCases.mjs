@@ -42,7 +42,11 @@ export async function verifyLedgerViewsBrowser(browser, base) {
       await panel.getByRole("button",{name:"Nueva",exact:true}).waitFor();
       assert.equal(await search.inputValue(),"otro");
       const persisted=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).settings.ledgerViews,key);
-      assert.equal((await persisted()).find(v=>v.name==="Nueva").filter.query,"otro");
+      const savedNew=(await persisted()).find(v=>v.name==="Nueva");
+      assert.equal(savedNew.filter.query,"otro");
+      assert.match(savedNew.creationId,/^[a-f0-9]{32}$/);
+      assert.ok(Number.isSafeInteger(savedNew.id)&&savedNew.id>0);
+      assert.notEqual(savedNew.id,3,"new anchor does not recycle numeric counter");
       // Two remove attempts before the first persistence finishes cannot
       // resurrect A from the old rendered array. The second control locks
       // for the first write; once it is available, B can be removed.
@@ -86,6 +90,14 @@ export async function verifyLedgerViewsBrowser(browser, base) {
       },{key,filter:emptyLedgerFilter()});
       await panel.getByRole("button",{name:"Otro sync QA",exact:true}).waitFor();
       assert.equal(await search.inputValue(),"editado");
+      const removeNew=panel.getByRole("button",{name:"Quitar vista Nueva"});
+      await removeNew.click();await removeNew.waitFor({state:"detached"});
+      await panel.getByRole("textbox",{name:"Nombre de la vista de movimientos"}).fill("Reemplazo QA");
+      await panel.getByRole("button",{name:"Guardar vista",exact:true}).click();
+      await panel.getByRole("button",{name:"Reemplazo QA",exact:true}).waitFor();
+      const replacement=(await persisted()).find(v=>v.name==="Reemplazo QA");
+      assert.notEqual(replacement.creationId,savedNew.creationId);
+      assert.notEqual(replacement.id,savedNew.id);
       const before=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
       assert.equal(before.length,1);assert.equal(before[0].amount,null);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));

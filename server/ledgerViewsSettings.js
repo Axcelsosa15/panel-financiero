@@ -160,13 +160,15 @@ function leerVista(raw) {
   const name = asText(src.name, LEDGER_VIEW_NAME_MAX);
   const filter = leerLedgerFilter(src.filter);
   if (id == null || !name || !filter) return null;
-  return { id, name, filter };
+  const creationId = src.creationId;
+  if (creationId != null && (typeof creationId !== "string" || !/^[0-9a-f]{32}$/.test(creationId))) return null;
+  return { id, name, filter, ...(typeof creationId==="string" ? {creationId} : {}) };
 }
 
 /**
  * Lectura tolerante: una lista rota no tumba la carga.
  * @param {unknown} raw
- * @returns {Array<{ id: number, name: string, filter: ReturnType<typeof emptyLedgerFilter> }> | null}
+ * @returns {Array<{ id: number, name: string, filter: ReturnType<typeof emptyLedgerFilter>, creationId?: string }> | null}
  */
 export function leerLedgerViews(raw) {
   if (raw == null) return null;
@@ -174,9 +176,11 @@ export function leerLedgerViews(raw) {
   const out = [];
   const ids = new Set();
   const names = new Set();
+  const creations = new Set();
   for (const row of raw) {
     const view = leerVista(row);
-    if (!view || ids.has(view.id) || names.has(view.name.toLowerCase())) continue;
+    if (!view || ids.has(view.id) || names.has(view.name.toLowerCase()) || (view.creationId && creations.has(view.creationId))) continue;
+    if (view.creationId) creations.add(view.creationId);
     ids.add(view.id);
     names.add(view.name.toLowerCase());
     out.push(view);
@@ -188,7 +192,7 @@ export function leerLedgerViews(raw) {
 /**
  * @param {unknown} raw
  * @param {(message: string) => any} [fail]
- * @returns {Array<{ id: number, name: string, filter: ReturnType<typeof emptyLedgerFilter> }> | null}
+ * @returns {Array<{ id: number, name: string, filter: ReturnType<typeof emptyLedgerFilter>, creationId?: string }> | null}
  */
 export function normalizeLedgerViews(raw, fail = failDefault) {
   if (raw == null) return null;
@@ -198,10 +202,13 @@ export function normalizeLedgerViews(raw, fail = failDefault) {
   const out = [];
   const ids = new Set();
   const names = new Set();
+  const creations = new Set();
   for (const row of lista) {
     const view = leerVista(row);
     if (!view) fail("Hay una vista de movimientos no válida");
     if (ids.has(view.id)) fail("Hay dos vistas de movimientos con el mismo id");
+    if (view.creationId && creations.has(view.creationId)) fail("Hay dos vistas de movimientos con la misma identidad");
+    if (view.creationId) creations.add(view.creationId);
     const key = view.name.toLowerCase();
     if (names.has(key)) fail("Hay dos vistas de movimientos con el mismo nombre");
     ids.add(view.id);
@@ -209,6 +216,25 @@ export function normalizeLedgerViews(raw, fail = failDefault) {
     out.push(view);
   }
   return out.length ? out : null;
+}
+
+/** A normal settings edit cannot change an existing view's identity.
+ * A legacy-shaped request omitting a previously known token keeps it.
+ * @param {unknown} raw
+ * @param {unknown} current
+ * @param {(message:string)=>any} [fail]
+ */
+export function normalizeLedgerViewUpdate(raw,current,fail=failDefault) {
+  const next=normalizeLedgerViews(raw,fail);
+  if(!next)return null;
+  const previous=new Map((leerLedgerViews(current)||[]).map(row=>[row.id,row]));
+  return normalizeLedgerViews(next.map(row=>{
+    const before=previous.get(row.id);
+    if(!before||before.creationId===row.creationId)return row;
+    if(!row.creationId&&before.creationId)return {...row,creationId:before.creationId};
+    fail("La identidad de una vista existente no puede cambiar. Crea otra vista con un nuevo id.");
+    return row;
+  }),fail);
 }
 
 /**
@@ -247,12 +273,19 @@ export function reconcileMergedLedgerViews(raw) {
   return normalizeLedgerViews(views.map(view=>({...view,name:labels.get(view.id)})));
 }
 
-export function nextLedgerViewId(views) {
-  let max = 0;
-  for (const view of views || []) {
-    if (Number.isSafeInteger(view?.id) && view.id > max) max = view.id;
-  }
-  return max + 1;
+/** Stable identity for a newly saved filter, never derived from existing ids. */
+export function newLedgerViewCreationId() {
+  return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2,"0")).join("");
+}
+
+/** Numeric link id from the immutable operation identity, not a recycled counter. */
+export function nextLedgerViewId(views, creationId = newLedgerViewCreationId()) {
+  if (!/^[0-9a-f]{32}$/.test(creationId)) throw new Error("Identidad de vista no válida");
+  const used = new Set((views || []).map(view=>view.id));
+  // 13 hexadecimal digits are at most 2^52 - 1, exactly representable.
+  let id = Number.parseInt(creationId.slice(0,13),16) || 1;
+  while (used.has(id)) id += 1;
+  return id;
 }
 
 /**
@@ -263,23 +296,42 @@ export function nextLedgerViewId(views) {
 export function remapLedgerViews(views, moves = {}) {
   const list = leerLedgerViews(views);
   if (!list) return list;
-  const accounts = moves.accounts;
-  const months = moves.months;
-  return list.map((view) => {
-    const filter = { ...view.filter };
-    if (accounts && filter.accountId !== "all" && filter.accountId !== "none" && accounts.has(String(filter.accountId))) {
-      const nextAccount = accounts.get(String(filter.accountId));
-      if (nextAccount != null) filter.accountId = nextAccount;
+  return list.map(view=>({...view,filter:remapLedgerViewFilter(view.filter,moves)}));
+}
+
+/** @param {LedgerFilter} original
+ * @param {{ accounts?: Map<string, number>, months?: Map<string, number> }} moves */
+export function remapLedgerViewFilter(original,moves={}) {
+  const filter = {...original};
+  const {accounts,months} = moves;
+  if (accounts && filter.accountId !== "all" && filter.accountId !== "none" && accounts.has(String(filter.accountId))) {
+    const next = accounts.get(String(filter.accountId));
+    if (next != null) filter.accountId = next;
+  }
+  for (const key of ["fromMonthId","toMonthId"]) {
+    if (months && filter[key] != null && months.has(String(filter[key]))) {
+      const next = months.get(String(filter[key]));
+      if (next != null) filter[key] = next;
     }
-    if (months && filter.fromMonthId != null && months.has(String(filter.fromMonthId))) {
-      const nextFrom = months.get(String(filter.fromMonthId));
-      if (nextFrom != null) filter.fromMonthId = nextFrom;
-    }
-    if (months && filter.toMonthId != null && months.has(String(filter.toMonthId))) {
-      const nextTo = months.get(String(filter.toMonthId));
-      if (nextTo != null) filter.toMonthId = nextTo;
-    }
-    return { ...view, filter };
+  }
+  return filter;
+}
+
+/** Keep both alternatives of an existing notice aligned to rekeyed references. */
+export function remapLedgerViewConflicts(notices,moves={}) {
+  if (!Array.isArray(notices)) return notices;
+  return notices.map(notice=>{
+    if(notice?.lista!=="settings.ledgerViews")return notice;
+    const remap = value=>{
+      if(notice.ruta?.length===1&&notice.ruta[0]==="filter"){
+        const filter=leerLedgerFilter(value);
+        return filter?remapLedgerViewFilter(filter,moves):value;
+      }
+      const field=notice.ruta?.length===2&&notice.ruta[0]==="filter"?notice.ruta[1]:null;
+      const map=field==="accountId"?moves.accounts:["fromMonthId","toMonthId"].includes(field)?moves.months:null;
+      return map?.get(String(value))??value;
+    };
+    return {...notice,queda:remap(notice.queda),descartado:remap(notice.descartado)};
   });
 }
 

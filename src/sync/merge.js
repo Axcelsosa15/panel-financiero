@@ -2,7 +2,8 @@ import { mergeReservation } from "../../server/planReservations.js";
 import { bankSyncReview } from "./bankSyncReview.js";
 import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
-import { reconcileMergedLedgerViews, remapLedgerViews } from "../../server/ledgerViewsSettings.js";
+import { remapLedgerViewConflicts, remapLedgerViews } from "../../server/ledgerViewsSettings.js";
+import { mergeSavedLedgerViews } from "./ledgerViewsMerge.js";
 import { guardarChoques } from "./choques.js";
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts,normalizePlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
 import {remapReconciliationReviews,normalizeReviewEvents} from "../../server/reconciliationReviews.js";
@@ -198,6 +199,7 @@ function remapRows(model, key, moves, foreignKey, collections) {
   if ((key === "accounts" || key === "months") && result.settings?.ledgerViews) {
     result={...result,settings:{...result.settings,ledgerViews:remapLedgerViews(result.settings.ledgerViews,{[key]:moves})}};
   }
+  if ((key === "accounts" || key === "months") && result.settings?.syncConflicts) result={...result,settings:{...result.settings,syncConflicts:remapLedgerViewConflicts(result.settings.syncConflicts,{[key]:moves})}};
   for (const collection of collections) {
     if (!Array.isArray(result[collection])) continue;
     result[collection] = result[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
@@ -289,13 +291,14 @@ function unirHogares(base, local, remote, choques) {
   // Directory rows are keyed by opaque string IDs/account IDs and carry
   // relationships; the generic numeric-ID merge cannot safely union them.
   const directoryPresent=[common,local,incoming].some(model=>model.settings?.bankDirectory!=null);
-  const strip=model=>{const {bankDirectory,...settings}=model.settings||{};return {...model,settings};};
-  let mergedModel=directoryPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
-  // Dedupe/remap below uses the tolerant reader. Resolve merged labels
-  // now, before either operation can hide an independently created view.
-  if (mergedModel.settings?.ledgerViews != null) {
-    const ledgerViews = reconcileMergedLedgerViews(mergedModel.settings.ledgerViews);
-    mergedModel = {...mergedModel,settings:{...mergedModel.settings,ledgerViews}};
+  const viewsPresent=[common,local,incoming].some(model=>model.settings?.ledgerViews!=null);
+  const strip=model=>{const settings={...model.settings};if(directoryPresent)delete settings.bankDirectory;if(viewsPresent)delete settings.ledgerViews;return {...model,settings};};
+  let mergedModel=directoryPresent||viewsPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  let viewNotices=[];
+  if(viewsPresent){
+    const {views,notices}=mergeSavedLedgerViews(common.settings?.ledgerViews,local.settings?.ledgerViews,incoming.settings?.ledgerViews,sameValue);
+    if(views)mergedModel={...mergedModel,settings:{...mergedModel.settings,ledgerViews:views}};
+    viewNotices=notices;
   }
   if(directoryPresent) {
     const {directory,alternate}=mergeBankDirectory(common.settings?.bankDirectory,local.settings?.bankDirectory,incoming.settings?.bankDirectory);
@@ -315,7 +318,9 @@ function unirHogares(base, local, remote, choques) {
       if(choques)choques.push(conflict);else mergedModel=guardarChoques(mergedModel,[conflict]);
     }
   }
-  const merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergedModel, local, incoming)));
+  let merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergedModel, local, incoming),viewNotices));
+  if(choques)choques.push(...viewNotices);
+  else if(viewNotices.length)merged=guardarChoques(merged,viewNotices);
   return mergePlanConfirmationConflicts(common,local,incoming,mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged, choques)));
 }
 
@@ -515,7 +520,7 @@ function separateTransferGroups(base, local, remote) {
  * de enero en el móvil y en la computadora), quedan dos meses con la misma
  * etiqueta. Se deja el de id menor y todo lo que apuntaba al otro pasa a él.
  */
-export function dedupeMonths(model) {
+export function dedupeMonths(model,viewNotices=[]) {
   if (!isPlainObject(model) || !Array.isArray(model.months)) return model;
   const keep = new Map();
   const moved = new Map();
@@ -532,7 +537,10 @@ export function dedupeMonths(model) {
     next[key] = value.map((item) => (isPlainObject(item) && moved.has(item.monthId) ? { ...item, monthId: moved.get(item.monthId) } : item));
   }
   if(next.settings?.reconciliationReviews)next.settings={...next.settings,reconciliationReviews:remapReconciliationReviews(next.settings.reconciliationReviews,{months:moved})};
-  if (next.settings?.ledgerViews) next.settings = { ...next.settings, ledgerViews: remapLedgerViews(next.settings.ledgerViews, {months: new Map([...moved].map(([from,to]) => [String(from),to]))}) };
+  const months=new Map([...moved].map(([from,to])=>[String(from),to]));
+  if (next.settings?.ledgerViews) next.settings={...next.settings,ledgerViews:remapLedgerViews(next.settings.ledgerViews,{months})};
+  if(next.settings?.syncConflicts)next.settings={...next.settings,syncConflicts:remapLedgerViewConflicts(next.settings.syncConflicts,{months})};
+  if(viewNotices.length)viewNotices.splice(0,viewNotices.length,...remapLedgerViewConflicts(viewNotices,{months}));
   return next;
 }
 

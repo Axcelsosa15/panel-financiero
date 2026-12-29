@@ -33,7 +33,7 @@ import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
 import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount } from "./topesSettings.js";
 import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
-import { normalizeLedgerViews } from "./ledgerViewsSettings.js";
+import { normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -316,7 +316,7 @@ app.patch("/api/settings", (req, res) => {
   /** @type {string | null | undefined} */
   let ledgerViewsJson;
   if ("ledgerViews" in body) {
-    const ledgerViews = normalizeLedgerViews(body.ledgerViews, fail);
+    const ledgerViews = normalizeLedgerViewUpdate(body.ledgerViews,loadModel(db).settings.ledgerViews,fail);
     ledgerViewsJson = ledgerViews ? JSON.stringify(ledgerViews) : null;
   }
   let householdName = null;

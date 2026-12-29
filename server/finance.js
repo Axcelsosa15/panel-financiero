@@ -575,6 +575,14 @@ export function compute(model, todayInput) {
     const paidViaMes = debt.name ? paidAllTxns : 0;
     const paidViaManual = debt.name ? paidManual : 0;
     const doubleCountRisk = Boolean(debt.name) && paidViaMes > 0 && paidViaManual > 0;
+    // Same confirmed, exclusively allocated ledger payments as Pasivos, by
+    // book month. Reports never infer creditor payments from matching names.
+    const confirmedByMonth = new Map();
+    for (const txn of confirmedTxns) {
+      if (!confirmedByMonth.has(txn.monthId)) confirmedByMonth.set(txn.monthId, []);
+      confirmedByMonth.get(txn.monthId).push(txn);
+    }
+    const actualPaymentsByMonth = Object.fromEntries([...confirmedByMonth].map(([id, rows]) => [id, sumCents(rows, txn => txn.amount)]));
     const actualPaymentThisMonth = debt.name && active ? sumCents(confirmedTxns.filter(txn => txn.monthId === active.id), txn => txn.amount) : debt.name ? 0 : null;
     const paymentThisMonth = debt.name && active ? sumCents(recorded.filter(txn => txn.monthId === active.id), txn => txn.amount) : debt.name ? 0 : null;
     const due = debt.name ? nextDue(today, debt.dueDay) : null;
@@ -629,6 +637,7 @@ export function compute(model, todayInput) {
       ...debt,
       paymentThisMonth: debt.name ? paymentThisMonth : null,
       actualPaymentThisMonth,
+      actualPaymentsByMonth,
       actualPaid,
       actualPaidViaMes,
       actualPaidViaManual,

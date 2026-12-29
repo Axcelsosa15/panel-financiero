@@ -98,6 +98,7 @@ export {
   ledgerViewAnchor,
   ledgerViewIdFromAnchor,
   nextLedgerViewId,
+  newLedgerViewCreationId,
   normalizeLedgerViews,
   remapLedgerViews,
 } from "../server/ledgerViewsSettings.js";

@@ -1,5 +1,5 @@
 import {useState,useRef} from "react";
-import {capture,restore,readViewRecovery,recoverView,discardViewRecovery,leerLedgerViews,leerLedgerFilter,ledgerViewAnchor,nextLedgerViewId} from "./views";
+import {capture,restore,readViewRecovery,recoverView,discardViewRecovery,leerLedgerViews,leerLedgerFilter,ledgerViewAnchor,nextLedgerViewId,newLedgerViewCreationId} from "./views";
 import {useMaster} from "./master/Master.jsx";
 import {api} from "./api";
 import {getHouseholdGeneration} from "./clientStore.js";
@@ -122,9 +122,9 @@ export function LedgerViews({ state, save, filter, onApply }) {
             persist(current => {
               const found = current.find(view => view.name.toLowerCase() === trimmed.toLowerCase());
               if (existing ? !found || JSON.stringify(found) !== JSON.stringify(existing) : Boolean(found)) return null;
-              return found
-                ? current.map(view => view.id === found.id ? { ...view, name: trimmed, filter: filterSnapshot } : view)
-                : [...current, { id: nextLedgerViewId(current), name: trimmed, filter: filterSnapshot }];
+              if (found) return current.map(view => view.id === found.id ? { ...view, name: trimmed, filter: filterSnapshot } : view);
+              const creationId = newLedgerViewCreationId();
+              return [...current,{id:nextLedgerViewId(current,creationId),creationId,name:trimmed,filter:filterSnapshot}];
             }).then(ok => { if (ok) setName(""); });
           }}
         >

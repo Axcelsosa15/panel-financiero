@@ -11,7 +11,7 @@ const CAMPOS = {
   targetAmount: "monto de la meta", currentValue: "valor", costBasis: "costo", cost: "costo", payoutAmount: "retiro",
   targetDate: "fecha", payoutDate: "fecha del retiro", purchaseDate: "fecha", collectionDate: "fecha", settlementDeadline: "fecha límite", apr: "interés", date: "fecha", dueDate: "fecha", dueDay: "día de pago", time: "hora", dueTime: "hora",
   week: "semana", name: "nombre", debtName: "deuda", notes: "nota", note: "nota", mood: "cómo te fue", paid: "pagado",
-  method: "método", section: "tipo", status: "estado", accountId: "cuenta", monthId: "mes", plan: "cuotas", topes: "topes por categoría", reglas: "reglas", ledgerViews: "vistas de movimientos",
+  method: "método", section: "tipo", status: "estado", accountId: "cuenta", monthId: "mes", plan: "cuotas", topes: "topes por categoría", reglas: "reglas", ledgerViews: "vistas de movimientos", filter:"filtro completo",
   retos: "reto", paycheck: "cheque", strategy: "estrategia", monthChoice: "mes activo", windowDays: "días de Próximos",
   collector: "agencia", decision: "decisión",
 };
@@ -27,6 +27,23 @@ export function valorChoque({ lista, ruta }, valor, state) {
     return ruta[0] === "plan" ? cuenta(valor.length, "cuota", "cuotas") : cuenta(valor.length, "elemento", "elementos");
   }
   if (typeof valor === "object") {
+    if(lista==="settings.ledgerViews"&&campo==="filter"){
+      const parts=[];
+      if(valor.query)parts.push(`Buscar «${valor.query}»`);
+      if(valor.sectionId&&valor.sectionId!=="all")parts.push(`Sección: ${valor.sectionId}`);
+      const months=[...(state?.months?.plan||[]),...(state?.months?.history||[])];
+      const month=id=>months.find(row=>row.id===id)?.label||`mes #${id}`;
+      if(valor.fromMonthId!=null)parts.push(`Desde ${month(valor.fromMonthId)}`);
+      if(valor.toMonthId!=null)parts.push(`Hasta ${month(valor.toMonthId)}`);
+      if(valor.accountId==="none")parts.push("Sin cuenta");
+      else if(valor.accountId!=null&&valor.accountId!=="all")parts.push(`Cuenta: ${state?.accounts?.rows?.find(row=>row.id===valor.accountId)?.name||`#${valor.accountId}`}`);
+      if(valor.methodLiteral||valor.method&&valor.method!=="all")parts.push(valor.method==="none"&&!valor.methodLiteral?"Sin método":`Método: ${valor.method}`);
+      if(valor.minAmount!=null)parts.push(`Mín. ${money(valor.minAmount)}`);
+      if(valor.maxAmount!=null)parts.push(`Máx. ${money(valor.maxAmount)}`);
+      if(valor.paid&&valor.paid!=="all")parts.push(valor.paid==="paid"?"Pagados":"Pendientes");
+      if(valor.avisos&&valor.avisos!=="all")parts.push(valor.avisos==="with"?"Con avisos":"Sin avisos");
+      return parts.join(" · ")||"Todos los movimientos";
+    }
     return lista === "journal" ? [valor.mood, valor.note && `«${valor.note}»`].filter(Boolean).join(" · ") : "otra versión";
   }
   if (typeof valor === "number" && MONTOS.has(campo)) return money(valor);

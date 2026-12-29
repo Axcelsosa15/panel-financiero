@@ -23,6 +23,8 @@ import {
   emptyLedgerFilter,
   leerLedgerViews,
   normalizeLedgerViews,
+  normalizeLedgerViewUpdate,
+  nextLedgerViewId,
   remapLedgerViews,
 } from "./ledgerViewsSettings.js";
 import { normalizeImportModel } from "./importModel.js";
@@ -209,13 +211,74 @@ try {
 } catch(err) { blockedOverflow=/24/.test(err.message); }
 check("merge over view limit refuses silent loss",blockedOverflow,true);
 
+// A delete+create must not inherit an independently edited old filter.
+const tokenA="a".repeat(32), tokenB="b".repeat(32);
+const revivedBase=asViews([named(1,"Rent","rent")]);
+const revivedRemote=asViews([{...named(1,"Rent","rent"),filter:{...emptyLedgerFilter(),query:"rent",paid:"pending"}}]);
+const revivedLocal=asViews([{...named(1,"Groceries","groceries"),creationId:tokenB}]);
+const revival=mergeModels(revivedBase,revivedLocal,revivedRemote,[]);
+const revived=leerLedgerViews(revival.settings.ledgerViews)||[];
+check("replacement and edited deleted legacy view remain independent",revived.map(v=>[v.name,v.filter.paid]).sort(),[["Groceries","all"],["Rent","pending"]]);
+check("old id remains old view",revived.find(v=>v.id===1)?.name,"Rent");
+check("new operation retains immutable token",revived.find(v=>v.name==="Groceries")?.creationId,tokenB);
+check("new anchor allocator no longer reuses deleted small id",nextLedgerViewId([],tokenB)!==1,true);
+
+const taggedBase=asViews([{...named(10,"Rent","rent"),creationId:tokenA}]);
+const oldReaderEdit=asViews([{...named(10,"Rent","from old reader")}]);
+const taggedMerge=mergeModels(taggedBase,taggedBase,oldReaderEdit,[]);
+check("token omitted by legacy reader stays same view",leerLedgerViews(taggedMerge.settings.ledgerViews)?.map(v=>[v.id,v.creationId,v.filter.query]),[[10,tokenA,"from old reader"]]);
+const rekeyedSide=asViews([{...named(88,"Rent","from rekeyed device"),creationId:tokenA}]);
+const rekeyedMerged=mergeModels(taggedBase,taggedBase,rekeyedSide,[]);
+check("same immutable view rekeyed elsewhere aligns to local id",leerLedgerViews(rekeyedMerged.settings.ledgerViews)?.map(v=>[v.id,v.creationId,v.filter.query]),[[10,tokenA,"from rekeyed device"]]);
+
+const rekeyWithAnotherLegacy=asViews([{...named(88,"Rent","rekeyed"),creationId:tokenA},named(10,"Otro","different")]);
+const rekeyWithOther=mergeModels(taggedBase,taggedBase,rekeyWithAnotherLegacy,[]);
+const rekeyOtherViews=leerLedgerViews(rekeyWithOther.settings.ledgerViews)||[];
+check("legacy row reusing old id cannot hide explicit rekeyed token",rekeyOtherViews.map(v=>v.name).sort(),["Otro","Rent"]);
+check("explicit original token retains original link",rekeyOtherViews.find(v=>v.id===10)?.creationId,tokenA);
+
+// Both filters are valid individually. A cross-device min/max combination
+// is not. The remote financial write must still arrive with a valid view.
+const boundsBase=asViews([named(70,"Rango","")]);
+const boundsLocal=asViews([{...named(70,"Rango",""),filter:{...emptyLedgerFilter(),minAmount:100}}]);
+const boundsRemote=asViews([{...named(70,"Rango",""),filter:{...emptyLedgerFilter(),maxAmount:50}}]);
+boundsRemote.settings={...boundsRemote.settings,extraPayment:123.45};
+const boundNotices=[];
+let bounded;
+try { bounded=mergeModels(boundsBase,boundsLocal,boundsRemote,boundNotices); } catch(err) { console.log("bounds merge:",err.message); }
+check("independent valid bounds do not block financial sync",bounded?.settings.extraPayment,123.45);
+check("atomic filter remains valid",bounded?.settings.ledgerViews[0].filter.minAmount,100);
+check("whole remote alternative recoverable",boundNotices.map(n=>[n.lista,n.fila,n.ruta,n.descartado?.maxAmount]),[["settings.ledgerViews",70,["filter"],50]]);
+if(bounded){
+  const boundModel=guardarChoques(bounded,boundNotices,"2026-12-24T10:00:00.000Z");
+  api.applySyncedModel(boundModel);
+  const boundConflict=leerChoques(api.exportModel().settings)[0];
+  if(boundConflict) await api.resolveSyncConflict(boundConflict.id,{usar:true});
+  check("atomic nested resolver applies valid remote bounds",api.exportModel().settings.ledgerViews[0].filter.maxAmount,50);
+  check("atomic nested resolver replaces rather than mixes min/max",api.exportModel().settings.ledgerViews[0].filter.minAmount,null);
+}
+// Deduplication of a calendar month must also remap the saved alternative.
+const boundMonthB={id:711,kind:"plan",label:"QA Ene 2030",year:2030,month:1};
+const boundMonthA={...boundMonthB,id:710};
+const rangeBase={...boundsBase,months:[]};
+const rangeHere={...boundsLocal,months:[boundMonthA],settings:{...boundsLocal.settings,ledgerViews:[{...boundsLocal.settings.ledgerViews[0],filter:{...boundsLocal.settings.ledgerViews[0].filter,fromMonthId:710}}]}};
+const rangeThere={...boundsRemote,months:[boundMonthB],settings:{...boundsRemote.settings,ledgerViews:[{...boundsRemote.settings.ledgerViews[0],filter:{...boundsRemote.settings.ledgerViews[0].filter,fromMonthId:711}}]}};
+const remappedNotices=[];
+const remappedMerged=mergeModels(rangeBase,rangeHere,rangeThere,remappedNotices);
+check("coalesced month preserves chosen filter reference",remappedMerged.settings.ledgerViews[0].filter.fromMonthId,710);
+check("coalesced month preserves remote alternative reference",remappedNotices[0].descartado.fromMonthId,710);
+
+let firstSync;
+try { firstSync=mergeModels(boundsBase,boundsLocal,boundsRemote); } catch(err) { console.log("first sync:",err.message); }
+check("merge without explicit collector retains filter conflict",leerChoques(firstSync?.settings).some(c=>c.lista==="settings.ledgerViews"&&c.ruta[0]==="filter"),true);
+
 // Resolve a real nested saved-view conflict through the existing client API.
 const conflictBase=asViews([named(50,"Editar QA","antes")]);
 const conflictHere=asViews([named(50,"Editar QA","izq")]);
 const conflictThere=asViews([named(50,"Editar QA","der")]);
 const notices=[];
 const conflictModel=guardarChoques(mergeModels(conflictBase,conflictHere,conflictThere,notices),notices,"2026-12-24T10:00:00.000Z");
-check("nested conflict generated",notices.map(n=>[n.lista,n.fila,n.ruta]),[["settings.ledgerViews",50,["filter","query"]]]);
+check("atomic nested conflict generated",notices.map(n=>[n.lista,n.fila,n.ruta]),[["settings.ledgerViews",50,["filter"]]]);
 api.applySyncedModel(conflictModel);
 const notice=leerChoques(api.exportModel().settings)[0];
 let resolved=false;
@@ -231,6 +294,44 @@ await assert.rejects(api.resolveSyncConflict(notice.id,{usar:true}),/cambió|no 
 check("stale conflict leaves newer filter",api.exportModel().settings.ledgerViews[0].filter.query,"nuevo");
 check("stale resolution keeps notice",leerChoques(api.exportModel().settings).length,1);
 
+// A previously persisted field-level notice from an older build remains usable.
+const legacyNoticeModel=guardarChoques(conflictHere,[{lista:"settings.ledgerViews",fila:50,nombre:"Editar QA",ruta:["filter","query"],queda:"izq",descartado:"der"}],"2026-12-24T10:00:00.000Z");
+api.applySyncedModel(legacyNoticeModel);
+const legacyNotice=leerChoques(api.exportModel().settings)[0];
+await api.resolveSyncConflict(legacyNotice.id,{usar:true});
+check("legacy nested field conflict still resolves",api.exportModel().settings.ledgerViews[0].filter.query,"der");
+
+const taggedHere=asViews([{...named(10,"Rent","left"),creationId:tokenA}]);
+const taggedThere=asViews([{...named(10,"Rent","right"),creationId:tokenA}]);
+const taggedNotices=[];
+const taggedConflictModel=guardarChoques(mergeModels(taggedBase,taggedHere,taggedThere,taggedNotices),taggedNotices,"2026-12-24T10:00:00.000Z");
+api.applySyncedModel(taggedConflictModel);
+const taggedNotice=leerChoques(api.exportModel().settings)[0];
+check("conflict retains immutable view identity",taggedNotice.viewCreationId,tokenA);
+const movedConflictSnapshot=api.exportModel();
+movedConflictSnapshot.settings={...movedConflictSnapshot.settings,ledgerViews:movedConflictSnapshot.settings.ledgerViews.map(view=>({...view,id:88}))};
+api.applySyncedModel(movedConflictSnapshot);
+await api.resolveSyncConflict(taggedNotice.id,{usar:true});
+check("notice resolves same operation after numeric id rekey",api.exportModel().settings.ledgerViews.map(view=>[view.id,view.creationId,view.filter.query]),[[88,tokenA,"right"]]);
+api.applySyncedModel(taggedConflictModel);
+// Direct ordinary writes cannot mutate an existing immutable identity.
+await assert.rejects(async()=>api.patchSettings({ledgerViews:[{...named(10,"New","left"),creationId:tokenB}]}),/identidad/);
+await api.patchSettings({ledgerViews:[named(10,"Rent","left")]});
+check("legacy-shaped settings write preserves stored token",api.exportModel().settings.ledgerViews[0].creationId,tokenA);
+check("update validator on Node path preserves legacy omission",normalizeLedgerViewUpdate([named(10,"Rent","left")],[{...named(10,"Rent","left"),creationId:tokenA}])[0].creationId,tokenA);
+// Simulate a valid replacement snapshot arriving from recovery/sync, against
+// which an already persisted conflict must not act on an unrelated view.
+const replacementSnapshot=api.exportModel();
+replacementSnapshot.settings={...replacementSnapshot.settings,ledgerViews:[{...named(10,"New","left"),creationId:tokenB}]};
+api.applySyncedModel(replacementSnapshot);
+await assert.rejects(api.resolveSyncConflict(taggedNotice.id,{usar:true}),/identidad/);
+check("stale notice cannot overwrite a replacement with same field value",api.exportModel().settings.ledgerViews[0].creationId,tokenB);
+check("replacement filter unchanged",api.exportModel().settings.ledgerViews[0].filter.query,"left");
+assert.throws(()=>normalizeLedgerViews([{...named(1,"Bad",""),creationId:"bad"}]),/no válida/);
+assert.throws(()=>normalizeLedgerViews([{...named(1,"A",""),creationId:tokenA},{...named(2,"B",""),creationId:tokenA}]),/identidad/);
+const { valorChoque } = await import("../src/sync/textoChoque.js");
+check("atomic range notice shows actionable alternative",valorChoque({lista:"settings.ledgerViews",ruta:["filter"]},{...emptyLedgerFilter(),maxAmount:50}),"Máx. $50");
+
 await api.patchSettings({ ledgerViews: null });
 check("clearing views removes them", api.exportModel().settings.ledgerViews, undefined);
 
@@ -240,12 +341,13 @@ try {
   let db = openDb(dbFile);
   const exported = loadModel(db);
   check("sqlite starts without views", exported.settings.ledgerViews, undefined);
-  const imported = normalizeImportModel({ ...exported, settings: { ...exported.settings, ledgerViews: [vista] } });
+  const imported = normalizeImportModel({ ...exported, settings: { ...exported.settings, ledgerViews: [{...vista,creationId:tokenA}] } });
   check("import keeps views", imported.settings.ledgerViews?.[0]?.name, "Tarjeta sin revisar");
   assert.throws(() => normalizeImportModel({ ...exported, settings: { ...exported.settings, ledgerViews: [{ id: 1 }] } }), /no válida/);
   check("old json import", normalizeImportModel({ ...exported, settings: { ...exported.settings } }).settings.ledgerViews, undefined);
   replaceModel(db, imported);
   check("sqlite returns views", loadModel(db).settings.ledgerViews?.[0]?.name, "Tarjeta sin revisar");
+  check("sqlite/import preserves optional immutable identity",loadModel(db).settings.ledgerViews?.[0]?.creationId,tokenA);
   db.exec("UPDATE settings SET ledger_views_json = '[{\"id\":1}]'");
   check("broken sqlite ignored", loadModel(db).settings.ledgerViews, undefined);
   db.exec("ALTER TABLE settings DROP COLUMN ledger_views_json");
@@ -258,7 +360,7 @@ try {
 }
 
 const serverSrc = fs.readFileSync(new URL("./index.js", import.meta.url), "utf8");
-assert.ok(/normalizeLedgerViews\(body\.ledgerViews/.test(serverSrc), "PATCH /api/settings valida las vistas");
+assert.ok(/normalizeLedgerViewUpdate\(body\.ledgerViews/.test(serverSrc), "PATCH /api/settings valida las vistas");
 console.log("ok  PATCH local valida las vistas");
 
 if (failures.length) {
