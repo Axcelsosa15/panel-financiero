@@ -89,6 +89,38 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
   }
+  // A known bill without a due day cannot certify coverage. A verified
+  // card-to-bank transfer does increase the future cash balance once.
+  for (const width of [320,390,430]) {
+    const fixture=structuredClone(model);
+    fixture.budgetLines=[{id:1,name:"Renta sin fecha QA",group:"fijo",monthlyAmount:250,dueDay:null,sortOrder:1}];
+    fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:800,sortOrder:1},{id:2,name:"Tarjeta QA",kind:"tarjeta",openingBalance:20,sortOrder:2}];
+    const monthId=fixture.months.find(m=>m.year===2026&&m.month===12).id;
+    fixture.txns=[{id:101,monthId,week:3,name:"Adelanto tarjeta QA",section:"transferencia",amount:100.01,date:"2026-12-18",accountId:2,transferGroupId:81,transferLeg:"out",sortOrder:1},
+      {id:102,monthId,week:3,name:"Adelanto tarjeta QA",section:"transferencia",amount:100.01,date:"2026-12-18",accountId:1,transferGroupId:81,transferLeg:"in",sortOrder:2}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+    try {
+      await cx.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+      const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(now);
+      await p.addInitScript(({fixture,key})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));},{fixture,key});
+      await p.goto(base+"#/mapa-financiero");
+      const panel=p.getByRole("region",{name:"Pronóstico de flujo de caja"});await panel.waitFor();
+      assert.equal(await panel.locator("[data-forecast-floor-date]").innerText(),"Por confirmar");
+      await panel.getByText(/Obligaciones sin calendarizar: Renta sin fecha QA/).waitFor();
+      const closing=panel.locator(".cf-kpis article").filter({hasText:"Saldo al día 30"}).locator("strong");
+      assert.equal(await closing.innerText(),"$900.01");
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      await panel.getByRole("button",{name:"60 días"}).click();
+      await panel.getByRole("button",{name:"30 días"}).click();
+      assert.equal(await closing.innerText(),"$900.01");
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      await p.evaluate(k=>{const f=JSON.parse(localStorage.getItem(k));f.budgetLines=[];localStorage.setItem(k,JSON.stringify(f));window.dispatchEvent(new Event("panel-sync-applied"));},key);
+      await p.waitForFunction(()=>document.querySelector("[data-forecast-floor-date]")?.textContent==="No baja");
+      assert.equal(await closing.innerText(),"$900.01");
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+    }finally{await cx.close();}
+  }
+  console.log("PASS unscheduled coverage warning and verified signed transfer 320/390/430");
   console.log("PASS cash forecast browser: lowest point, floor date, 90-day horizon, weekly what-if without writes");
 } finally {
   await browser.close();

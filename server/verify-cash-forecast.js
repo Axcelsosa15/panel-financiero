@@ -5,7 +5,7 @@ import { initialData } from "./initial.js";
 import seed from "./seed-data.json" with { type: "json" };
 import { paycheckDefaults, planPaycheck } from "../src/paycheck.js";
 import { buildCashForecast, forecastUntilPayday } from "../src/cashForecast.js";
-import { liquidityCashForecast } from "../src/liquidityTimeline.js";
+import { buildLiquidityTimeline, liquidityCashForecast } from "../src/liquidityTimeline.js";
 import { forecastWindow } from "../src/financialMap.js";
 
 const today = new Date(2026, 11, 16, 12);
@@ -187,3 +187,42 @@ for(const options of [{weekly:"1.005"},{nextNet:"bad"},{floor:"bad"}]){
  const f=buildCashForecast(advance,options);assert.equal(f.minimum,null);assert.equal(f.closing,null);assert.equal(f.invalidScenario,true);
 }
 console.log("PASS forecast review cases: recurring overlap, unknown/mixed cash, card, independent receipts, one-cycle advances, invalid scenario");
+
+// A bill omitted for missing amount or date may still require cash; a
+// numeric scenario is visible, but must not certify floor coverage.
+const missingDate=stateOf({budgetLines:[{id:1,name:"Renta QA",group:"fijo",monthlyAmount:250,dueDay:null,sortOrder:1}]});
+const missingAmount=stateOf({budgetLines:[{id:2,name:"Luz QA",group:"fijo",monthlyAmount:null,dueDay:20,sortOrder:1}]});
+const missingDebt=stateOf({debts:[{id:1,name:"Deuda QA",currentBalance:500,minPayment:null,dueDay:20,apr:0,sortOrder:1}]});
+console.log("review2 unscheduled obligations",[missingDate,missingAmount,missingDebt].map(s=>{const f=buildCashForecast(s,{days:30});return {closing:f.closing,provisional:f.provisional}}));
+const transferAccounts=[{id:1,name:"Banco",kind:"banco",openingBalance:800,sortOrder:1},{id:2,name:"Tarjeta",kind:"tarjeta",openingBalance:20,sortOrder:2},{id:3,name:"Otro banco",kind:"banco",openingBalance:0,sortOrder:3},{id:4,name:"Ahorro",kind:"ahorro",openingBalance:200,sortOrder:4}];
+const transferPair=(from,to,amount=100,date="2026-12-18",group=81)=>[
+ {id:101,monthId:unpaid.activeMonth.id,week:3,name:"Transferencia QA",section:"transferencia",amount,date,accountId:from,transferGroupId:group,transferLeg:"out",sortOrder:1},
+ {id:102,monthId:unpaid.activeMonth.id,week:3,name:"Transferencia QA",section:"transferencia",amount,date,accountId:to,transferGroupId:group,transferLeg:"in",sortOrder:2}
+];
+const transferState=txns=>stateOf({accounts:transferAccounts,txns});
+const cardInState=stateOf({accounts:transferAccounts.slice(0,2),txns:transferPair(2,1)});
+const cardInBefore=JSON.stringify(cardInState);
+const cardIn=buildCashForecast(cardInState,{days:30});
+console.log("review2 card to bank",{start:cardIn.start,closing:cardIn.closing,incoming:cardIn.rows.find(r=>r.date==="2026-12-18").incoming});
+for(const [s,name] of [[missingDate,"Renta QA"],[missingAmount,"Luz QA"],[missingDebt,"Deuda QA"]]){
+ const f=buildCashForecast(s,{days:30});assert.equal(f.closing,800);assert.equal(f.provisional,true,name+" incomplete coverage");assert.match(f.warnings.join(" "),/sin calendarizar|sin programar|no se reserva/i);assert.ok(f.warnings.join(" ").includes(name));
+}
+assert.equal(cardIn.start,800);assert.equal(cardIn.closing,900);assert.equal(cardIn.rows.find(r=>r.date==="2026-12-18").incoming,100);assert.equal(cardIn.provisional,false);
+assert.equal(cardIn.closing,buildLiquidityTimeline(cardInState,30).closing,"same verified transfer as account timeline");
+assert.equal(JSON.stringify(cardInState),cardInBefore);
+const chequeTransferInput={...paycheckDefaults(cardInState),net:"0",essentials:"0",extra:"0",floor:"0",weekly:"0"};
+assert.equal(buildCashForecast(cardInState,{days:30,matchPaycheck:true,paycheckInput:chequeTransferInput,weekly:"0"}).closing,800,"Cheque scenario retains its explicit no-future-income behavior");
+assert.equal(buildCashForecast(stateOf({budgetLines:[{id:1,name:"Cero confirmado",group:"fijo",monthlyAmount:0,dueDay:null,sortOrder:1}]}),{days:30}).provisional,false,"explicit zero is not missing amount");
+const intra=buildCashForecast(transferState(transferPair(1,3,100.01)),{days:30});
+assert.equal(intra.start,800);assert.equal(intra.closing,800);assert.equal(intra.rows.find(r=>r.date==="2026-12-18").incoming,0);assert.equal(intra.rows.find(r=>r.date==="2026-12-18").outgoing,0);assert.equal(intra.provisional,false);
+const out=buildCashForecast(transferState(transferPair(1,2,100.01)),{days:30});
+assert.equal(out.closing,699.99);assert.equal(out.rows.find(r=>r.date==="2026-12-18").outgoing,100.01);
+const centsIn=buildCashForecast(transferState(transferPair(4,1,100.01)),{days:30});assert.equal(centsIn.closing,900.01);
+for(const damaged of [[transferPair(2,1)[1]],transferPair(2,1).map((t,i)=>i?{...t,amount:100.01}:t),transferPair(2,1).map(t=>({...t,transferGroupId:"81"}))]){
+ const f=buildCashForecast(transferState(damaged),{days:30});assert.equal(f.closing,800);assert.equal(f.provisional,true);assert.match(f.warnings.join(" "),/transferencia.*por revisar/i);
+}
+// A same-day verified transfer is not another paycheck, so both expected
+// net and transfer are credited independently without an overlap warning.
+const payWithTransfer=stateOf({accounts:transferAccounts,txns:transferPair(2,1,100.01),settings:payrollSettings});
+const onPayday=buildCashForecast(payWithTransfer,{days:7});assert.equal(onPayday.closing,1100.01);assert.equal(onPayday.rows.find(r=>r.date==="2026-12-18").incoming,300.01);assert.equal(onPayday.provisional,false);
+console.log("PASS omitted obligation coverage and verified signed transfers; ambiguous credits withheld");

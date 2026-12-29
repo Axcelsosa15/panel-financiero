@@ -207,6 +207,11 @@ export function buildCashForecast(state, options = {}) {
   if (cashCents == null) warnings.push("Saldo líquido sin confirmar; el pronóstico queda provisional.");
   if (invalidScenario) warnings.push("Revisa los importes del escenario: deben ser números de 0 o más, con hasta dos decimales.");
   if (provisional) warnings.push("Pronóstico provisional: "+[...confidence.reasons,...confidence.projectionReasons].join(" · "));
+  if (schedule.omittedBills.length) {
+    warnings.push(`Obligaciones sin calendarizar: ${[...new Set(schedule.omittedBills)].join(", ")}. No se reservan; confirma sus importes y vencimientos.`);
+    provisional = true;
+  }
+  if (schedule.unverifiedTransferCount > 0) provisional = true;
 
   const outflows = new Map();
   const inflows = new Map();
@@ -239,6 +244,13 @@ export function buildCashForecast(state, options = {}) {
     if ([...inflows.keys()].some(date=>paydayDates.has(date) && (date!==payday || remainingRaw==null || String(remainingRaw).trim()===""))) {
       warnings.push("Hay ingresos previstos o registrados en días de cobro. Se conservan por separado; comprueba que no correspondan al mismo cheque.");
       provisional=true;
+    }
+    // Transfers have explicit pair evidence, not payroll identity. Add after
+    // the independent-income overlap check so a transfer on payday never
+    // gets mistaken for a duplicate paycheck.
+    for (const transfer of schedule.incomingTransfers) {
+      if (transfer.date >= state.today && transfer.date <= window.to)
+        addItem(inflows,transfer.date,{name:"Transferencia registrada",amount:transfer.amount,kind:"verified-transfer",ref:transfer.ref});
     }
   }
 
