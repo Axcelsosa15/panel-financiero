@@ -167,3 +167,26 @@
 @media (max-width: 600px) {
   .ajustes-tower .ajustes-index .ajustes-notice-entry { flex-basis: 100%; }
 }
+
+/* Conexiones: un solo encabezado accesible; no tapa la Zona de riesgo ni deja
+   enlaces invisibles en el recorrido de teclado. */
+.ajustes-tower .ajustes-conexiones { min-width: 0; margin-block: 8px 16px; }
+.ajustes-tower .ajustes-conexiones > h2 { margin: 0; }
+.tower.ajustes-tower button.conexiones-toggle {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; min-height: 44px; gap: 10px; padding: 10px 14px;
+  border: 1px solid var(--line, var(--border)); border-radius: var(--radius, 12px);
+  background: var(--surface); color: var(--text-primary); text-align: left;
+  font: inherit; line-height: 1.2; box-shadow: none; white-space: normal;
+}
+.tower.ajustes-tower button.conexiones-toggle:hover {
+  background: var(--surface-secondary, var(--primary-subtle));
+}
+.tower.ajustes-tower button.conexiones-toggle:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 2px;
+}
+.conexiones-chevron { flex: 0 0 auto; transition: transform 160ms ease; }
+.conexiones-toggle[aria-expanded="true"] .conexiones-chevron { transform: rotate(180deg); }
+.ajustes-conexiones #conexiones-contenido[hidden] { display: none !important; }
+.ajustes-conexiones #conexiones-contenido { margin-block-start: 12px; min-width: 0; }
+@media (prefers-reduced-motion: reduce) { .conexiones-chevron { transition: none; } }

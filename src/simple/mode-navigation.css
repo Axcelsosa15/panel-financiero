@@ -1,0 +1,34 @@
+/* El logo lateral cambia de marco; las URLs y la protección de borradores
+   siguen pasando por App. No se cambia el selector de diseño del dispositivo. */
+.simple.s-v3-layout .s-flows-top a.s-mode-switch { display: none; }
+@media (min-width: 1200px) {
+  .simple.s-v3-layout .s-flows-top a.s-mode-switch {
+    display: flex; min-height: 44px; padding: 2px; flex-shrink: 0;
+    color: var(--s-green); text-decoration: none; white-space: normal;
+  }
+  .simple.s-v3-layout .s-flows-top a.s-mode-switch > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+  .simple.s-v3-layout .s-flows-top a.s-mode-switch small { font-size: .75rem; font-weight: 600; }
+}
+.simple .s-flows-top a.s-mode-switch:focus-visible {
+  outline: 2px solid var(--s-green); outline-offset: 2px;
+}
+.side-panel a.side-mode-switch {
+  text-decoration: none; flex: 0 0 auto; min-height: 44px; box-sizing: border-box;
+}
+.side-panel a.side-mode-switch:hover { text-decoration: none; }
+.side-panel a.side-mode-switch:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: -2px;
+}
+.side-panel a.side-mode-switch.side-new-design {
+  display: flex; align-items: center; gap: 9px; margin: 0; padding: 4px;
+  border: 0; background: transparent;
+}
+.side-mode-mark {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 10px; flex: 0 0 auto; font-size: 1.25rem; font-weight: 800;
+  background: var(--primary); color: var(--surface); letter-spacing: -.06em;
+}
+.side-mode-title { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.side-mode-title small { color: var(--muted); font-weight: 500; }
+.side-panel.is-rail a.side-mode-switch.side-new-design { justify-content: center; padding-inline: 0; }
+.side-panel.is-rail .side-mode-title { display: none; }

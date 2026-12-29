@@ -5,9 +5,9 @@
  *  - Rastro: las rutas por las que pasaste. Si la ruta nueva es la anterior,
  *    fue un «volver» (botón Atrás del navegador o el chip «← Volver a…»), y la
  *    pantalla vuelve al punto donde la dejaste.
- *  - Última pestaña de cada flujo: al tocar «Plan» desde otro flujo vuelves a
- *    la pestaña de Plan en la que estabas (p. ej. la semana 2 de Mes). Tocar el
- *    flujo en el que ya estás lleva a su primera pestaña, como siempre.
+ *  - Última pestaña de cada flujo: al tocar el flujo desde otro flujo vuelves a
+ *    su pestaña anterior. Presupuesto es la excepción: el menú principal abre
+ *    Mes siempre, independientemente de la memoria o del orden de pestañas.
  *
  * Vive fuera de React (módulo) porque SimpleApp se desmonta al ir al panel
  * completo y el rastro tiene que sobrevivir a ese viaje de ida y vuelta.
@@ -132,6 +132,8 @@ export function createTabMemory(store = safeSession()) {
      * @param {string|null} currentFlowId  flujo abierto ahora
      */
     pathFor(flow, currentFlowId) {
+      // Es un destino del menú, no un cambio de la ruta /plan (Varios gastos).
+      if (flow.id === "plan") return "/plan/mes";
       const first = flow.tabs[0].path;
       if (flow.id === currentFlowId) return first;
       const saved = read()[flow.id];

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
+import {verifyModeNavigation} from "./navModeBrowserCases.mjs";
 const root=process.env.DAILY_MOTION_URL||"http://127.0.0.1:4173/panel-financiero/",key="panel-financiero-model-v1",today=new Date("2026-12-24T12:00:00-05:00"),m=seedToModel(initialData(today));
 m.accounts=[{id:101,name:"Cuenta QA principal",kind:"banco",openingBalance:1000,sortOrder:1},{id:102,name:"Cuenta QA ahorro",kind:"banco",openingBalance:200,sortOrder:2}];
 m.budgetLines=Array.from({length:24},(_,i)=>({id:i+1,name:`Categoría QA ${i+1}`,group:"variable",monthlyAmount:100+i,sortOrder:i+1}));
@@ -63,4 +64,5 @@ for(const daily of ["actual","v3"]){
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),original);assert.deepEqual(errors,[]);
  await cx.close();console.log("PASS",daily,"responsive active tab 320/390/430 and 200% text");
 }
+await verifyModeNavigation(browser,root,key,m,today);
 }finally{await browser.close();}

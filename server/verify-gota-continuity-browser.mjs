@@ -21,7 +21,7 @@ try {
    await p.goto(base+"#"+start);
    const nav=p.locator(navigation);await nav.locator('a[aria-current="page"]').waitFor();
    const original=await nav.locator('a[aria-current="page"]').getAttribute("href");
-   const next=nav.locator('a[href]:not([aria-current="page"])').first();const target=await next.getAttribute("href");
+   const next=nav.locator('a[href]:not([aria-current="page"]):not([data-salir-del-marco])').first();const target=await next.getAttribute("href");
    await next.evaluate(e=>e.click());
    await nav.locator(`a[href="${target}"][aria-current="page"]`).waitFor();
    if(reducedMotion==="reduce") {

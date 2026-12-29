@@ -23,7 +23,7 @@ import Rutina from "./Rutina";
 import Herramientas from "./Herramientas";
 import Reglas from "./Reglas";
 import FlujoDinero from "./FlujoDinero";
-import { classicHref } from "./links.js";
+import { classicHref, fullPanelLogoHref } from "./links.js";
 import { frameHref } from "./frameLinks.js";
 import { useFrameLinks } from "./useFrameLinks.js";
 import { useSalida } from "./useSalida.js";
@@ -49,6 +49,7 @@ import "./simple.css";
 import "./pfinance-v3.css";
 import "./aspecto.css";
 import "./quickSheet.css";
+import "./mode-navigation.css";
 
 /** Deudas solo tiene una pestaña nativa: las otras dos envuelven páginas viejas. */
 function DeudasPage({ state, save }) {
@@ -395,9 +396,9 @@ export default function SimpleApp({
           <a className="s-logo" href={hrefOf("/hoy")} aria-label="Inicio: Hoy">P.</a>
           {layoutV3 ? <span className="s-v3-brand-copy" aria-hidden="true"><strong>Modo diario</strong><small>Control financiero semanal</small></span> : null}
           <nav className="s-flows s-flows-top" aria-label="Flujos">
-            {layoutV3 ? <><div className="s-v3-rail-brand" aria-hidden="true"><span className="s-v3-mark">P.</span><div><strong>P. Finance</strong><small>Control semanal</small></div></div>
+            {layoutV3 ? <><a className="s-v3-rail-brand s-mode-switch" href={fullPanelLogoHref(current, master.actualPowerhouse)} data-salir-del-marco="" aria-label="P. Finance: abrir Panel completo" title="Abrir Panel completo"><span className="s-v3-mark" aria-hidden="true">P.</span><span><strong>P. Finance</strong><small>Panel completo ↗</small></span></a>
             <span className="s-v3-rail-caption" aria-hidden="true">Panel</span></> : null}
-            {FLOWS.map((item) => (
+            {FLOWS.filter((item) => item.id !== "herramientas").map((item) => (
               <a
                 key={item.id}
                 href={hrefOf(sessionTabs.pathFor(item, flow?.id || null))}
@@ -407,7 +408,7 @@ export default function SimpleApp({
                 <span>{item.label}</span>
               </a>
             ))}
-            <a href={hrefOf("/mas")} aria-current={onMas ? "page" : undefined}>{layoutV3 ? <FlowGlyph id="mas" /> : null}<span>Más</span></a>
+            <a href={hrefOf("/mas")} aria-current={onMas || flow?.id === "herramientas" ? "page" : undefined}>{layoutV3 ? <FlowGlyph id="mas" /> : null}<span>Más</span></a>
             <Gota activa={flow?.id || route} />
           </nav>
           {state ? (

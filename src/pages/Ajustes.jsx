@@ -31,6 +31,18 @@ import {
   parseHexDraft,
 } from "../ajustesStats";
 
+// Estado transitorio por entrada del historial: una visita nueva empieza
+// plegada, pero Atrás tras abrir un atajo recupera el bloque donde se quedó.
+// No se graba una preferencia en el hogar ni en el perfil del usuario.
+const conexionesAbiertas = new Set();
+function conexionesEntry() {
+  const native = window.navigation?.currentEntry?.key;
+  if (native) return `native:${native}`;
+  const marker = window.history.state?.panelFinancieroScrollEntry;
+  return marker?.hash === window.location.hash && typeof marker.id === "string"
+    ? `history:${marker.scrollId ?? marker.id}` : null;
+}
+
 /**
  * Ajustes — Conexiones + Apariencia / Colores.
  *
@@ -56,6 +68,19 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
   const groups = buildAllDataLinkGroups(state);
   const jumpCount = groups.reduce((sum, group) => sum + group.links.length, 0);
   const [linkQuery, setLinkQuery] = useState("");
+  const [conexionesOpen, setConexionesOpen] = useState(() => conexionesAbiertas.has(conexionesEntry()));
+  function toggleConexiones() {
+    const next = !conexionesOpen;
+    const entry = conexionesEntry();
+    if (entry) {
+      if (next) {
+        conexionesAbiertas.add(entry);
+        // Acotado como el resto del rastro de navegación.
+        if (conexionesAbiertas.size > 60) conexionesAbiertas.delete(conexionesAbiertas.values().next().value);
+      } else conexionesAbiertas.delete(entry);
+    }
+    setConexionesOpen(next);
+  }
   const shown = useMemo(() => filterLinkGroups(groups, linkQuery), [groups, linkQuery]);
   // Lo que la persona va escribiendo en cada casilla de color. Antes la casilla
   // estaba atada al color guardado y cada tecla que no formaba un color completo
@@ -364,7 +389,16 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
       </>
       )}
 
-      <h2 id="conexiones">Conexiones</h2>
+      <section className="ajustes-conexiones" aria-labelledby="conexiones">
+      <h2 id="conexiones">
+        <button type="button" className="conexiones-toggle" aria-expanded={conexionesOpen} aria-controls="conexiones-contenido" onClick={toggleConexiones}>
+          <span>Conexiones</span>
+          <svg aria-hidden="true" focusable="false" className="conexiones-chevron" viewBox="0 0 24 24" width="20" height="20">
+            <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+        </button>
+      </h2>
+      <div id="conexiones-contenido" hidden={!conexionesOpen}>
       <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
         <article className="ops-cell">
           <div className="ops-label">Páginas conectadas</div>
@@ -451,6 +485,8 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
           </section>
         ))}
       </div>
+      </div>
+      </section>
       <ResetHousehold save={save}/>
     </main>
   );
