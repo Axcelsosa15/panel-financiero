@@ -214,12 +214,22 @@ export function plannerMatchProof(entries,state) {
   // attribution; canonicalize map keys because sync may reorder them.
   const canonical=value=>Array.isArray(value)?value.map(canonical):
     value!=null&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
-  const txnView=t=>JSON.stringify([t.id,t.creationId??null,t.section,t.name,t.notes??null,t.amount,t.date,t.accountId??null,t.paid??null,t.transferGroupId??null,t.transferLeg??null]);
-  const txnsById=new Map();
+  const txnView=t=>JSON.stringify([t.id,t.creationId??null,t.section,t.name,t.notes??null,t.amount,t.date,t.accountId??null,t.paid??null,t.transferGroupId??null,t.transfer_group_id??null,t.transferLeg??null]);
+  // A linked actual can lose credit because another row claims its ID or
+  // duplicates its creation identity, even outside the reviewed date/name.
+  const txnsById=new Map(),createdCounts=new Map(),claimsById=new Map();
+  for(const p of state.storedPlans||state.plans?.rows||[]){
+    const ids=new Set([...partialTxnIds(p),p.paidTxnId].filter(id=>id!=null).map(String));
+    for(const id of ids){
+      if(!claimsById.has(id))claimsById.set(id,[]);
+      claimsById.get(id).push(JSON.stringify([p.id,p.creationId??null]));
+    }
+  }
   for(const bucket of state.ledger||[])for(const txn of bucket.transactions||[]){
     const key=String(txn.id);
     if(!txnsById.has(key))txnsById.set(key,[]);
-    txnsById.get(key).push(txnView(txn));
+    txnsById.get(key).push(txn);
+    if(ID.test(txn.creationId||""))createdCounts.set(txn.creationId,(createdCounts.get(txn.creationId)||0)+1);
   }
   const planView=p=>{
     // Linked actuals can be on a different date than the planned due date.
@@ -228,7 +238,7 @@ export function plannerMatchProof(entries,state) {
       ...Object.values(p.partialLinks||{}).map(event=>event?.txnId),
       ...Object.values(p.links||{}).flatMap(event=>[event?.outId,event?.inId])]
       .filter(id=>id!=null).map(String));
-    const actuals=[...ids].sort().map(id=>[id,(txnsById.get(id)||[]).slice().sort()]);
+    const actuals=[...ids].sort().map(id=>[id,(txnsById.get(id)||[]).map(txn=>JSON.stringify([txnView(txn),createdCounts.get(txn.creationId)||0])).sort(),(claimsById.get(id)||[]).slice().sort()]);
     return JSON.stringify([p.id,p.creationId??null,p.section,p.name,p.category,p.amount,p.dueDate,p.dueTime??null,p.accountId??null,p.toAccountId??null,p.saved??null,p.paidTxnId??null,p.paidDate??null,p.investmentGoalId??null,canonical(p.links??null),canonical(p.partialLinks??null),actuals]);
   };
   return JSON.stringify([...matches.entries()].map(([id,{maybePlans,recorded,local}])=>[id,maybePlans.map(planView).sort(),recorded.map(txnView).sort(),local.map(planView).sort()]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));

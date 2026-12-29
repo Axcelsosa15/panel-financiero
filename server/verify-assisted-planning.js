@@ -94,6 +94,28 @@ console.log("OK assisted planning — five-Friday month, exact cents, partial in
  assert.equal(uiProof,plannerMatchProof([draft],actualState({...actual,monthId:1,week:1})),"projected and raw review proof agree");
  assert.equal(applyAssistedBatch(household,[draft],uiProof).length,2,"the actual UI proof permits reviewed commit");
 
+ const other={...linked,id:3,creationId:"f".repeat(32),name:"QA otra",dueDate:"2027-01-07"};
+ const rawActual={...actual,monthId:1,week:1};
+ const duplicate={...rawActual,id:3,date:"2027-01-02",name:"QA no coincidente"};
+ for(const [label,plans,txns] of [
+   ["legacy transfer classification",[linked],[{...rawActual,transfer_group_id:"qa"}]],
+   ["duplicate creation identity",[linked],[rawActual,duplicate]],
+   ["competing off-date claim",[linked,other],[rawActual]],
+ ]){
+   const changedModel={...household,plans,txns};
+   const projection={...compute(changedModel,"2027-01-05"),storedPlans:plans,settings:changedModel.settings};
+   const freshProof=plannerMatchProof([draft],projection);
+   assert.notEqual(freshProof,uiProof,label+" invalidates the review");
+   const unchanged=structuredClone(changedModel);
+   assert.throws(()=>applyAssistedBatch(changedModel,[draft],uiProof),/coincidencias.*cambiaron/,label+" rejects stale confirmation");
+   assert.deepEqual(changedModel,unchanged,label+" preserves all data");
+   assert.equal(applyAssistedBatch(changedModel,[draft],freshProof).length,plans.length+1,label+" UI and write proof agree");
+ }
+ const independent={...duplicate,creationId:"a".repeat(32)};
+ const unchangedModel={...household,txns:[rawActual,independent],plans:[linked]};
+ assert.equal(plannerMatchProof([draft],{...compute(unchangedModel,"2027-01-05"),storedPlans:unchangedModel.plans,settings:unchangedModel.settings}),uiProof,"unrelated movement does not invalidate review");
+
+
 
  console.log("PASS assisted review fence: saved amount, partial evidence, revocation, canonical order, paid date, goal and atomic rejection");
 }
