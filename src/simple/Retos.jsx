@@ -108,10 +108,17 @@ export default function Retos({ state, save, onQuickAdd }) {
   const [busy, setBusy] = useState(false);
   const [form,setForm]=useState(()=>emptyForm(state.today));
   const [editId,setEditId]=useState(null);
-  const formRef=useRef(null),busyRef=useRef(false);
+  const formRef=useRef(null),nameRef=useRef(null),busyRef=useRef(false),editOriginal=useRef(null);
+  const focusForm=()=>requestAnimationFrame(()=>{
+    nameRef.current?.focus({preventScroll:true});formRef.current?.scrollIntoView({block:"nearest"});
+  });
   const edit= reto=>{
-    setEditId(reto.id);setForm({tipo:reto.tipo,dias:reto.dias,categoria:reto.categoria?`${reto.seccion}:${reto.categoria}`:"",limite:reto.limite==null?"":String(reto.limite),nombre:reto.nombre||"",regla:reto.regla||"",inicio:reto.inicio,fin:"",objetivoDias:reto.objetivoDias==null?"":String(reto.objetivoDias)});
-    setCapProblem("");requestAnimationFrame(()=>formRef.current?.scrollIntoView({block:"nearest"}));
+    if(editId===reto.id){focusForm();return;}
+    const original=editId==null?emptyForm(state.today):editOriginal.current;
+    if(original&&JSON.stringify(original)!==JSON.stringify(form)&&
+      !window.confirm("Hay cambios sin guardar en el formulario de reto. ¿Descartarlos para editar otro?"))return;
+    const next={tipo:reto.tipo,dias:reto.dias,categoria:reto.categoria?`${reto.seccion}:${reto.categoria}`:"",limite:reto.limite==null?"":String(reto.limite),nombre:reto.nombre||"",regla:reto.regla||"",inicio:reto.inicio,fin:"",objetivoDias:reto.objetivoDias==null?"":String(reto.objetivoDias)};
+    editOriginal.current=next;setEditId(reto.id);setForm(next);setCapProblem("");focusForm();
   };
   const [want, setWant] = useState({ nombre: "", monto: "" });
   const [capProblem,setCapProblem]=useState(""),[wantProblem,setWantProblem]=useState("");
@@ -169,8 +176,10 @@ export default function Retos({ state, save, onQuickAdd }) {
 
   return (
     <div className="s-stack s-retos">
-      <div className="s-page-actions">
+      <div className="s-page-actions s-reto19-cta">
         <p className="s-muted">Retos cortos y una lista de espera de 48 horas antes de comprar. Nada de aquí es gasto hasta que lo anotas en Anotar.</p>
+        <button type="button" className="s-primary" disabled={busy||editId!=null} onClick={focusForm}>Crear el mío</button>
+        {editId!=null?<small className="s-muted">Guarda o cancela la edición para crear otro reto.</small>:null}
       </div>
 
       {sugerencia && activos.length===0 ? (
@@ -217,7 +226,7 @@ export default function Retos({ state, save, onQuickAdd }) {
           </div>
           <label className="s-field">
             <span>Nombre {form.tipo==="manual"?"":"(opcional)"}</span>
-            <input value={form.nombre} maxLength={80} required={form.tipo==="manual"} onChange={e=>set({nombre:e.target.value})} placeholder="Mi reto"/>
+            <input ref={nameRef} value={form.nombre} maxLength={80} required={form.tipo==="manual"} onChange={e=>set({nombre:e.target.value})} placeholder="Mi reto"/>
           </label>
           {form.tipo==="manual"?<label className="s-field s-reto19-full"><span>Regla personal (qué se considera cumplido)</span><textarea rows={2} maxLength={240} value={form.regla} required onChange={e=>set({regla:e.target.value})} placeholder="Ej. Preparar comida en casa"/></label>:null}
           <label className="s-field"><span>Inicio</span><input type="date" value={form.inicio} required onChange={e=>set({inicio:e.target.value})}/></label>

@@ -53,6 +53,7 @@ try {
    await p.getByRole("button",{name:"Guardar cierre"}).click();await p.getByText(/Confirmo que no gasté/).waitFor();
    assert.equal((await model()).journal.length,2);
    await p.goto(root+"#/hoy/retos");const form=p.locator("form.s-reto-form");await form.waitFor();
+   await p.getByRole("button",{name:"Crear el mío",exact:true}).click();await p.waitForFunction(()=>document.activeElement===document.querySelector("form.s-reto-form input[placeholder='Mi reto']"));
    await form.getByRole("button",{name:"Personal · manual"}).click();
    await form.getByLabel("Nombre",{exact:true}).fill("Comida casera QA");
    await form.getByLabel("Regla personal (qué se considera cumplido)").fill("Cocinar en casa");
@@ -66,6 +67,7 @@ try {
    await p.screenshot({path:`${evidence}/${prefix}-reto-manual-${width}${daily==="v3"?"-v3":""}.png`});
    await p.reload();await row.waitFor();
    await row.getByRole("button",{name:"Editar",exact:true}).click();
+   assert.equal(await p.getByRole("button",{name:"Crear el mío",exact:true}).isDisabled(),true);
    await form.getByLabel("Nombre",{exact:true}).fill("Cocinar QA");
    await form.getByRole("button",{name:"Guardar cambios"}).click();
    const edited=p.locator(".s-reto19-row").filter({hasText:"Cocinar QA"});await edited.waitFor();

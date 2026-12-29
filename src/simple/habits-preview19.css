@@ -36,3 +36,7 @@
 .s-reto19-days{text-align:left}
 .s-reto19-days p{text-align:left}
 .s-cierre-totales>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.s-reto19-cta{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
+.s-reto19-cta p{flex:1 1 12rem;min-width:0}
+.s-reto19-cta button{min-height:44px}
+.s-reto19-cta small{flex-basis:100%}
