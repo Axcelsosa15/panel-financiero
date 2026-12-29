@@ -91,7 +91,7 @@ export default function ResumenMetas({ state, save }) {
                   <span className="s-meta19-figures">
                     <span><small>Actual registrado</small><strong>{goal.current == null || goal.scopeIncomplete ? "Por confirmar" : money(goal.current,{cents:true})}</strong></span>
                     <span><small>Objetivo</small><strong>{goal.target == null ? "Sin monto" : money(goal.target,{cents:true})}</strong></span>
-                    <span><small>Falta</small><strong>{goal.remaining == null ? "Por confirmar" : money(goal.remaining,{cents:true})}</strong></span>
+                    <span><small>Pendiente</small><strong>{goal.remaining == null ? "Por confirmar" : `Faltan ${money(goal.remaining)}`}</strong></span>
                   </span>
                   {goal.targetInvalid || goal.scopeIncomplete?<small>Provisional · {goal.targetInvalid?"objetivo por confirmar":"inversión sin valorar"}</small>:null}
                   {goal.progress != null && !goal.scopeIncomplete ? <>
