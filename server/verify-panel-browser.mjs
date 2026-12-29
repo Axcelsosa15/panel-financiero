@@ -257,7 +257,7 @@ try{
     const current=annualModel.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
     const future=annualModel.months.find(m=>m.kind==="plan"&&m.year===2027&&m.month===1);
     assert.ok(current&&future);
-    annualModel.settings.monthChoice=future.label;annualModel.txns=[{id:50001,monthId:future.id,week:1,section:"fijo",name:"Previsto QA",date:"2027-01-02",amount:80,sortOrder:0}];
+    annualModel.settings.monthChoice=future.label;annualModel.txns=[{id:50001,monthId:future.id,week:1,section:"fijo",name:"Previsto QA",date:"2027-01-02",amount:80,sortOrder:0},{id:50002,monthId:current.id,week:1,section:"ingreso",name:"Ingreso diciembre QA",date:"2026-12-01",amount:100.01,sortOrder:1}];
     await page.addInitScript(({dataKey,annualModel})=>{if(!localStorage.getItem(dataKey))localStorage.setItem(dataKey,JSON.stringify(annualModel));},{dataKey,annualModel});
     const root=await go(page,"/anual","anual");
     const currentRow=root.locator('a[href="#/mes/'+current.id+'"]').first().locator('../..');
@@ -266,13 +266,17 @@ try{
     await futureRow.getByText("Seleccionado",{exact:true}).waitFor();
     await futureRow.getByText("Previsto",{exact:true}).waitFor();
     assert.ok(await futureRow.getByText("-$80",{exact:true}).count());
+    const ytdIncome=root.locator(".ops-cell").filter({hasText:"Ingreso acumulado del año"});
+    assert.equal(await ytdIncome.locator(".ops-value").textContent(),"$0","December income excluded from January YTD");
+    const ytdFlow=root.locator(".ops-cell").filter({hasText:"Faltante del plan hasta el mes"});
+    assert.equal(await ytdFlow.locator(".ops-value").textContent(),"-$80");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     const before=await page.evaluate(k=>localStorage.getItem(k),dataKey);
-    assert.equal(JSON.parse(before).txns.length,1);
+    assert.equal(JSON.parse(before).txns.length,2);
     await page.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.txns=[];localStorage.setItem(k,JSON.stringify(m));},dataKey);
     await page.reload();
     await page.getByText("Sin registros para evaluar faltantes",{exact:true}).waitFor();
-    const income=page.locator(".ops-cell").filter({hasText:"Ingreso acumulado del plan"});
+    const income=page.locator(".ops-cell").filter({hasText:"Ingreso acumulado del año"});
     assert.equal(await income.locator(".ops-value").textContent(),"—");
     const flow=page.locator(".ops-cell").filter({hasText:"Sobrante del plan hasta el mes"});
     assert.equal(await flow.locator(".ops-value").textContent(),"—");
