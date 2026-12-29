@@ -13,9 +13,9 @@
   align-items: center;
   column-gap: 10px;
 }
-.simple .s-pagos-fijos > .s-stats > .s-stat:last-child span { grid-area: label; }
-.simple .s-pagos-fijos > .s-stats > .s-stat:last-child strong { grid-area: amount; text-align: right; }
-.simple .s-pagos-fijos > .s-stats > .s-stat:last-child small { grid-area: detail; }
+.simple .s-pagos-fijos > .s-stats > .s-stat:last-child > span { grid-area: label; }
+.simple .s-pagos-fijos > .s-stats > .s-stat:last-child > strong { grid-area: amount; text-align: right; }
+.simple .s-pagos-fijos > .s-stats > .s-stat:last-child > small { grid-area: detail; }
 
 @container (min-width: 540px) {
   .simple .s-pagos-fijos > .s-stats {
@@ -29,7 +29,7 @@
     grid-template-areas: "label" "amount" "detail";
     align-items: start;
   }
-  .simple .s-pagos-fijos > .s-stats > .s-stat:last-child strong { text-align: start; }
+  .simple .s-pagos-fijos > .s-stats > .s-stat:last-child > strong { text-align: start; }
 }
 /* Preserve the existing compact density on wide screens. */
 @container (min-width: 540px) {
@@ -137,3 +137,45 @@
 .simple .s-pagos-fijos .s-pf-confirmar { grid-column: 1 / -1; flex: 1 1 100%; width: 100%; display: grid; gap: 8px; padding: 10px 0 4px; text-align: start; }
 .simple .s-pagos-fijos .s-pf-confirmar :is(select, button) { min-height: 44px; }
 .simple .s-pagos-fijos .s-pf-confirmar .s-problem { margin: 0; }
+
+
+/* Preserve the compact two-plus-one totals grid when a disclosure is added.
+   The arrow is a 44px accessible button (its accessible name remains intact).
+   The opened detail spans the full card; text zoom uses the normal stacked layout. */
+@container (min-width:14rem) and (max-width:539px) {
+  .simple .s-pagos-fijos > .s-stats {
+    display:grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card {
+    min-width:0;
+    padding:10px;
+    grid-template-columns:minmax(0,1fr) 44px;
+    grid-template-areas:"label label" "amount amount" "detail toggle" "expanded expanded";
+    column-gap:4px;
+    row-gap:2px;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card > span {
+    grid-area:label; width:auto; min-width:0; overflow-wrap:anywhere;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card > strong {
+    grid-area:amount; min-width:0; white-space:normal; overflow-wrap:anywhere;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card > small {
+    grid-area:detail; width:auto; min-width:0; align-self:center; overflow-wrap:anywhere;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card > .pf-card-detail-toggle {
+    grid-area:toggle; width:44px; height:44px; padding:0; margin:0;
+    justify-content:center; font-size:0; border:0;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card > .pf-card-detail-toggle > span:last-child {
+    font-size:1.1rem; margin:0;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card > .pf-card-detail {
+    grid-area:expanded;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card:last-child {
+    grid-template-columns:minmax(0,1fr) minmax(0,max-content) 44px;
+    grid-template-areas:"label amount toggle" "detail amount toggle" "expanded expanded expanded";
+  }
+}

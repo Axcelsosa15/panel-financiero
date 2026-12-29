@@ -29,6 +29,21 @@ if(route.includes("pagos-fijos")){
   assert.equal(data.cards.length,3);
   if(width<=430){ assert.ok(data.stats.h<=205, JSON.stringify(data.stats)); assert.ok(data.cards[2].rect.w>data.cards[0].rect.w*1.8); }
   assert.ok(data.actions.every(a=>a.rect.h>=44));
+  for(const label of ["pagos fijos del mes","ya pagado","falta según registro"]){
+    const detailId=await p.getByRole("button",{name:"Ver detalle de "+label,exact:true}).getAttribute("aria-controls");
+    const detail=p.locator(`button[aria-controls="${detailId}"]`);
+    const box=await detail.boundingBox();
+    assert.ok(box.width>=44 && box.height>=44,JSON.stringify({width,label,box}));
+    await detail.click();
+    assert.equal(await detail.getAttribute("aria-expanded"),"true");
+    const body=p.locator(`[id="${detailId}"]`);
+    assert.ok(await body.isVisible());
+    assert.ok(await body.evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+    if(process.env.CAPTURAS && width===320 && label==="pagos fijos del mes") await p.screenshot({path:process.env.CAPTURAS+"/pagos-fijos-detalle-320.png"});
+    await detail.press("Space");
+    assert.equal(await detail.getAttribute("aria-expanded"),"false");
+  }
+  if(process.env.CAPTURAS && [320,390].includes(width)) await p.screenshot({path:process.env.CAPTURAS+"/pagos-fijos-compacto-"+width+".png"});
 }else{
   assert.equal(data.criteria.length,4);
   for(const {badge,link} of data.criteria){
