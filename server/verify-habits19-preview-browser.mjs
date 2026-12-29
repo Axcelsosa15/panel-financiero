@@ -1,10 +1,11 @@
+import "./browserFailureAnnotation.mjs";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
-const prefix=process.argv[2]||"before";
-const root=process.env.PREVIEW_ROOT || "http://127.0.0.1:4189/panel-financiero/";
+const prefix=process.argv[2]||"after";
+const root=process.env.PREVIEW_ROOT || "http://127.0.0.1:4173/panel-financiero/";
 const evidence=process.env.EVIDENCE_DIR||"qa-screenshots";
 const key="panel-financiero-model-v1";
 const date=new Date("2026-12-29T12:00:00");
