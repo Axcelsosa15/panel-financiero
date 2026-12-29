@@ -16,7 +16,7 @@
  * Reglas de no romperse: fechas malas, montos raros o listas que no son listas
  * se ignoran; nada devuelve NaN y nada lanza con un estado vacío.
  */
-import { RETO_DIAS, normalizeRetos } from "../../server/retosSettings.js";
+import { RETO_DIAS, RETO_MAX_DIAS, normalizeRetos } from "../../server/retosSettings.js";
 import { TXN_MOODS, TXN_MOOD_LABEL, leerMood } from "../../server/txnMood.js";
 import { isTransfer as ledgerIsTransfer } from "../../server/ledgerRules.js";
 import { ledgerAmountCents } from "../ledgerFilter.js";
@@ -285,6 +285,7 @@ export function retosGuardados(state) {
 function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
   const k = key(categoria);
   let total = 0;
+  const movimientos=[];
   let incompletos = 0;
   const buckets = Array.isArray(state?.ledger) ? state.ledger : [];
   const all = buckets.flatMap(bucket => Array.isArray(bucket?.transactions) ? bucket.transactions : []);
@@ -307,9 +308,10 @@ function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
         continue;
       }
       total += amount;
+      movimientos.push({id:txn.id,name:txn.name,date:txn.date,amount:amount/100,notes:txn.notes||null});
     }
   }
-  return { total, incompletos };
+  return { total, incompletos, movimientos };
 }
 
 /**
@@ -320,7 +322,9 @@ function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
 export function progresoReto(reto, state, today) {
   const hoy = hoyDe(state, today);
   if (!reto || !hoy || !esDia(reto.inicio)) return { estado: "sin-datos" };
-  const dias = RETO_DIAS.includes(Number(reto.dias)) ? Number(reto.dias) : 7;
+  const duration=Number(reto.dias);
+  const dias = Number.isInteger(duration) && duration>=1 && duration<=RETO_MAX_DIAS &&
+    (reto.nombre || reto.tipo==="manual" || RETO_DIAS.includes(duration)) ? duration : 7;
   const fin = sumaDias(reto.inicio, dias - 1);
   const base = { fin, dias };
   if (reto.dejado) return { ...base, estado: "dejado" };
@@ -329,6 +333,15 @@ export function progresoReto(reto, state, today) {
   const dia = diasEntre(reto.inicio, hasta) + 1;
   const faltan = Math.max(0, diasEntre(hoy, fin));
 
+  if(reto.tipo==="manual"){
+    const marks=(Array.isArray(reto.marcas)?reto.marcas:[]).filter(m=>m.date>=reto.inicio&&m.date<=hasta);
+    const cumplidos=marks.filter(m=>m.cumplido===true).length;
+    const noCumplidos=marks.filter(m=>m.cumplido===false).length;
+    const sinMarca=dia-cumplidos-noCumplidos;
+    return {...base,dia,faltan,cumplidos,noCumplidos,sinMarca,
+      estado:fin<hoy ? (noCumplidos>0?"roto":sinMarca>0?"sin-datos":"logrado"):"en-curso",
+      motivo:sinMarca?"marcas-incompletas":null};
+  }
   if (reto.tipo === "categoria") {
     const limiteCents = ledgerAmountCents({ amount: reto.limite });
     if (limiteCents == null) return { ...base, estado: "sin-datos" };
@@ -503,13 +516,69 @@ function revisa(next) {
   });
 }
 
-export function crearReto(state, { tipo, dias = 7, categoria, seccion = "variable", limite }, today) {
+export function crearReto(state, { tipo, dias = 7, categoria, seccion = "variable", limite, nombre, regla, inicio }, today) {
   const hoy = hoyDe(state, today);
   if (!hoy) throw new Error("No sé qué día es hoy");
   const actual = retosGuardados(state);
-  const reto = { id: siguienteId(actual.retos), tipo, inicio: hoy, dias: Number(dias), dejado: false };
+  const reto = { id: siguienteId(actual.retos), tipo, inicio: inicio || hoy, dias: Number(dias), dejado: false };
+  if(nombre) reto.nombre=nombre;
+  if(regla) reto.regla=regla;
+  if(tipo==="manual") reto.marcas=[];
   if (tipo === "categoria") Object.assign(reto, { categoria, seccion, limite });
   return revisa({ retos: [...actual.retos, reto], espera: actual.espera });
+}
+
+/** Editing a title preserves manual history; changing the criterion or period
+ * resets those marks after the UI explains the consequence. */
+export function editarReto(state,id,fields) {
+  const actual=retosGuardados(state);
+  const retos=actual.retos.map(row=>{
+    if(row.id!==id) return row;
+    const changed=row.tipo!==fields.tipo || row.inicio!==fields.inicio || row.dias!==Number(fields.dias)
+      || row.regla!==(fields.regla||undefined);
+    const next={...row,...fields,dias:Number(fields.dias),id:row.id};
+    if(next.tipo==="manual") next.marcas=changed?[]:(row.marcas||[]);
+    else delete next.marcas;
+    return next;
+  });
+  return revisa({retos,espera:actual.espera});
+}
+export function eliminarReto(state,id) {
+  const actual=retosGuardados(state);
+  return revisa({retos:actual.retos.filter(row=>row.id!==id),espera:actual.espera});
+}
+export function marcarReto(state,id,date,cumplido,today){
+  const hoy=hoyDe(state,today);
+  if(!hoy||!esDia(date)||date>hoy) throw new Error("Marca un día actual o anterior");
+  if(cumplido!==null&&typeof cumplido!=="boolean") throw new Error("Marca no válida");
+  const actual=retosGuardados(state);
+  const retos=actual.retos.map(row=>{
+    if(row.id!==id||row.tipo!=="manual") return row;
+    if(date<row.inicio||date>sumaDias(row.inicio,row.dias-1)) throw new Error("Día fuera del reto");
+    const marcas=(row.marcas||[]).filter(m=>m.date!==date);
+    if(cumplido!==null) marcas.push({date,cumplido});
+    return {...row,marcas};
+  });
+  return revisa({retos,espera:actual.espera});
+}
+export function detalleDiasReto(reto,state,today){
+  const hoy=hoyDe(state,today);
+  if(!hoy||!esDia(reto?.inicio)||!Number.isInteger(reto.dias)||reto.dias<1||reto.dias>RETO_MAX_DIAS)return [];
+  const history=marcas(state), manual=new Map((reto.marcas||[]).map(m=>[m.date,m.cumplido]));
+  const rows=[];
+  for(let i=0;i<reto.dias;i++){
+    const date=sumaDias(reto.inicio,i);
+    if(date>hoy){rows.push({date,status:"futuro"});continue;}
+    if(reto.tipo==="manual"){
+      rows.push({date,status:manual.has(date)?manual.get(date)?"cumplido":"no-cumplido":"sin-marca"});continue;
+    }
+    if(reto.tipo==="categoria"){
+      const obs=evidenciaGasto(state,reto,date,date);
+      rows.push({date,status:obs.incompletos?"por-confirmar":obs.movimientos.length?"registrado":"sin-movimientos",amount:obs.total/100,incompletos:obs.incompletos,movimientos:obs.movimientos});continue;
+    }
+    rows.push({date,status:history.has(date)?impulsivo(history.get(date))?"no-cumplido":"cumplido":"sin-marca"});
+  }
+  return rows;
 }
 
 export function dejarReto(state, id) {
