@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, isClientStore } from "../api";
 import { accountKindLabels } from "../txnCapture.js";
 import BotonAccion from "../BotonAccion.jsx";
@@ -79,6 +79,8 @@ function VariosAMano({ state, save, onBanco }) {
   const accounts = state.accounts?.rows || [];
   const [rows, setRows] = useState(() => [blankRow(state.today), blankRow(state.today), blankRow(state.today)]);
   const [problem, setProblem] = useState("");
+  const [invalidAmountKey,setInvalidAmountKey]=useState(null);
+  const problemId=useId();
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef=useRef(false);
@@ -98,16 +100,23 @@ function VariosAMano({ state, save, onBanco }) {
   const update = (key, patch) => {
     setDone("");
     setProblem("");
+    setInvalidAmountKey(null);
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   };
 
   const submit = async (event) => {
     event.preventDefault();
     if (busyRef.current || !filled.length) return;
+    setInvalidAmountKey(null);
+    const flagAmount=(row,index)=>{
+      setInvalidAmountKey(row.key);
+      event.currentTarget.querySelector(`[aria-label="Monto, fila ${index+1}"]`)?.focus();
+    };
     // Una fila con concepto pero sin monto ya no se tira sin avisar.
     const sinMonto = rows.findIndex((row) => String(row.amount).trim() === "" && rowEdited(row));
     if (sinMonto >= 0) {
       setProblem(`Fila ${sinMonto + 1}: falta el monto. Escríbelo o quita la fila.`);
+      flagAmount(rows[sinMonto],sinMonto);
       return;
     }
     const entries = [];
@@ -127,6 +136,7 @@ function VariosAMano({ state, save, onBanco }) {
       const { error, missingMonth } = quickTxnBody(state, entry);
       if (error && !missingMonth) {
         setProblem(`${where}: ${error}`);
+        flagAmount(row,rows.indexOf(row));
         return;
       }
       entries.push(entry);
@@ -216,7 +226,7 @@ function VariosAMano({ state, save, onBanco }) {
           {rows.map((row, index) => (
             <div className="s-tr" role="row" key={row.key}>
               <input disabled={busy} aria-label={`Concepto, fila ${index + 1}`} value={row.notes} placeholder="Súper" onChange={(event) => update(row.key, { notes: event.target.value })} />
-              <input disabled={busy} aria-label={`Monto, fila ${index + 1}`} inputMode="decimal" value={row.amount} placeholder="0.00" onChange={(event) => update(row.key, { amount: event.target.value.replace(/[^0-9.,]/g, "") })} />
+              <input disabled={busy} aria-label={`Monto, fila ${index + 1}`} inputMode="decimal" value={row.amount} placeholder="0.00" aria-invalid={invalidAmountKey===row.key} aria-describedby={invalidAmountKey===row.key?problemId:undefined} onChange={(event) => update(row.key, { amount: event.target.value })} />
               <select disabled={busy} aria-label={`Categoría, fila ${index + 1}`} value={row.category} onChange={(event) => update(row.key, { category: event.target.value })}>
                 <option value="">Sin categoría</option>
                 {categories.map((option) => (
@@ -236,7 +246,7 @@ function VariosAMano({ state, save, onBanco }) {
                 className="s-icon"
                 aria-label={`Quitar fila ${index + 1}`}
                 disabled={busy||rows.length === 1}
-                onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}
+                onClick={() => {setProblem("");setInvalidAmountKey(null);setDone("");setRows((current) => current.filter((item) => item.key !== row.key));}}
               >
                 ×
               </button>
@@ -249,7 +259,7 @@ function VariosAMano({ state, save, onBanco }) {
             {`Guardar ${filled.length || ""} ${filled.length === 1 ? "gasto" : "gastos"}`.replace("  ", " ")}
           </BotonAccion>
         </div>
-        {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
+        {problem ? <p id={problemId} className="s-problem" role="alert">{problem}</p> : null}
         {done ? <p className="s-done" role="status">{done}</p> : null}
       </form>
 
