@@ -25,11 +25,11 @@ begin
     for item in select key,value from jsonb_each(links) loop
       if item.key !~ '^[a-f0-9]{32}$' or jsonb_typeof(item.value) is distinct from 'object'
         or jsonb_typeof(item.value->'cents') is distinct from 'number'
-        or case when jsonb_typeof(item.value->'cents')='number' then
+        or (case when jsonb_typeof(item.value->'cents')='number' then
             (item.value->>'cents')::numeric <= 0
             or (item.value->>'cents')::numeric > 10000000000
             or trunc((item.value->>'cents')::numeric) <> (item.value->>'cents')::numeric
-          else false end
+          else false end)
         or (item.value ? 'revoked' and jsonb_typeof(item.value->'revoked') is distinct from 'boolean')
         or (item.value ? 'invalidated' and jsonb_typeof(item.value->'invalidated') is distinct from 'boolean') then
         raise exception 'panel_plan_evidence_update_required' using errcode='23514';
@@ -69,7 +69,7 @@ begin
     end if;
   end loop;
   return new;
-end $$;
+end; $$;
 revoke all on function panel_private.protect_partial_evidence_on_write() from public, anon, authenticated;
 create trigger protect_panel_partial_evidence_before_write before insert or update of model
   on public.panel_state for each row execute function panel_private.protect_partial_evidence_on_write();
