@@ -29,16 +29,22 @@ assert.equal(unseen.assigned.length,whole.length+1);
 assert.ok(unseen.assigned.at(-1)>=0&&unseen.assigned.at(-1)<4,"new suites get a default weight and are never omitted");
 assert.throws(()=>planBrowserShards(["a"],2));
 assert.throws(()=>planBrowserShards(["a"],1,{default_seconds:8,suites:{a:[NaN]}}));
+assert.throws(()=>planBrowserShards(["a"],1,{default_seconds:8,suites:{},local_estimates:{a:-1}}));
 const actual=planBrowserShards(whole,4);
+const oldSpec={...spec,local_estimates:{}};
+const previous=planBrowserShards(whole,4,oldSpec);
+const weightedLoads=assignment=>{const loads=[...spec.runner_tail_seconds];whole.forEach((cmd,i)=>{const values=spec.suites[cmd];loads[assignment[i]]+=values?.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length):spec.local_estimates?.[cmd]??spec.default_seconds;});return loads;};
+assert.ok(Math.max(...weightedLoads(actual.assigned))<Math.max(...weightedLoads(previous.assigned)),"new measured weights reduce predicted critical path without removing a suite");
+console.log("predicted previous vs rebalanced loads",weightedLoads(previous.assigned),weightedLoads(actual.assigned));
 for(let sample=0;sample<spec.sample_run_ids.length;sample++){
  const old=[...spec.runner_tail_seconds],next=[...spec.runner_tail_seconds];
  whole.forEach((cmd,i)=>{
-  const w=spec.suites[cmd]?.[sample]??spec.default_seconds;
+  const w=spec.suites[cmd]?.[sample]??spec.local_estimates?.[cmd]??spec.default_seconds;
   old[i%4]+=w;next[actual.assigned[i]]+=w;
  });
  const gain=Math.max(...old)-Math.max(...next);
  assert.ok(gain>15,"measured sample should justify weighted scheduling");
- console.log("estimated seconds, measured sample",sample+1,"old",old,"balanced",next,"critical path saved",gain);
+ console.log("estimated seconds, historical sample plus measured local estimates",sample+1,"old",old,"balanced",next,"critical path saved",gain);
 }
 // Exercise the execution path too: a stand-in node delegates the planner to
 // real Node and logs suite invocations. No browser or production data is used.

@@ -3,6 +3,12 @@
   "sample_run_ids": [52027168118, 52027249319, 52030096424, 52030446073, 52031388002],
   "runner_tail_seconds": [30, 4, 22, 10],
   "default_seconds": 8,
+  "local_estimate_source": "P. Finance stabilization 2026-12-29, actual Chromium elapsed seconds on shared cloud executor; conservative provisional weights until CI timings exist.",
+  "local_estimates": {
+    "node server/verify-semantic-cards-browser.mjs": 153,
+    "node server/verify-goal-progress-browser.mjs": 36,
+    "node server/verify-assisted-planning-browser.mjs": 32
+  },
   "suites": {
     "env SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs": [137,135,147,150,131],
     "node server/verify-account-activity-browser.mjs": [7,7,7,7,6],

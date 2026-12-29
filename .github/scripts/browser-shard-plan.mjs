@@ -14,7 +14,9 @@ export function planBrowserShards(commands, count, spec=costs) {
   const ranked=commands.map((command,index)=>{
     const sample=spec.suites[command];
     if(sample!=null&&(!Array.isArray(sample)||!sample.length||sample.some(x=>!Number.isFinite(x)||x<=0)))throw new Error("Peso de suite inválido: "+command);
-    const weight=sample?.length?Math.max(1,Math.round(sample.reduce((a,b)=>a+b,0)/sample.length)):spec.default_seconds;
+    const estimate=spec.local_estimates?.[command];
+    if(estimate!=null&&(!Number.isFinite(estimate)||estimate<=0))throw new Error("Estimación local inválida: "+command);
+    const weight=sample?.length?Math.max(1,Math.round(sample.reduce((a,b)=>a+b,0)/sample.length)):estimate??spec.default_seconds;
     return {index,weight};
   }).sort((a,b)=>b.weight-a.weight||a.index-b.index);
   for(const {index,weight} of ranked){
