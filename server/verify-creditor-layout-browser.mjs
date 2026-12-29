@@ -274,6 +274,6 @@ for(const current of results){
   if(row.action){assert.ok(row.action.w>=44);assert.ok(row.action.h>=44);}
   if(current.width<600){assert.equal(row.name.w,row.row.w);assert.ok(row.amount.h<=25);}
  }
- assert.ok(current.totals.every(total=>total.height<=Math.ceil(total.lineHeight)+1&&total.overflow===0));
+ assert.ok(current.totals.every(total=>total.height<=Math.ceil(total.lineHeight)+1&&total.overflow===0),JSON.stringify({width:current.width,glass:current.glass,totals:current.totals}));
 }
 console.log("PASS 8/8 creditor layout: no overflow, intact amounts, full-width name, 44px controls");

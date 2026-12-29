@@ -26,6 +26,7 @@
   border: 1px solid currentColor; font: inherit; font-size:.86em; font-weight: 650;
 }
 .pf-card-detail-toggle > span:last-child { margin-left:auto; }
+.pf-card-detail-toggle > .pf-card-toggle-text { font:inherit; color:inherit; }
 .pf-card-detail-toggle:focus-visible { outline: 3px solid #668c65; outline-offset: 2px; }
 .pf-card-detail { cursor: auto; padding-block: 6px; min-width: 0; overflow-wrap:anywhere; }
 .pf-pressable-card > .pf-card-detail[hidden] { display: none !important; }

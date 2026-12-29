@@ -65,7 +65,7 @@ export function ExpandableCard({ summary, details, label, defaultOpen = false, .
   const toggle = () => setOpen(value => !value);
   return <PressableSurface {...props} action={toggle}>
     {summary}
-    <button type="button" className="pf-card-detail-toggle" onClick={toggle} aria-expanded={open} aria-controls={detailId}>{open ? "Ocultar detalle" : "Ver detalle"}<span className="pf-card-toggle-label"> de {label}</span><span aria-hidden="true">{open ? "⌃" : "⌄"}</span></button>
+    <button type="button" className="pf-card-detail-toggle" onClick={toggle} aria-expanded={open} aria-controls={detailId}><span className="pf-card-toggle-text">{open ? "Ocultar detalle" : "Ver detalle"}</span><span className="pf-card-toggle-label"> de {label}</span><span aria-hidden="true">{open ? "⌃" : "⌄"}</span></button>
     <div id={detailId} className="pf-card-detail" hidden={!open} data-no-card-action="">{open ? details : null}</div>
   </PressableSurface>;
 }
