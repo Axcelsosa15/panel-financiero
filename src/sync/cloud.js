@@ -539,6 +539,7 @@ export function syncErrorMessage(error) {
   if (code === "42501" || /row-level security/i.test(text)) {
     return "Supabase no dejó guardar: verifica tu sesión y las reglas de acceso.";
   }
+  if (text === "panel_plan_evidence_update_required") return "No se sincronizó el previsto porque tiene pagos vinculados. Actualiza P. Finance y revisa los vínculos; tus cambios locales se conservan.";
   const malo = /^panel_txn_invalid:(amount|date):(\d+)$/.exec(text);
   if (malo) return txnRechazado(malo[1], Number(malo[2]));
   if (/jwt|refresh token|not authenticated/i.test(text)) return "Tu sesión venció. Sal y vuelve a entrar.";
