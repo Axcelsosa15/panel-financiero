@@ -26,7 +26,6 @@ import {
   habitSignal,
   paydayPressure,
   pressureDataIncomplete,
-  positiveFlowStreak,
 } from "../panoramaSignals.js";
 import { buildLiquidityTimeline } from "../liquidityTimeline.js";
 import { fechaCorta } from "../format.js";
@@ -228,14 +227,21 @@ export function etapaActual(state) {
 
 /** Racha de meses seguidos con flujo positivo, desde Anual. */
 export function rachaFlujo(state) {
-  const annual = rowsOf(state?.annual);
-  const streak = positiveFlowStreak(annual);
+  const annual = state?.annual;
+  // Anual already proves consecutive closed calendar months. Its raw plan
+  // rows may include future dates, missing months or uncertain evidence.
+  const streak = Number.isSafeInteger(annual?.observedStreak) && annual.observedStreak > 0 ? annual.observedStreak : 0;
+  const provisional = annual?.average?.provisional === true;
+  const closed = Number.isSafeInteger(annual?.average?.closed) && annual.average.closed > 0;
   return {
     id: "racha",
     label: "Racha de flujo",
-    value: streak ? plural(streak, "mes", "meses") : "—",
-    status: streak >= 2 ? `${streak} meses registrados con flujo positivo` : streak === 1 ? "En el último mes registrado te sobró dinero" : annual.some(row=>row.hasData) ? "Aún no hay racha de flujo positivo" : "Sin historial de flujo registrado",
-    level: streak > 0 ? "ok" : "neutral",
+    value: !provisional && streak ? plural(streak, "mes", "meses") : "—",
+    status: provisional ? "Historial por confirmar · revisa fechas e importes en Anual"
+      : streak >= 2 ? `${streak} meses cerrados consecutivos con flujo positivo`
+      : streak === 1 ? "En el último mes cerrado te sobró dinero"
+      : closed ? "Aún no hay racha confirmada de flujo positivo" : "Sin historial de flujo cerrado registrado",
+    level: provisional ? "caution" : streak > 0 ? "ok" : "neutral",
     href: `#${SENAL_LINKS.anual}`,
   };
 }
