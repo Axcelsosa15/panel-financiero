@@ -28,8 +28,15 @@ try{for(const [daily,width,height,glass=false] of [["actual",320,650],["v3",320,
   await first.getByRole("button",{name:/^Ocultar /}).click();await tray.locator(`[data-notice-id="${firstId}"]`).waitFor({state:"detached"});await tray.getByRole("button",{name:"Deshacer",exact:true}).click();await tray.locator(`[data-notice-id="${firstId}"]`).waitFor();
   // Hide each urgent, then open the global capsule to recover them.
   for(const id of ids){const row=tray.locator(`[data-notice-id="${id}"]`);await row.getByRole("button",{name:/^Ocultar /}).click();}
-  assert.equal(await rows.count(),0);await trigger.click();assert.equal(await trigger.getAttribute("aria-expanded"),"false");
-  assert.equal(await p.evaluate(()=>scrollY),y,"closing must not jump the page");
+  assert.equal(await rows.count(),0);
+  // Clicking lower notice controls intentionally scrolls the phone. Bring the
+  // toggle back into view before measuring the collapse itself, rather than
+  // requiring the page to jump back to the initial opening position.
+  await trigger.scrollIntoViewIfNeeded();
+  const closeY=await p.evaluate(()=>scrollY);
+  await trigger.click();assert.equal(await trigger.getAttribute("aria-expanded"),"false");
+  assert.equal(await p.evaluate(()=>scrollY),closeY,"closing must not jump the page");
+  assert.ok(await trigger.evaluate(e=>document.activeElement===e),"closing keeps toggle focus");
   assert.equal(await read(),before);assert.equal(await p.evaluate(()=>window.qaWrites),writes);
   await p.reload();await trigger.waitFor();await trigger.click();await tray.getByRole("button",{name:/^Ocultas/}).click();
   for(const id of ids)await tray.locator(`[data-notice-id="${id}"]`).waitFor();
