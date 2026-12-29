@@ -1,3 +1,4 @@
+import { activePartialEntries, partialCandidates } from "../../server/partialPlanLinks.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { getHouseholdGeneration } from "../clientStore.js";
@@ -190,13 +191,26 @@ function Planner({state,save,month,week,scope,leaveGuard}) {
   }
   async function link(plan,t){
     if(busy||!currentScope())return;
-    if(!window.confirm(`¿Vincular el previsto «${plan.name}» con el movimiento registrado de ${fmt(t.amount)}? No se creará otro movimiento.`))return;
+    const actual=amountCents(t.amount),remaining=amountCents(plan.amount);
+    const exact=actual===remaining&&t.date===plan.dueDate&&!activePartialEntries(plan).length;
+    const excess=actual>remaining;
+    const message=exact?`¿Vincular el previsto «${plan.name}» con el movimiento registrado de ${fmt(t.amount)}? No se creará otro movimiento.`:
+      `Previsto pendiente ${fmt(plan.amount)} (${plan.dueDate||"sin fecha"}). Movimiento real ${fmt(t.amount)} (${t.date}). ${excess?"La diferencia queda registrada como exceso de "+fmt((actual-remaining)/100)+".":"Quedará pendiente "+fmt((remaining-actual)/100)+"."} ¿Confirmas este vínculo sin crear movimientos ni cambiar fechas reales?`;
+    if(!window.confirm(message))return;
     setBusy(true);
-    try{await save(()=>{if(!currentScope())throw new Error("Cambió el perfil.");return api.linkAssistedExisting(plan.id,t.id,generation.current);});setMessage("Vínculo confirmado sin crear movimientos.");}
+    try{await save(()=>{if(!currentScope())throw new Error("Cambió el perfil.");
+      return exact?api.linkAssistedExisting(plan.id,t.id,generation.current):api.linkAssistedPartial({planId:plan.id,txnId:t.id,reviewedRemaining:remaining,reviewedActual:actual,reviewedDate:t.date,reviewedDueDate:plan.dueDate,acceptExcess:excess},generation.current);
+    });setMessage("Vínculo confirmado sin crear movimientos.");}
     catch(error){setMessage(error?.message||"No se pudo vincular.");}finally{setBusy(false);}
   }
+  async function unlink(plan,operation,event){
+    if(busy||!currentScope()||!window.confirm("¿Quitar este vínculo? El movimiento real se conserva intacto; solo cambia la evidencia del previsto."))return;
+    setBusy(true);
+    try{await save(()=>api.unlinkAssistedPartial(plan.id,operation,event.txnId,generation.current));setMessage("Vínculo quitado sin cambiar movimientos.");}
+    catch(error){setMessage(error?.message||"No se pudo quitar el vínculo.");}finally{setBusy(false);}
+  }
   const saved=currentPending(state,period);
-  const savedMatches=plannerMatches(saved.map(p=>({...p,creationId:p.creationId||"plan:"+p.id})),state);
+  const linkedPlans=(state.plans?.rows||[]).filter(p=>activePartialEntries(p).length&&(!validCivilDate(p.dueDate)||p.dueDate>=period.from&&p.dueDate<=period.to));
   const scenarioEntries=scenario?projection.known.map(e=>e.creationId===scenario.entryId?{...e,dueDate:scenario.date,scenarioAfterIncome:scenario.afterIncome===true}:e):null;
   const alternate=scenarioEntries?plannerTrajectory(scenarioEntries,period,doc.opening,{uncertain:projection.uncertain+issues.size+matches.size}):null;
   return <div className="s-ap-content">
@@ -259,10 +273,14 @@ function Planner({state,save,month,week,scope,leaveGuard}) {
     <section className="s-ap-existing">
       <div className="s-ap-launch-row"><h4>Previstos guardados · {saved.length}</h4><button type="button" className="s-ghost" aria-expanded={showSaved} onClick={()=>setShowSaved(v=>!v)}>{showSaved?"Ocultar":"Ver previstos"}</button></div>
       {showSaved?saved.map(plan=>{
-        const linked=(savedMatches.get(plan.creationId||"plan:"+plan.id)?.recorded||[]).filter(t=>t.date<=state.today);
-        const exact=linked.filter(t=>amountCents(t.amount)>0&&amountCents(t.amount)===amountCents(plan.amount)&&(t.section!=="fijo"||t.paid===1));
-        return <div className="s-ap-existing-row" key={plan.id}><strong>{plan.name} · {fmt(plan.amount)} · {plan.dueDate}</strong><a className="s-link" href={`#/metas/proximos#plan-${plan.id}`}>Editar en Próximos →</a>{linked.length?<div><p className="s-hint">Movimientos parecidos registrados. Revisa si satisfacen este previsto.</p>{exact.map(t=><button key={t.id} type="button" className="s-ghost" disabled={busy} onClick={()=>link(plan,t)}>Vincular movimiento #{t.id} · {fmt(t.amount)}</button>)}{linked.length>exact.length?<small>Hay importes distintos, parciales o todavía sin confirmar. No se enlazan automáticamente ni se borra el saldo pendiente.</small>:null}</div>:null}</div>;
+        const candidates=partialCandidates(plan,state);
+        return <div className="s-ap-existing-row" key={plan.id}><strong>{plan.name} · {fmt(plan.amount)} · {plan.dueDate}</strong>{plan.originalAmount!=null?<small>Previsto original: {fmt(plan.originalAmount)} · vinculado: {fmt(plan.partialPaid)}{plan.partialUncertain?" · evidencia por revisar":""}</small>:null}<a className="s-link" href={`#/metas/proximos#plan-${plan.id}`}>Editar en Próximos →</a>{candidates.length?<div className="s-ap-candidates"><p className="s-hint">Movimientos reales parecidos: confirma el vínculo según fecha e importe.</p>{candidates.map(t=>{
+          const exact=amountCents(t.amount)===amountCents(plan.amount)&&t.date===plan.dueDate&&!activePartialEntries(plan).length;
+          const reserved=plan.saved!=null&&plan.saved!==0;
+          return <div key={t.id}><button type="button" className="s-ghost" disabled={busy||!exact&&reserved} onClick={()=>link(plan,t)}>Vincular movimiento #{t.id} · {fmt(t.amount)}</button><small>{t.date}{t.date!==plan.dueDate?" · fecha distinta":""}{amountCents(t.amount)!==amountCents(plan.amount)?" · importe distinto":""}{!exact&&reserved?" · revisa primero lo apartado":""}</small></div>;
+        })}</div>:null}</div>;
       }):null}
+      {showSaved&&linkedPlans.length?<div className="s-ap-group"><h5>Vínculos parciales y realizados</h5>{linkedPlans.map(plan=><div className="s-ap-existing-row" key={plan.id}><strong>{plan.name} · original {fmt(plan.originalAmount??plan.amount)}</strong><span>{plan.partialUncertain?"Evidencia por revisar":`Vinculado ${fmt(plan.partialPaid)} · pendiente ${fmt(plan.amount)}`}{plan.partialOverage>0?` · diferencia ${fmt(plan.partialOverage)}`:""}</span>{activePartialEntries(plan).map(([operation,event])=><div key={operation}><small>Movimiento #{event.txnId} · {event.date} · {fmt(event.cents/100)}</small><button type="button" className="s-ghost" disabled={busy} onClick={()=>unlink(plan,operation,event)}>Quitar vínculo #{event.txnId}</button></div>)}</div>)}</div>:null}
     </section>
   </div>;
 }

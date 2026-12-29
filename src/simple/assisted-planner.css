@@ -33,3 +33,4 @@
 @media(max-width:650px){.s-ap-row-grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.s-ap-date{grid-column:1/-1}.s-ap-content{padding:9px}.s-ap-summary{grid-template-columns:1fr}.s-ap-actions>button,.s-ap-row-ops>button{max-width:100%;white-space:normal}}
 @media(prefers-reduced-motion:reduce){.s-ap-launch *,.s-ap-content *{transition:none!important}}
 .s-ap-content a{display:inline-flex;align-items:center;min-height:44px}
+.s-ap-candidates,.s-ap-candidates>div{display:grid;gap:5px;min-width:0}.s-ap-existing-row>div>button{max-width:100%;white-space:normal}

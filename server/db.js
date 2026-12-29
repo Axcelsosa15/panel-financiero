@@ -284,6 +284,7 @@ function migrateSchema(db) {
   if (!planCols.has("due_time")) db.exec("ALTER TABLE plan ADD COLUMN due_time TEXT");
   if (!planCols.has("creation_id")) db.exec("ALTER TABLE plan ADD COLUMN creation_id TEXT");
   if (!planCols.has("investment_goal_id")) db.exec("ALTER TABLE plan ADD COLUMN investment_goal_id INTEGER");
+  if (!planCols.has("partial_links_json")) db.exec("ALTER TABLE plan ADD COLUMN partial_links_json TEXT");
   const invCols = new Set(db.prepare("PRAGMA table_info(investment)").all().map((column) => column.name));
   if (!invCols.has("investment_account_id")) {
     db.exec("ALTER TABLE investment ADD COLUMN investment_account_id INTEGER");
@@ -438,8 +439,8 @@ export function loadModel(db, householdId = 1) {
     manualPayments: db.prepare(`SELECT id, debt_name AS debtName, pay_date AS date, amount, notes, sort_order AS sortOrder
       FROM manual_payment WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
     plans: db.prepare(`SELECT id, name, amount, due_date AS dueDate, due_time AS dueTime, account_id AS accountId, saved, section, category, notes,
-      paid_txn_id AS paidTxnId, paid_date AS paidDate, sort_order AS sortOrder, creation_id AS creationId, investment_goal_id AS investmentGoalId
-      FROM plan WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map(({creationId,investmentGoalId,...row}) => ({ ...row,...(creationId!=null?{creationId}:{}),...(investmentGoalId!=null?{investmentGoalId}:{}) })),
+      paid_txn_id AS paidTxnId, paid_date AS paidDate, sort_order AS sortOrder, creation_id AS creationId, investment_goal_id AS investmentGoalId, partial_links_json AS partialLinksJson
+      FROM plan WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map(({creationId,investmentGoalId,partialLinksJson,...row}) => ({ ...row,...(partialLinksJson!=null?{partialLinks:JSON.parse(partialLinksJson)}:{}),...(creationId!=null?{creationId}:{}),...(investmentGoalId!=null?{investmentGoalId}:{}) })),
     journal: db.prepare(`SELECT id, entry_date AS date, mood, note
       FROM journal WHERE household_id = ? ORDER BY entry_date`).all(householdId).map((row) => ({ ...row })),
     recurring: db.prepare(`SELECT id, kind, cadence, name, amount, section, category, notes, method,
@@ -645,10 +646,10 @@ export function replaceModel(db, model, householdId = 1) {
 /** Inserta los gastos planeados (las filas del hogar ya deben estar borradas). */
 export function writePlans(db, plans, hid = 1) {
   const insert = db.prepare(`INSERT INTO plan (id, household_id, name, amount, due_date, saved, section, category, notes,
-    paid_txn_id, paid_date, sort_order, account_id, due_time, creation_id, investment_goal_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    paid_txn_id, paid_date, sort_order, account_id, due_time, creation_id, investment_goal_id, partial_links_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   for (const plan of plans) {
     insert.run(plan.id, hid, plan.name, plan.amount ?? null, plan.dueDate ?? null, plan.saved ?? null, plan.section,
-      plan.category ?? null, plan.notes ?? null, plan.paidTxnId ?? null, plan.paidDate ?? null, plan.sortOrder, plan.accountId ?? null, plan.dueTime ?? null,plan.creationId??null,plan.investmentGoalId??null);
+      plan.category ?? null, plan.notes ?? null, plan.paidTxnId ?? null, plan.paidDate ?? null, plan.sortOrder, plan.accountId ?? null, plan.dueTime ?? null,plan.creationId??null,plan.investmentGoalId??null,plan.partialLinks?JSON.stringify(plan.partialLinks):null);
   }
 }
 

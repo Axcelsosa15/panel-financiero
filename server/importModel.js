@@ -1,3 +1,4 @@
+import { normalizePartialLinks } from "./partialPlanLinks.js";
 import { readReservation } from "./planReservations.js";
 import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
@@ -386,6 +387,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "movimiento planeado");
     const plan = normalizePlan(item, index);
     validatePlanGoal({investmentGoals},item,fail);
+    if(item.partialLinks!=null)plan.partialLinks=normalizePartialLinks(item.partialLinks,fail);
     const accountId = optionalId(plan.accountId);
     if (accountId != null && !accounts.some((a) => a.id === accountId)) fail("Cuenta de movimiento planeado no válida");
     const saved = money(plan.saved, "Apartado");

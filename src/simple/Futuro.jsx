@@ -204,7 +204,7 @@ function PlanEdit({ plan, state, save, undated = false, onClose }) {
       </label>
       <label>
         <span>Monto</span>
-        <Edit kind="number" label="Monto" placeholder="0" value={plan.amount} onSave={(value) => patch({ amount: value })} />
+        {plan.originalAmount!=null?<span>{money(plan.originalAmount)} · pendiente {plan.amount==null?"por confirmar":money(plan.amount)}. Revisa los vínculos en Planificar antes de cambiar el monto original.</span>:<Edit kind="number" label="Monto" placeholder="0" value={plan.amount} onSave={(value) => patch({ amount: value })} />}
       </label>
       {undated ? null : (
         <>

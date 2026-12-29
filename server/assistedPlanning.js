@@ -1,3 +1,4 @@
+import { activePartialEntries, partialTxnIds } from "./partialPlanLinks.js";
 /** Local assisted planner. A draft is NOT a transaction. Explicitly approved rows
  * become ordinary pending plans, with stable operation IDs (not fuzzy dedup). */
 import { addPlan, markPlanPaid, PLAN_SECTIONS, unlinkDeletedTxns, validatePlanGoal } from "./plansJournal.js";
@@ -231,6 +232,7 @@ export function linkAssistedExisting(plans,txns,planId,txnId,fail=failDefault) {
   const repeated=(rows,row)=>typeof row.creationId==="string"&&ID.test(row.creationId.toLowerCase())&&rows.filter(item=>typeof item.creationId==="string"&&item.creationId.toLowerCase()===row.creationId.toLowerCase()).length!==1;
   if(repeated(plans,plan)||repeated(txns,t))fail("Identidad de origen duplicada");
   if(plan.paidTxnId===t.id)return plans;
+  if(activePartialEntries(plan).length||plans.some(p=>partialTxnIds(p).includes(t.id)))fail("El movimiento ya tiene un vínculo parcial; revisa los vínculos existentes");
   if(plan.paidTxnId!=null||plans.some(p=>p.paidTxnId!=null&&String(p.paidTxnId)===String(t.id)))fail("El movimiento o previsto ya tiene un vínculo");
   if(storedCents(plan.amount)==null||storedCents(plan.amount)<=0||storedCents(t.amount)==null||t.section==="fijo"&&t.paid!==1||!txnMatches(plan,t))fail("El importe, fecha, tipo o cuenta no coinciden exactamente; no se vinculó");
   return markPlanPaid(plans,plan.id,t.id,t.date);

@@ -1,3 +1,4 @@
+import { applyPartialLink, revokePartialLink } from "./partialPlanLinks.js";
 import { applyAssistedBatch, linkAssistedExisting, plannerId } from "./assistedPlanning.js";
 import { DEBT_STRATEGIES } from "./debtStrategy.js";
 import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "./txnWriteRules.js";
@@ -1214,6 +1215,25 @@ app.post("/api/plans/:id/link-existing",(req,res)=>{
     const selected=model.txns.filter(t=>t.id===txnId);
     if(selected.length!==1||!selected[0].date||selected[0].date>isoDate(new Date())||resolveExclusions(model).excludedIds.has(txnId))fail("Movimiento real no disponible");
     const plans=linkAssistedExisting(unlinkDeletedTxns(model.plans,model.txns.map(t=>t.id)),model.txns,planId,txnId,message=>{fail(message);throw new Error(message);});
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db,plans,HOUSEHOLD_ID);
+  });
+  sendState(req,res);
+});
+app.post("/api/plans/link-partial",(req,res)=>{
+  tx(db,()=>{
+    const model=loadModel(db),reviewed=resolveExclusions(model);
+    if(reviewed.excludedIds.has(req.body?.txnId))fail("El movimiento está excluido en Conciliación");
+    const plans=applyPartialLink({...model,txns:reviewed.effectiveTxns},req.body,isoDate(new Date()),plannerId,message=>{fail(message);throw new Error(message);});
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db,plans,HOUSEHOLD_ID);
+  });
+  sendState(req,res);
+});
+app.post("/api/plans/unlink-partial",(req,res)=>{
+  tx(db,()=>{
+    const {planId,operation,expectedTxnId}=req.body||{};
+    const plans=revokePartialLink(currentPlans(),planId,operation,expectedTxnId,message=>{fail(message);throw new Error(message);});
     db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
     writePlans(db,plans,HOUSEHOLD_ID);
   });

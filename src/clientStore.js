@@ -1,3 +1,4 @@
+import { applyPartialLink, revokePartialLink } from "../server/partialPlanLinks.js";
 import { DEBT_STRATEGIES } from "../server/debtStrategy.js";
 import { applyAssistedBatch, linkAssistedExisting } from "../server/assistedPlanning.js";
 import { recordReservation, resetReservation } from "../server/planReservations.js";
@@ -1238,6 +1239,21 @@ export const clientApi = {
       if(reviewed.excludedIds.has(selected[0].id))fail("El movimiento está excluido en Conciliación");
       model.plans = linkAssistedExisting(livePlans(model), model.txns, planId, txnId, message=>{fail(message);throw new Error(message);});
     }));
+  },
+
+  linkAssistedPartial(request,generation=getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate(model=>{
+      const now=new Date(),today=String(now.getFullYear()).padStart(4,"0")+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+      const reviewed=resolveExclusions(model);
+      if(reviewed.excludedIds.has(request?.txnId))fail("El movimiento está excluido en Conciliación");
+      model.plans=applyPartialLink({...model,txns:reviewed.effectiveTxns},request,today,newCreationId,message=>{fail(message);throw new Error(message);});
+    }));
+  },
+
+  unlinkAssistedPartial(planId,operation,expectedTxnId,generation=getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate(model=>{model.plans=revokePartialLink(livePlans(model),planId,operation,expectedTxnId,message=>{fail(message);throw new Error(message);});}));
   },
 
   patchPlan(id, body = {}) {

@@ -13,6 +13,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"p17-sqlite-")),file=path.join(di
 const seed=seedToModel(initialData(new Date(2026,11,1)));
 seed.household.name="Prueba sintética P17";
 seed.txns=[{id:1,monthId:seed.months[0].id,week:1,section:"variable",name:"Compra",amount:20.01,date:"2026-12-01",sortOrder:1,paid:1,notes:null,method:null,accountId:null,transferGroupId:null,transferLeg:null}];
+seed.txns.push({...seed.txns[0],id:2,name:"Cuota parcial",amount:15.01,sortOrder:2});
 seed.investmentGoals=[{id:1,name:"Meta sintética",targetAmount:1000,targetDate:null,investmentAccountId:null,notes:null,sortOrder:1}];
 const db=openDb(file);replaceModel(db,seed);db.close();
 let server,log="";
@@ -50,6 +51,18 @@ try{
   assert.equal((await snapshot()).plans[0].investmentGoalId??null,null);
   const linked=await call("/api/plans/"+pid+"/link-existing",{txnId:1});assert.equal(linked.status,200,JSON.stringify(linked.data));
   model=await snapshot();assert.equal(model.plans[0].paidTxnId,1);assert.deepEqual(model.txns,initial.txns);
+  const p2={...p,creationId:"b".repeat(32),name:"Cuota parcial",amount:40.01,investmentGoalId:null};
+  assert.equal((await call("/api/plans/assisted",{entries:[p2],reviewedProof:proof([p2],model)})).status,200);
+  model=await snapshot();const partialId=model.plans.find(row=>row.creationId===p2.creationId).id;
+  const request={planId:partialId,txnId:2,reviewedRemaining:4001,reviewedActual:1501,reviewedDate:"2026-12-01",reviewedDueDate:p2.dueDate,acceptExcess:false};
+  assert.equal((await call("/api/plans/link-partial",request)).status,200);
+  await stop();await start();
+  assert.equal((await call("/api/plans/link-partial",request)).status,200);
+  model=await snapshot();const partial=model.plans.find(row=>row.id===partialId);
+  assert.equal(partial.amount,40.01);assert.equal(Object.keys(partial.partialLinks).length,1);assert.deepEqual(model.txns,initial.txns);
+  assert.equal((await call("/api/state")).data.plans.pending.find(row=>row.id===partialId).amount,25);
+  assert.equal((await call("/api/plans/unlink-partial",{planId:partialId,operation:Object.keys(partial.partialLinks)[0],expectedTxnId:2})).status,200);
+  assert.equal((await call("/api/state")).data.plans.pending.find(row=>row.id===partialId).amount,40.01);
   const reloaded=openDb(file);assert.equal(loadModel(reloaded).plans[0].creationId,p.creationId);reloaded.close();
   console.log("PASS SQLite assisted batch: transactional concurrency/restart/retry, stale review fence, goal validation, exact link; no ledger writes");
 }finally{await stop();fs.rmSync(dir,{recursive:true,force:true});}

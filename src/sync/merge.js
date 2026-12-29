@@ -1,3 +1,4 @@
+import { partialTxnIds, remapPartialLinks } from "../../server/partialPlanLinks.js";
 import { mergeReservation } from "../../server/planReservations.js";
 import { DEBT_ANCHOR_FIELDS, hasBalanceAnchor, sanitizeBalanceAnchor, remapObservedDebtPayments } from "../debtBalanceAnchor.js";
 import { bankSyncReview } from "./bankSyncReview.js";
@@ -248,6 +249,7 @@ function remapRows(model, key, moves, foreignKey, collections) {
     result={...result,settings:{...result.settings,ledgerViews:remapLedgerViews(result.settings.ledgerViews,{[key]:moves})}};
   }
   if ((key === "accounts" || key === "months") && result.settings?.syncConflicts) result={...result,settings:{...result.settings,syncConflicts:remapLedgerViewConflicts(result.settings.syncConflicts,{[key]:moves})}};
+  if ((key==="txns"||key==="accounts")&&Array.isArray(result.plans))result={...result,plans:result.plans.map(row=>remapPartialLinks(row,moves,key==="txns"?"txnId":"accountId"))};
   if (key === "txns" && Array.isArray(result.recurringDrafts)) {
     result = {...result, recurringDrafts: result.recurringDrafts.map(row =>
       moves.has(String(row.txnId)) ? {...row, txnId: moves.get(String(row.txnId))} : row)};
@@ -671,12 +673,13 @@ export function dedupeBankRows(base, model) {
     ...Object.values(normalizeReviewEvents(model.settings?.reconciliationReviews)).flatMap(e=>e.ids||[]),
     ...Object.values(normalizePlanConfirmationConflicts(model.settings?.planConfirmationConflicts)).flatMap(e=>e.ids),
   ]);
-  const paidIds = new Set((model.plans||[]).map(plan=>plan?.paidTxnId).filter(id=>id!=null));
+  const partialIds=new Set((model.plans||[]).flatMap(partialTxnIds));
+  const paidIds = new Set((model.plans||[]).flatMap(plan=>[plan?.paidTxnId,...partialTxnIds(plan)]).filter(id=>id!=null));
   const protectedGroups = new Set(model.txns.filter(row=>row?.transferGroupId!=null &&
     (reviewedIds.has(row.id)||(!row.bank?.ref&&paidIds.has(row.id)))).map(row=>row.transferGroupId));
   for (const row of rows) {
     const kept = keep.get(keyOf(row));
-    if (kept === row || reviewedIds.has(row.id)) continue;
+    if (kept === row || reviewedIds.has(row.id) || partialIds.has(row.id)) continue;
     const group = row.transferGroupId;
     if (protectedGroups.has(group)) continue;
     if (group != null) {
