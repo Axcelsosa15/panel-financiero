@@ -228,13 +228,53 @@ try {
       await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
       await p.goto(url);
       const day=p.locator("section[aria-labelledby='s-topes-dia']"),week=p.locator("section[aria-labelledby='s-topes-semana']");
-      await day.waitFor();assert.match(await day.innerText(),/Quedan \$4\.95/);
-      await week.waitFor();assert.match(await week.innerText(),/Quedan \$24\.95/);
+      await day.waitFor();assert.match(await day.innerText(),/Margen conocido \$4\.95/);
+      await week.waitFor();assert.match(await week.innerText(),/Margen conocido \$24\.95/);
+      for(const card of [day,week]){
+        assert.match(await card.innerText(),/Total provisional · hay movimientos por confirmar/);
+        assert.match(await card.innerText(),/Registrado \$5\.05/);
+        assert.equal(await card.locator('[role="img"]').count(),0);
+      }
       for(const card of [day,week])assert.match(await card.locator(".s-topes-sin").innerText(),/\$0\.02 sin categoría/);
       const stored=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
       assert.equal(stored.find(t=>t.id===4).amount,"80.01");
       assert.equal(stored.length,9);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
       console.log("PASS topes día/semana y sin categoría exactos",width,daily);
+    }finally{await cx.close();}
+  }
+
+  // Dated allowance remains exact, but unresolved same-category spending
+  // cannot be presented as a guaranteed amount left. Cross-year future
+  // commitments remain separate from today's uncertainty.
+  for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]){
+    const date=new Date("2026-12-31T12:00:00"),fixture=seedToModel(initialData(date));
+    const dec=fixture.months.find(m=>m.year===2026&&m.month===12).id,jan=fixture.months.find(m=>m.year===2027&&m.month===1).id;
+    fixture.settings.topes=[{categoria:"Comida QA",seccion:"variable",dia:30,semana:100},{categoria:"Gas QA",seccion:"variable",dia:20,semana:50}];
+    fixture.budgetLines=[];
+    fixture.txns=[
+     {id:101,monthId:dec,week:4,section:"variable",name:"Comida QA",amount:1.01,date:"2026-12-31",sortOrder:1},
+     {id:102,monthId:dec,week:4,section:"variable",name:"Comida QA",amount:90,date:"2026-12-32",sortOrder:2},
+     {id:103,monthId:dec,week:4,section:"variable",name:"Gas QA",amount:2.02,date:"2026-12-31",sortOrder:3},
+     {id:104,monthId:jan,week:1,section:"variable",name:"Gas QA",amount:5.05,date:"2027-01-01",sortOrder:4}
+    ];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+     await cx.route("**/*",r=>r.request().url().startsWith(url.split("#")[0])?r.continue():r.abort());
+     const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(date);p.setDefaultTimeout(5000);
+     await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+     await p.goto(url);const day=p.locator("section[aria-labelledby='s-topes-dia']"),week=p.locator("section[aria-labelledby='s-topes-semana']");await day.waitFor();await week.waitFor();
+     const before=await p.evaluate(k=>localStorage.getItem(k),key);
+     for(const card of [day,week]){
+      const comida=card.locator("li").filter({hasText:"Comida QA"}),gas=card.locator("li").filter({hasText:"Gas QA"});
+      assert.match(await card.innerText(),/Total provisional · hay movimientos por confirmar/);
+      assert.match(await comida.innerText(),/Registrado \$1\.01[\s\S]*Movimientos por confirmar/);
+      assert.equal(await comida.locator('[role="img"]').count(),0);assert.equal(await gas.locator('[role="img"]').count(),1);
+     }
+     assert.match(await week.locator("li").filter({hasText:"Gas QA"}).innerText(),/Quedan \$42\.93[\s\S]*Incluye \$5\.05 con fecha futura/);
+     assert.match(await day.locator("li").filter({hasText:"Gas QA"}).innerText(),/Quedan \$17\.98/);
+     assert.doesNotMatch(await day.innerText(),/fecha futura/);
+     assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+     console.log("PASS category caps exact and provisional scoped cross-year",width,daily);
     }finally{await cx.close();}
   }
 } finally {

@@ -593,3 +593,38 @@ console.log(checks.join("\n"));
  const noLineAlias={...st,budget:{variable:{lines:[st.budget.variable.lines[0],st.budget.variable.lines[2]]},fijo:{lines:[]}}};
  assert.equal(presupuestoPorCuenta(noLineAlias).find(r=>r.cuentaId===1).alcanza,null,"saldo provisional alone blocks coverage");
 }
+
+// Keep the dated subtotal, but don't certify a daily/weekly allowance when
+// a movement of that category may belong to the same period.
+{
+ const today="2026-12-31",op="000000000000000000000000000000b1";
+ const st={today,activeMonth:{id:12},settings:{topes:[
+   {categoria:"Comida",seccion:"variable",dia:30,semana:100},
+   {categoria:"Gas",seccion:"variable",dia:20,semana:50},
+   {categoria:"Ropa",seccion:"variable",dia:10,semana:30},
+   {categoria:"Seguro",seccion:"fijo",dia:10,semana:30}
+ ]},budget:{},ledger:[
+   {month:{id:10,year:2026,month:10,kind:"plan"},transactions:[txn(100,null,"Gas",25)]},
+   {month:{id:12,year:2026,month:12,kind:"plan"},transactions:[
+     txn(101,today,"Comida",1.01),txn(102,"2026-12-32","Comida",90),
+     txn(103,today,"Gas",2.02),txn(104,today,"Ropa",3.03,"variable",{creationId:op}),
+     txn(105,"2026-12-29","Ropa",4.04,"variable",{creationId:op}),
+     txn(106,today,"Seguro",.005,"fijo"),txn(107,today,"Comida",999,"variable",{transfer_group_id:8})
+   ]},
+   {month:{id:13,year:2027,month:1,kind:"plan"},transactions:[
+     txn(108,null,"Comida",50),txn(109,"2027-01-01","Gas",5.05)
+   ]}
+ ]};
+ const before=structuredClone(st),caps=Object.fromEntries(topesHoy(st).map(r=>[r.categoria,r]));
+ assert.equal(caps.Comida.dia.gastado,1.01);assert.equal(caps.Comida.dia.queda,28.99);
+ assert.equal(caps.Comida.dia.spendProvisional,true);assert.equal(caps.Comida.semana.spendProvisional,true);
+ assert.equal(caps.Gas.dia.spendProvisional,undefined);assert.equal(caps.Gas.semana.spendProvisional,undefined);
+ assert.equal(caps.Gas.semana.gastado,7.07);assert.equal(caps.Gas.semana.futureRegistered,5.05);
+ assert.equal(caps.Ropa.dia.spendProvisional,true);assert.equal(caps.Ropa.semana.gastado,7.07);
+ assert.equal(caps.Seguro.dia.gastado,.01);assert.equal(caps.Seguro.dia.spendProvisional,true);
+ assert.equal(totalDe(Object.values(caps),"dia").over,false);assert.deepEqual(st,before);
+ // A future month's uncertain row cannot taint today, but spans a cross-month week.
+ const janOnly={...st,ledger:[st.ledger[2]]};
+ const jan=topesHoy(janOnly).find(r=>r.categoria==="Comida");
+ assert.equal(jan.dia.spendProvisional,undefined);assert.equal(jan.semana.spendProvisional,true);
+}
