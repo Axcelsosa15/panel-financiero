@@ -9,6 +9,7 @@
  * en ningún total del mes hasta que se marca como pagado; en ese momento se
  * crea UN movimiento normal y el plan queda enlazado a él.
  */
+import { projectPartialPlans, activePartialEntries } from "./partialPlanLinks.js";
 import { optionalUserAmount as optionalAmount, optionalDate, optionalNumber, optionalText, optionalTime } from "./fieldParsers.js";
 
 export const PLAN_SECTIONS = new Set(["fijo", "variable", "ahorro", "deuda", "ingreso"]);
@@ -41,6 +42,8 @@ export function normalizePlan(item, index = 0) {
   return {
     id: Number(item.id ?? index + 1),
     ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
+     ...(item.partialLinks != null ? {partialLinks:item.partialLinks} : {}),
+    ...(item.investmentGoalId != null ? { investmentGoalId: item.investmentGoalId } : {}),
     name: String(item.name || "").trim(),
     amount: item.amount ?? null,
     dueDate: item.dueDate ?? null,
@@ -65,6 +68,11 @@ export function normalizeJournalEntry(item, index = 0) {
   };
 }
 
+export function validatePlanGoal(model,body,fail) {
+  if(!Object.hasOwn(body,"investmentGoalId")||body.investmentGoalId==null)return;
+  const id=body.investmentGoalId;
+  if(!Number.isSafeInteger(id)||id<=0||(model.investmentGoals||[]).filter(goal=>goal.id===id).length!==1)fail("Meta de inversión no válida");
+}
 function readPlanFields(body, fail, current = {}) {
   const has = (key) => key in body;
   const name = has("name") ? String(body.name || "").trim() : current.name;
@@ -77,6 +85,7 @@ function readPlanFields(body, fail, current = {}) {
   if (!PLAN_SECTIONS.has(section)) fail("Tipo de movimiento no válido");
   if (section === "ingreso" && saved > 0) fail("Un ingreso esperado no se puede apartar antes de recibirlo");
   return {
+    ...(has("investmentGoalId") ? {investmentGoalId:body.investmentGoalId??null}:{}),
     name,
     amount,
     saved,
@@ -100,6 +109,8 @@ export function updatePlan(plans, id, body = {}, fail) {
   const index = plans.findIndex((row) => row.id === Number(id));
   if (index < 0) fail("No encontré ese gasto planeado");
   const current = plans[index];
+  if(Object.hasOwn(body,"expectedInvestmentGoalId")&&(current.investmentGoalId??null)!==(body.expectedInvestmentGoalId??null))fail("Cambió el vínculo de meta; vuelve a revisar.");
+  if(activePartialEntries(current).length&&["amount","section","accountId","name","category"].some(key=>Object.hasOwn(body,key)&&body[key]!==current[key]))fail("Este previsto tiene vínculos de pago. Corrige primero el vínculo antes de modificar el importe, cuenta o concepto original.");
   // Calendar moves carry the displayed due date as a precondition. An already
   // confirmed or newly rescheduled plan cannot be moved by a stale drag.
   if (Object.prototype.hasOwnProperty.call(body,"expectedDueDate")) {
@@ -142,6 +153,7 @@ export function planPayment(plans, id, body = {}, fail) {
   const plan = plans.find((row) => row.id === Number(id));
   if (!plan) fail("No encontré ese gasto planeado");
   if (plan.paidTxnId != null) fail("Ese gasto ya está marcado como pagado");
+  if (activePartialEntries(plan).length) fail("Este previsto tiene pagos vinculados. Registra el nuevo movimiento y vincúlalo desde Planificar.");
   const amount = "amount" in body ? optionalAmount(body.amount, fail) : plan.amount;
   if (amount == null || amount <= 0) fail("Pon el monto que pagaste");
   const date = optionalDate(body.date, fail);
@@ -209,7 +221,7 @@ function parseIso(text) {
  * Bloque `plans` del estado: lo planeado sin pagar, ordenado por fecha, con lo
  * que falta apartar. Lo ya pagado se queda aparte para no ensuciar la lista.
  */
-export function buildPlans(plans, today) {
+export function buildPlans(plans, today, txns = []) {
   const todayIso = isoOf(today);
   // Legacy/imported values that are not executable cent amounts remain
   // unknown in the summary, not a zero valued or fully funded commitment.
@@ -217,12 +229,12 @@ export function buildPlans(plans, today) {
     try { return optionalAmount(value, message => { throw new Error(message); }); }
     catch { return null; }
   };
-  const rows = (plans || []).map((plan) => {
+  const rows = projectPartialPlans(plans || [],txns,todayIso).map((plan) => {
     const amount = knownAmount(plan.amount);
     const savedBlank = plan.saved == null || (typeof plan.saved === "string" && !plan.saved.trim());
     const saved = savedBlank ? 0 : knownAmount(plan.saved);
     const missing = plan.section === "ingreso" ? 0 : amount == null || saved == null ? null : Math.max(0, cents(amount - saved));
-    const paid = plan.paidTxnId != null;
+    const paid = plan.paidTxnId != null || plan.partialComplete===true;
     let status = "por_apartar";
     if (paid) status = "pagado";
     else if (plan.section === "ingreso") status = "esperado";

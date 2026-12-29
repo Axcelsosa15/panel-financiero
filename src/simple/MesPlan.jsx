@@ -1,3 +1,5 @@
+import { LedgerCardDetail } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
 import { focoMovimientoAlQuitar } from "../focoAlQuitar.js";
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import BatchAccount from "../BatchAccount";
@@ -17,6 +19,7 @@ import { mesLegible, money } from "./simpleModel.js";
 import { num } from "../../server/financePrimitives.js";
 import { exactTransferCents } from "../transferEvidence.js";
 import { importesPendientesHoy, importesProvisionalesHoy } from "./hoyResumen.js";
+import AssistedPlanner from "./AssistedPlanner.jsx";
 import { pendingDraftsForMonth } from "../../server/recurring.js";
 
 /**
@@ -299,6 +302,8 @@ export default function MesPlan({ state, save, route }) {
   const [openIds, setOpenIds] = useState(() => new Set());
   const todayWeek = current ? weekOf(asDate(state.today), current.year, current.month) : null;
   const [weekPick, setWeekPick] = useState(null);
+  const plannerLeaveGuard=useRef(null);
+  const chooseWeek=next=>{if(!plannerLeaveGuard.current||plannerLeaveGuard.current())setWeekPick(next);};
 
   const accounts = state.accounts?.rows || SIN_CUENTAS;
   const acciones = useRef({});
@@ -504,7 +509,7 @@ export default function MesPlan({ state, save, route }) {
         </p>
       ) : null}
 
-      <section className={`s-hero s-mes-hero${ledger.flow < 0 ? " is-over" : ""}`} aria-label="Totales del mes">
+      <ExpandableCard className={`s-hero s-mes-hero${ledger.flow < 0 ? " is-over" : ""}`} aria-label="Totales del mes" label="totales del mes" summary={<>
         <div className="s-mes-hero-top">
           <div>
             <p className="s-eyebrow">Sobrante del mes{pendientes || provisionales ? " · provisional" : ""}</p>
@@ -534,7 +539,7 @@ export default function MesPlan({ state, save, route }) {
           pendientes ? (pendientes === 1 ? "1 importe no numérico o sin monto no incluido" : `${pendientes} importes no numéricos o sin monto no incluidos`) : "",
           provisionales ? (provisionales === 1 ? "1 importe legado requiere revisión" : `${provisionales} importes legados requieren revisión`) : "",
         ].filter(Boolean).join(" · ")}.</p> : null}
-      </section>
+      </>} details={<LedgerCardDetail rows={allTxns}/>}/>
 
       <div className="s-grid-2">
         <section className="s-card">
@@ -588,14 +593,14 @@ export default function MesPlan({ state, save, route }) {
         </div>
 
         <nav className="s-seg s-mes-weeks" aria-label="Semanas del mes">
-          <button type="button" className={week === "all" ? "is-on" : ""} aria-pressed={week === "all"} onClick={() => setWeekPick("all")}>Todo el mes</button>
+          <button type="button" className={week === "all" ? "is-on" : ""} aria-pressed={week === "all"} onClick={() => chooseWeek("all")}>Todo el mes</button>
           {ledger.weeks.map((item) => (
             <button
               key={item.week}
               type="button"
               className={week === item.week ? "is-on" : ""}
               aria-pressed={week === item.week}
-              onClick={() => setWeekPick(item.week)}
+              onClick={() => chooseWeek(item.week)}
             >
               Semana {item.week}{todayWeek === item.week ? " · hoy" : ""}
               <small>{fechaCorta(item.from)} · {money(item.flow)}</small>
@@ -603,6 +608,7 @@ export default function MesPlan({ state, save, route }) {
           ))}
         </nav>
 
+        <AssistedPlanner state={state} save={save} month={current} week={week} setWeek={setWeekPick} leaveGuard={plannerLeaveGuard} />
         <div className="s-mes-tools">
           <input type="search" aria-label="Buscar movimientos" placeholder="Buscar nombre, nota, monto…" value={query} onChange={(event) => setQuery(event.target.value)} />
           <SectionFilterChips filters={FILTERS} sectionId={sectionId} setSectionId={setSectionId} />

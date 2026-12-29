@@ -1,3 +1,4 @@
+import { preferenciasHorario } from "../supabase/functions/ritmo-push/horarioCierre.js";
 /** Device-local UI preferences only. Never reads/writes the financial model. */
 export const NOTICE_PREFS_KEY="panel-financiero-notice-prefs-v1";
 const MODES=new Set(["session","day","24h"]),POLICIES=new Set(["hide","compact","never"]),LEVELS=new Set(["info","caution","warn","critical"]);
@@ -34,7 +35,8 @@ function valid(record,mode,at){
 }
 export function createNoticeStore({local=null,session=null,now=()=>Date.now(),scope="local"}={}){
  const key=typeof scope==="string"&&/^[A-Za-z0-9:_-]{1,100}$/.test(scope)?NOTICE_PREFS_KEY+":"+scope:null;
- const listeners=new Set();let version=0,timer=null;
+ const listeners=new Set();let version=0,timer=null,lastHidden=null;
+ const readKey=key?key+":read":null,displayKey=key?key+":display":null;
  // A failed removal must never leave the old mode silently effective in this
  // session. The caller sees false, and the affected source stays visible.
  const failed=new Set();
@@ -52,6 +54,41 @@ export function createNoticeStore({local=null,session=null,now=()=>Date.now(),sc
    const value=JSON.stringify({version:1,entries});storage.setItem(key,value);
    return storage.getItem(key)===value;
   }catch{return false;}
+ }
+ // Read marks and display preferences belong to the same account/device,
+ // never to a financial model. Keep only opaque revisions and booleans.
+ function readMarks(){
+  const marks=empty();if(!readKey||!local)return marks;
+  try{const doc=JSON.parse(local.getItem(readKey)||"null");if(doc?.version!==1||!doc.marks||typeof doc.marks!=="object")return marks;
+   for(const id of Object.keys(doc.marks).slice(0,LIMIT))if(ID.test(id)&&TOKEN.test(doc.marks[id]||""))marks[id]=doc.marks[id];
+  }catch{/* storage unavailable: unread */}
+  return marks;
+ }
+ function writeDoc(target,doc){
+  if(!target||!local)return false;
+  try{const value=JSON.stringify(doc);local.setItem(target,value);return local.getItem(target)===value;}catch{return false;}
+ }
+ function isRead(notice){return Boolean(notice&&TOKEN.test(notice.revision||"")&&readMarks()[notice.id]===notice.revision);}
+ function markRead(notice){
+  if(!notice||!ID.test(notice.id)||!TOKEN.test(notice.revision||""))return false;
+  const marks=readMarks();if(!Object.hasOwn(marks,notice.id)&&Object.keys(marks).length>=LIMIT)delete marks[Object.keys(marks)[0]];
+  marks[notice.id]=notice.revision;const ok=writeDoc(readKey,{version:1,marks});if(ok)emit();return ok;
+ }
+ function displayPrefs(){
+  try{const doc=JSON.parse(displayKey&&local?.getItem(displayKey)||"null");if(doc?.version!==1)return {showAmounts:false,draftRules:null};
+   const rules=doc.draftRules&&typeof doc.draftRules==="object"&&!Array.isArray(doc.draftRules)?({...Object.fromEntries(Object.entries(doc.draftRules).filter(([id,value])=>ID.test(id)&&typeof value==="boolean"&&!id.startsWith("hora-")).slice(0,30)),...preferenciasHorario(doc.draftRules)}):null;
+   return {showAmounts:doc.showAmounts===true,draftRules:rules};
+  }catch{return {showAmounts:false,draftRules:null};}
+ }
+ function saveDisplayPrefs(patch){
+  const previous=displayPrefs(),next={...previous,...patch};
+  const draftRules=next.draftRules&&typeof next.draftRules==="object"&&!Array.isArray(next.draftRules)?({...Object.fromEntries(Object.entries(next.draftRules).filter(([id,value])=>ID.test(id)&&typeof value==="boolean"&&!id.startsWith("hora-")).slice(0,30)),...preferenciasHorario(next.draftRules)}):null;
+  const ok=writeDoc(displayKey,{version:1,showAmounts:next.showAmounts===true,draftRules});if(ok)emit();return ok;
+ }
+ function reset(){
+  const hidden=restoreAll();let ok=hidden;
+  for(const target of [readKey,displayKey])if(target&&local){try{local.removeItem(target);if(local.getItem(target)!==null)ok=false;}catch{ok=false;}}
+  emit();return ok;
  }
  function schedule(){
   clearTimeout(timer);timer=null;if(!listeners.size)return;
@@ -74,7 +111,7 @@ export function createNoticeStore({local=null,session=null,now=()=>Date.now(),sc
   if(Object.hasOwn(rest,n.id)){delete rest[n.id];if(!write(other,rest)){failed.add(n.id);emit();return false;}}
   entries[n.id]={revision:n.revision,mode,createdAt:at,until:deadline(mode,at)};
   if(!write(storage,entries)){failed.add(n.id);emit();return false;}
-  failed.delete(n.id);emit();return true;
+  failed.delete(n.id);lastHidden={id:n.id,revision:n.revision};emit();return true;
  }
  function hideAll(notices,mode="day"){if(!MODES.has(mode))return 0;let total=0;for(const n of Array.isArray(notices)?notices:[])if(!visibility(n).hidden&&hide(n,mode))total++;return total;}
  function restore(id){
@@ -83,12 +120,13 @@ export function createNoticeStore({local=null,session=null,now=()=>Date.now(),sc
    const entries=read(storage,mode);if(Object.hasOwn(entries,id)){delete entries[id];if(write(storage,entries))changed=true;else ok=false;}
   }
   if(!ok)failed.add(id);else failed.delete(id);
+  if(changed&&ok&&lastHidden?.id===id)lastHidden=null;
   if(changed||!ok)emit();return changed&&ok;
  }
  function restoreAll(){
   const ids=[...Object.keys(read(local,"durable")),...Object.keys(read(session,"session"))];
   const a=write(local,empty()),b=write(session,empty());
-  if(!a||!b)for(const id of ids)failed.add(id);else failed.clear();
+  if(!a||!b)for(const id of ids)failed.add(id);else {failed.clear();lastHidden=null;}
   emit();return a&&b;
  }
  function reconcile(notices,resolvedIds=new Set()){
@@ -105,12 +143,14 @@ export function createNoticeStore({local=null,session=null,now=()=>Date.now(),sc
    for(const id of stale)delete entries[id];
    if(stale.length){if(write(storage,entries))changed=true;else for(const id of stale){if(!failed.has(id)){failed.add(id);changed=true;}}}
   }
+  const marks=readMarks();const staleMarks=Object.keys(marks).filter(id=>current.has(id)?current.get(id).revision!==marks[id]:resolvedIds.has(id));
+  if(staleMarks.length){for(const id of staleMarks)delete marks[id];if(writeDoc(readKey,{version:1,marks}))changed=true;}
   if(changed)emit();return changed;
  }
- const storageChanged=e=>{if(e.key===key||e.key===null)emit();};
+ const storageChanged=e=>{if(e.key===key||e.key===readKey||e.key===displayKey||e.key===null)emit();};
  function subscribe(fn){if(!listeners.size)globalThis.addEventListener?.("storage",storageChanged);listeners.add(fn);schedule();return ()=>{listeners.delete(fn);if(!listeners.size)globalThis.removeEventListener?.("storage",storageChanged);schedule();};}
- return {scope,visibility,hide,hideAll,restore,restoreAll,reconcile,subscribe,snapshot:()=>version};
+ return {scope,visibility,hide,hideAll,restore,restoreAll,reconcile,lastHidden:()=>lastHidden,isRead,markRead,displayPrefs,saveDisplayPrefs,reset,subscribe,snapshot:()=>version};
 }
 let activeStore=null;
 export function setActiveNoticeStore(store){activeStore=store;return()=>{if(activeStore===store)activeStore=null;};}
-export function resetNoticeScope(expectedScope){return activeStore&&(!expectedScope||activeStore.scope===expectedScope)?activeStore.restoreAll():false;}
+export function resetNoticeScope(expectedScope){return activeStore&&(!expectedScope||activeStore.scope===expectedScope)?activeStore.reset():false;}

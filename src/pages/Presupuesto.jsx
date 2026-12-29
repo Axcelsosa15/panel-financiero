@@ -10,6 +10,7 @@ import { api } from "../api";
 import { money, pct, fechaCorta, cuenta, statusIsOk, statusIsWarn, statusText } from "../format";
 import { Edit } from "../ui";
 import CifraTraza from "../CifraTraza.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import { trazaPresupuesto, trazaPresupuestoSemana } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
@@ -29,6 +30,26 @@ const GROUPS = [
 function weekFromRoute(route) {
   const week = routeWeek(route);
   return week == null ? "mes" : String(week);
+}
+
+/** Inline summary keeps the current period and uses the same trace as CifraTraza. */
+function BudgetTraceDetail({ state, selectedWeek, provisional }) {
+  let trace=null;
+  try { trace=selectedWeek==null?trazaPresupuesto(state):trazaPresupuestoSemana(state,selectedWeek); } catch {/* original metrics remain available */}
+  if(!trace)return <p className="hint">Sin datos suficientes para confirmar un desglose de este período.</p>;
+  const rows=trace.filas||[];
+  return <div className="pf-inline-trace">
+    <dl>{rows.slice(0,12).map(row=><div key={row.clave}><dt>{row.label}</dt><dd>{row.monto==null?"Sin confirmar":money(row.monto)}</dd></div>)}</dl>
+    {rows.length>12?<p className="hint">Mostrando 12 de {rows.length}; el total tiene todas las partidas.</p>:null}
+    {provisional||trace.provisional?.length?<p className="hint">Importes registrados por confirmar. {trace.provisional?.join(" · ")}</p>:null}
+    {!rows.length?<p className="hint">No hay partidas registradas.</p>:null}
+  </div>;
+}
+function BudgetIncomeDetail({lines,identityUncertain,actualIncierto}) {
+  return <div className="pf-inline-trace">
+    {lines.length?<dl>{lines.slice(0,12).map((line,i)=><div key={line.id||i}><dt>{budgetLineDisplay(line)}</dt><dd>{planPorConfirmar(line)||identityUncertain(line)||budgetNameUncertain(line)?"Plan por confirmar":money(line.monthlyAmount)} · {lineaRealPorConfirmar(line,actualIncierto)?"Recibido por confirmar":`Recibido ${money(line.spent)}`}</dd></div>)}</dl>:<p className="hint">No hay ingresos planeados en este período.</p>}
+    {lines.length>12?<p className="hint">Mostrando 12 de {lines.length}; consulta el detalle de ingresos abajo.</p>:null}
+  </div>;
 }
 
 export default function Presupuesto({ state, save, route, inFrame = false }) {
@@ -123,28 +144,28 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
       <PanelWorkspace page="presupuesto">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Indicadores de presupuesto">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="ingreso planeado" summary={<>
           <div className="ops-label">Ingreso planeado</div>
           <div className="ops-value">{money(plannedIncome)}</div>
           <div className={planShort ? "ops-meta warn-text" : "ops-meta"}>{incomeMeta}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<BudgetIncomeDetail lines={selectedWeek==null?(state.budget?.ingreso?.lines||[]):(weekBucket.groups?.ingreso?.lines||[])} identityUncertain={identityUncertain} actualIncierto={actualIncierto}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="gasto planeado" summary={<>
           <div className="ops-label">Gasto planeado</div>
           <div className="ops-value">{money(plannedSpend)}</div>
           <div className="ops-meta">{selectedWeek == null ? timingNote ? "Gasto registrado" : "Gastado" : "En límites semanales"} {money(actualSpend)}{usedShare == null ? "" : ` · ${pct(usedShare, 0)} del plan`}</div>
           {timingNote ? <div className="ops-meta" data-budget-timing>{timingNote}</div> : null}
-        </article>
-        <article className={`ops-cell ${over || provisional ? "ops-warn" : "ops-good"}`}>
+        </>} details={<BudgetTraceDetail state={state} selectedWeek={selectedWeek} provisional={provisional}/>}/>
+        <ExpandableCard as="article" className={`ops-cell ${over || provisional ? "ops-warn" : "ops-good"}`} label="margen del plan" summary={<>
           <div className="ops-label">{over ? "Exceso del plan" : "Margen del plan"}</div>
           <div className="ops-value">{active ? <CifraTraza traza={() => selectedWeek == null ? trazaPresupuesto(state) : trazaPresupuestoSemana(state, selectedWeek)} nombre={selectedWeek == null ? "tu presupuesto del mes" : `tu margen de la semana ${selectedWeek}`}>{money(Math.abs(remaining))}</CifraTraza> : money(Math.abs(remaining))}</div>
           <div className="ops-meta">{provisional ? avisoProvisional : plannedSpend === 0 ? "Sin gastos planeados todavía" : over ? "Gastaste más de lo planeado" : "Dentro del plan"}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<BudgetTraceDetail state={state} selectedWeek={selectedWeek} provisional={provisional}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="vista del presupuesto" summary={<>
           <div className="ops-label">Vista</div>
           <div className="ops-value ops-value-sm">{selectedWeek == null ? "Mes" : `Semana ${selectedWeek}`}</div>
           <div className="ops-meta">{active?.label || "Sin mes"}</div>
-        </article>
-        <article className={`ops-cell ${worst ? "ops-warn" : ""}`}>
+        </>} details={<p className="hint">{active?<>Período actual: {selectedWeek==null?"mes completo":`semana ${selectedWeek}`} · {active.label}. <a href={`#${inFrame?"/plan":""}/mes/${active.id}${selectedWeek==null?"":`/semana/${selectedWeek}`}`}>Ver movimientos del período →</a></>:"No hay un mes activo."}</p>}/>
+        <ExpandableCard as="article" className={`ops-cell ${worst ? "ops-warn" : ""}`} label="lo que más se pasó" summary={<>
           <div className="ops-label">Lo que más se pasó</div>
           <div className="ops-value ops-value-sm">{worst ? worst.name : provisional ? "Por confirmar" : "Nada"}</div>
           <div className="ops-meta">
@@ -152,7 +173,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
               ? <>{money(worst.over)} sobre el plan en <a href={`#${path}${selectedWeek == null ? "" : "/"+selectedWeek}#budget-${worst.group}`}>{GROUP_TITLES[worst.group]}</a></>
               : provisional ? "Revisa los montos antes de confirmar el plan" : "Ninguna línea de gasto pasa su plan"}
           </div>
-        </article>
+        </>} details={<p className="hint">{worst?<>{worst.name}: {money(worst.over)} sobre el plan. <a href={`#${path}${selectedWeek==null?"":"/"+selectedWeek}#budget-${worst.group}`}>Revisar partida →</a></>:provisional?avisoProvisional:"Ninguna línea de gasto registrada supera su plan."}</p>}/>
       </section>
 
       <section className="traffic-board" aria-label="Estado del presupuesto">

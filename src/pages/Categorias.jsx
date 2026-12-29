@@ -1,3 +1,5 @@
+import { CardDetailRows } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import {WorkflowBar} from "../master/Master.jsx";
@@ -57,20 +59,20 @@ export default function Categorias({ state, save }) {
 
       <section className="ops-strip" aria-label="Conteo de categorías">
         {counts.map((row) => (
-          <article className="ops-cell" key={row.group}>
+          <ExpandableCard as="article" className="ops-cell" key={row.group} label={row.title} summary={<>
             <div className="ops-label">{row.title}</div>
             <div className="ops-value">{row.count}</div>
             <div className="ops-meta">
               {row.count ? cuenta(row.count, "nombre para elegir", "nombres para elegir") : "Todavía sin nombres"}
               {row.unused ? ` · ${row.unused} sin usar` : ""}
             </div>
-          </article>
+          </>} details={<CardDetailRows rows={state.categories.filter(category=>category.group===row.group).map(category=>[category.name,usageText(usage.of(row.group,category.name))])} href={`#/categorias#cat-${row.group}`} link="Ver grupo →"/>}/>
         ))}
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="deudas" summary={<>
           <div className="ops-label">Deudas</div>
           <div className="ops-value">{debtNames}</div>
           <div className="ops-meta">Sus nombres se cambian en Pasivos</div>
-        </article>
+        </>} details={<CardDetailRows rows={state.debts.rows.map(debt=>[debt.name,"Pasivos"])} href="#/deudas" link="Ver Pasivos →"/>}/>
       </section>
 
       <section className="traffic-board" aria-label="Grupos">

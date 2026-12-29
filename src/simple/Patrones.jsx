@@ -1,7 +1,9 @@
+import { CardDetailRows } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
 import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
 import { senalesPatrones } from "./senales.js";
-import { MIN_DIAS_PATRONES, habito, patrones } from "./conducta.js";
+import { MIN_DIAS_PATRONES, habito, patrones, marcas, sumaDias } from "./conducta.js";
 import { money } from "./simpleModel.js";
 
 /**
@@ -11,6 +13,8 @@ import { money } from "./simpleModel.js";
 export default function Patrones({ state }) {
   const h = habito(state);
   const p = patrones(state);
+  const moodText={planeado:"Planeado",impulsivo:"Impulsivo",ambos:"Ambos"};
+  const habitRows=[...marcas(state)].filter(([date])=>date>=sumaDias(state.today,-29)&&date<=state.today).sort(([a],[b])=>b.localeCompare(a)).map(([date,mood])=>[date,moodText[mood]]);
   const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
 
   return (
@@ -25,21 +29,21 @@ export default function Patrones({ state }) {
           {h.racha ? <span className="s-muted">{h.racha} {h.racha === 1 ? "día seguido" : "días seguidos"} cerrando</span> : null}
         </header>
         <div className="s-stats">
-          <div className="s-stat">
+          <ExpandableCard as="div" className="s-stat" label="días registrados" summary={<>
             <span>Días registrados</span>
             <strong>{h.registrados}</strong>
             <small>de 30</small>
-          </div>
-          <div className={h.impulsivos ? "s-stat is-warn" : "s-stat"}>
+          </>} details={<CardDetailRows rows={habitRows} empty="No hay cierres registrados en los últimos 30 días." href={hrefOf("/hoy/cierre")} link="Cerrar el día →"/>}/>
+          <ExpandableCard as="div" className={h.impulsivos ? "s-stat is-warn" : "s-stat"} label="días con gasto impulsivo" summary={<>
             <span>Con gasto impulsivo</span>
             <strong>{h.impulsivos}</strong>
             <small>{h.registrados ? `${pct(h.impulsivos, h.registrados)}% de los registrados` : "Sin registros"}</small>
-          </div>
-          <div className="s-stat">
+          </>} details={<CardDetailRows rows={habitRows.filter(([,mood])=>mood==="Impulsivo"||mood==="Ambos")} empty="No hay días marcados como impulsivos." href={hrefOf("/hoy/cierre")}/>}/>
+          <ExpandableCard as="div" className="s-stat" label="días planeados" summary={<>
             <span>Planeados</span>
             <strong>{h.planeados}</strong>
             <small>{h.registrados ? `${pct(h.planeados, h.registrados)}% de los registrados` : "Sin registros"}</small>
-          </div>
+          </>} details={<CardDetailRows rows={habitRows.filter(([,mood])=>mood==="Planeado")} empty="No hay días marcados como planeados." href={hrefOf("/hoy/cierre")}/>}/>
         </div>
         <a className="s-link" href={hrefOf("/hoy/cierre")}>Cerrar el día →</a>
       </section>

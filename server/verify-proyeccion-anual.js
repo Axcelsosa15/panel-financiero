@@ -63,7 +63,8 @@ const mes = (indice, ingreso, fijo) => [[indice, "ingreso", ingreso], [indice, "
     assert.equal(r.average.months, 4, `${nombre}: cuentan 4 meses`);
     casi(r.kpis.emergencyMonths, 3, `${nombre}: 6,000 cubren 3 meses de 2,000`);
   }
-  casi(conRenta.ytd.flow, 1200, "el año sí incluye lo de este mes: 4 × 500 − 800");
+  casi(conRenta.ytd.flow, 700, "el año incluye enero–marzo y abril, no diciembre: 3 × 500 − 800");
+  casi(conRenta.totals.flow, 1200, "el total de todo el plan conserva diciembre");
 }
 {
   // Anotar por adelantado un mes futuro no es un dato.
@@ -201,3 +202,10 @@ const mes = (indice, ingreso, fijo) => [[indice, "ingreso", ingreso], [indice, "
 }
 
 console.log("PASS proyección anual: solo meses cerrados, con resultados hechos a mano");
+
+{
+  const r = anual("2027-01-05", [...mes(0,100.01,1), ...mes(1,200.02,2), ...mes(2,300.03,3)]);
+  assert.equal(r.ytd.ingreso,200.02,"YTD excludes December and future February");
+  assert.equal(r.ytd.flow,198.02,"YTD exact cents in selected year");
+  assert.equal(r.totals.ingreso,600.06,"all-year lifetime plan preserved separately");
+}

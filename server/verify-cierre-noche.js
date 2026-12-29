@@ -8,6 +8,7 @@
  * 3) Un cierre se puede quitar y se deshace como cualquier baja.
  */
 import assert from "node:assert/strict";
+import { evidenciaCierre } from "../src/simple/cierreEvidencia.js";
 import { clearDrafts, hasDrafts, onDraftsChange, setDraft } from "../src/draftGuard.js";
 import { CORTE_HORA, cierreDefault, cierreOpciones, diaAnterior, tarjetaCierre, recuperarCierreAyer, fechaCierreEnlace } from "../src/simple/cierreDia.js";
 
@@ -120,6 +121,22 @@ await check("cerrar un día pasado y quitarlo (con deshacer)", async () => {
   assert.ok(next.undo, "se puede deshacer");
   next = await clientApi.undo();
   assert.equal(next.journal.week.find((day) => day.date === ayer).mood, "impulsivo");
+});
+
+await check("Cierre: entradas, salidas y categorías exactas con evidencia provisional",()=>{
+ const date="2026-12-18",month={kind:"plan",year:2026,month:12};
+ const rows=[{id:1,section:"ingreso",name:"Cobro",amount:100.03,date},{id:2,section:"variable",name:"Comida",amount:10.02,date},{id:3,section:"fijo",name:"Renta",amount:20.01,date}];
+ const state={ledger:[{month,transactions:rows}]};
+ const known=evidenciaCierre(state,date);
+ assert.deepEqual([known.income,known.expense,known.net],[100.03,30.03,70]);
+ assert.equal(known.largest.txn.id,3);
+ assert.equal(evidenciaCierre(state,"2026-12-17").net,null);
+ const damaged={ledger:[{month,transactions:[...rows,{id:4,section:"variable",name:"NA",amount:.005,date},{id:5,section:"variable",name:"Sin fecha",amount:2,date:"2026-12-00"}]}]};
+ const result=evidenciaCierre(damaged,date);
+ assert.equal(result.expense,30.03);assert.equal(result.net,null);assert.equal(result.pending.length,2);
+ const alias={ledger:[{month,transactions:[...rows,{id:"2",section:"variable",name:"Aliased",amount:1,date}]}]};
+ assert.equal(evidenciaCierre(alias,date).pending.length,2);
+ assert.deepEqual(state.ledger[0].transactions,rows);
 });
 
 if (failures.length) {

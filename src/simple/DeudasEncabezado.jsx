@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { ExpandableCard } from "./PressableCard.jsx";
+import { CardDetailRows,moneyRecorded } from "./CardDetails.jsx";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { Edit } from "../ui";
 import { activeDebtSummary, asDate, simulate } from "../../server/finance.js";
 import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
-import { encabezadoDeudas } from "./deudasEncabezado.js";
+import { encabezadoDeudas, ESTRATEGIAS } from "./deudasEncabezado.js";
 import { TarjetaIntereses } from "../DeudaSaldoSugerido.jsx";
 import "./deudas.css";
 
@@ -92,6 +94,15 @@ function Cifra({ valor, children }) {
   return <dd key={vuelta} className={`s-deudas-num${vuelta ? " is-cambio" : ""}`}>{children}</dd>;
 }
 
+/** Make the inline undo action reachable above fixed mobile navigation.
+ * It runs only after an intentional save; never focuses the action. */
+export function debtUndoScrollDelta(rect, top, bottom, margin = 12) {
+  if (!rect || bottom <= top + margin * 2) return 0;
+  if (rect.bottom > bottom - margin) return rect.bottom - bottom + margin;
+  if (rect.top < top + margin) return rect.top - top - margin;
+  return 0;
+}
+
 export default function DeudasEncabezado({ state, save }) {
   const h = useMemo(() => encabezadoDeudas(state), [state]);
   const impacto = useMemo(() => (save ? impactoExtra(state, h) : null), [save, state, h]);
@@ -99,6 +110,23 @@ export default function DeudasEncabezado({ state, save }) {
   // Lo que había antes del último cambio hecho aquí, para compararlo y volver.
   const [cambio, setCambio] = useState(null);
   const [ocupado, setOcupado] = useState(false);
+  const undoRef = useRef(null);
+  useEffect(() => {
+    if (!cambio || ocupado || !window.matchMedia("(max-width: 760px)").matches) return;
+    // The status appears after the saved model re-renders. Wait for layout,
+    // then only scroll the amount required to clear the sticky chrome.
+    const frame = requestAnimationFrame(() => {
+      const button = undoRef.current;
+      if (!button) return;
+      const header = document.querySelector(".s-top")?.getBoundingClientRect();
+      const footer = document.querySelector(".s-flows-bottom")?.getBoundingClientRect();
+      const top = header?.height ? Math.max(0,header.bottom) : 0;
+      const bottom = footer?.height ? Math.min(window.innerHeight,footer.top) : window.innerHeight;
+      const delta = debtUndoScrollDelta(button.getBoundingClientRect(),top,bottom);
+      if (delta) window.scrollBy({top:delta,behavior:"instant"});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [cambio, ocupado]);
   const guardado = (campo) => (campo === "strategy" ? h.estrategia : h.extra);
   const cambiar = async (campo, valor) => {
     const antes = { campo, crudo: campo === "strategy" ? h.estrategia : state?.settings?.extraPayment ?? null, valor: guardado(campo), libre: h.libre };
@@ -139,12 +167,12 @@ export default function DeudasEncabezado({ state, save }) {
   // La barra de cada estrategia: su plazo frente al más largo de las tres.
   const masLargo = Math.max(0, ...h.opciones.map((o) => o.meses || 0));
   const largo = (o) => (o.meses && masLargo ? Math.max(0.06, o.meses / masLargo) : 1);
-  const elegible = (o) => Boolean(save) && o.strategy !== "Híbrida";
+  const elegible = Boolean(save);
 
   return (
     <>
     <section className="s-hero s-deudas-hero" aria-label="Resumen de deudas">
-      <dl className="s-deudas-cifras">
+      <ExpandableCard as="div" label="resumen de deudas" summary={<dl className="s-deudas-cifras">
         <div className="is-total">
           <dt className="s-eyebrow">Deuda registrada</dt>
           <Cifra valor={h.total}>{money(h.total)}</Cifra>
@@ -160,29 +188,30 @@ export default function DeudasEncabezado({ state, save }) {
           <Cifra valor={h.libre}>{h.libre || "—"}</Cifra>
           <dd className="s-deudas-sub">{h.estrategia}{h.meses ? ` · ${h.meses} meses` : ""}</dd>
         </div>
-      </dl>
+      </dl>} details={<CardDetailRows rows={(state.debts?.rows||[]).filter(row=>row.currentBalance>0||row.currentBalance==null).map(row=>[row.name,`Saldo: ${moneyRecorded(row.currentBalance)} · Mínimo: ${moneyRecorded(row.minPayment)}`])} note={h.provisional?"Saldos o plazo por confirmar; el plazo es estimado.":"Deudas del escenario, con plazo estimado de la estrategia elegida."}/>}/>
 
       {h.opciones.length && h.libre == null ? (
         <p className="s-hero-foot">Con los datos y pagos introducidos, el escenario no termina dentro de 30 años. Compara otros pagos en el Simulador.</p>
       ) : null}
 
+      {h.estrategia === "Híbrida" ? <p className="s-hero-foot">Con los saldos actuales, Híbrida empieza por la deuda más pequeña y luego prioriza el APR. El orden se vuelve a calcular si cambian los saldos.</p> : null}
       {h.opciones.length ? (
         <ul className="s-deudas-estrategias" aria-label="Las tres estrategias con el mismo pago">
           {h.opciones.map((o) => {
             const frente = frenteATuya(o, tuya);
             const contenido = (
               <>
-                <span>{o.strategy}{o.elegida ? " · la tuya" : o.strategy === "Híbrida" ? " · solo para comparar" : ""}</span>
+                <span>{o.strategy}{o.elegida ? " · la tuya" : ""}</span>
                 <strong>{o.libre || "Más de 30 años"}</strong>
                 <small>{o.interes == null ? "interés sin calcular" : `${money(o.interes)} de interés estimado`}</small>
                 {frente ? <small className="s-deudas-frente">{frente}</small> : null}
                 <i className="s-deudas-barra" aria-hidden="true" style={{ "--largo": largo(o) }} />
               </>
             );
-            const clase = [o.elegida && "is-elegida", o.strategy === "Híbrida" && "is-comparar"].filter(Boolean).join(" ");
+            const clase = o.elegida ? "is-elegida" : undefined;
             return (
               <li key={o.strategy} className={clase || undefined}>
-                {elegible(o) ? (
+                {elegible ? (
                   <button
                     type="button"
                     className="s-deudas-opcion"
@@ -207,12 +236,11 @@ export default function DeudasEncabezado({ state, save }) {
             <span>Tu estrategia</span>
             <select
               aria-label="Tu estrategia"
-              value={state?.settings?.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha"}
+              value={h.estrategia}
               disabled={ocupado}
               onChange={({ target: { value } }) => { cambiar("strategy", value).catch(() => {}); }}
             >
-              <option>Avalancha</option>
-              <option>Bola de nieve</option>
+              {ESTRATEGIAS.map(name => <option key={name}>{name}</option>)}
             </select>
           </label>
           <label className="s-field">
@@ -262,7 +290,7 @@ export default function DeudasEncabezado({ state, save }) {
             Guardado: {cambio.campo === "strategy" ? h.estrategia : h.extra > 0 ? `${money(h.extra)} de extra al mes` : "sin pago extra"}
             {" · "}libre en {plazo(h.libre)} (antes {plazo(cambio.libre)})
           </p>
-          <button type="button" className="s-ghost" disabled={ocupado} onClick={deshacer}>Deshacer</button>
+          <button ref={undoRef} type="button" className="s-ghost" disabled={ocupado} onClick={deshacer}>Deshacer</button>
         </div>
       ) : null}
 

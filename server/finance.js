@@ -1,3 +1,4 @@
+import { projectAssistedTransfers } from "./assistedMetadata.js";
 import { resolveExclusions, activeReviewIndex, pairKey } from "./reconciliationReviews.js";
 import { observedPaymentsIntact, hasBalanceAnchor, leerAncla, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla } from "../src/debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "../src/transferEvidence.js";
@@ -27,6 +28,7 @@ import { earlyPayments, splitEarly } from "./earlyPayments.js";
 import { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, roundUp, isBlank, num, weekRange, weekOf, centsOf, sumCents } from "./financePrimitives.js";
 import { accountEffect, buildAccounts, buildInvestments, buildSavings, buildEquity, buildPropFirms, buildTransfers } from "./financeBalances.js";
 import { orderDebts, simulate, monthlyDebtInterest } from "./financeSimulator.js";
+import { normalizeDebtStrategy } from "./debtStrategy.js";
 
 // Keep the existing public entry point stable for both runtimes and callers.
 export { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, weekRange, weekOf, sumCents };
@@ -102,7 +104,7 @@ function cycleDue(today, dueDay) {
  */
 function debtOverdue({ today, dueDay, balance, minPayment, paidInCycle, overdueMonths }) {
   const due = cycleDue(today, dueDay);
-  const clear = () => ({ overdue: false, daysOverdue: null, monthsOverdue: 0, overdueAmount: null, cycleDue: due });
+  const clear = () => ({ overdue: false, daysOverdue: null, monthsOverdue: 0, overdueAmount: null, cycleDue: due, arrearsDue: null });
   const manual = isBlank(overdueMonths) ? null : Math.trunc(Number(overdueMonths));
   // Saldada: no hay atraso que cobrar aunque queden meses apuntados.
   if (!isBlank(balance) && Number(balance) <= 0) return clear();
@@ -112,9 +114,12 @@ function debtOverdue({ today, dueDay, balance, minPayment, paidInCycle, overdueM
   const cycleOverdue = Boolean(due) && today > due && (min === null || min === 0 ? paid <= 0 : centsOf(paid) < centsOf(min));
   const months = manual != null && manual > 0 ? manual : (cycleOverdue ? 1 : 0);
   if (months < 1) return clear();
+  // An explicit existing arrear cannot originate on a date still in the future.
+  const arrearsDue = manual > 0 && due && today <= due ? cycleDue(new Date(today.getFullYear(),today.getMonth()-1,1),dueDay) : due;
   return {
     overdue: true,
-    daysOverdue: due && today > due ? daysBetween(due, today) : null,
+    daysOverdue: arrearsDue && today > arrearsDue ? daysBetween(arrearsDue, today) : null,
+    arrearsDue,
     monthsOverdue: months,
     overdueAmount: min === null ? null : Math.max(0, centsOf(min)*months-centsOf(paid))/100,
     cycleDue: due,
@@ -556,6 +561,13 @@ export function compute(model, todayInput) {
   const manualByDebt = groupByAssignment(actualManual, manualAssignment);
   const recordedManualByDebt = groupByAssignment(recordedManual, manualAssignment);
   const actualEarlyByDebt = groupByAssignment(actualPaymentTxns.filter(txn => txn.cycle), assignment);
+  const lastMonth = new Date(today.getFullYear(),today.getMonth()-1,1);
+  const lastKey = isoDate(lastMonth).slice(0,7);
+  const priorMonths = months.filter(m=>`${m.year}-${String(m.month).padStart(2,"0")}`===lastKey);
+  const reviewPrior = priorMonths.length>0 && model.debts.some(debt=>{
+    const due=cycleDue(today,debt.dueDay);return debt.name && isBlank(debt.overdueMonths) && num(debt.currentBalance)>0 && due && today<=due;
+  });
+  const actualCyclesByDebt = reviewPrior?groupByAssignment(actualPaymentTxns, assignment):new Map();
   const earlyByName = new Map();
   for (const item of early) {
     if (!earlyByName.has(item.name)) earlyByName.set(item.name, new Map());
@@ -564,7 +576,7 @@ export function compute(model, todayInput) {
   }
   const paidEarlyFor = (name, date) =>
     (earlyByName.get(name)?.get(isoDate(date).slice(0, 7)) || 0) / 100;
-  const debtPaymentIdentities = model.debts.some(hasBalanceAnchor) ? transferEvidenceLookups([], txns) : null;
+  const debtPaymentIdentities = reviewPrior||model.debts.some(hasBalanceAnchor)?transferEvidenceLookups([], txns):null;
   const debtRows = model.debts.map((debt, index) => {
     const paymentAllocationAmbiguous = ambiguousActual.has(debt.name);
     const recordedAllocationAmbiguous = ambiguousRecorded.has(debt.name);
@@ -649,6 +661,18 @@ export function compute(model, todayInput) {
           overdueMonths: debt.overdueMonths,
         })
       : { overdue: false, daysOverdue: null, monthsOverdue: 0, overdueAmount: null, cycleDue: null };
+    // We cannot infer when an unscheduled debt was opened or historical APR/minimum.
+    // At rollover, absent evidence of the last cycle is not evidence of being current.
+    const priorKey = cycle ? lastKey : null;
+    const priorPayments = priorMonths.length===1 ? (actualCyclesByDebt.get(debt.id)||[]).filter(t=>t.cycle ? t.cycle===priorKey : t.monthId===priorMonths[0].id && t.date?.slice(0,7)===priorKey) : [];
+    const priorAmounts = priorPayments.map(t=>exactTransferCents(t.amount));
+    const minimumCents = exactTransferCents(debt.minPayment);
+    const priorCovered = !paymentAllocationAmbiguous && !doubleCountRisk && minimumCents!=null && minimumCents>0
+      && priorAmounts.every(n=>n!=null&&n>0) && !priorPayments.some(t=>debtPaymentIdentities?.duplicateTxn(t))
+      && new Set(priorPayments.map(t=>t.id)).size===priorAmounts.length
+      && priorAmounts.reduce((sum,n)=>sum+(n??0),0)>=minimumCents;
+    const previousCycleUnconfirmed = Boolean(debt.name && isBlank(debt.overdueMonths) && num(debt.currentBalance)>0
+      && cycle && today<=cycle && priorMonths.length>0 && !priorCovered);
     let overdueAmount = overdueInfo.overdueAmount;
     if (overdueInfo.overdue && !isBlank(debt.overdueOverride)) {
       overdueAmount = Math.max(0, Number(debt.overdueOverride));
@@ -692,6 +716,8 @@ export function compute(model, todayInput) {
       overdueOverride: isBlank(debt.overdueOverride) ? null : Number(debt.overdueOverride),
       overdueMonths: isBlank(debt.overdueMonths) ? null : Math.trunc(Number(debt.overdueMonths)),
       cycleDue: overdueInfo.cycleDue ? isoDate(overdueInfo.cycleDue) : null,
+      arrearsDue: overdueInfo.arrearsDue ? isoDate(overdueInfo.arrearsDue) : null,
+      previousCycleUnconfirmed,
     };
   });
 
@@ -881,7 +907,7 @@ export function compute(model, todayInput) {
   const start = new Date(today.getFullYear(), today.getMonth() + 1, 1);
   const simulator = simulate({
     debts: model.debts,
-    strategy: model.settings.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha",
+    strategy: normalizeDebtStrategy(model.settings.strategy),
     extra: model.settings.extraPayment,
     start,
   });
@@ -939,8 +965,8 @@ export function compute(model, todayInput) {
     if(row.pending||!row.hasData||row.flow<=0)break;
     observedStreak++;
   }
-  const activeStart = active ? new Date(active.year, active.month - 1, 1) : null;
-  const ytdRows = activeStart ? planTotals.filter((row) => new Date(row.month.year, row.month.month - 1, 1) <= activeStart) : [];
+  // YTD is the selected calendar year through its active month, not the lifetime plan.
+  const ytdRows = active ? planTotals.filter(row => Number(row.month.year) === Number(active.year) && Number(row.month.month) <= Number(active.month)) : [];
   const sumRows = (rows, key) => rows.reduce((sum, row) => sum + centsOf(row[key]), 0)/100;
   const trendSlope = averageProvisional ? null : slope(closedRows.map((row) => row.x), closedRows.map((row) => row.flow));
   let forecast = null;
@@ -1169,6 +1195,7 @@ export function compute(model, todayInput) {
       unallocatedPaid,
       unallocatedRecordedPaid,
       overdueUnknownCount: overdueRows.filter(debt => debt.overdueAmount == null).length,
+      previousCycleUnconfirmedCount: debtRows.filter(debt=>debt.previousCycleUnconfirmed).length,
       paymentThisMonth: sumCents(debtRows, (debt) => debt.paymentThisMonth),
       highest: highest ? { name: highest.name, apr: highest.apr, months: highest.monthsToPayoff } : null,
       smallest: smallest ? { name: smallest.name, balance: smallest.currentBalance } : null,
@@ -1191,7 +1218,7 @@ export function compute(model, todayInput) {
       transferPayoffRisks: transferRisks,
     },
     // Modo simple: lo planeado nunca suma a los totales del mes (planeado no es pagado).
-    plans: buildPlans(unlinkDeletedTxns(model.plans || [], txns.map((txn) => txn.id)), today),
+    plans: {...buildPlans(unlinkDeletedTxns(model.plans || [], txns.map((txn) => txn.id)), today, txns),...(model.settings.assistedPlanning!=null?{transfers:projectAssistedTransfers(model.settings.assistedPlanning,model.accounts,txns,isoDate(today))}:{})},
     journal: buildJournal(model.journal || [], today),
     budget,
     budgetTotal,

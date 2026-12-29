@@ -1,3 +1,5 @@
+import { CardDetailRows } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {immersiveHref} from "../master/immersiveRoutes.js";
 import {WorkflowBar,MasterPickers,useMaster} from "../master/Master.jsx";
 import Views from "../Views";
@@ -31,6 +33,19 @@ import {
   parseHexDraft,
 } from "../ajustesStats";
 
+// Estado transitorio por entrada del historial: una visita nueva empieza
+// plegada, pero Atrás tras abrir un atajo recupera el bloque donde se quedó.
+// No se graba una preferencia en el hogar ni en el perfil del usuario.
+const conexionesAbiertas = new Set();
+function conexionesEntry() {
+  if (typeof window === "undefined") return null;
+  const native = window.navigation?.currentEntry?.key;
+  if (native) return `native:${native}`;
+  const marker = window.history.state?.panelFinancieroScrollEntry;
+  return marker?.hash === window.location.hash && typeof marker.id === "string"
+    ? `history:${marker.scrollId ?? marker.id}` : null;
+}
+
 /**
  * Ajustes — Conexiones + Apariencia / Colores.
  *
@@ -56,6 +71,19 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
   const groups = buildAllDataLinkGroups(state);
   const jumpCount = groups.reduce((sum, group) => sum + group.links.length, 0);
   const [linkQuery, setLinkQuery] = useState("");
+  const [conexionesOpen, setConexionesOpen] = useState(() => conexionesAbiertas.has(conexionesEntry()));
+  function toggleConexiones() {
+    const next = !conexionesOpen;
+    const entry = conexionesEntry();
+    if (entry) {
+      if (next) {
+        conexionesAbiertas.add(entry);
+        // Acotado como el resto del rastro de navegación.
+        if (conexionesAbiertas.size > 60) conexionesAbiertas.delete(conexionesAbiertas.values().next().value);
+      } else conexionesAbiertas.delete(entry);
+    }
+    setConexionesOpen(next);
+  }
   const shown = useMemo(() => filterLinkGroups(groups, linkQuery), [groups, linkQuery]);
   // Lo que la persona va escribiendo en cada casilla de color. Antes la casilla
   // estaba atada al color guardado y cada tecla que no formaba un color completo
@@ -364,25 +392,34 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
       </>
       )}
 
-      <h2 id="conexiones">Conexiones</h2>
+      <section className="ajustes-conexiones" aria-labelledby="conexiones">
+      <h2 id="conexiones">
+        <button type="button" className="conexiones-toggle" aria-expanded={conexionesOpen} aria-controls="conexiones-contenido" onClick={toggleConexiones}>
+          <span>Conexiones</span>
+          <svg aria-hidden="true" focusable="false" className="conexiones-chevron" viewBox="0 0 24 24" width="20" height="20">
+            <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+        </button>
+      </h2>
+      <div id="conexiones-contenido" hidden={!conexionesOpen}>
       <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="páginas conectadas" summary={<>
           <div className="ops-label">Páginas conectadas</div>
           <div className="ops-value">{groups.length}</div>
           <div className="ops-meta">Tienen atajos a otras páginas</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<CardDetailRows rows={groups.map(group=>[group.title,group.links.length])} note="Páginas con conexiones disponibles."/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="atajos" summary={<>
           <div className="ops-label">Atajos</div>
           <div className="ops-value">{jumpCount}</div>
           <div className="ops-meta">En la lista de abajo</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<CardDetailRows rows={groups.flatMap(group=>group.links.map(link=>[group.title,<a href={link.href}>{link.label}</a>]))} note="Atajos disponibles entre páginas."/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="mes activo" summary={<>
           <div className="ops-label">Mes activo</div>
           <div className="ops-value ops-value-sm">{state.activeMonth?.label || "—"}</div>
           <div className="ops-meta">Los atajos de semana abren este mes</div>
-        </article>
+        </>} details={<CardDetailRows rows={state.activeMonth?[[state.activeMonth.label,state.activeMonth.kind==="plan"?"Plan":"Historial"]]:[]} href="#/mes"/>}/>
         {inFrame ? null : (
-          <article className="ops-cell">
+          <ExpandableCard as="article" className="ops-cell" label="colores" summary={<>
             <div className="ops-label">Colores</div>
             <div className="ops-value ops-value-sm">{basePalette.name}</div>
             <div className="ops-meta">
@@ -391,7 +428,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
                 : "Tal como viene la paleta"}
               {contrastIssues.length ? ` · ${contrastIssues.length === 1 ? "1 par se lee mal" : `${contrastIssues.length} pares se leen mal`}` : ""}
             </div>
-          </article>
+          </>} details={<CardDetailRows rows={[...changedFields.map(field=>[KEY_TOKEN_LABELS[field],"Personalizado"]),...contrastIssues.map(issue=>[issue.label,`${issue.ratio.toFixed(2)}:1`])]} empty="Paleta original, sin cambios ni alertas de contraste."/>}/>
         )}
       </section>
 
@@ -451,6 +488,8 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
           </section>
         ))}
       </div>
+      </div>
+      </section>
       <ResetHousehold save={save}/>
     </main>
   );

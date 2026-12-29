@@ -1,3 +1,5 @@
+import { CanonicalCardDetail } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
 import { focoPresupuestoAlQuitar } from "../focoAlQuitar.js";
 import { useMemo, useState } from "react";
 import { budgetTiming, budgetTimingNote } from "../budgetTiming.js";
@@ -75,7 +77,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
       {/* Si arriba ya está «← Volver a…» (la pantalla de la que llegaste), no se pinta un segundo. */}
       {volver ? <a className="s-link s-legacy-back" href={hrefOf("/plan/presupuesto")}>← Volver a Presupuesto</a> : null}
 
-      <section className={`s-hero${over && !provisional ? " is-over" : ""}`} aria-label="Indicadores de presupuesto">
+      <ExpandableCard className={`s-hero${over && !provisional ? " is-over" : ""}`} aria-label="Indicadores de presupuesto" label="margen del plan" summary={<>
         <p className="s-eyebrow">Margen del plan · {vista} · {active?.label ? mesLegible(active.label) : "Sin mes"}</p>
         <p className="s-hero-number">{active ? <CifraTraza traza={() => selectedWeek == null ? trazaPresupuesto(state) : trazaPresupuestoSemana(state, selectedWeek)} nombre={selectedWeek == null ? "tu presupuesto del mes" : `tu margen de la semana ${selectedWeek}`}>{money(remaining)}</CifraTraza> : money(remaining)}</p>
         <p className="s-hero-foot">{provisional ? avisoProvisional : over ? "Sobre presupuesto" : "Dentro del plan"}</p>
@@ -97,7 +99,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
         {planShort ? <p className="s-hero-foot">{planShort}.</p> : null}
         {unplanned ? <p className="s-hero-foot">{unplanned}</p> : null}
         <p className="s-hero-foot">Este margen no es saldo bancario. <a className="s-link" href={hrefOf("/plan/cheque")}>Ver dinero disponible hasta el cobro</a></p>
-      </section>
+      </>} details={<CanonicalCardDetail trace={()=>selectedWeek==null?trazaPresupuesto(state):trazaPresupuestoSemana(state,selectedWeek)} href={realHref}/>}/>
 
       <nav className="s-budget-weeks" aria-label="Semanas del presupuesto">
         <div className="s-seg">

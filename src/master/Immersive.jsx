@@ -1,7 +1,11 @@
+import { ExpandableCard,PressableSurface } from "../simple/PressableCard.jsx";
+import { CardDetailRows,CanonicalCardDetail,moneyRecorded } from "../simple/CardDetails.jsx";
+import { trazaPatrimonio,trazaDeudas,trazaLiquido } from "../trazaCuentas.js";
 import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import {useLayoutEffect,useRef} from "react";
 import NavIcon from "../NavIcon.jsx";
 import Gota from "../Gota.jsx";
+import { TabOrderEditor, useActiveTabVisibility, useTabOrder } from "../simple/TabOrderEditor.jsx";
 import {money,fechaCorta} from "../format.js";
 import {usePaycheckPeek} from "../simple/PaycheckPeek.jsx";
 import {pendingTxns,todayTxns} from "../simple/simpleModel.js";
@@ -31,17 +35,28 @@ const sections={
  patrimonio:[["/cuentas","Cuentas"],["/balance","Balance"],["/mapa-financiero","Calendario y mapa"],["/equity","Capital"],["/prop-firms","Fondeo"],["/panorama","Panorama"]],
  herramientas:[["/ajustes","Ajustes"],["/categorias","Categorías"],["/ayuda","Guía"],["/mas","Más"]]
 };
-export function ImmersiveRelated({route}){
+export function ImmersiveRelated({route,draftScope}){
  const current=immersiveRoute(route);
  const canonical=route?.split("/").slice(0,2).join("/");
  const group=current?.group||Object.entries(sections).find(([,items])=>items.some(([p])=>p===canonical))?.[0];
- if(!group||current?.kind==="home")return null;
- if(!current&&!["/cheque","/presupuesto","/deudas","/etapas","/proximos"].includes(canonical))return null;
- // Contextual workflow entry, not another global menu or layout selector.
- const items=sections[group];
- return <nav className="im-context" aria-label="Vistas del flujo"><a className="im-context-home" href={"#"+IMMERSIVE_HOME}>Hoy</a>
- {items.map(([path,label])=>{const href=link(path);return <a key={path} href={href} aria-current={href==="#"+route?"page":undefined}>{label}</a>})}
- {group==="plan"?<a href={"#"+IMMERSIVE_PURCHASE} aria-current={route===IMMERSIVE_PURCHASE?"page":undefined}>Simular compra</a>:null}</nav>;
+ const show=!!group&&current?.kind!=="home"&&(current||["/cheque","/presupuesto","/deudas","/etapas","/proximos"].includes(canonical));
+ const tabs=show?[
+   {id:"home",label:"Hoy",href:"#"+IMMERSIVE_HOME,home:true},
+   ...sections[group].map(([path,label])=>({id:path,label,href:link(path),home:false})),
+   ...(group==="plan"?[{id:"purchase",label:"Simular compra",href:"#"+IMMERSIVE_PURCHASE,home:false}]:[])
+ ]:[];
+ const active=tabs.find(tab=>tab.href==="#"+route)?.id;
+ const preference=useTabOrder({draftScope,section:group?"full/"+group:"",tabs});
+ const tabsRef=useRef(null);
+ useActiveTabVisibility(tabsRef,active,JSON.stringify([preference.order,route]));
+ if(!show)return null;
+ return <>
+   <nav className="im-context pf-ordered-tabs" aria-label="Vistas del flujo" ref={tabsRef}>
+     {preference.orderedTabs.map(tab=><a className={tab.home?"im-context-home":undefined} key={tab.id} href={tab.href} aria-current={tab.id===active?"page":undefined}>{tab.label}</a>)}
+     <Gota activa={active}/>
+   </nav>
+   <div className="pf-flow-order"><TabOrderEditor preference={preference} activeId={active} label="Vistas del flujo"/></div>
+ </>;
 }
 export function ImmersiveDock({route,navOpen,onToggle}){
  const current=immersiveRoute(route);
@@ -69,14 +84,14 @@ function useImmersiveLinks(ref,token){
  },[ref,token]);
 }
 
-function Metric({title,value,detail,href}){
- return <a href={href} className="im-metric"><span>{title}</span><strong className={value!=null&&value<0?"im-negative":""}>{usd(value)}</strong><small>{detail}</small><span className="im-metric-arrow" aria-hidden="true">↗</span></a>
+function Metric({title,value,detail,href,breakdown}){
+ return <ExpandableCard as="article" className="im-metric" label={title} summary={<><span>{title}</span><strong className={value!=null&&value<0?"im-negative":""}>{usd(value)}</strong><small>{detail}</small><a className="im-metric-arrow" href={href} aria-label={`Abrir origen de ${title}`}>↗</a></>} details={breakdown}/>
 }
 function Card({title,subtitle,action,children}){
  return <section className="im-card"><header><div><h2>{title}</h2>{subtitle&&<p>{subtitle}</p>}</div>{action}</header><div className="im-card-body">{children}</div></section>
 }
 function Decision({href,label,description,meta}){
- return <a className="im-decision" href={href}><div><b>{label}</b><small>{description}</small></div><strong>{meta||"→"}</strong></a>
+ return <PressableSurface as="a" className="im-decision" href={href}><div><b>{label}</b><small>{description}</small></div><strong>{meta||"→"}</strong></PressableSurface>
 }
 function Cockpit({state,onQuickAdd}){
  const peek=usePaycheckPeek(state,true);
@@ -93,7 +108,7 @@ function Cockpit({state,onQuickAdd}){
  return <main className="tower im-cockpit" aria-label="Centro de decisiones financiero">
  <header className="im-heading"><div><p>CONTROL FINANCIERO · {fechaCorta(state.today)}</p><h1>Hoy</h1><span>Tu próximo cobro, compromisos y decisiones en una sola vista.</span></div><div className="im-heading-actions"><a className="workspace-button" href={link("/rutina")}>Recorrido diario</a><a className="workspace-button is-primary" href="#/cheque">Plan semanal</a></div></header>
  <div className="im-hero-grid">
-  <section className={"im-hero"+(margin!==null&&margin<0?" im-hero-risk":"")} aria-label="Margen hasta el cobro">
+  <ExpandableCard className={"im-hero"+(margin!==null&&margin<0?" im-hero-risk":"")} aria-label="Margen hasta el cobro" label="margen hasta el cobro" summary={<>
    <p>CHEQUE · HASTA {fechaCorta(peek.input.payday)}</p><h2 data-im-margin={margin===null?"unknown":margin}>{usd(margin)}</h2>
    <div className="im-hero-label">{amountLabel}</div>
    <p className="im-hero-note">{plan?"Proyección del escenario guardado, después de gastos, vencimientos y saldo protegido. No es un depósito confirmado. No descuenta pagos posteriores al cobro.":"Completa el saldo operativo, cheque neto y gastos para calcularlo sin inventar datos."}</p>
@@ -101,12 +116,12 @@ function Cockpit({state,onQuickAdd}){
    <PendingPlansNotice plan={plan} state={state} payday={peek.input.payday}/>
    {plan&&incomplete?<p className="im-hero-note">Hay datos incompletos o movimientos sin cuenta; confirma antes de gastar.</p>:null}
    <div className="im-hero-actions"><a href="#/cheque" className="im-primary">Ver distribución del cheque →</a><button type="button" onClick={onQuickAdd} className="im-secondary">Registrar movimiento</button></div>
-  </section>
+  </>} details={<CardDetailRows rows={dueItems.map(row=>[`${row.name} · ${fechaCorta(row.date)}`,moneyRecorded(row.amount)])} empty={plan?"No hay vencimientos conocidos hasta el cobro.":"Completa el escenario del cheque."} note={incomplete?"Proyección con datos por confirmar.":"Vencimientos reservados, no gastos pagados."} href="#/cheque"/>}/>
   <div className="im-metrics">
-   <Metric title={quality?"Patrimonio provisional":"Patrimonio neto"} value={pat.net} detail={quality?"Ver datos incompletos":"Activos menos pasivos registrados"} href="#/balance"/>
-   <Metric title="Deuda registrada" value={pat.debt} detail={pat.missing?pat.missing+" deudas incompletas":"Ver acreedores"} href="#/deudas"/>
-   <Metric title="Saldo sin tarjetas" value={pat.liquid} detail="No equivale a dinero libre" href="#/cuentas"/>
-   <Metric title="Ahorro registrado" value={pat.savings} detail="Ahorro y capital" href="#/equity#ahorros"/>
+   <Metric title={quality?"Patrimonio provisional":"Patrimonio neto"} value={pat.net} detail={quality?"Ver datos incompletos":"Activos menos pasivos registrados"} href="#/balance" breakdown={<CanonicalCardDetail trace={()=>trazaPatrimonio(state,pat.net)} href="#/balance"/>}/>
+   <Metric title="Deuda registrada" value={pat.debt} detail={pat.missing?pat.missing+" deudas incompletas":"Ver acreedores"} href="#/deudas" breakdown={<CanonicalCardDetail trace={()=>trazaDeudas(state,pat.debt)} href="#/deudas"/>}/>
+   <Metric title="Saldo sin tarjetas" value={pat.liquid} detail="No equivale a dinero libre" href="#/cuentas" breakdown={<CanonicalCardDetail trace={()=>trazaLiquido(state,pat.liquid)} href="#/cuentas"/>}/>
+   <Metric title="Ahorro registrado" value={pat.savings} detail="Ahorro y capital" href="#/equity#ahorros" breakdown={<CardDetailRows rows={(state.savings?.rows||[]).map(row=>[row.name,moneyRecorded(row.balance)])} note="Ahorros registrados, no ingresos confirmados." href="#/equity#ahorros"/>}/>
   </div>
  </div>
  {!dataReady?<div className="im-empty"><b>Prepara tu primera semana.</b> <a href="#/cuentas">Agrega una cuenta</a>, <a href="#/deudas">registra obligaciones</a> o <a href="#/ayuda#importar">importa tu respaldo</a>.</div>:null}
@@ -135,7 +150,7 @@ function Cockpit({state,onQuickAdd}){
   </Card>
  </div>
  <Card title="Recorridos conectados" subtitle="Todos los módulos usan los mismos datos del panel." action={<a href="#/panorama">Panorama ↗</a>}>
- <div className="im-workflows">{[["/cheque","Semana","Distribuir tu próximo cheque"],["/deudas","Deuda","Acreedores → estrategia → cuotas"],["/balance","Patrimonio","Cuentas → balance → capital"],["/ajustes","Preferencias","Apariencia, sincronización y respaldos"]].map(([href,t,d],i)=><a href={"#"+href} key={href}><small>0{i+1}</small><b>{t}</b><span>{d}</span></a>)}</div>
+ <div className="im-workflows">{[["/cheque","Semana","Distribuir tu próximo cheque"],["/deudas","Deuda","Acreedores → estrategia → cuotas"],["/balance","Patrimonio","Cuentas → balance → capital"],["/ajustes","Preferencias","Apariencia, sincronización y respaldos"]].map(([href,t,d],i)=><PressableSurface as="a" href={"#"+href} key={href}><small>0{i+1}</small><b>{t}</b><span>{d}</span></PressableSurface>)}</div>
  </Card>
  <footer className="im-foot"><a data-salir-del-marco="" href="#/hoy">Abrir modo diario independiente →</a><span>Escenario y operaciones compartidos; no es una segunda base de datos.</span></footer>
  </main>

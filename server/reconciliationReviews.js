@@ -1,3 +1,4 @@
+import { partialTxnIds } from "./partialPlanLinks.js";
 import {isTransfer} from "./ledgerRules.js";
 import { AMOUNT_MAX } from "./fieldParsers.js";
 import { exactTransferCents, transferIdentityKey, duplicateCreationIdentity } from "../src/transferEvidence.js";
@@ -156,7 +157,7 @@ export function exclusionBlocker(keep, exclude, accounts, plans = []) {
   if (!["ingreso","fijo","variable","ahorro","deuda"].includes(exclude.section) ||
       [keep,exclude].some(t => {const cents=exactTransferCents(t.amount);return cents==null||cents<=0||cents>AMOUNT_MAX*100;}))
     return "El importe o la sección no son válidos para excluir.";
-  if ((plans || []).some(p => [p.paidTxnId,p.paid_txn_id].some(id=>id!=null && identityKey(id)===identityKey(exclude.id)))) return "Este registro confirma el pago de un plan. Conserva ese pago o corrige su vínculo.";
+  if ((plans || []).some(p => [p.paidTxnId,p.paid_txn_id,...partialTxnIds(p)].some(id=>id!=null && identityKey(id)===identityKey(exclude.id)))) return "Este registro confirma el pago de un plan. Conserva ese pago o corrige su vínculo.";
   return null;
 }
 

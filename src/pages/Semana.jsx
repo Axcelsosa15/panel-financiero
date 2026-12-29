@@ -1,3 +1,5 @@
+import { LedgerCardDetail } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
@@ -171,12 +173,12 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
       <PanelWorkspace page="semana" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales semanales" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales de la semana">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="ingreso semanal" summary={<>
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(week.ingreso)}</div>
           <div className="ops-meta">{cuenta(flowItems.length, "movimiento", "movimientos")}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={flowItems} groups={["ingreso"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="gastos semanales" summary={<>
           <div className="ops-label">Gastos</div>
           <div className="ops-value">{money(weekSpend)}</div>
           <div className="ops-meta">
@@ -186,17 +188,17 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                 ? `Igual que la semana ${weekNum - 1}`
                 : `${money(Math.abs(spendDelta))} ${spendDelta > 0 ? "más" : "menos"} que la semana ${weekNum - 1}`}
           </div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={flowItems} groups={["fijo","variable","deuda"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="ahorro semanal" summary={<>
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(week.ahorro)}</div>
           <div className="ops-meta">Guardado esta semana</div>
-        </article>
-        <article className={`ops-cell ${week.flow >= 0 && !provisional ? "ops-good" : "ops-warn"}`}>
+        </>} details={<LedgerCardDetail rows={flowItems} groups={["ahorro"]}/>}/>
+        <ExpandableCard as="article" className={`ops-cell ${week.flow >= 0 && !provisional ? "ops-good" : "ops-warn"}`} label="sobrante semanal" summary={<>
           <div className="ops-label">Sobrante</div>
           <div className="ops-value">{money(week.flow)}</div>
           <div className="ops-meta">Sin contar transferencias</div>
-        </article>
+        </>} details={<LedgerCardDetail rows={flowItems} groups={["ingreso","fijo","variable","ahorro","deuda"]}/>}/>
       </section>
 
       <SemanaSinLinea key={`${current.id}-${weekNum}`} state={state} items={weekItems} monthId={current.id} weekNum={weekNum} />

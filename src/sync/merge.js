@@ -1,3 +1,6 @@
+import { readAssistedMetadata, remapAssistedMetadata, mergeAssistedMetadata } from "../../server/assistedMetadata.js";
+import { partialTxnIds, remapPartialLinks, mergePartialLinks } from "../../server/partialPlanLinks.js";
+import { assertGoalContributionIdentities, mergeGoalContributions } from "../../server/goalProgress.js";
 import { mergeReservation } from "../../server/planReservations.js";
 import { DEBT_ANCHOR_FIELDS, hasBalanceAnchor, sanitizeBalanceAnchor, remapObservedDebtPayments } from "../debtBalanceAnchor.js";
 import { bankSyncReview } from "./bankSyncReview.js";
@@ -71,6 +74,15 @@ function nombreDe(fila) {
 }
 
 function mergeValue(base, local, remote, ctx = null, collection = null) {
+  // Goal history has immutable operation identities; don't shortcut its
+  // validation even when both devices agree or one matches the base.
+  if(collection==="investmentGoals"&&[base,local,remote].every(value=>value===undefined||Array.isArray(value))
+    &&[base,local,remote].some(value=>value?.some(row=>Object.hasOwn(row||{},"contributions"))))
+    return mergeIdList(base||[],local||[],remote||[],ctx,collection);
+  if(collection==="plans"&&[base,local,remote].every(value=>value===undefined||Array.isArray(value))
+    &&[base,local,remote].some(value=>value?.some(row=>row?.partialLinks!=null)))
+    return mergeIdList(base||[],local||[],remote||[],ctx,collection);
+  if(collection==="contributions") return mergeGoalContributions(base,local,remote);
   if (sameValue(local, remote)) return local;
   if (sameValue(local, base)) return remote;
   if (sameValue(remote, base)) return local;
@@ -173,6 +185,8 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
     const b = baseMap.get(id);
     const l = localMap.get(id);
     const r = remoteMap.get(id);
+    if(collection==="investmentGoals"&&[b,l,r].some(row=>Object.hasOwn(row||{},"contributions")))
+      assertGoalContributionIdentities(b?.contributions,l?.contributions,r?.contributions);
     if (l && r) {
       if (!b && distinctNewRows(l, r)) {
         out.push(l);
@@ -180,25 +194,33 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
         continue;
       }
       const rowCtx = ctx && { choques: ctx.choques, lista: ctx.lista || ctx.ruta.join("."), fila: l };
+      const protectedLinks=collection==="plans"&&[b,l,r].some(row=>row?.partialLinks!=null);
+      const links=protectedLinks?mergePartialLinks(b?.partialLinks,l?.partialLinks,r?.partialLinks,sameValue):null;
+      const withoutLinks=row=>{if(!row||!protectedLinks)return row;const rest={...row};delete rest.partialLinks;return rest;};
       const reservation = collection === "plans" ? mergeReservation(b,l,r) : null;
       if (reservation) {
-        const strip = row => { const rest = { ...row }; delete rest.saved; delete rest.reservationState; return rest; };
+        const strip = row => { const rest = { ...withoutLinks(row) }; delete rest.saved; delete rest.reservationState; return rest; };
         const { conflict, ...fields } = reservation;
         if (conflict) {
           if (!rowCtx) throw new Error("Dos dispositivos cambiaron el importe apartado sin una base común. Revisa ambos importes antes de sincronizar.");
           anotarChoque(dentro(rowCtx,"saved"),conflict.queda,conflict.descartado);
         }
-        const row = { ...mergeValue(strip(b),strip(l),strip(r),rowCtx), ...fields };
+        const row = { ...mergeValue(strip(b),strip(l),strip(r),rowCtx), ...fields, ...(links?{partialLinks:links}:{}) };
         if (row.section === "ingreso" && row.saved > 0) throw new Error("Un dispositivo cambió el plan a ingreso y otro apartó dinero. Revisa el tipo y el importe antes de sincronizar.");
         out.push(row);
+      } else if(protectedLinks){
+        out.push({...mergeValue(withoutLinks(b),withoutLinks(l),withoutLinks(r),rowCtx),...(links?{partialLinks:links}:{})});
+      } else if (collection==="investmentGoals"&&[b,l,r].some(row=>Object.hasOwn(row||{},"contributions"))) {
+        const strip=row=>{if(!row)return row;const rest={...row};delete rest.contributions;return rest;};
+        out.push({...mergeValue(strip(b),strip(l),strip(r),rowCtx),contributions:mergeGoalContributions(b?.contributions,l.contributions,r.contributions)});
       } else if (collection === "debts" && [b,l,r].some(row => row && DEBT_ANCHOR_FIELDS.some(key => Object.hasOwn(row,key)))) {
         out.push(mergeDebtSnapshot(b, l, r, rowCtx));
       } else out.push(mergeValue(b, l, r, rowCtx));
     } else if (l) {
-      if (b && sameValue(l, b)) continue; // la nube lo borró
+      if (b && (sameValue(l,b)||collection==="txns"&&b.creationId==null&&l.creationId!=null&&sameValue(Object.fromEntries(Object.entries(l).filter(([key])=>key!=="creationId")),Object.fromEntries(Object.entries(b).filter(([key])=>key!=="creationId"))))) continue; // la nube lo borró (anotar identidad no resucita)
       out.push(l);
     } else if (r) {
-      if (b && sameValue(r, b)) continue; // este aparato lo borró
+      if (b && (sameValue(r,b)||collection==="txns"&&b.creationId==null&&r.creationId!=null&&sameValue(Object.fromEntries(Object.entries(r).filter(([key])=>key!=="creationId")),Object.fromEntries(Object.entries(b).filter(([key])=>key!=="creationId"))))) continue; // este aparato lo borró
       out.push(r);
     }
   }
@@ -248,6 +270,8 @@ function remapRows(model, key, moves, foreignKey, collections) {
     result={...result,settings:{...result.settings,ledgerViews:remapLedgerViews(result.settings.ledgerViews,{[key]:moves})}};
   }
   if ((key === "accounts" || key === "months") && result.settings?.syncConflicts) result={...result,settings:{...result.settings,syncConflicts:remapLedgerViewConflicts(result.settings.syncConflicts,{[key]:moves})}};
+  if ((key==="txns"||key==="accounts")&&result.settings?.assistedPlanning)result={...result,settings:{...result.settings,assistedPlanning:remapAssistedMetadata(result.settings.assistedPlanning,key,moves)}};
+  if ((key==="txns"||key==="accounts")&&Array.isArray(result.plans))result={...result,plans:result.plans.map(row=>remapPartialLinks(row,moves,key==="txns"?"txnId":"accountId"))};
   if (key === "txns" && Array.isArray(result.recurringDrafts)) {
     result = {...result, recurringDrafts: result.recurringDrafts.map(row =>
       moves.has(String(row.txnId)) ? {...row, txnId: moves.get(String(row.txnId))} : row)};
@@ -257,6 +281,25 @@ function remapRows(model, key, moves, foreignKey, collections) {
     result[collection] = result[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
   }
   return result;
+}
+
+/** Older imports did not know goal history/pause; omitting the fields is
+ * not an explicit clear. Recover them only for a stable matching goal
+ * identity, never for a reused numeric ID. New edits remove history entries
+ * explicitly, retaining [] even when the last entry is removed. */
+function retainOmittedGoalMetadata(base,model){
+  const older=byId(base.investmentGoals||[]);
+  if(!Array.isArray(model.investmentGoals))return model;
+  let changed=false;
+  const rows=model.investmentGoals.map(row=>{
+    const previous=older.get(String(row.id));
+    if(!previous || !row.creationId || row.creationId!==previous.creationId)return row;
+    const fields={};
+    for(const key of ["paused","contributions"])if(Object.hasOwn(previous,key)&&!Object.hasOwn(row,key))fields[key]=previous[key];
+    if(!Object.keys(fields).length)return row;
+    changed=true;return {...row,...fields};
+  });
+  return changed?{...model,investmentGoals:rows}:model;
 }
 
 function unirHogares(base, local, remote, choques) {
@@ -274,7 +317,7 @@ function unirHogares(base, local, remote, choques) {
     ["manualPayments", null, []],
     ["investmentAccounts", "investmentAccountId", ["investments", "investmentGoals"]],
     ["investments", null, []],
-    ["investmentGoals", null, []],
+    ["investmentGoals", "investmentGoalId", ["plans"]],
     ["savings", null, []],
     ["propEvals", null, []],
   ]);
@@ -340,14 +383,21 @@ function unirHogares(base, local, remote, choques) {
     }
     incoming = remapRows(incoming, key, moves, foreignKey, collections);
   }
+  local = retainOmittedGoalMetadata(common,local);
+  incoming = retainOmittedGoalMetadata(common,incoming);
   common = alignSharedTransferGroups(common, local, incoming);
   incoming = separateTransferGroups(common, local, incoming);
   // Directory rows are keyed by opaque string IDs/account IDs and carry
   // relationships; the generic numeric-ID merge cannot safely union them.
   const directoryPresent=[common,local,incoming].some(model=>model.settings?.bankDirectory!=null);
   const viewsPresent=[common,local,incoming].some(model=>model.settings?.ledgerViews!=null);
-  const strip=model=>{const settings={...model.settings};if(directoryPresent)delete settings.bankDirectory;if(viewsPresent)delete settings.ledgerViews;return {...model,settings};};
-  let mergedModel=directoryPresent||viewsPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  const assistedPresent=[common,local,incoming].some(model=>model.settings?.assistedPlanning!=null);
+  const strip=model=>{const settings={...model.settings};if(directoryPresent)delete settings.bankDirectory;if(viewsPresent)delete settings.ledgerViews;if(assistedPresent)delete settings.assistedPlanning;return {...model,settings};};
+  let mergedModel=directoryPresent||viewsPresent||assistedPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  if(assistedPresent){
+    const assistedPlanning=mergeAssistedMetadata(common.settings?.assistedPlanning,local.settings?.assistedPlanning,incoming.settings?.assistedPlanning,sameValue);
+    if(assistedPlanning)mergedModel={...mergedModel,settings:{...mergedModel.settings,assistedPlanning}};
+  }
   let viewNotices=[];
   if(viewsPresent){
     const {views,notices}=mergeSavedLedgerViews(common.settings?.ledgerViews,local.settings?.ledgerViews,incoming.settings?.ledgerViews,sameValue);
@@ -395,6 +445,7 @@ export function preserveReferencedParents(merged, local, remote) {
     ["accounts","accountId",["txns","plans","debts","recurring","recurringDrafts"]],
     ["recurring","recurringId",["recurringDrafts"]],
     ["investmentAccounts","investmentAccountId",["investments","investmentGoals"]],
+    ["investmentGoals","investmentGoalId",["plans"]],
   ]) {
     const rows = Array.isArray(result?.[parent]) ? result[parent] : [];
     const existing = byId(rows);
@@ -671,12 +722,14 @@ export function dedupeBankRows(base, model) {
     ...Object.values(normalizeReviewEvents(model.settings?.reconciliationReviews)).flatMap(e=>e.ids||[]),
     ...Object.values(normalizePlanConfirmationConflicts(model.settings?.planConfirmationConflicts)).flatMap(e=>e.ids),
   ]);
-  const paidIds = new Set((model.plans||[]).map(plan=>plan?.paidTxnId).filter(id=>id!=null));
+  const transferLinks=Object.values(readAssistedMetadata(model.settings?.assistedPlanning)?.transfers||{}).filter(r=>!r.deleted).flatMap(r=>Object.values(r.links||{}).filter(e=>!e.revoked).flatMap(e=>[e.outId,e.inId]));
+  const partialIds=new Set([...(model.plans||[]).flatMap(partialTxnIds),...transferLinks]);
+  const paidIds = new Set((model.plans||[]).flatMap(plan=>[plan?.paidTxnId,...partialTxnIds(plan)]).filter(id=>id!=null));
   const protectedGroups = new Set(model.txns.filter(row=>row?.transferGroupId!=null &&
-    (reviewedIds.has(row.id)||(!row.bank?.ref&&paidIds.has(row.id)))).map(row=>row.transferGroupId));
+    (reviewedIds.has(row.id)||((!row.bank?.ref&&paidIds.has(row.id))||partialIds.has(row.id)))).map(row=>row.transferGroupId));
   for (const row of rows) {
     const kept = keep.get(keyOf(row));
-    if (kept === row || reviewedIds.has(row.id)) continue;
+    if (kept === row || reviewedIds.has(row.id) || partialIds.has(row.id)) continue;
     const group = row.transferGroupId;
     if (protectedGroups.has(group)) continue;
     if (group != null) {

@@ -1,3 +1,5 @@
+import { normalizeAssistedMetadata } from "./assistedMetadata.js";
+import { normalizePartialLinks } from "./partialPlanLinks.js";
 import { readReservation } from "./planReservations.js";
 import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
@@ -8,22 +10,25 @@ import { isTransfer } from "./ledgerRules.js";
  * Shared by Pages clientStore and Express POST /api/import.
  */
 
-const STRATEGIES = new Set(["Avalancha", "Bola de nieve"]);
+import { DEBT_STRATEGIES } from "./debtStrategy.js";
+const STRATEGIES = new Set(DEBT_STRATEGIES);
 
 import { optionalAmount, optionalTime, optionalNumber, optionalDay, optionalMonths, SECTIONS } from "./fieldParsers.js";
 import { assertApr } from "./validation.js";
 import { validatePlan, normalizeInstallmentHistory } from "./installments.js";
-import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
+import { normalizeJournalEntry, normalizePlan, validatePlanGoal } from "./plansJournal.js";
 import { DRAFT_STATUSES, RECURRING_KINDS, RECURRING_CADENCES, normalizeDraft, normalizeRecurring } from "./recurring.js";
 import { normalizeReviewEvents } from "./reconciliationReviews.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { normalizeRetos } from "./retosSettings.js";
+import { normalizeGoalMetadata } from "./goalProgress.js";
 import { normalizeTopes, pruneTopesAccounts } from "./topesSettings.js";
 import { normalizeReglas } from "./reglasSettings.js";
 import { normalizeLedgerViews } from "./ledgerViewsSettings.js";
 import { optionalMood } from "./txnMood.js";
 import { leerBank } from "./bankTxn.js";
+/** @returns {never} */
 function fail(message) {
   const error = new Error(message);
   error.status = 400;
@@ -86,7 +91,7 @@ function assertUniqueIds(rows, label) {
 const TXN_SECTIONS = new Set([...SECTIONS, "transferencia"]);
 const KNOWN_SETTINGS = new Set([
   "householdName", "monthChoice", "extraPayment", "strategy", "windowDays", "emergencyFund",
-  "paycheck", "retos", "topes", "reglas", "ledgerViews", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts",
+  "paycheck", "retos", "topes", "reglas", "ledgerViews", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts", "assistedPlanning",
 ]);
 const TRANSFER_LEGS = new Set(["out", "in"]);
 
@@ -143,6 +148,7 @@ export function normalizeImportModel(raw) {
   const extraSettings = Object.fromEntries(Object.entries(settingsIn).filter(([key]) => !KNOWN_SETTINGS.has(key)));
   const settings = {
     ...extraSettings,
+    ...(settingsIn.assistedPlanning!=null?{assistedPlanning:normalizeAssistedMetadata(settingsIn.assistedPlanning,fail)}:{}),
     monthChoice,
     extraPayment: settingsIn.extraPayment == null || settingsIn.extraPayment === "" ? null : Number(settingsIn.extraPayment),
     strategy,
@@ -303,6 +309,7 @@ export function normalizeImportModel(raw) {
       investmentAccountId: optionalId(item.investmentAccountId),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
+      ...normalizeGoalMetadata(item, fail),
     };
   });
 
@@ -384,6 +391,8 @@ export function normalizeImportModel(raw) {
   const plans = asArray(data.plans, "plans").map((row, index) => {
     const item = asObject(row, "movimiento planeado");
     const plan = normalizePlan(item, index);
+    validatePlanGoal({investmentGoals},item,fail);
+    if(item.partialLinks!=null)plan.partialLinks=normalizePartialLinks(item.partialLinks,fail);
     const accountId = optionalId(plan.accountId);
     if (accountId != null && !accounts.some((a) => a.id === accountId)) fail("Cuenta de movimiento planeado no válida");
     const saved = money(plan.saved, "Apartado");

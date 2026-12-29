@@ -1,3 +1,6 @@
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import { CardDetailRows,CanonicalCardDetail,moneyRecorded } from "../simple/CardDetails.jsx";
+import { trazaPatrimonio,trazaDeudas,trazaLiquido } from "../trazaCuentas.js";
 import { useState } from "react";
 import { money, fechaCorta } from "../format";
 import { LineChart } from "../ui";
@@ -19,7 +22,7 @@ export default function PatrimonialOverview({state}){
   ["Por pagar · 15 días",state.upcoming?.sum15,(state.upcoming?.count15||0)+" pagos en ventana"],
  ];
  return <section className="pat-overview" aria-label="Vista patrimonial">
-  <div className="pat-summary">{allMetrics.map(([name,value,meta],i)=><div className="pat-metric" key={name}><span>{name}</span><strong className={i===0&&value!=null&&value<0?"pat-negative":""}>{amount(value)}</strong><small>{meta}</small></div>)}</div>
+  <div className="pat-summary">{allMetrics.map(([name,value,meta],i)=><ExpandableCard as="div" key={name} className="pat-metric" label={name} summary={<><span>{name}</span><strong className={i===0&&value!=null&&value<0?"pat-negative":""}>{amount(value)}</strong><small>{meta}</small></>} details={i===0?<CanonicalCardDetail trace={()=>trazaPatrimonio(state,net)} href="#/balance"/>:i===1?<CardDetailRows rows={parts.map(([label,value])=>[label,moneyRecorded(value)])} note={saldoProvisional?"Activos registrados provisionales.":null} href="#/balance"/>:i===2?<CanonicalCardDetail trace={()=>trazaDeudas(state,debt)} href="#/deudas"/>:i===3?<CanonicalCardDetail trace={()=>trazaLiquido(state,liquid)} href="#/cuentas"/>:<CardDetailRows rows={(state.upcoming?.horizonRows||state.upcoming?.rows||[]).filter(row=>row.days<=15&&row.remaining>0).map(row=>[`${row.name} · ${fechaCorta(row.date)}`,moneyRecorded(row.remaining)])} note="Vencimientos registrados en la ventana de 15 días." href="#/proximos"/>}/>)}</div>
   {warnings.length>0?<div className="pat-data-warning" role="status">Resumen provisional: {warnings.map(([n,label,path],index)=><span key={label}>{index>0?" · ":""}<a href={"#"+path}>{n} {label}</a></span>)}. {warnings.some(([,label])=>label.startsWith("tarjetas"))?"Las tarjetas se excluyen del líquido; registra sus deudas sin duplicarlas.":""}</div>:null}
   <div className="pat-chart-row">
    <div className="pat-chart">

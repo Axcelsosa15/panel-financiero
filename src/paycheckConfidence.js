@@ -31,6 +31,9 @@ export function paycheckCashConfidence(state) {
     if(amount==null||amount<0||amount>AMOUNT_MAX*100)target.add("Importes de movimientos por confirmar");
     if(!dated)target.add("Fechas de movimientos por confirmar");
   }
+  if(state?.debts?.previousCycleUnconfirmedCount)projectionReasons.add("Atrasos de ciclos anteriores por confirmar en Pasivos");
+  const transfers=state?.plans?.transfers;
+  if(transfers?.unavailable||transfers?.pending?.some(t=>(t.uncertain||t.liquidBoundary)&&(!limit||!validDate(t.dueDate)||t.dueDate<=limit)))projectionReasons.add("Transferencias previstas con saldo líquido por revisar");
   const ambiguousPlan=planIdentityEvidence(state);
   const futurePlans=Array.isArray(state?.plans?.pending)?state.plans.pending:state?.plans?.rows||[];
   if(futurePlans.some(row=>row&&!row.paid&&row.paidTxnId==null&&FLOW_SECTIONS.has(row.section)&&

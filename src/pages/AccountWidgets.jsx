@@ -1,3 +1,6 @@
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import { CardDetailRows,moneyRecorded } from "../simple/CardDetails.jsx";
+import { accountActivityDetails } from "../accountActivityDetails.js";
 import {noticeForUnassigned,useNoticeVisibility} from "../noticeCenter.js";
 import NoticeControls,{hasNoticeControl} from "../NoticeControls.jsx";
 import { money, cuenta } from "../format";
@@ -6,14 +9,14 @@ import "./account-widgets.css";
 const display = value => value == null ? "—" : money(value, { digits: 2 });
 const labelCount = (count, singular, plural) => cuenta(count, singular, plural);
 
-export function CashWidget({ cash, distribution=[] }) {
+export function CashWidget({ cash, distribution=[],accounts=[] }) {
   const available = cash.amount != null;
   const registeredRows=distribution.filter(row=>row.kind==="banco"||row.kind==="efectivo");
   const canCompare=available && registeredRows.length>0 && registeredRows.every(row=>!row.provisional && row.registered!=null);
   const book=canCompare ? registeredRows.reduce((sum,row)=>sum+Math.round(row.registered*100),0)/100 : null;
   const dateEffect=canCompare ? (Math.round(book*100)-Math.round(cash.amount*100))/100 : null;
   return (
-    <div className="account-widget">
+    <ExpandableCard as="div" className="account-widget" label="efectivo y banco hoy" summary={<>
       <div className="aw-heading">
         <h2>Efectivo y banco hoy</h2>
         <span className={`aw-badge ${cash.provisional ? "is-caution" : ""}`}>
@@ -34,7 +37,7 @@ export function CashWidget({ cash, distribution=[] }) {
       <div className="aw-footer">
         <a className="aw-link" href={cash.count ? "#/cheque" : "#/cuentas#nueva-cuenta"}>{cash.count ? "Calcular cuánto puedes gastar hasta el próximo cobro →" : "Agregar cuenta →"}</a>
       </div>
-    </div>
+    </>} details={<CardDetailRows rows={accounts.filter(a=>["banco","efectivo"].includes(a.kind)).map(a=>[a.name,moneyRecorded(Object.hasOwn(a,"balanceToday")?a.balanceToday:a.balance)])} note={cash.provisional?cash.reasons.join(" · "):"Saldo de hoy registrado en banco y efectivo."} href="#/cuentas#nueva-cuenta"/>}/>
   );
 }
 
@@ -72,7 +75,12 @@ export function DistributionWidget({ distribution, cards }) {
   );
 }
 
-export function ActivityWidget({ activity }) {
+function ActivityDetail({state,groups}) {
+  const detail=accountActivityDetails(state);
+  const rows=detail.rows.filter(row=>row.source==="ledger"&&groups.includes(row.section));
+  return <CardDetailRows rows={rows.map(row=>[<a href={row.href}>{row.name} · {row.date}</a>,row.amount==null?"Por confirmar":moneyRecorded(row.amount)])} note={detail.provisional?"Registros provisionales: revisa coincidencias y datos incompletos.":"Registros de los últimos siete días; excluye transferencias."}/>;
+}
+export function ActivityWidget({ activity,state }) {
   const {count,income,expense,net} = activity;
   const show = activity.knownCount>0;
   const shortDate=s=>s?String(s).slice(5).split("-").reverse().join("/"):"—";
@@ -81,9 +89,9 @@ export function ActivityWidget({ activity }) {
       <div className="aw-heading"><h2>Actividad de 7 días</h2><span className="aw-badge">{shortDate(activity.from)} – {shortDate(activity.to)}</span></div>
       <p className="aw-description">Flujo del libro, no saldo bancario. No vuelve a contar transferencias entre cuentas.</p>
       <div className="aw-kpis">
-        <div><span>Entradas</span><strong>{display(show?income:null)}</strong></div>
-        <div><span>Salidas</span><strong>{display(show?expense:null)}</strong></div>
-        <div><span>Flujo registrado</span><strong className={show && net<0?"aw-negative":""}>{display(show?net:null)}</strong></div>
+        <ExpandableCard as="div" label="entradas" summary={<><span>Entradas</span><strong>{display(show?income:null)}</strong></>} details={<ActivityDetail state={state} groups={["ingreso"]}/>}/>
+        <ExpandableCard as="div" label="salidas" summary={<><span>Salidas</span><strong>{display(show?expense:null)}</strong></>} details={<ActivityDetail state={state} groups={["fijo","variable","ahorro","deuda"]}/>}/>
+        <ExpandableCard as="div" label="flujo registrado" summary={<><span>Flujo registrado</span><strong className={show && net<0?"aw-negative":""}>{display(show?net:null)}</strong></>} details={<ActivityDetail state={state} groups={["ingreso","fijo","variable","ahorro","deuda"]}/>}/>
       </div>
       <p className="aw-description">{count>0?labelCount(count,"movimiento registrado","movimientos registrados"):"Sin movimientos registrados en este período."}</p>
       {activity.provisional ? (

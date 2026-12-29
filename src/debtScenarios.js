@@ -10,7 +10,8 @@ function exactWhenLimited(cents) {
   return Number.isSafeInteger(rounded) && BigInt(rounded) === cents ? null : cents.toString();
 }
 
-const strategies = ["Avalancha","Bola de nieve","Híbrida"];
+import { DEBT_STRATEGIES } from "../server/debtStrategy.js";
+const strategies = DEBT_STRATEGIES;
 
 export function compareDebts(rows, today, payment) {
   const missing = rows.filter(d => d.currentBalance == null || (d.currentBalance > 0 &&

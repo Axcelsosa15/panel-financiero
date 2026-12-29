@@ -1,3 +1,4 @@
+import { partialTxnIds } from "../server/partialPlanLinks.js";
 import { normalizeReviewEvents } from "../server/reconciliationReviews.js";
 import { batchTransfer, batchIdentityIndex } from "./batch.js";
 import { exactTransferCents } from "./transferEvidence.js";
@@ -38,7 +39,7 @@ export function batchCategoryContext(model) {
   ].map(canonical).filter(Boolean));
   const names = [...new Set(categories.filter(row=>row.group==="variable" && typeof row.name==="string" &&
     row.name.trim() && row.name.length<=500 && !blocked.has(canonical(row.name))).map(row=>row.name))];
-  const linked = new Set(listRows(model.plans).map(row=>row.paidTxnId).filter(id=>id!=null));
+  const linked = new Set(listRows(model.plans).flatMap(row=>[row.paidTxnId,...partialTxnIds(row)]).filter(id=>id!=null));
   return {names,namesSet:new Set(names),linked};
 }
 const blankCategory = value => value === null || value === "";

@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { moveTab, normalizedTabOrder, readTabOrder, tabOrderKey, tabProfileScope, writeTabOrder } from "../src/simple/tabOrderPrefs.js";
+
+const A = tabProfileScope(JSON.stringify(["cloud","https://project.example","owner-a",'[7,"generation-a"]']));
+const B = tabProfileScope(JSON.stringify(["cloud","https://project.example","owner-b",'[8,"generation-b"]']));
+assert.notEqual(A,B);
+assert.equal(A,tabProfileScope(JSON.stringify(["cloud","https://project.example","owner-a",'[0,null]'])));
+assert.notEqual(A,tabProfileScope(JSON.stringify(["cloud","https://other.example","owner-a",'[0,null]'])));
+assert.equal(tabProfileScope(null),null);
+assert.equal(tabProfileScope(JSON.stringify(["cloud","https://project.example",null,'[0,null]'])),null);
+const localScope=(epoch,marker)=>tabProfileScope(JSON.stringify(["local",1,"Mi hogar",JSON.stringify([epoch,marker])]));
+assert.equal(localScope(0,"x"),localScope(7,"x"),"in-memory epoch resets on reload");
+assert.notEqual(localScope(0,"x"),localScope(0,"y"),"new household must not inherit reordered tabs");
+assert.notEqual(localScope(0,"x"),tabProfileScope(JSON.stringify(["local",2,"Otra",JSON.stringify([0,"x"])])));
+assert.deepEqual(normalizedTabOrder(["a","b","c","d"],["d","a","d","retired","b"]),["d","a","b","c"]);
+assert.deepEqual(normalizedTabOrder(["a","b","c"],{order:["c"]}),["a","b","c"]);
+assert.deepEqual(moveTab(["a","b","c"],"a",2),["b","c","a"]);
+assert.deepEqual(moveTab(["a","b","c"],"c",0),["c","a","b"]);
+assert.deepEqual(moveTab(["a","b","c"],"a",3),["a","b","c"]);
+
+const entries=new Map();
+const storage={getItem:k=>entries.get(k)??null,setItem:(k,v)=>entries.set(k,v),removeItem:k=>entries.delete(k)};
+const key=tabOrderKey(A,"plan"),other=tabOrderKey(B,"plan"),different=tabOrderKey(A,"metas");
+assert.ok(writeTabOrder(key,["mes","cheque"],storage));
+assert.deepEqual(readTabOrder(key,storage),["mes","cheque"]);
+assert.equal(readTabOrder(other,storage),null);
+assert.equal(readTabOrder(different,storage),null);
+assert.ok(writeTabOrder(key,null,storage));
+assert.equal(readTabOrder(key,storage),null);
+assert.equal(writeTabOrder(null,["a"],storage),false);
+const unavailable={getItem(){throw new Error("denied")},setItem(){throw new Error("quota")},removeItem(){throw new Error("quota")}};
+assert.equal(writeTabOrder(key,["mes"],unavailable),false);
+assert.equal(readTabOrder(key,unavailable),null);
+storage.setItem(key,"{}"); assert.equal(readTabOrder(key,storage),null);
+console.log("PASS order: owner+project, local replacement, reload, arbitrary positions, retired/new tabs, corrupt/blocked prefs, independent sections");

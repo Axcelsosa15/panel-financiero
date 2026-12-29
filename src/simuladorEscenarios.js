@@ -24,7 +24,7 @@ export const MAX_CAMBIOS = 6;
 const ULTIMO_DIA = 364;
 const MAX_MONTO = 1e6;
 export const MAX_SEMANAS = 52;
-const ESTRATEGIAS = ["Avalancha", "Bola de nieve"];
+import { normalizeDebtStrategy } from "../server/debtStrategy.js";
 export const TIPOS = ["deuda", "compra", "sinCobro", "gasto", "entra"];
 
 const cents = (n) => Math.round(Number(n) * 100);
@@ -39,7 +39,7 @@ const esFecha = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.te
 /** Lo que se puede elegir en un cambio con fecha. */
 export const limitesFecha = (state) => ({ min: state.today, max: masDias(state.today, ULTIMO_DIA) });
 
-export const estrategiaDelPlan = (state) => (ESTRATEGIAS.includes(state?.settings?.strategy) ? state.settings.strategy : "Avalancha");
+export const estrategiaDelPlan = (state) => normalizeDebtStrategy(state?.settings?.strategy);
 export const extraDelPlan = (state) => (known(state?.settings?.extraPayment) ? Math.max(0, Number(state.settings.extraPayment)) : 0);
 
 /** Un cambio nuevo, con valores para ver una respuesta desde el primer toque. */
@@ -56,7 +56,7 @@ function limpiarCambio(raw) {
   if (!raw || !TIPOS.includes(raw.tipo)) return null;
   const monto = String(raw.monto ?? "").slice(0, 20);
   const fecha = esFecha(raw.fecha) ? raw.fecha : "";
-  if (raw.tipo === "deuda") return { tipo: "deuda", monto, estrategia: ESTRATEGIAS.includes(raw.estrategia) ? raw.estrategia : "Avalancha" };
+  if (raw.tipo === "deuda") return { tipo: "deuda", monto, estrategia: normalizeDebtStrategy(raw.estrategia) };
   if (raw.tipo === "sinCobro") return { tipo: "sinCobro", semanas: Math.min(MAX_SEMANAS, Math.max(1, Math.round(Number(raw.semanas)) || 1)), fecha };
   if (raw.tipo === "gasto") return { tipo: "gasto", monto, sentido: raw.sentido === "baja" ? "baja" : "sube", fecha };
   return { tipo: raw.tipo, monto, fecha };

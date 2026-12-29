@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -30,6 +31,14 @@ try{
   return {status:r.status,data:await r.json()};
  }
  for(let i=0;i<60;i++){try{if((await call("GET","/api/export.json")).status===200)break;}catch{}await new Promise(r=>setTimeout(r,100));}
+ const raw=(method,route,headers)=>new Promise((resolve,reject)=>{
+  const request=http.request({hostname:"127.0.0.1",port,method,path:route,headers},response=>{response.resume();response.on("end",()=>resolve(response.statusCode));});
+  request.on("error",reject);request.end();
+ });
+ assert.equal(await raw("GET","/api/export.json",{Host:"rebind.example.invalid"}),403);
+ assert.equal(await raw("POST","/api/undo/clear",{Host:"127.0.0.1:"+port,Origin:"https://foreign.example.invalid","Sec-Fetch-Site":"cross-site","Content-Length":"0"}),403);
+ assert.equal(await raw("GET","/api/export.json",{Host:"127.0.0.1:"+port,"Sec-Fetch-Site":"cross-site"}),403);
+ assert.equal(await raw("GET","/api/export.json",{Host:"127.0.0.1:"+port,"Sec-Fetch-Site":"same-origin"}),200);
  const before=(await call("GET","/api/export.json")).data;
  const desired={...before,household:{...before.household,name:"No debe reemplazar sin respaldo"}};
  const failed=await call("POST","/api/import",{replace:true,model:desired});

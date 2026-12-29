@@ -68,3 +68,5 @@ La meta, la deuda próxima, el gasto grande de hoy y la racha viajan en el
 snapshot v2 que publica el panel al guardar. Si aún no tienes meta, el
 widget de meta lo dice en vez de inventar una. Tocar cualquier widget abre
 el panel en Hoy.
+
+**Privacidad de los importes:** en Editar widget → Parámetro, escribe `privado` en cualquiera de los cuatro scripts actualizados. Oculta las cantidades con puntos, mantiene porcentajes y estados, y distingue datos ausentes con «—». Borra ese parámetro para volver a mostrar cantidades. No se modifica la base ni el widget desde la vista previa del panel.

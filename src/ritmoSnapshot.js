@@ -49,6 +49,7 @@ function cents(value) {
  * @param {string} input.fecha          "YYYY-MM-DD" local.
  * @param {string} input.actualizadoEn  ISO 8601.
  * @param {number[]} [input.cierrePorDia] Horas locales de lunes a domingo.
+ * @param {boolean} [input.cierreCompletado] Solo si el diario conoce el estado de la fecha.
  */
 export function ritmoSnapshot(input) {
   const budget = cents(input?.budgetTotal);
@@ -62,6 +63,7 @@ export function ritmoSnapshot(input) {
   const base = {
     version: 2,
     ...(cierrePorDia ? { cierrePorDia } : {}),
+    ...(typeof input?.cierreCompletado === "boolean" ? {cierreCompletado:input.cierreCompletado}:{}),
     fecha: String(input?.fecha || ""),
     actualizadoEn: String(input?.actualizadoEn || ""),
     moneda: "USD",
@@ -208,6 +210,7 @@ export function ritmoSnapshotDeEstado(state, ahora = new Date()) {
   const diasRestantes =
     year && month && day ? new Date(year, month, 0).getDate() - day + 1 : 0;
   const datos = ritmoDisponible(state);
+  const cierre=Array.isArray(state?.journal?.week)?state.journal.week.find(d=>d?.date===fecha):null;
   const snap=ritmoSnapshot({
     budgetTotal: datos.budget,
     gastadoMes: datos.gastadoMes,
@@ -221,6 +224,7 @@ export function ritmoSnapshotDeEstado(state, ahora = new Date()) {
     deudaProxima: deudaProxima(state),
     rachaDias: datos.porConfirmar > 0 ? null : rachaDias(state),
     cierrePorDia: state?.settings?.cierrePorDia,
+    cierreCompletado: typeof cierre?.closed==="boolean"?cierre.closed:undefined,
   });
   snap.gastoGrandeHoy=gastoGrandeHoy(state,snap.hoy.presupuesto);
   return snap;

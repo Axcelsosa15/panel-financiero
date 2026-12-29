@@ -52,7 +52,9 @@ try {
     await p.getByRole("status").filter({ hasText: "Regla guardada" }).waitFor();
     assert.deepEqual(await reglasGuardadas(), [{ texto: "Netflix", seccion: "variable", categoria }], `${tag}: la regla se guardó`);
     assert.equal(await p.getByLabel("Si el banco dice").inputValue(), "", `${tag}: el campo queda limpio`);
-    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${tag}: nada se sale a lo ancho`);
+    const fit=await p.evaluate(()=>{const root=document.documentElement;return {delta:root.scrollWidth-innerWidth,viewport:innerWidth,offenders:[...document.querySelectorAll("body *")].map(el=>({el,r:el.getBoundingClientRect()})).filter(({r})=>r.width&&r.right>innerWidth+.5).slice(0,10).map(({el,r})=>({tag:el.tagName,className:String(el.className).slice(0,100),left:r.left,right:r.right}))};});
+    if(fit.delta)await p.screenshot({path:`qa-screenshots/reglas-geometry-red-${tag}.png`});
+    assert.equal(fit.delta,0,`${tag}: nada se sale a lo ancho: ${JSON.stringify(fit)}`);
     await p.screenshot({ path: `qa-screenshots/reglas-${daily}-390.png`, fullPage: true });
     await p.getByRole("button", { name: "Quitar la regla «Netflix»" }).click();
     await p.getByRole("status").filter({ hasText: "Quitaste la regla" }).waitFor();

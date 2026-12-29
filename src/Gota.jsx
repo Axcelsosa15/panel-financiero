@@ -58,7 +58,7 @@ export default function Gota({ activa }) {
       if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const destino = event.target.closest("a[href]");
       const actual = nav.querySelector('a[aria-current="page"]');
-      if (!destino || !nav.contains(destino) || !actual || !gota.animate) return;
+      if (!destino || destino.hasAttribute("data-salir-del-marco") || !nav.contains(destino) || !actual || !gota.animate) return;
       if (movimientoReducido.matches) return;
       const anterior = viaje.current;
       if (destino === (anterior?.destino || actual)) return;
@@ -111,6 +111,23 @@ export default function Gota({ activa }) {
       viaje.current = este;
     };
 
+    // A secondary reflection follows the mouse without changing selection.
+    // Pointer work only runs when a real mouse moves over a tab bar; scanning
+    // or animation loops while idle would tax large financial pages.
+    const onPointerMove = (event) => {
+      if (!nav.classList.contains("pf-ordered-tabs") || event.pointerType !== "mouse") return;
+      const bar = nav.getBoundingClientRect();
+      nav.style.setProperty("--pf-hover-x", `${event.clientX - bar.left}px`);
+      nav.style.setProperty("--pf-hover-y", `${event.clientY - bar.top}px`);
+      nav.dataset.pfHover = "";
+    };
+    const onPointerLeave = () => {
+      delete nav.dataset.pfHover;
+      nav.style.removeProperty("--pf-hover-x");
+      nav.style.removeProperty("--pf-hover-y");
+    };
+    nav.addEventListener("pointermove", onPointerMove, { passive:true });
+    nav.addEventListener("pointerleave", onPointerLeave);
     const dejarDeTocar = cambiarAlTocar(nav);
     nav.addEventListener("click", onClick);
     window.addEventListener("resize", onResize);
@@ -118,6 +135,9 @@ export default function Gota({ activa }) {
     return () => {
       dejarDeTocar();
       nav.removeEventListener("click", onClick);
+      nav.removeEventListener("pointermove", onPointerMove);
+      nav.removeEventListener("pointerleave", onPointerLeave);
+      onPointerLeave();
       window.removeEventListener("resize", onResize);
       movimientoReducido.removeEventListener?.("change", onMotionChange);
       cancelAnimationFrame(limpieza);

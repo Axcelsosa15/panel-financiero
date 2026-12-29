@@ -23,7 +23,14 @@ if(slowStorage)Object.defineProperty(navigator,"storage",{configurable:true,valu
   const jump=async id=>{await p.evaluate(id=>document.getElementById(id).scrollIntoView({behavior:"instant",block:"start"}),id);return scroll();};
   await p.goto(root+"#"+path+"#ajustes-datos");await p.locator("#ajustes-datos:focus").waitFor();if(width===320)await p.getByText("Espacio usado: 72 KB de 10 GB.",{exact:true}).waitFor();await wait();const origin=await scroll();
   const firstY=await jump("ajustes-apariencia");assert.ok(firstY-origin>80);
-  await hash(path+"#zona-de-riesgo");await p.locator("#zona-de-riesgo:focus").waitFor();await wait();const secondAnchorY=await scroll();assert.ok(secondAnchorY>firstY+80);
+  await hash(path+"#zona-de-riesgo");await p.locator("#zona-de-riesgo:focus").waitFor();await wait();assert.ok(await scroll()>firstY+80);
+  // The catalogue is now compact by default. Open it from this very history
+  // entry so the two anchors still have genuinely distinct scroll positions.
+  // Back/Forward must restore the same expanded entry after leaving Ajustes.
+  const connections=p.locator("#conexiones button");
+  assert.equal(await connections.getAttribute("aria-expanded"),"false");
+  await connections.click();assert.equal(await connections.getAttribute("aria-expanded"),"true");
+  const secondAnchorY=await jump("zona-de-riesgo");assert.ok(secondAnchorY>firstY+80);
   const secondY=await jump("conexiones");assert.ok(Math.abs(secondY-secondAnchorY)>80);
   await p.goBack();await p.waitForURL("**/#"+path+"#ajustes-datos");await wait();const back=await scroll();
   console.log("history",width,JSON.stringify({origin,firstY,secondAnchorY,secondY,back}));

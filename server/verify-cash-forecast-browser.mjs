@@ -35,7 +35,7 @@ try {
     await page.goto(base + "#/mapa-financiero");
     const panel = page.getByRole("region", { name: "Pronóstico de flujo de caja" });
     await panel.waitFor();
-    await panel.getByText("Punto más bajo").waitFor();
+    await panel.getByText("Punto más bajo",{exact:true}).waitFor();
     assert.match(await panel.locator("[data-forecast-low]").innerText(), /\$550/);
     assert.match(await panel.locator("[data-forecast-floor-date]").innerText(), /20/);
     const storedBefore = await page.evaluate((storageKey) => localStorage.getItem(storageKey), key);
@@ -63,8 +63,8 @@ try {
     await panel.getByText(/Sin cheque neto guardado/).waitFor();
     await page.waitForFunction(()=>document.querySelector('input[aria-label="Si gasto por semana"]')?.value === "0");
     const storedAfterSync=await page.evaluate(storageKey=>localStorage.getItem(storageKey),key);
-    await panel.getByRole("button", { name: "90 días" }).click();
-    assert.equal(await panel.getByRole("button", { name: "90 días" }).getAttribute("aria-pressed"), "true");
+    await panel.getByRole("button", { name: "90 días", exact: true }).click();
+    assert.equal(await panel.getByRole("button", { name: "90 días", exact: true }).getAttribute("aria-pressed"), "true");
     await panel.getByLabel("Si gasto por semana").fill("40");
     await panel.getByLabel("Si gasto por semana").blur();
     const lowAfter = await panel.locator("[data-forecast-low]").innerText();
@@ -83,7 +83,7 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
     const box = await panel.getByLabel("Si gasto por semana").boundingBox();
     assert.ok(box && box.height >= 44, "el escenario semanal mide al menos 44px");
-    const horizonBtn = await panel.getByRole("button", { name: "30 días" }).boundingBox();
+    const horizonBtn = await panel.getByRole("button", { name: "30 días", exact: true }).boundingBox();
     assert.ok(horizonBtn && horizonBtn.height >= 44, "los horizontes miden al menos 44px");
     assert.equal(await page.locator(".lt-day-row").count(), 14, "la liquidez diaria conserva su horizonte inicial");
     assert.deepEqual(errors, []);
@@ -110,8 +110,8 @@ try {
       const closing=panel.locator(".cf-kpis article").filter({hasText:"Saldo al día 30"}).locator("strong");
       assert.equal(await closing.innerText(),"$900.01");
       const before=await p.evaluate(k=>localStorage.getItem(k),key);
-      await panel.getByRole("button",{name:"60 días"}).click();
-      await panel.getByRole("button",{name:"30 días"}).click();
+      await panel.getByRole("button",{name:"60 días",exact:true}).click();
+      await panel.getByRole("button",{name:"30 días",exact:true}).click();
       assert.equal(await closing.innerText(),"$900.01");
       assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
       await p.evaluate(k=>{const f=JSON.parse(localStorage.getItem(k));f.budgetLines=[];localStorage.setItem(k,JSON.stringify(f));window.dispatchEvent(new Event("panel-sync-applied"));},key);

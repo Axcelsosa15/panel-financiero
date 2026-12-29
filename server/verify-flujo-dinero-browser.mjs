@@ -35,14 +35,15 @@ model.txns = filas.map(([month, section, name, amount, day], i) => ({
   accountId: null, transferGroupId: null, transferLeg: null, time: null, mood: null, method: null,
 }));
 const key = "panel-financiero-model-v1";
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+const root = process.env.PANEL_TEST_URL || "http://127.0.0.1:4173/panel-financiero/";
+const base = root + "#";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
   for (const daily of ["actual", "v3"]) {
-    for (const width of [320, 390, 1280]) {
+    for (const width of [320, 390, 430, 1280]) {
       const tag = `${daily} ${width}`;
       const cx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block" });
-      await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
+      await cx.route("**/*", (r) => (r.request().url().startsWith(root) ? r.continue() : r.abort()));
       const p = await cx.newPage();
       p.setDefaultTimeout(10000);
       await p.clock.setFixedTime(today);
@@ -58,7 +59,7 @@ try {
       const card = p.locator(".s-flujo-mes");
       await card.waitFor();
       assert.equal(await p.getByRole("link", { name: "Flujo", exact: true }).first().getAttribute("aria-current"), "page", `${tag}: la pestaña Flujo está marcada`);
-      assert.deepEqual(await card.locator(".s-flujo-totales dd").allInnerTexts(), ["$3,720", "$1,410", "$2,310"], `${tag}: la transferencia no cuenta`);
+      assert.deepEqual(await card.locator(".s-flujo-totales dd").allInnerTexts(), ["$2,310", "$3,720", "$1,410"], `${tag}: la transferencia no cuenta`);
       const etiqueta = await p.locator("svg.s-flujo-svg").getAttribute("aria-label");
       for (const parte of ["Entró $3,720", "Sueldo $3,300", "Fijos $210", "Variables $450", "Ahorro $500", "Pasivos $250", "Sobrante $2,310"]) {
         assert.ok(etiqueta.includes(parte), `${tag}: el diagrama dice «${parte}»`);
@@ -85,10 +86,32 @@ try {
       // deslizarse dentro de su tarjeta, pero la página no se sale a lo ancho.
       if (width >= 390) assert.ok(await tabla.evaluate((t) => t.getBoundingClientRect().width <= t.parentElement.getBoundingClientRect().width + 1), `${tag}: la tabla cabe sin deslizar`);
 
+      const antes=await p.evaluate(key=>localStorage.getItem(key),key);
+      const entrada=card.getByRole("button",{name:"Entró"});
+      const salida=card.getByRole("button",{name:"Salió"});
+      assert.ok(await entrada.evaluate(el=>el.getBoundingClientRect().height>=44),`${tag}: entrada es un control táctil`);
+      await entrada.focus();
+      assert.ok(await card.locator(".s-flujo-banda.is-ingreso.is-highlighted").count(),`${tag}: foco destaca los ingresos`);
+      await salida.click();
+      assert.equal(await salida.getAttribute("aria-pressed"),"true");
+      assert.ok(await card.locator(".s-flujo-banda.is-fijo.is-highlighted").count());
+      assert.ok(await card.locator(".s-flujo-banda.is-variable.is-highlighted").count());
+      const comida=p.getByRole("button",{name:/Comida/});
+      await comida.click();
+      assert.equal(await comida.getAttribute("aria-expanded"),"true");
+      assert.match(await p.locator(".s-flujo-cat-detalle:not([hidden])").innerText(),/06\/12\/2026[\s\S]*\$310/);
+      await p.getByRole("button",{name:"Volver al grupo"}).click();
+      assert.equal(await comida.getAttribute("aria-expanded"),"false");
+      await comida.click();
+      await p.getByRole("button",{name:"Ver total mensual"}).click();
+      assert.equal(await comida.getAttribute("aria-expanded"),"false");
+      assert.ok(await card.locator(".s-flujo-resultado").evaluate(el=>document.activeElement===el),`${tag}: regreso explícito al total`);
+      assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),antes,`${tag}: el desglose es solo de lectura`);
+
       await p.getByRole("button", { name: "Mes anterior" }).click();
       await p.locator(".s-flujo-etiqueta", { hasText: "Noviembre 2026" }).waitFor();
-      assert.deepEqual(await card.locator(".s-flujo-totales dt").allInnerTexts(), ["Entró", "Salió", "Sobrante"], `${tag}: noviembre también dice Sobrante`);
-      assert.equal(await card.locator(".s-flujo-totales dd").last().innerText(), "−$200", `${tag}: el sobrante negativo lleva su signo`);
+      assert.deepEqual(await card.locator(".s-flujo-totales dt").allInnerTexts(), ["Faltante", "Entró", "Salió"], `${tag}: noviembre dice Faltante`);
+      assert.equal(await card.locator(".s-flujo-totales dd").first().innerText(), "−$200", `${tag}: el faltante lleva su signo`);
       await p.getByRole("button", { name: "Mes siguiente" }).click();
       await p.locator(".s-flujo-etiqueta", { hasText: "Diciembre 2026" }).waitFor();
 

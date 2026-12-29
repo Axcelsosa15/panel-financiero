@@ -1,3 +1,9 @@
+import { localApiGuard } from "./localApiGuard.js";
+import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "./assistedMetadata.js";
+import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "./partialPlanLinks.js";
+import { applyAssistedBatch, linkAssistedExisting, plannerId } from "./assistedPlanning.js";
+import { DEBT_STRATEGIES } from "./debtStrategy.js";
+import { applyGoalContribution, normalizeGoalPaused } from "./goalProgress.js";
 import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "./txnWriteRules.js";
 import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
 import { parseDebtAccountLink } from "./debtAccountLink.js";
@@ -6,12 +12,12 @@ import { assertSuggestedBalance } from "../src/deudasStats.js";
 import { applyBatchMethod } from "../src/batchMethod.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
-import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage } from "./reconciliationReviews.js";
+import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage, resolveExclusions } from "./reconciliationReviews.js";
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDb, databasePath, loadModel, replaceModel, tx, writePlans, writeJournal, writeRecurring, writeRecurringDrafts, HOUSEHOLD_ID } from "./db.js";
+import { openDb, databasePath, loadModel, replaceModel, tx, writePlans, writeJournal, writeRecurring, writeRecurringDrafts, readGoalMetadata, HOUSEHOLD_ID } from "./db.js";
 import { captureDailyDbBackup, listDailyDbBackups, readDailyDbBackup, defaultBackupsDir } from "./dbBackups.js";
 import { exportJsonName, withFormatVersion } from "../src/backupHistory.js";
 import {
@@ -23,6 +29,7 @@ import {
   setAsidePlan,
   unlinkDeletedTxns,
   updatePlan,
+  validatePlanGoal,
   upsertJournal,
 } from "./plansJournal.js";
 import {
@@ -75,8 +82,10 @@ function snapshotDb() {
     console.error("No se pudo hacer la copia diaria de la base:", error);
   }
 }
+app.use(localApiGuard());
 app.use(express.json({ limit: "2mb" }));
 
+/** @returns {never} */
 function fail(message, status = 400) {
   const error = new Error(message);
   error.status = status;
@@ -238,6 +247,19 @@ app.get("/api/health", (_req, res) => {
 
 app.get("/api/state", sendState);
 
+function assignActualIdentities(model,ids){
+ const next=ensureActualIdentity(model.txns,ids,plannerId,message=>{fail(message);throw new Error(message);});
+ for(let i=0;i<next.length;i++)if(next[i]!==model.txns[i])db.prepare("UPDATE txn SET creation_id=? WHERE id=? AND household_id=?").run(next[i].creationId,next[i].id,HOUSEHOLD_ID);
+ model.txns=next;
+}
+function invalidateAssistedLinks(model,ids){
+ const plans=invalidatePartialTxnLinks(model.plans||[],ids);
+ if(plans.some((p,i)=>p!==model.plans[i])){
+  db.prepare("DELETE FROM plan WHERE household_id=?").run(HOUSEHOLD_ID);writePlans(db,plans,HOUSEHOLD_ID);
+ }
+ const metadata=invalidateAssistedTransferLinks(model.settings.assistedPlanning,ids);
+ if(metadata!==model.settings.assistedPlanning)db.prepare("UPDATE settings SET assisted_planning_json=? WHERE household_id=?").run(JSON.stringify(metadata),HOUSEHOLD_ID);
+}
 function saveReviewEvents(model) {
   db.prepare("UPDATE settings SET reconciliation_json = ? WHERE household_id = ?")
     .run(reconciliationStorage(model.settings), HOUSEHOLD_ID);
@@ -295,7 +317,7 @@ app.patch("/api/settings", (req, res) => {
     if (extra != null && extra < 0) fail("El pago extra no puede ser negativo");
   }
   if ("strategy" in body) {
-    if (!["Avalancha", "Bola de nieve"].includes(body.strategy)) fail("Estrategia no válida");
+    if (!DEBT_STRATEGIES.includes(body.strategy)) fail("Estrategia no válida");
     strategy = body.strategy;
   }
   if ("windowDays" in body) {
@@ -616,7 +638,8 @@ app.delete("/api/months/:id", (req, res) => {
   recordUndo("month");
   tx(db, () => {
     const model = loadModel(db);
-    invalidateDeletedReviews(model, model.txns.filter(t => t.monthId === id).map(t => t.id));
+    const ids=model.txns.filter(t=>t.monthId===id).map(t=>t.id);
+    invalidateDeletedReviews(model,ids);invalidateAssistedLinks(model,ids);
     saveReviewEvents(model);
     db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     db.prepare("DELETE FROM recurring_draft WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
@@ -826,8 +849,8 @@ app.post("/api/investment-goals", (req, res) => {
   const targetAmount = optionalAmount(req.body?.targetAmount);
   if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM investment_goal WHERE household_id = ?").get(HOUSEHOLD_ID).n;
-  db.prepare(`INSERT INTO investment_goal (household_id, name, target_amount, target_date, investment_account_id, notes, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+  db.prepare(`INSERT INTO investment_goal (household_id, name, target_amount, target_date, investment_account_id, notes, sort_order, paused, creation_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     HOUSEHOLD_ID,
     name,
     targetAmount,
@@ -835,6 +858,8 @@ app.post("/api/investment-goals", (req, res) => {
     optionalInvestmentAccountId(req.body?.investmentAccountId),
     optionalText(req.body?.notes),
     sort,
+    Object.hasOwn(req.body||{},"paused") ? Number(normalizeGoalPaused(req.body.paused,fail)) : null,
+    crypto.randomUUID().replace(/-/g,""),
   );
   sendState(req, res);
 });
@@ -844,6 +869,12 @@ app.patch("/api/investment-goals/:id", (req, res) => {
   const row = db.prepare("SELECT * FROM investment_goal WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa meta", 404);
   const body = req.body || {};
+  if ("addContribution" in body || "editContribution" in body || "removeContributionId" in body) {
+    const rows=applyGoalContribution(readGoalMetadata(row),body,fail);
+    if ("removeContributionId" in body) recordUndo("investmentGoal");
+    db.prepare("UPDATE investment_goal SET contributions_json=?, creation_id=COALESCE(creation_id,?) WHERE id=? AND household_id=?").run(JSON.stringify(rows),crypto.randomUUID().replace(/-/g,""),id,HOUSEHOLD_ID);
+    sendState(req,res);return;
+  }
   let name = row.name;
   let targetAmount = row.target_amount;
   if ("name" in body) {
@@ -854,13 +885,15 @@ app.patch("/api/investment-goals/:id", (req, res) => {
     targetAmount = optionalAmount(body.targetAmount);
     if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
   }
-  db.prepare(`UPDATE investment_goal SET name=?, target_amount=?, target_date=?, investment_account_id=?, notes=? WHERE id=?`).run(
+  db.prepare(`UPDATE investment_goal SET name=?, target_amount=?, target_date=?, investment_account_id=?, notes=?, paused=?, creation_id=? WHERE id=? AND household_id=?`).run(
     name,
     targetAmount,
     "targetDate" in body ? optionalDate(body.targetDate) : row.target_date,
     "investmentAccountId" in body ? optionalInvestmentAccountId(body.investmentAccountId) : row.investment_account_id,
     "notes" in body ? optionalText(body.notes) : row.notes,
-    id,
+    "paused" in body ? Number(normalizeGoalPaused(body.paused,fail)) : row.paused,
+    row.creation_id??("paused" in body?crypto.randomUUID().replace(/-/g,""):null),
+    id,HOUSEHOLD_ID,
   );
   sendState(req, res);
 });
@@ -870,7 +903,12 @@ app.delete("/api/investment-goals/:id", (req, res) => {
   const row = db.prepare("SELECT id FROM investment_goal WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa meta", 404);
   recordUndo("investmentGoal");
-  db.prepare("DELETE FROM investment_goal WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  tx(db,()=>{
+    // The additive planned-goal reference is installed by the plan runtime.
+    if(db.prepare("PRAGMA table_info(plan)").all().some(column=>column.name==="investment_goal_id"))
+      db.prepare("UPDATE plan SET investment_goal_id=NULL WHERE investment_goal_id=? AND household_id=?").run(id,HOUSEHOLD_ID);
+    db.prepare("DELETE FROM investment_goal WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  });
   sendState(req, res);
 });
 
@@ -1005,7 +1043,8 @@ app.delete("/api/transfers/:groupId", (req, res) => {
   const count = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND transfer_group_id = ?").get(HOUSEHOLD_ID, groupId).n;
   if (!count) fail("No encontré esa transferencia", 404);
   recordUndo("transfer");
-  db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, groupId);
+  tx(db,()=>{const model=loadModel(db);invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===groupId).map(t=>t.id));
+  db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, groupId);});
   sendState(req, res);
 });
 
@@ -1124,11 +1163,12 @@ app.delete("/api/txns/:id", (req, res) => {
   // el caso común y sin esto se quedaba fuera del deshacer.
   recordUndo(txn.transfer_group_id != null ? "transfer" : "txn");
   if (txn.transfer_group_id != null) {
-    db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, txn.transfer_group_id);
+    tx(db,()=>{const model=loadModel(db);invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===txn.transfer_group_id).map(t=>t.id));
+    db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, txn.transfer_group_id);});
   } else {
     tx(db, () => {
       const model = loadModel(db);
-      invalidateDeletedReviews(model, [id]);
+      invalidateDeletedReviews(model, [id]);invalidateAssistedLinks(model,[id]);
       saveReviewEvents(model);
       db.prepare("UPDATE recurring_draft SET txn_id=NULL,status='skipped' WHERE household_id=? AND txn_id=?").run(HOUSEHOLD_ID,id);
       db.prepare("DELETE FROM txn WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
@@ -1174,10 +1214,10 @@ function saveRecurringState(mutator) {
       const currentIds = new Set(db.prepare("SELECT id FROM txn WHERE household_id = ?").all(HOUSEHOLD_ID).map((row) => row.id));
       for (const txn of model.txns) {
         if (currentIds.has(txn.id)) continue;
-        db.prepare(`INSERT INTO txn (id, household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time, mood)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`).run(
+        db.prepare(`INSERT INTO txn (id, household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time, mood, creation_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`).run(
           txn.id, HOUSEHOLD_ID, txn.monthId, txn.week, txn.section, txn.name, txn.date, txn.amount,
-          txn.notes, txn.paid, txn.method, txn.sortOrder, txn.accountId, txn.time ?? null, txn.mood ?? null,
+          txn.notes, txn.paid, txn.method, txn.sortOrder, txn.accountId, txn.time ?? null, txn.mood ?? null, txn.creationId??null,
         );
       }
     }
@@ -1187,16 +1227,75 @@ function saveRecurringState(mutator) {
 app.post("/api/plans", (req, res) => {
   tx(db, () => {
     const body = req.body || {};
+    validatePlanGoal(loadModel(db),body,fail);
     const plans = addPlan(currentPlans(), { ...body, accountId: txnAccount(body) }, fail);
+    plans.at(-1).creationId=plannerId();
     db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
     writePlans(db, plans, HOUSEHOLD_ID);
   });
   sendState(req, res);
 });
 
+app.post("/api/plans/assisted", (req,res)=>{
+  tx(db,()=>{
+    const model=loadModel(db);
+    const plans=applyAssistedBatch(model,req.body?.entries,req.body?.reviewedProof,message=>{fail(message);throw new Error(message);},req.body?.templates??[]);
+    if(model.settings.assistedPlanning)db.prepare("UPDATE settings SET assisted_planning_json=? WHERE household_id=?").run(JSON.stringify(model.settings.assistedPlanning),HOUSEHOLD_ID);
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db,plans,HOUSEHOLD_ID);
+  });
+  sendState(req,res);
+});
+app.post("/api/plans/:id/link-existing",(req,res)=>{
+  tx(db,()=>{
+    const model=loadModel(db),planId=Number(req.params.id),txnId=req.body?.txnId;
+    const selected=model.txns.filter(t=>t.id===txnId);
+    if(selected.length!==1||!selected[0].date||selected[0].date>isoDate(new Date())||resolveExclusions(model).excludedIds.has(txnId))fail("Movimiento real no disponible");
+    const plans=linkAssistedExisting(unlinkDeletedTxns(model.plans,model.txns.map(t=>t.id)),model.txns,planId,txnId,message=>{fail(message);throw new Error(message);});
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db,plans,HOUSEHOLD_ID);
+  });
+  sendState(req,res);
+});
+app.post("/api/plans/link-partial",(req,res)=>{
+  tx(db,()=>{
+    const model=loadModel(db);assignActualIdentities(model,[req.body?.txnId]);const reviewed=resolveExclusions(model);
+    if(reviewed.excludedIds.has(req.body?.txnId))fail("El movimiento está excluido en Conciliación");
+    const plans=applyPartialLink({...model,txns:reviewed.effectiveTxns},req.body,isoDate(new Date()),plannerId,message=>{fail(message);throw new Error(message);});
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db,plans,HOUSEHOLD_ID);
+  });
+  sendState(req,res);
+});
+app.post("/api/plans/unlink-partial",(req,res)=>{
+  tx(db,()=>{
+    const {planId,operation,expectedTxnId}=req.body||{};
+    const plans=revokePartialLink(currentPlans(),planId,operation,expectedTxnId,message=>{fail(message);throw new Error(message);});
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db,plans,HOUSEHOLD_ID);
+  });
+  sendState(req,res);
+});
+function writeAssistedPlanning(action){
+  tx(db,()=>{const model=loadModel(db),next=action(model);db.prepare("UPDATE settings SET assisted_planning_json=? WHERE household_id=?").run(JSON.stringify(next),HOUSEHOLD_ID);});
+}
+app.post("/api/plans/retire-assisted",(req,res)=>{
+  writeAssistedPlanning(model=>retireAssistedRecord(model.settings.assistedPlanning,req.body?.kind,req.body?.id,message=>{fail(message);throw new Error(message);}));
+  sendState(req,res);
+});
+app.post("/api/plans/link-transfer",(req,res)=>{
+  writeAssistedPlanning(model=>{assignActualIdentities(model,[req.body?.outId,req.body?.inId]);return linkAssistedTransfer({...model,txns:resolveExclusions(model).effectiveTxns},req.body,isoDate(new Date()),plannerId,message=>{fail(message);throw new Error(message);});});
+  sendState(req,res);
+});
+app.post("/api/plans/unlink-transfer",(req,res)=>{
+  const {id,operation,outId,inId}=req.body||{};
+  writeAssistedPlanning(model=>unlinkAssistedTransfer(model.settings.assistedPlanning,id,operation,outId,inId,message=>{fail(message);throw new Error(message);}));
+  sendState(req,res);
+});
 app.patch("/api/plans/:id", (req, res) => {
   tx(db, () => {
     const body = req.body || {};
+    validatePlanGoal(loadModel(db),body,fail);
     const fields = "accountId" in body || body.newAccount != null ? { ...body, accountId: txnAccount(body) } : body;
     const plans = updatePlan(currentPlans(), req.params.id, fields, fail);
     db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);

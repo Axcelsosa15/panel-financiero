@@ -1,3 +1,5 @@
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import { CardDetailRows } from "../simple/CardDetails.jsx";
 /**
  * «Escenarios lado a lado»: qué quieres probar y qué le pasa a tu dinero.
  *
@@ -174,11 +176,11 @@ function VolatilidadSemanal({ state, cheque }) {
           {missing ? "Muestra insuficiente" : sample.provisional ? "Datos provisionales" : "Muestra disponible"}
         </span>
       </header>
-      <dl className="sim-vol-metrics">
-        <div><dt>Media semanal</dt><dd data-vol="mean">{montoCentavos(sample.meanCents)}</dd></div>
-        <div><dt>Desviación estándar (σ)</dt><dd data-vol="sigma">{montoCentavos(sample.sigmaCents)}</dd></div>
-        <div><dt>Semanas observadas</dt><dd data-vol="sample">{sample.n}/12</dd></div>
-      </dl>
+      <div role="group" aria-label="Indicadores de variación semanal" className="sim-vol-metrics">
+        <ExpandableCard as="div" label="media semanal" summary={<dl><dt>Media semanal</dt><dd data-vol="mean">{montoCentavos(sample.meanCents)}</dd></dl>} details={<CardDetailRows rows={sample.weeks.map(week=>[fecha(week.start)+" – "+fecha(week.end),week.status==="observed"?montoCentavos(week.cents):week.status==="invalid"?"Datos inválidos":"Sin evidencia"])} note="Misma muestra de semanas cerradas; no se convierte ausencia de evidencia en cero."/>}/>
+        <ExpandableCard as="div" label="desviación estándar" summary={<dl><dt>Desviación estándar (σ)</dt><dd data-vol="sigma">{montoCentavos(sample.sigmaCents)}</dd></dl>} details={<CardDetailRows rows={sample.weeks.map(week=>[fecha(week.start)+" – "+fecha(week.end),week.status==="observed"?montoCentavos(week.cents):week.status==="invalid"?"Datos inválidos":"Sin evidencia"])} note="Misma muestra de semanas cerradas; no se convierte ausencia de evidencia en cero."/>}/>
+        <ExpandableCard as="div" label="semanas observadas" summary={<dl><dt>Semanas observadas</dt><dd data-vol="sample">{sample.n}/12</dd></dl>} details={<CardDetailRows rows={sample.weeks.map(week=>[fecha(week.start)+" – "+fecha(week.end),week.status==="observed"?montoCentavos(week.cents):week.status==="invalid"?"Datos inválidos":"Sin evidencia"])} note="Misma muestra de semanas cerradas; no se convierte ausencia de evidencia en cero."/>}/>
+      </div>
       {missing ? <p className="hint">Se necesitan al menos 4 semanas válidas para estimar la dispersión. No se reemplazan semanas desconocidas por cero.</p> : null}
       {sample.sigmaCents === 0 ? <p className="hint">En la muestra, todos los gastos semanales observados son iguales; eso no garantiza que sigan así.</p> : null}
       {sample.provisional ? (
@@ -274,6 +276,7 @@ function Cambio({ state, cambio, onCambio, onQuitar }) {
             <select className="edit" value={cambio.estrategia} onChange={(event) => onCambio({ estrategia: event.target.value })}>
               <option>Avalancha</option>
               <option>Bola de nieve</option>
+              <option>Híbrida</option>
             </select>
           </label>
         ) : null}

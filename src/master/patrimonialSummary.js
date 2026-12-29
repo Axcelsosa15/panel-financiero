@@ -1,11 +1,10 @@
 // Presentation only: preserve the existing balance formula and expose its completeness.
-import { calidadSaldos, calidadPatrimonioDetalle } from "../trazaCuentas.js";
+import { calidadSaldos, calidadPatrimonioDetalle, tarjetasPorConciliar } from "../trazaCuentas.js";
 const known=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
 export function patrimonialSummary(state = {}){
  const balance=state.balance||{},accounts=state.accounts?.rows||[],debts=state.debts?.rows||[];
  const investments=state.investments?.rows||[],savings=state.savings?.rows||[];
  const cashRows=accounts.filter(a=>a.kind!=="tarjeta");
- const cards=accounts.filter(a=>a.kind==="tarjeta");
  const missing=state.debts?.incomplete||0,unassigned=state.accounts?.withoutAccount||0;
  const missingOpening=cashRows.filter(a=>!known(a.openingBalance)).length;
  const saldoCalidad=calidadSaldos(state);
@@ -24,7 +23,7 @@ export function patrimonialSummary(state = {}){
  const missingSavings=savings.filter(a=>!known(a.balance)).length;
  const calidadPatrimonio = calidadPatrimonioDetalle(state);
  const errores = rows => rows.filter(text=>/precisión no válida|importe no válido/.test(text)).length;
- const cardBalances=cards.filter(a=>!known(a.openingBalance)||Number(a.balance)!==0).length;
+ const cardBalances=tarjetasPorConciliar(state).length;
  const warnings=[
   [missing,"deudas incompletas","/deudas"],
   [unassigned,"movimientos sin cuenta","/detalle"],

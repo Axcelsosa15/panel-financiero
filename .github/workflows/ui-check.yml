@@ -27,6 +27,11 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+      - name: Preflight read-only against PR base
+        if: github.event_name == 'pull_request'
+        env:
+          REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node server/reviewPreflight.js --base "$REVIEW_BASE"
       - run: npm ci
       # Nivel 5: compara con main y falla solo con problemas nuevos de este PR.
       # En main no corre: ahí no hay base con qué comparar.

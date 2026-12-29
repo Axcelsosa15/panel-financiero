@@ -1,3 +1,7 @@
+import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "../server/assistedMetadata.js";
+import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "../server/partialPlanLinks.js";
+import { DEBT_STRATEGIES } from "../server/debtStrategy.js";
+import { applyAssistedBatch, linkAssistedExisting } from "../server/assistedPlanning.js";
 import { recordReservation, resetReservation } from "../server/planReservations.js";
 import { seedToModel, migrateModel, nextDebtSourceRow, isBlankHousehold, findDuplicates, renameUses } from "./clientModel.js";
 import { createClientEntityApi } from "./clientEntityApi.js";
@@ -17,7 +21,7 @@ import { applyInstallmentChange } from "../server/installmentChanges.js";
  */
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, weekOf } from "../server/finance.js";
-import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
+import { applyDuplicateReview, invalidateDeletedReviews, resolveExclusions } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos } from "../server/retosSettings.js";
@@ -35,6 +39,7 @@ import {
   setAsidePlan,
   unlinkDeletedTxns,
   updatePlan,
+  validatePlanGoal,
   upsertJournal,
 } from "../server/plansJournal.js";
 import {
@@ -435,6 +440,10 @@ function cerrarAlAbrir(model) {
   return model;
 }
 
+function invalidateAssistedLinks(model,ids){
+ model.plans=invalidatePartialTxnLinks(model.plans||[],ids);
+ if(model.settings.assistedPlanning!=null)model.settings.assistedPlanning=invalidateAssistedTransferLinks(model.settings.assistedPlanning,ids);
+}
 function mutate(fn, { destructive = false } = {}) {
   invalidateStaleUndo();
   // Antes del cambio: el mes anterior se cierra con lo que había.
@@ -858,7 +867,7 @@ export const clientApi = {
         model.settings.extraPayment = extra;
       }
       if ("strategy" in body) {
-        if (!["Avalancha", "Bola de nieve"].includes(body.strategy)) fail("Estrategia no válida");
+        if (!DEBT_STRATEGIES.includes(body.strategy)) fail("Estrategia no válida");
         model.settings.strategy = body.strategy;
       }
       if ("windowDays" in body) {
@@ -961,7 +970,8 @@ export const clientApi = {
       if (deleted?.kind === "plan" && hoy === `${deleted.year}-${String(deleted.month).padStart(2, "0")}`) {
         model.settings.automaticPlanMonth = hoy; // respetar la baja explícita
       }
-      invalidateDeletedReviews(model, model.txns.filter(t => t.monthId === monthId).map(t => t.id));
+      const ids=model.txns.filter(t=>t.monthId===monthId).map(t=>t.id);
+      invalidateDeletedReviews(model,ids);invalidateAssistedLinks(model,ids);
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
       dropDraftsForMonth(model, monthId);
       model.months = model.months.filter((month) => month.id !== monthId);
@@ -1032,6 +1042,7 @@ export const clientApi = {
     return Promise.resolve(mutateDestructive("transfer", (model) => {
       const id = Number(groupId);
       const before = model.txns.length;
+      invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===id).map(t=>t.id));
       model.txns = model.txns.filter((txn) => txn.transferGroupId !== id);
       if (model.txns.length === before) fail("No encontré esa transferencia");
     }));
@@ -1163,9 +1174,10 @@ export const clientApi = {
       const txn = model.txns.find((row) => row.id === Number(id));
       if (!txn) fail("No encontré ese movimiento");
       if (txn.transferGroupId != null) {
+        invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===txn.transferGroupId).map(t=>t.id));
         model.txns = model.txns.filter((row) => row.transferGroupId !== txn.transferGroupId);
       } else {
-        invalidateDeletedReviews(model, [Number(id)]);
+        invalidateDeletedReviews(model, [Number(id)]);invalidateAssistedLinks(model,[Number(id)]);
         model.txns = model.txns.filter((row) => row.id !== Number(id));
         // La baja explícita no vuelve a proponer el mismo cargo ni deja ID reutilizable.
         for (const draft of model.recurringDrafts || []) {
@@ -1209,6 +1221,7 @@ export const clientApi = {
   // --- Modo simple: gastos planeados y cierre del día (reglas en plansJournal.js) ---
   createPlan(body = {}) {
     return Promise.resolve(mutate((model) => {
+      validatePlanGoal(model,body,fail);
       const accountId = txnAccount(model, body);
       model.plans = addPlan(livePlans(model), { ...body, accountId }, fail);
       // Only the newly submitted plan receives a new stable operation identity.
@@ -1216,8 +1229,62 @@ export const clientApi = {
     }));
   },
 
+  createAssistedPlans(entries, generation = getHouseholdGeneration(), reviewedProof = "", templates = []) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate((model) => {
+      model.plans=applyAssistedBatch(model,entries,reviewedProof,message=>{fail(message);throw new Error(message);},templates);
+    }));
+  },
+
+  linkAssistedExisting(planId, txnId, generation = getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate((model) => {
+      const selected=model.txns.filter(row=>String(row.id)===String(txnId));
+      if(selected.length!==1)fail("Identidad del movimiento no válida");
+      const now=new Date(),today=String(now.getFullYear()).padStart(4,"0")+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+      if(typeof selected[0].date!=="string"|| selected[0].date>today)fail("El movimiento todavía tiene fecha futura");
+      const reviewed=resolveExclusions(model);
+      if(reviewed.excludedIds.has(selected[0].id))fail("El movimiento está excluido en Conciliación");
+      model.plans = linkAssistedExisting(livePlans(model), model.txns, planId, txnId, message=>{fail(message);throw new Error(message);});
+    }));
+  },
+
+  linkAssistedPartial(request,generation=getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate(model=>{
+      const now=new Date(),today=String(now.getFullYear()).padStart(4,"0")+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+      model.txns=ensureActualIdentity(model.txns,[request?.txnId],newCreationId,message=>{fail(message);throw new Error(message);});
+      const reviewed=resolveExclusions(model);
+      if(reviewed.excludedIds.has(request?.txnId))fail("El movimiento está excluido en Conciliación");
+      model.plans=applyPartialLink({...model,txns:reviewed.effectiveTxns},request,today,newCreationId,message=>{fail(message);throw new Error(message);});
+    }));
+  },
+
+  unlinkAssistedPartial(planId,operation,expectedTxnId,generation=getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate(model=>{model.plans=revokePartialLink(livePlans(model),planId,operation,expectedTxnId,message=>{fail(message);throw new Error(message);});}));
+  },
+
+  retireAssistedRecord(kind,id,generation=getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate(model=>{model.settings.assistedPlanning=retireAssistedRecord(model.settings.assistedPlanning,kind,id,message=>{fail(message);throw new Error(message);});}));
+  },
+  linkAssistedTransfer(request,generation=getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate(model=>{
+      const now=new Date(),today=String(now.getFullYear()).padStart(4,"0")+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+      model.txns=ensureActualIdentity(model.txns,[request?.outId,request?.inId],newCreationId,message=>{fail(message);throw new Error(message);});
+      model.settings.assistedPlanning=linkAssistedTransfer({...model,txns:resolveExclusions(model).effectiveTxns},request,today,newCreationId,message=>{fail(message);throw new Error(message);});
+    }));
+  },
+  unlinkAssistedTransfer(id,operation,outId,inId,generation=getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate(model=>{model.settings.assistedPlanning=unlinkAssistedTransfer(model.settings.assistedPlanning,id,operation,outId,inId,message=>{fail(message);throw new Error(message);});}));
+  },
+
   patchPlan(id, body = {}) {
     return Promise.resolve(mutate((model) => {
+      validatePlanGoal(model,body,fail);
       const fields = "accountId" in body || body.newAccount != null ? { ...body, accountId: txnAccount(model, body) } : body;
       const plans = livePlans(model);
       model.plans = updatePlan(plans, id, fields, fail);

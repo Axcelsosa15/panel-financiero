@@ -1,3 +1,5 @@
+import { CardDetailRows, moneyRecorded } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { money } from "../format";
@@ -54,10 +56,10 @@ export default function Etapas({ state }) {
         </WorkspacePanel>
         <WorkspacePanel id="metrics" label="Indicadores del plan" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Indicadores del plan">
-        <article className="ops-cell"><div className="ops-label">Pasivos</div><div className="ops-value">{displayMoney(plan.total)}</div><a href="#/deudas">Actualizar saldos</a></article>
-        <article className="ops-cell"><div className="ops-label">Fondo de emergencia</div><div className="ops-value">{displayMoney(plan.reserve)}</div><a href="#/detalle">Actualizar fondo</a></article>
-        <article className="ops-cell"><div className="ops-label">Cobertura</div><div className="ops-value">{plan.reserveWeeks == null ? "—" : `${plan.reserveWeeks.toFixed(1)} sem`}</div><div className="ops-meta">{plan.reserveWeeks == null ? "Anota gastos y el fondo para calcularla" : "Semanas de gasto registrado"}</div></article>
-        <article className="ops-cell"><div className="ops-label">Semanas sin déficit</div><div className="ops-value">{plan.positive} de 4</div><div className="ops-meta">{plan.recorded} de 4 con ingreso anotado{plan.unverified > 0 ? " · Importes por revisar" : ""}</div></article>
+        <ExpandableCard as="article" className="ops-cell" label="pasivos" summary={<><div className="ops-label">Pasivos</div><div className="ops-value">{displayMoney(plan.total)}</div><a href="#/deudas">Actualizar saldos</a></>} details={<CardDetailRows rows={state.debts.rows.map(row=>[row.name,moneyRecorded(row.currentBalance)])} href="#/deudas"/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="fondo de emergencia" summary={<><div className="ops-label">Fondo de emergencia</div><div className="ops-value">{displayMoney(plan.reserve)}</div><a href="#/detalle">Actualizar fondo</a></>} details={<CardDetailRows rows={plan.reserve==null?[]:[["Fondo registrado",moneyRecorded(plan.reserve)]]} href="#/detalle" link="Revisar fondo →"/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="cobertura" summary={<><div className="ops-label">Cobertura</div><div className="ops-value">{plan.reserveWeeks == null ? "—" : `${plan.reserveWeeks.toFixed(1)} sem`}</div><div className="ops-meta">{plan.reserveWeeks == null ? "Anota gastos y el fondo para calcularla" : "Semanas de gasto registrado"}</div></>} details={<CardDetailRows rows={plan.weeks.map(row=>[`${shortDate(row.start)} – ${shortDate(row.end)}`,row.unverified?"Importes por revisar":row.count?moneyRecorded(row.out):"Sin movimientos"])} note={plan.reserveWeeks==null?"Faltan datos para confirmar la cobertura.":"Cobertura estimada con gastos registrados."}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="semanas sin déficit" summary={<><div className="ops-label">Semanas sin déficit</div><div className="ops-value">{plan.positive} de 4</div><div className="ops-meta">{plan.recorded} de 4 con ingreso anotado{plan.unverified > 0 ? " · Importes por revisar" : ""}</div></>} details={<CardDetailRows rows={plan.weeks.map(row=>[`${shortDate(row.start)} – ${shortDate(row.end)}`,row.unverified?"Importes por revisar":!row.hasIncome?"Sin ingreso registrado":moneyRecorded(row.flow)])} note="Semanas cerradas con ingresos anotados; el flujo parcial no confirma una semana sin déficit."/>}/>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="weeks" label="Últimas 4 semanas" minSpan={5}>

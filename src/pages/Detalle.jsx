@@ -1,3 +1,5 @@
+import { CardDetailRows, LedgerCardDetail, moneyRecorded } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import { actualMonth, interestMonthDisplay } from "../debtPaymentDisplay.js";
 import {immersiveHref} from "../master/immersiveRoutes.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
@@ -128,24 +130,24 @@ export default function Detalle({ state, save, anchor }) {
       ) : (<>
       <section className="panel ledger-filter-panel" aria-label="Filtros de movimientos">
         <div className="ledger-filter-totals" role="status" aria-live="polite">
-          <article>
+          <ExpandableCard as="article" label="registros del filtro" summary={<>
             <div className="ops-label">En este filtro</div>
             <div className="ops-value">{totals.count}</div>
             <div className="ops-meta">{filtering ? `${totals.count} de ${rows.length}` : `${rows.length} movimientos`}</div>
-          </article>
-          <article>
+          </>} details={<LedgerCardDetail rows={visible} all note="Registros del filtro actual, incluidos los que no afectan flujo."/>}/>
+          <ExpandableCard as="article" label="ingresos del filtro" summary={<>
             <div className="ops-label">{totals.unknown ? "Ingresos conocidos" : "Ingresos"}</div>
             <div className="ops-value">{money(totals.income)}</div>
-          </article>
-          <article>
+          </>} details={<LedgerCardDetail rows={visible} groups={["ingreso"]}/>}/>
+          <ExpandableCard as="article" label="salidas del filtro" summary={<>
             <div className="ops-label">{totals.unknown ? "Salidas conocidas" : "Salidas"}</div>
             <div className="ops-value">{money(totals.outflow)}</div>
-          </article>
-          <article>
+          </>} details={<LedgerCardDetail rows={visible} groups={["fijo","variable","ahorro","deuda"]}/>}/>
+          <ExpandableCard as="article" label="neto del filtro" summary={<>
             <div className="ops-label">{totals.unknown ? "Neto conocido" : "Neto del filtro"}</div>
             <div className="ops-value">{money(totals.net)}</div>
             {totals.unknown ? <div className="ops-meta">{totals.unknown} sin monto confirmado</div> : null}
-          </article>
+          </>} details={<LedgerCardDetail rows={visible} groups={["ingreso","fijo","variable","ahorro","deuda"]}/>}/>
         </div>
         <LedgerTools
           query={filter.query}
@@ -195,36 +197,36 @@ export default function Detalle({ state, save, anchor }) {
       <PanelWorkspace page="movimientos" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores clave">
-        <article className={`ops-cell ${dash.flow >= 0 ? "ops-good" : "ops-warn"}`}>
+        <ExpandableCard as="article" className={`ops-cell ${dash.flow >= 0 ? "ops-good" : "ops-warn"}`} label="flujo neto" summary={<>
           <div className="ops-label">Flujo neto</div>
           <div className="ops-value">{money(dash.flow)}</div>
           <div className="ops-meta">{dash.flow >= 0 ? "Te queda después de gastos, ahorro y deudas" : "Gastas más de lo que entra"}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={state.ledger.find(row=>row.month.id===state.activeMonth?.id)?.transactions||[]} groups={["ingreso","fijo","variable","ahorro","deuda"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="ingreso" summary={<>
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(dash.income)}</div>
           <div className="ops-meta">Fijos {money(dash.fixed)} · variables {money(dash.variable)}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={state.ledger.find(row=>row.month.id===state.activeMonth?.id)?.transactions||[]} groups={["ingreso"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="deuda total" summary={<>
           <div className="ops-label">Deuda total</div>
           <div className="ops-value">{money(dash.totalBalance)}</div>
           <div className="ops-meta">Mínimo {money(dash.totalMin)} · interés anual {pct(dash.weightedApr, 1)} · <a href="#/deudas">Ver deudas</a></div>
-        </article>
-        <article className={`ops-cell ${dash.interestMonth > 0 ? "ops-warn" : ""}`}>
+        </>} details={<CardDetailRows rows={state.debts.rows.map(row=>[row.name,moneyRecorded(row.currentBalance)])} href="#/deudas" link="Ver Pasivos →"/>}/>
+        <ExpandableCard as="article" className={`ops-cell ${dash.interestMonth > 0 ? "ops-warn" : ""}`} label="interés mensual" summary={<>
           <div className="ops-label">Interés / mes</div>
           <div className="ops-value">{interestMonthDisplay(dash)}</div>
           <div className="ops-meta">Pagado a deudas este mes {money(dash.debtPaid)}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<CardDetailRows rows={state.debts.rows.map(row=>[row.name,moneyRecorded(row.monthlyInterest)])} note="Interés registrado o estimado según el indicador; no es un cobro confirmado." href="#/deudas"/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="ahorro" summary={<>
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(dash.savings)}</div>
           <div className="ops-meta">{dash.income ? `${pct(k.savingsRate, 1)} del ingreso` : "Sin ingreso anotado"}</div>
-        </article>
-        <article className={`ops-cell ${dash.totalBalance > 0 ? "" : "ops-good"}`}>
+        </>} details={<LedgerCardDetail rows={state.ledger.find(row=>row.month.id===state.activeMonth?.id)?.transactions||[]} groups={["ahorro"]}/>}/>
+        <ExpandableCard as="article" className={`ops-cell ${dash.totalBalance > 0 ? "" : "ops-good"}`} label="libre de deudas" summary={<>
           <div className="ops-label">Libre de deudas</div>
           <div className="ops-value ops-value-sm">{dash.freeLabel}</div>
           <div className="ops-meta">Al presupuesto le quedan {money(k.budgetLeft)}</div>
-        </article>
+        </>} details={<CardDetailRows rows={state.debts.rows.map(row=>[row.name,formatPayoff(row.months)])} note="El plazo es una proyección, no fecha garantizada." href="#/simulador" link="Ver simulación →"/>}/>
       </section>
 
       <section className="traffic-board" aria-label="Semáforo">

@@ -214,3 +214,26 @@
 .simulador-tower .sim-vol-scenario[data-sigma="0"] { border-color: var(--primary, #1f5b3f); }
 .simulador-tower .sim-vol-scenario dl { display: grid; gap: 8px; margin-block-start: 8px; }
 .simulador-tower .sim-vol-scenario dl > div { min-width: 0; }
+
+/* Nueva paleta de prueba solo en Simulador. Los estados de advertencia
+   conservan texto e identidad, pero dejan de pintar rojo sobre amarillo. */
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .simulador-tower .ops-strip .ops-cell[data-sim-metric="plazo"].ops-good {
+  color:#fff; background:#173f33; border-color:#173f33; border-radius:12px;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .simulador-tower .ops-strip .ops-cell[data-sim-metric="plazo"].ops-good :is(.ops-label,.ops-value,.ops-meta){ color:#fff; }
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .simulador-tower .ops-strip .ops-cell[data-sim-metric="deudas"] {
+  background:#eaf3fb; border-color:#bdd3e7; color:#1d3855; border-radius:12px;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .simulador-tower .ops-strip .ops-cell[data-sim-metric="deudas"] :is(.ops-label,.ops-value,.ops-meta){color:#1d3855;}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .simulador-tower .ops-strip .ops-cell[data-sim-metric].ops-warn {
+  background:#f3eef9; border-color:#dacee8; color:#523471;
+}
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .simulador-tower .ops-strip .ops-cell[data-sim-metric].ops-warn :is(.ops-label,.ops-value,.ops-meta){ color:#523471; }
+:is(.simple .s-legacy,.wrap.powerhouse-preview.powerhouse-pro.patrimonial,.wrap) .simulador-tower .traffic-board :is(.traffic-warning,.traffic-warn) {
+  color:#523471; background:#f3eef9; border:1px solid #dacee8; padding:5px 10px; border-radius:12px; white-space:normal;
+}
+.simulador-tower .traffic-board :is(.traffic-warning,.traffic-warn)::before { content:"!"; font-weight:800; border:1px solid currentColor; border-radius:50%; width:1em; height:1em; display:inline-flex; align-items:center; justify-content:center; flex:none; font-size:.85em; }
+.simulador-tower .ops-strip .ops-cell .ops-meta { white-space:normal; overflow-wrap:anywhere; }
+
+.simulador-tower .sim-vol-metrics > .pf-pressable-card > dl {margin:0;}
+.simulador-tower .sim-vol-metrics {align-items:start;}

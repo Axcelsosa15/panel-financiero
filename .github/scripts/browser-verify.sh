@@ -53,6 +53,7 @@ suite node server/verify-pago-browser.mjs
 suite node server/verify-partial-debt-payment-browser.mjs
 suite node server/verify-deudas-encabezado-browser.mjs
 suite node server/verify-simple-browser.mjs
+suite node server/verify-assisted-planning-browser.mjs
 suite node server/verify-paleta-respaldo-browser.mjs
 suite node server/verify-no-footer-connections-browser.mjs
 suite node server/verify-layout-modes-browser.mjs
@@ -64,6 +65,7 @@ suite node server/verify-budget-links-browser.mjs
 suite node server/verify-categoria-detalle-browser.mjs
 suite node server/verify-reglas-browser.mjs
 suite node server/verify-flujo-dinero-browser.mjs
+suite node server/verify-patrimonio-preview-browser.mjs
 # La fecha de hoy de verdad, sin reloj falso (también la corre uso-diario.yml cada mañana).
 suite node server/verify-hoy-real-browser.mjs
 suite node server/verify-importar-banco-browser.mjs
@@ -122,6 +124,8 @@ suite node server/verify-mobile-experience-browser.mjs
 suite node server/verify-anchor-continuity-browser.mjs
 suite node server/verify-responsive-layout-browser.mjs
 suite node server/verify-goal-confidence-browser.mjs
+suite node server/verify-habits19-preview-browser.mjs
+suite node server/verify-goal-progress-browser.mjs
 
 suite node server/verify-auto-update-focused-field-browser.mjs
 suite node server/verify-proximos-obligaciones-browser.mjs
@@ -129,6 +133,10 @@ suite node server/verify-simulator-draft-browser.mjs
 suite node server/verify-simulador-escenarios-browser.mjs
 suite node server/verify-neutral-signals-browser.mjs
 suite node server/verify-gota-continuity-browser.mjs
+suite node server/verify-tab-order-browser.mjs
+suite node server/verify-semantic-cards-browser.mjs
+suite node server/verify-card-gesture-browser.mjs
+suite node server/verify-preview-kpi-cards-browser.mjs
 suite node server/verify-barra-toque-browser.mjs
 suite node server/verify-reconciliation-batch-browser.mjs
 suite node server/verify-reconciliation-paging-browser.mjs
@@ -148,6 +156,7 @@ suite node server/verify-daily-navigation-continuity-browser.mjs
 suite node server/verify-dialog-focus-browser.mjs
 suite node server/verify-notice-center-navigation-browser.mjs
 suite node server/verify-notice-center-ui-browser.mjs
+suite node server/verify-daily-notice-tray-browser.mjs
 suite node server/verify-notice-surfaces-browser.mjs
 suite node server/verify-payday-notice-context-browser.mjs
 suite node server/verify-notice-menu-browser.mjs

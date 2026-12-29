@@ -188,12 +188,14 @@ function migrateSchema(db) {
   if (!settingsCols.has("bank_directory_json")) db.exec("ALTER TABLE settings ADD COLUMN bank_directory_json TEXT");
   if (!settingsCols.has("reglas_json")) db.exec("ALTER TABLE settings ADD COLUMN reglas_json TEXT");
   if (!settingsCols.has("ledger_views_json")) db.exec("ALTER TABLE settings ADD COLUMN ledger_views_json TEXT");
+  if (!settingsCols.has("assisted_planning_json")) db.exec("ALTER TABLE settings ADD COLUMN assisted_planning_json TEXT");
   const txnCols = new Set(db.prepare("PRAGMA table_info(txn)").all().map((column) => column.name));
   if (!txnCols.has("txn_time")) db.exec("ALTER TABLE txn ADD COLUMN txn_time TEXT");
   if (!txnCols.has("mood")) db.exec("ALTER TABLE txn ADD COLUMN mood TEXT");
   if (!txnCols.has("account_id")) db.exec("ALTER TABLE txn ADD COLUMN account_id INTEGER");
   if (!txnCols.has("transfer_group_id")) db.exec("ALTER TABLE txn ADD COLUMN transfer_group_id INTEGER");
   if (!txnCols.has("transfer_leg")) db.exec("ALTER TABLE txn ADD COLUMN transfer_leg TEXT");
+  if (!txnCols.has("creation_id")) db.exec("ALTER TABLE txn ADD COLUMN creation_id TEXT");
   db.exec(`
     CREATE TABLE IF NOT EXISTS investment_account (
       id INTEGER PRIMARY KEY,
@@ -279,9 +281,16 @@ function migrateSchema(db) {
       creation_id TEXT
     );
   `);
+  const goalCols=new Set(db.prepare("PRAGMA table_info(investment_goal)").all().map(column=>column.name));
+  if(!goalCols.has("paused"))db.exec("ALTER TABLE investment_goal ADD COLUMN paused INTEGER");
+  if(!goalCols.has("contributions_json"))db.exec("ALTER TABLE investment_goal ADD COLUMN contributions_json TEXT");
+  if(!goalCols.has("creation_id"))db.exec("ALTER TABLE investment_goal ADD COLUMN creation_id TEXT");
   const planCols = new Set(db.prepare("PRAGMA table_info(plan)").all().map((col) => col.name));
   if (!planCols.has("account_id")) db.exec("ALTER TABLE plan ADD COLUMN account_id INTEGER");
   if (!planCols.has("due_time")) db.exec("ALTER TABLE plan ADD COLUMN due_time TEXT");
+  if (!planCols.has("creation_id")) db.exec("ALTER TABLE plan ADD COLUMN creation_id TEXT");
+  if (!planCols.has("investment_goal_id")) db.exec("ALTER TABLE plan ADD COLUMN investment_goal_id INTEGER");
+  if (!planCols.has("partial_links_json")) db.exec("ALTER TABLE plan ADD COLUMN partial_links_json TEXT");
   const invCols = new Set(db.prepare("PRAGMA table_info(investment)").all().map((column) => column.name));
   if (!invCols.has("investment_account_id")) {
     db.exec("ALTER TABLE investment ADD COLUMN investment_account_id INTEGER");
@@ -372,6 +381,23 @@ function parsePaycheck(text) {
   }
 }
 
+/** Preserve malformed legacy metadata for read-only disclosure; never
+ * silently replace an unreadable history with an empty confirmed one. */
+export function readGoalMetadata(row) {
+  const out={};
+  if(typeof row.creation_id==="string"&&/^[a-f0-9]{32}$/.test(row.creation_id))out.creationId=row.creation_id;
+  if(row.paused!=null) out.paused=row.paused===0?false:row.paused===1?true:row.paused;
+  if(row.contributions_json!=null){
+    try{out.contributions=JSON.parse(row.contributions_json);}
+    catch{out.contributions=row.contributions_json;}
+  }
+  return out;
+}
+export function goalMetadataValues(row){
+  return [Object.hasOwn(row,"paused") ? row.paused===true?1:row.paused===false?0:row.paused : null,
+    Object.hasOwn(row,"contributions") ? JSON.stringify(row.contributions) : null,row.creationId??null];
+}
+
 export function loadModel(db, householdId = 1) {
   const household = { ...db.prepare("SELECT id, name FROM household WHERE id = ?").get(householdId) };
   const settingsRow = { ...db.prepare("SELECT * FROM settings WHERE household_id = ?").get(householdId) };
@@ -391,6 +417,7 @@ export function loadModel(db, householdId = 1) {
       ...(settingsRow.bank_directory_json ? {bankDirectory:normalizeBankDirectory(JSON.parse(settingsRow.bank_directory_json),db.prepare("SELECT id FROM account WHERE household_id=?").all(householdId))} : {}),
       ...(settingsRow.installment_history_json ? { installmentHistory: normalizeInstallmentHistory(parsePaycheck(settingsRow.installment_history_json)) } : {}),
       ...(settingsRow.reconciliation_json ? reconciliationSettings(parsePaycheck(settingsRow.reconciliation_json)) : {}),
+      ...(settingsRow.assisted_planning_json ? {assistedPlanning:JSON.parse(settingsRow.assisted_planning_json)}:{}),
     },
     categories: db.prepare("SELECT id, grp, name, sort_order AS sortOrder FROM category WHERE household_id = ? ORDER BY sort_order, id").all(householdId).map((row) => ({
       id: row.id, group: row.grp, name: row.name, sortOrder: row.sortOrder,
@@ -426,18 +453,21 @@ export function loadModel(db, householdId = 1) {
       cost_basis AS costBasis, notes, sort_order AS sortOrder, investment_account_id AS investmentAccountId
       FROM investment WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     investmentGoals: db.prepare(`SELECT id, name, target_amount AS targetAmount, target_date AS targetDate,
-      investment_account_id AS investmentAccountId, notes, sort_order AS sortOrder
-      FROM investment_goal WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+      investment_account_id AS investmentAccountId, notes, sort_order AS sortOrder, paused, contributions_json, creation_id
+      FROM investment_goal WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => {
+        const {paused,contributions_json,creation_id,...goal}=row;
+        return {...goal,...readGoalMetadata({paused,contributions_json,creation_id})};
+      }),
     savings: db.prepare(`SELECT id, name, balance, apr, notes, sort_order AS sortOrder
       FROM saving WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, txn_time AS time, mood, amount, notes, paid, method, sort_order AS sortOrder,
-      account_id AS accountId, transfer_group_id AS transferGroupId, transfer_leg AS transferLeg
-      FROM txn WHERE household_id = ?`).all(householdId).map((row) => ({ ...row, mood: leerMood(row.mood) })),
+      account_id AS accountId, transfer_group_id AS transferGroupId, transfer_leg AS transferLeg, creation_id AS creationId
+      FROM txn WHERE household_id = ?`).all(householdId).map(({creationId,...row}) => ({ ...row, ...(creationId!=null?{creationId}:{}), mood: leerMood(row.mood) })),
     manualPayments: db.prepare(`SELECT id, debt_name AS debtName, pay_date AS date, amount, notes, sort_order AS sortOrder
       FROM manual_payment WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
     plans: db.prepare(`SELECT id, name, amount, due_date AS dueDate, due_time AS dueTime, account_id AS accountId, saved, section, category, notes,
-      paid_txn_id AS paidTxnId, paid_date AS paidDate, sort_order AS sortOrder
-      FROM plan WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+      paid_txn_id AS paidTxnId, paid_date AS paidDate, sort_order AS sortOrder, creation_id AS creationId, investment_goal_id AS investmentGoalId, partial_links_json AS partialLinksJson
+      FROM plan WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map(({creationId,investmentGoalId,partialLinksJson,...row}) => ({ ...row,...(partialLinksJson!=null?{partialLinks:JSON.parse(partialLinksJson)}:{}),...(creationId!=null?{creationId}:{}),...(investmentGoalId!=null?{investmentGoalId}:{}) })),
     journal: db.prepare(`SELECT id, entry_date AS date, mood, note
       FROM journal WHERE household_id = ? ORDER BY entry_date`).all(householdId).map((row) => ({ ...row })),
     recurring: db.prepare(`SELECT id, kind, cadence, name, amount, section, category, notes, method,
@@ -523,6 +553,7 @@ export function replaceModel(db, model, householdId = 1) {
     );
     if (model.settings.reglas) db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.reglas), hid);
     if (model.settings.ledgerViews) db.prepare("UPDATE settings SET ledger_views_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.ledgerViews), hid);
+    if (model.settings.assistedPlanning) db.prepare("UPDATE settings SET assisted_planning_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.assistedPlanning), hid);
 
     const insertCat = db.prepare("INSERT INTO category (id, household_id, grp, name, sort_order) VALUES (?, ?, ?, ?, ?)");
     for (const category of model.categories) {
@@ -596,11 +627,11 @@ export function replaceModel(db, model, householdId = 1) {
     }
 
     const insertGoal = db.prepare(`INSERT INTO investment_goal (
-      id, household_id, name, target_amount, target_date, investment_account_id, notes, sort_order
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+      id, household_id, name, target_amount, target_date, investment_account_id, notes, sort_order, paused, contributions_json, creation_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const row of model.investmentGoals) {
       insertGoal.run(
-        row.id, hid, row.name, row.targetAmount, row.targetDate, row.investmentAccountId, row.notes, row.sortOrder,
+        row.id, hid, row.name, row.targetAmount, row.targetDate, row.investmentAccountId, row.notes, row.sortOrder, ...goalMetadataValues(row),
       );
     }
 
@@ -612,13 +643,13 @@ export function replaceModel(db, model, householdId = 1) {
 
     const insertTxn = db.prepare(`INSERT INTO txn (
       id, household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order,
-      account_id, transfer_group_id, transfer_leg, txn_time, mood
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      account_id, transfer_group_id, transfer_leg, txn_time, mood, creation_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const txn of model.txns) {
       insertTxn.run(
         txn.id, hid, txn.monthId, txn.week, txn.section, txn.name, txn.date, txn.amount,
         txn.notes, txn.paid, txn.method, txn.sortOrder, txn.accountId, txn.transferGroupId, txn.transferLeg, txn.time ?? null,
-        leerMood(txn.mood),
+        leerMood(txn.mood),txn.creationId??null,
       );
     }
 
@@ -643,10 +674,10 @@ export function replaceModel(db, model, householdId = 1) {
 /** Inserta los gastos planeados (las filas del hogar ya deben estar borradas). */
 export function writePlans(db, plans, hid = 1) {
   const insert = db.prepare(`INSERT INTO plan (id, household_id, name, amount, due_date, saved, section, category, notes,
-    paid_txn_id, paid_date, sort_order, account_id, due_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    paid_txn_id, paid_date, sort_order, account_id, due_time, creation_id, investment_goal_id, partial_links_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   for (const plan of plans) {
     insert.run(plan.id, hid, plan.name, plan.amount ?? null, plan.dueDate ?? null, plan.saved ?? null, plan.section,
-      plan.category ?? null, plan.notes ?? null, plan.paidTxnId ?? null, plan.paidDate ?? null, plan.sortOrder, plan.accountId ?? null, plan.dueTime ?? null);
+      plan.category ?? null, plan.notes ?? null, plan.paidTxnId ?? null, plan.paidDate ?? null, plan.sortOrder, plan.accountId ?? null, plan.dueTime ?? null,plan.creationId??null,plan.investmentGoalId??null,plan.partialLinks?JSON.stringify(plan.partialLinks):null);
   }
 }
 

@@ -66,6 +66,7 @@ function estado(txns) {
     { nombre: "A", centavos: 7000 }, { nombre: "B", centavos: 6000 }, { nombre: "C", centavos: 5000 }, { nombre: "D", centavos: 4000 },
     { nombre: "Otras", centavos: 6000, junta: 3 },
   ]);
+  assert.deepEqual(variable.agrupadas,["E","F","G"],"la fila agrupada contiene exclusivamente estas categorías");
   const d = diagramaFlujo(flujoDelMes(s));
   assert.equal(d.izquierda.at(-1).id, "falto", "si salió más de lo que entró, la diferencia sale a la izquierda");
   assert.equal(d.izquierda.at(-1).centavos, 18000);
@@ -99,4 +100,21 @@ function estado(txns) {
   assert.equal(flujoDelMes(s, { year: 2026, month: 11 }).queda, -20000);
 }
 
+// El mes equilibrado y el cero explícito no son lo mismo que un mes vacío.
+{
+  const s=estado([["2026-12","ingreso","Sueldo",0,3]]);
+  const f=flujoDelMes(s);
+  assert.equal(f.vacio,false);assert.equal(f.incompleto,false);
+  assert.equal(f.queda,0);assert.equal(diagramaFlujo(f),null);
+  assert.equal(historialFlujo(s)[0].sinDatos,false);
+}
+// Una fila sin importe o con fecha imposible impide certificar el resultado.
+{
+  const s=estado([["2026-12","ingreso","Sueldo",100,3],["2026-12","variable","Comida",null,2],["2026-12","fijo","Seguro",10,0]]);
+  const f=flujoDelMes(s);
+  assert.equal(f.queda,9000); assert.equal(f.incompleto,true);
+  assert.equal(f.movimientos.filter(m=>m.provisional).length,2);
+  assert.equal(f.movimientos.find(m=>m.nombre==="Comida").centavos,null);
+  assert.equal(historialFlujo(s)[0].incompleto,true);
+}
 console.log("PASS flujo del dinero: mismos totales que Mes, sin transferencias, diagrama cuadrado");

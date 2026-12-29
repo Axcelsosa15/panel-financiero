@@ -192,7 +192,9 @@ try {
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   const rail = p.getByRole("navigation", { name: "Flujos", exact: true });
   assert.ok(await rail.isVisible(), "la navegación V3 es visible en escritorio");
-  assert.equal(await rail.locator("a").count(), FLOWS.length + 1, "se conservan todos los flujos y Más");
+  assert.equal(await rail.locator("a:not([data-salir-del-marco])").count(), FLOWS.length, "Herramientas vive en Más sin duplicar las otras entradas");
+  assert.equal(await rail.getByRole("link", {name:"Herramientas",exact:true}).count(), 0);
+  assert.ok(await rail.getByRole("link",{name:"P. Finance: abrir Panel completo",exact:true}).isVisible(),"el logo cambia de marco");
   const railBox = await rail.boundingBox();
   const mainBox = await p.locator(".s-main").boundingBox();
   assert.ok(railBox.x <= 1 && railBox.width >= 200 && mainBox.x >= railBox.width - 1, "el rail no tapa el contenido");

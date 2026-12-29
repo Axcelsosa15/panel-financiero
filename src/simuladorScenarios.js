@@ -5,6 +5,7 @@
  */
 import { asDate, simulate, sumCents } from "../server/finance.js";
 import { optionalUserAmount } from "../server/fieldParsers.js";
+import { normalizeDebtStrategy } from "../server/debtStrategy.js";
 
 export const EXTRA_STEPS = [50, 100, 200];
 
@@ -73,7 +74,7 @@ export function extraScenarios(state, steps = EXTRA_STEPS) {
   if (!debts.some((debt) => Number(debt.currentBalance) > 0)) return [];
   const today = asDate(state.today) || new Date();
   const start = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-  const strategy = state.settings?.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha";
+  const strategy = normalizeDebtStrategy(state.settings?.strategy);
   const base = Number(state.settings?.extraPayment) || 0;
   const now = simulate({ debts, strategy, extra: base, start });
   return steps.map((step) => {

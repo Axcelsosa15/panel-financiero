@@ -5,7 +5,7 @@
  *  - Mínimo del mes: suma de los mínimos de esas mismas deudas (una deuda
  *    saldada no pide mínimo).
  *  - Libre en: fecha en que quedas sin deudas con la estrategia elegida en
- *    el Simulador (Avalancha o Bola de nieve) y el mismo pago extra mensual.
+ *    el Simulador (Avalancha, Bola de nieve o Híbrida) y el mismo pago extra mensual.
  *
  * Debajo, las tres estrategias (Avalancha, Bola de nieve, Híbrida) con el
  * mismo pago extra, para que la fecha de arriba y la de abajo cuadren.
@@ -20,7 +20,8 @@
 import { activeDebtSummary, asDate, simulate } from "../../server/finance.js";
 import {simulationDataQuality} from "../simuladorScenarios.js";
 
-export const ESTRATEGIAS = ["Avalancha", "Bola de nieve", "Híbrida"];
+import { DEBT_STRATEGIES, normalizeDebtStrategy } from "../../server/debtStrategy.js";
+export const ESTRATEGIAS = DEBT_STRATEGIES;
 
 function num(value) {
   const n = Number(value);
@@ -29,7 +30,7 @@ function num(value) {
 
 /** La que guarda Ajustes/Simulador; cualquier otra cosa es Avalancha, igual que finance.js. */
 export function estrategiaElegida(settings) {
-  return settings?.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha";
+  return normalizeDebtStrategy(settings?.strategy);
 }
 
 function inicio(today) {

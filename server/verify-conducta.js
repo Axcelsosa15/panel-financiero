@@ -32,7 +32,7 @@ import { MAX_ESPERA, MAX_RETOS, leerRetos, normalizeRetos } from "./retosSetting
 import {
   MIN_DIAS_PATRONES,
   agregarEspera,
-  crearReto,
+  crearReto, editarReto, eliminarReto, marcarReto, detalleDiasReto,
   decidirEspera,
   dejarReto,
   estadoEspera,
@@ -473,3 +473,39 @@ for (const value of [patrones(real), habito(real), sugerenciaReto(real), listaRe
 ok("con el estado real de los datos de ejemplo no hay NaN");
 
 console.log("PASS conducta");
+
+// A personal challenge lives in settings and leaves every transaction untouched.
+{
+  const state={today:"2026-12-18",settings:{retos:null},ledger:[month([txn(TODAY,"variable","Comida",12.34)])]};
+  const before=structuredClone(state);
+  state.settings.retos=crearReto(state,{tipo:"manual",nombre:"Cocinar",regla:"Preparar comida",inicio:"2026-12-16",dias:5});
+  const id=state.settings.retos.retos[0].id;
+  assert.equal(listaRetos(state)[0].progreso.sinMarca,3);
+  state.settings.retos=marcarReto(state,id,"2026-12-16",true);
+  state.settings.retos=marcarReto(state,id,"2026-12-17",false);
+  state.settings.retos=marcarReto(state,id,"2026-12-16",true);
+  assert.equal(state.settings.retos.retos[0].marcas.length,2);
+  assert.deepEqual(detalleDiasReto(state.settings.retos.retos[0],state).map(row=>row.status),["cumplido","no-cumplido","sin-marca","futuro","futuro"]);
+  assert.throws(()=>marcarReto(state,id,"2026-12-19",true),/actual o anterior/);
+  const fields={...state.settings.retos.retos[0],nombre:"Cocinar en casa"};
+  state.settings.retos=editarReto(state,id,fields);
+  assert.equal(state.settings.retos.retos[0].marcas.length,2,"renaming does not delete marks");
+  state.settings.retos=editarReto(state,id,{...fields,regla:"Otra regla"});
+  assert.deepEqual(state.settings.retos.retos[0].marcas,[],"rule changes reset marks explicitly");
+  assert.equal(eliminarReto(state,id),null);
+  assert.deepEqual(state.ledger,before.ledger);
+  assert.throws(()=>normalizeRetos({retos:[{...fields,marcas:[{date:"2026-12-15",cumplido:true}]}]},fail),/fuera/);
+  const duplicate={...fields,marcas:[{date:"2026-12-16",cumplido:true},{date:"2026-12-16",cumplido:false}]};
+  assert.throws(()=>normalizeRetos({retos:[duplicate]},fail),/Marca/);
+  ok("personal challenge lifecycle, date/identity bounds, marks and history without financial writes");
+}
+
+{
+ const state={today:"2026-12-18"};
+ const reto={id:1,tipo:"manual",nombre:"Tres veces",regla:"Hacer ejercicio",inicio:"2026-12-12",dias:5,objetivoDias:2,dejado:false,marcas:[{date:"2026-12-12",cumplido:true},{date:"2026-12-13",cumplido:false},{date:"2026-12-14",cumplido:true}]};
+ assert.equal(progresoReto(reto,state).estado,"logrado","count criteria are not daily streaks");
+ assert.equal(progresoReto({...reto,objetivoDias:5},state).estado,"roto","failed day makes the daily goal impossible");
+ assert.equal(progresoReto({...reto,objetivoDias:4},state).estado,"sin-datos","missing marks don't invent failure or success");
+ assert.throws(()=>normalizeRetos({retos:[{...reto,objetivoDias:6}]},fail),/criterio/);
+ ok("personal challenge frequency threshold and uncertain outcome");
+}

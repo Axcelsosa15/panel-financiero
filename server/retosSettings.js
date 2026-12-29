@@ -16,7 +16,8 @@
 
 import { optionalUserAmount } from "./fieldParsers.js";
 
-export const RETO_TIPOS = ["sin-impulsos", "categoria"];
+export const RETO_TIPOS = ["sin-impulsos", "categoria", "manual"];
+export const RETO_MAX_DIAS = 365;
 export const RETO_DIAS = [3, 7, 14, 21, 30];
 export const ESPERA_DECISIONES = ["comprar", "no"];
 export const MAX_RETOS = 60;
@@ -74,8 +75,36 @@ function normalizeReto(raw, used, fail, strict) {
   if (!RETO_TIPOS.includes(raw.tipo)) fail("Tipo de reto no válido");
   if (!isDay(raw.inicio)) fail("El reto necesita una fecha de inicio");
   const dias = Number(raw.dias);
-  if (!RETO_DIAS.includes(dias)) fail(`Un reto dura ${RETO_DIAS.join(", ")} días`);
+  // The original templates remain backward compatible; explicitly named
+  // personalized rules support arbitrary bounded civil-day durations.
+  const nombre = raw.nombre == null ? "" : text(raw.nombre,80);
+  const regla = raw.regla == null ? "" : text(raw.regla,240);
+  const custom = raw.tipo === "manual" || Boolean(nombre);
+  if (custom ? !Number.isInteger(dias) || dias < 1 || dias > RETO_MAX_DIAS : !RETO_DIAS.includes(dias))
+    fail(custom ? `Un reto dura de 1 a ${RETO_MAX_DIAS} días` : `Un reto dura ${RETO_DIAS.join(", ")} días`);
+  if (raw.tipo === "manual" && (!nombre || !regla)) fail("Escribe un nombre y una regla para el reto personal");
   const out = { id, tipo: raw.tipo, inicio: raw.inicio, dias, dejado: raw.dejado === true };
+  if (nombre) out.nombre = nombre;
+  if (regla) out.regla = regla;
+  if (raw.tipo === "manual") {
+    if (raw.objetivoDias != null) {
+      if (typeof raw.objetivoDias !== "number" || !Number.isInteger(raw.objetivoDias) || raw.objetivoDias < 1 || raw.objetivoDias > dias)
+        fail("El criterio debe pedir de 1 a la duración del reto en días");
+      out.objetivoDias=raw.objetivoDias;
+    }
+    if (raw.marcas != null && !Array.isArray(raw.marcas)) fail("Las marcas del reto no son válidas");
+    const marcas = raw.marcas || [];
+    const seen = new Set();
+    const inicioMs = Date.parse(raw.inicio+"T00:00:00Z");
+    out.marcas = marcas.map(mark=>{
+      if (!mark || typeof mark.cumplido !== "boolean" || !isDay(mark.date) || seen.has(mark.date))
+        fail("Marca del reto no válida");
+      const delta = (Date.parse(mark.date+"T00:00:00Z")-inicioMs)/86400000;
+      if (delta < 0 || delta >= dias) fail("Marca fuera de la duración del reto");
+      seen.add(mark.date);
+      return {date:mark.date,cumplido:mark.cumplido};
+    }).sort((a,b)=>a.date.localeCompare(b.date));
+  }
   if (raw.tipo === "categoria") {
     const categoria = String(raw.categoria ?? "").trim();
     if (!categoria) fail("El reto de categoría necesita la categoría");

@@ -1,3 +1,5 @@
+import { CardDetailRows, moneyRecorded } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
 import { useId, useState } from "react";
 import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
@@ -124,21 +126,21 @@ export default function PagosFijos({ state, save }) {
 
       {data.items.length ? (
       <div className="s-stats">
-        <div className="s-stat">
+        <ExpandableCard as="div" className="s-stat" label="pagos fijos del mes" summary={<>
           <span>{data.primerosAdelantos ? "Ciclos mostrados" : data.porConfirmar ? "Este mes · conocido" : "Este mes"}</span>
           <strong>{money(data.total)}</strong>
           <small>{data.items.length} {data.items.length === 1 ? "pago" : "pagos"}</small>
-        </div>
-        <div className="s-stat">
+        </>} details={<CardDetailRows rows={data.items.map(item=>[item.nombre,item.montoIncierto?"Importe por confirmar":moneyRecorded(item.monto)])} note={data.porConfirmar?"Subtotal de los importes registrados; hay datos por confirmar.":"Cuotas y vencimientos registrados."}/>}/>
+        <ExpandableCard as="div" className="s-stat" label="ya pagado" summary={<>
           <span>{data.porConfirmar ? "Ya pagado · conocido" : "Ya pagado"}</span>
           <strong>{money(data.pagado)}</strong>
           <small>{data.items.filter((item) => item.estado === "pagado").length} completos</small>
-        </div>
-        <div className={data.vencidos ? "s-stat is-warn" : "s-stat"}>
+        </>} details={<CardDetailRows rows={data.items.map(item=>[item.nombre,item.estado==="revisar"?"Por confirmar":moneyRecorded(Math.min(item.pagado,item.monto||item.pagado))])} note="Pagado registrado, limitado a la cuota correspondiente."/>}/>
+        <ExpandableCard as="div" className={data.vencidos ? "s-stat is-warn" : "s-stat"} label="falta según registro" summary={<>
           <span>{data.porConfirmar ? "Falta según registro" : "Falta"}</span>
           <strong>{money(data.falta)}</strong>
           <small>{data.porConfirmar ? `${data.porConfirmar} por confirmar` : data.programados ? `${data.programados} previstos` : data.vencidos ? `${data.vencidos} ${data.vencidos === 1 ? "vencido" : "vencidos"}` : data.hoyCount ? `${data.hoyCount} vence hoy` : "Nada vencido"}</small>
-        </div>
+        </>} details={<CardDetailRows rows={data.items.filter(item=>item.falta>0||item.estado==="revisar").map(item=>[item.nombre,item.estado==="revisar"?"Por confirmar":moneyRecorded(item.falta)])} note="Importes pendientes; previstos no son pagos confirmados."/>}/>
       </div>
       ) : null}
 

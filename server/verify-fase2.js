@@ -52,7 +52,8 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
 
 {
   assert.equal(estrategiaElegida({ strategy: "Bola de nieve" }), "Bola de nieve");
-  assert.equal(estrategiaElegida({ strategy: "Híbrida" }), "Avalancha");
+  assert.equal(estrategiaElegida({ strategy: "Híbrida" }), "Híbrida");
+  assert.equal(estrategiaElegida({ strategy: "Desconocida" }), "Avalancha");
   assert.equal(estrategiaElegida(null), "Avalancha");
   const h = encabezadoDeudas({ ...state, settings: {} });
   assert.equal(h.estrategia, "Avalancha");
@@ -99,7 +100,7 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   // Datos tal cual (con una deuda sin APR) y con pago extra.
   model.settings.extraPayment = 150;
   let checked = 0;
-  for (const strategy of ["Avalancha", "Bola de nieve"]) {
+  for (const strategy of ["Avalancha", "Bola de nieve", "Híbrida"]) {
     model.settings.strategy = strategy;
     // El cliente pega settings al estado calculado (clientStore y server/index.js).
     const real = { ...compute(model, "2026-12-18"), settings: model.settings };
@@ -109,8 +110,8 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
     assert.equal(h.libre ?? "—", real.simulator.freeLabel, `${strategy}: misma fecha que el Simulador`);
     checked += 1;
   }
-  assert.equal(checked, 2);
-  ok("con el estado real, la fecha cuadra con el Simulador en las dos estrategias");
+  assert.equal(checked, 3);
+  ok("con el estado real, la fecha cuadra con el Simulador en las tres estrategias");
 }
 
 {

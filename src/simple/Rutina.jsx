@@ -1,3 +1,4 @@
+import { PressableSurface } from "./PressableCard.jsx";
 import { FLOWS, hrefOf } from "./routes.js";
 
 const STEPS = [
@@ -50,7 +51,7 @@ export default function Rutina() {
 
       <ol className="s-flow-map">
         {STEPS.map((step) => (
-          <li key={step.n} className="s-flow-step">
+          <PressableSurface as="li" key={step.n} className="s-flow-step" action={()=>{window.location.hash=hrefOf(step.go.path)}}>
             <span className="s-flow-n" aria-hidden="true">{step.n}</span>
             <div className="s-flow-body">
               <p className="s-eyebrow">{step.when} · {step.time}</p>
@@ -61,7 +62,7 @@ export default function Rutina() {
                 {step.then ? <a className="s-link" href={hrefOf(step.then.path)}>{step.then.label} →</a> : null}
               </p>
             </div>
-          </li>
+          </PressableSurface>
         ))}
       </ol>
 
