@@ -30,12 +30,17 @@ function plural(n, one, many) {
 
 function detalleReto(reto, p) {
   if (p.estado === "dejado") return `Lo dejaste. Empezó el ${shortDate(reto.inicio)}.`;
-  if (p.estado === "sin-datos") return `Terminó el ${shortDate(p.fin)}.`;
+  if (p.estado === "sin-datos") {
+    if (p.motivo === "gastos-incompletos") return `Terminó el ${shortDate(p.fin)}. Al menos ${money(p.gastado)} registrados; faltan datos de gasto para confirmar el resultado.`;
+    if (p.motivo === "cierres-incompletos") return `Terminó el ${shortDate(p.fin)}. ${plural(p.sinMarca, "día sin cerrar", "días sin cerrar")}; resultado por confirmar.`;
+    return `Terminó el ${shortDate(p.fin)}.`;
+  }
   if (p.estado === "por-empezar") return `Empieza en ${plural(p.empiezaEn, "día", "días")}.`;
   if (reto.tipo === "categoria") {
-    const base = `${money(p.gastado)} de ${money(p.limite)} en ${reto.categoria}`;
+    const base = `${p.incompletos ? "Al menos " : ""}${money(p.gastado)} de ${money(p.limite)} en ${reto.categoria}`;
     if (p.estado === "roto") return `${base}. Te pasaste del tope.`;
     if (p.estado === "logrado") return `${base}. Terminó el ${shortDate(p.fin)}.`;
+    if (p.incompletos) return `${base} · restante por confirmar; faltan datos de gasto · ${plural(p.faltan, "día", "días")}.`;
     return `${base} · te quedan ${money(p.restante)} y ${plural(p.faltan, "día", "días")}.`;
   }
   const sinMarca = p.sinMarca ? ` · ${plural(p.sinMarca, "día", "días")} sin cerrar` : "";

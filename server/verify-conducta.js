@@ -54,7 +54,8 @@ const fail = (message) => {
 const noNaN = (value, label) => assert.ok(!JSON.stringify(value ?? null).includes("NaN"), `NaN en ${label}`);
 
 const month = (txns) => ({ month: { id: 1, year: 2026, month: 12 }, transactions: txns });
-const txn = (date, section, name, amount, time = null, extra = {}) => ({ date, section, name, amount, time, ...extra });
+let txnId=0;
+const txn = (date, section, name, amount, time = null, extra = {}) => ({ id:++txnId, date, section, name, amount, time, ...extra });
 
 // --- 1. Patrones ------------------------------------------------------------------
 
@@ -197,6 +198,37 @@ assert.deepEqual([rotoCat.estado, rotoCat.gastado, rotoCat.restante], ["roto", 4
 assert.equal(progresoReto({ ...cat(100), dias: 14 }, state).gastado, 65, "en curso cuenta hasta hoy");
 assert.equal(progresoReto({ ...cat(100), dias: 14 }, state).estado, "en-curso");
 ok("reto de categoría: logrado, roto y en curso, por sección y nombre");
+// Una transferencia histórica no es gasto; un monto corrupto no prueba éxito.
+const challengeEvidence = (rows, today = TODAY) => ({
+  ...state, today, ledger: [month(rows)],
+});
+const validSpend = txn("2026-12-12", "variable", "Comida fuera", 49.99);
+const legacyTransfer = txn("2026-12-12", "variable", "Comida fuera", 100, null, { transfer_group_id: 8 });
+const uncertainSpend = txn("2026-12-13", "variable", "Comida fuera", "1e2");
+const wrongDateSpend = txn("2026-12-32", "variable", "Comida fuera", 100);
+const unrelated = txn("2026-12-13", "variable", "Ropa", "1e2");
+const future = txn("2026-12-19", "variable", "Comida fuera", 100);
+const exact = progresoReto(cat(50), challengeEvidence([validSpend, legacyTransfer, unrelated, future]));
+assert.deepEqual([exact.estado, exact.gastado, exact.restante], ["logrado", 49.99, 0.01], "transferencia y futuro no rompen un reto");
+for (const bad of [uncertainSpend, wrongDateSpend, {...uncertainSpend, amount: 0.001}, {...uncertainSpend, amount: null}, {...uncertainSpend, amount: -1}]) {
+  const result = progresoReto(cat(50), challengeEvidence([validSpend, bad]));
+  assert.deepEqual([result.estado, result.motivo, result.gastado, result.restante, result.incompletos], ["sin-datos", "gastos-incompletos", 49.99, null, 1]);
+}
+const activeUncertain = progresoReto({...cat(50), dias: 14}, challengeEvidence([validSpend, uncertainSpend]));
+assert.deepEqual([activeUncertain.estado, activeUncertain.restante, activeUncertain.incompletos], ["en-curso", null, 1]);
+const knownBreach = progresoReto(cat(49.98), challengeEvidence([validSpend, uncertainSpend]));
+assert.deepEqual([knownBreach.estado, knownBreach.gastado, knownBreach.restante], ["roto", 49.99, 0]);
+const oldUndated = {month: {id: 2, year: 2026, month: 10}, transactions: [wrongDateSpend]};
+const scope = progresoReto(cat(50), {...challengeEvidence([validSpend]), ledger:[month([validSpend]), oldUndated]});
+assert.equal(scope.estado, "logrado", "una fecha inválida en otro mes no bloquea este reto");
+const duplicate = {...validSpend, id:String(validSpend.id)};
+const identityUncertain = progresoReto(cat(50), challengeEvidence([validSpend, duplicate]));
+assert.deepEqual([identityUncertain.estado, identityUncertain.incompletos, identityUncertain.gastado], ["sin-datos", 2, 0], "las dos identidades alias no prueban gasto ni cumplimiento");
+const creation = "000000000000000000000000000000aa";
+const sameCreation = progresoReto(cat(50), challengeEvidence([{...validSpend,creationId:creation},{...validSpend,id:999,creationId:creation}]));
+assert.deepEqual([sameCreation.estado, sameCreation.incompletos, sameCreation.gastado], ["sin-datos", 2, 0]);
+ok("reto de categoría: evidencia exacta, transferencias antiguas, fecha/monto desconocidos y límite probado");
+
 
 const conRetos = { ...state, settings: { retos: { retos: [reto({ id: 1, dejado: true }), { ...cat(100), dias: 14 }], espera: [] } } };
 assert.deepEqual(listaRetos(conRetos).map(({ progreso }) => progreso.estado), ["en-curso", "dejado"]);

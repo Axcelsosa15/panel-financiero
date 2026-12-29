@@ -18,6 +18,9 @@
  */
 import { RETO_DIAS, normalizeRetos } from "../../server/retosSettings.js";
 import { TXN_MOODS, TXN_MOOD_LABEL, leerMood } from "../../server/txnMood.js";
+import { isTransfer as ledgerIsTransfer } from "../../server/ledgerRules.js";
+import { ledgerAmountCents } from "../ledgerFilter.js";
+import { transferEvidenceLookups } from "../transferEvidence.js";
 
 export const MIN_DIAS_PATRONES = 14;
 export const ESPERA_HORAS = 48;
@@ -74,7 +77,7 @@ function key(name) {
 }
 
 function isTransfer(txn) {
-  return txn?.transferGroupId != null || txn?.transferLeg != null;
+  return ledgerIsTransfer(txn) || txn?.transferLeg != null || txn?.transfer_leg != null;
 }
 
 function hoyDe(state, today) {
@@ -261,11 +264,36 @@ export function retosGuardados(state) {
   }
 }
 
-function gastadoEn(state, { categoria, seccion }, desde, hasta) {
+/** Known spend and incomplete relevant rows remain separate. The ledger
+ * bucket bounds undated evidence; other months do not contaminate this reto. */
+function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
   const k = key(categoria);
-  return cents(gastos(state)
-    .filter((row) => row.section === seccion && key(row.name) === k && row.date >= desde && row.date <= hasta)
-    .reduce((sum, row) => sum + row.amount, 0));
+  let total = 0;
+  let incompletos = 0;
+  const buckets = Array.isArray(state?.ledger) ? state.ledger : [];
+  const all = buckets.flatMap(bucket => Array.isArray(bucket?.transactions) ? bucket.transactions : []);
+  const { duplicateTxn } = transferEvidenceLookups([], all);
+  for (const bucket of buckets) {
+    const y = bucket?.month?.year, m = bucket?.month?.month;
+    const monthKey = Number.isInteger(y) && y >= 1000 && y <= 9999 && Number.isInteger(m) && m >= 1 && m <= 12
+      ? `${y}-${String(m).padStart(2, "0")}` : null;
+    const monthRelevant = !monthKey || (monthKey >= desde.slice(0, 7) && monthKey <= hasta.slice(0, 7));
+    for (const txn of Array.isArray(bucket?.transactions) ? bucket.transactions : []) {
+      if (!txn || isTransfer(txn) || txn.section !== seccion || key(txn.name) !== k) continue;
+      if (!esDia(txn.date)) {
+        if (monthRelevant) incompletos += 1;
+        continue;
+      }
+      if (txn.date < desde || txn.date > hasta) continue;
+      const amount = ledgerAmountCents(txn);
+      if (amount == null || duplicateTxn(txn) || !Number.isSafeInteger(total + amount)) {
+        incompletos += 1;
+        continue;
+      }
+      total += amount;
+    }
+  }
+  return { total, incompletos };
 }
 
 /**
@@ -286,10 +314,14 @@ export function progresoReto(reto, state, today) {
   const faltan = Math.max(0, diasEntre(hoy, fin));
 
   if (reto.tipo === "categoria") {
-    const limite = cents(reto.limite);
-    const gastado = gastadoEn(state, reto, reto.inicio, hasta);
-    const out = { ...base, dia, faltan, gastado, limite, restante: cents(Math.max(0, limite - gastado)) };
-    if (gastado > limite + 0.005) return { ...out, estado: "roto" };
+    const limiteCents = ledgerAmountCents({ amount: reto.limite });
+    if (limiteCents == null) return { ...base, estado: "sin-datos" };
+    const { total, incompletos } = evidenciaGasto(state, reto, reto.inicio, hasta);
+    const limite = limiteCents / 100, gastado = total / 100;
+    const restante = total > limiteCents ? 0 : incompletos ? null : (limiteCents - total) / 100;
+    const out = { ...base, dia, faltan, gastado, limite, restante, incompletos };
+    if (total > limiteCents) return { ...out, estado: "roto" };
+    if (incompletos && fin < hoy) return { ...out, estado: "sin-datos", motivo: "gastos-incompletos" };
     return { ...out, estado: fin < hoy ? "logrado" : "en-curso" };
   }
 
