@@ -14,6 +14,10 @@ const mes=(month)=>{let m=model.months.find(m=>m.year===2026&&m.month===month);i
 model.txns=[[12,"ingreso","Cobro QA",1000,4],[12,"fijo","Renta QA",1200,3],[12,"variable","Comida QA",50.01,8],[12,"variable","Comida QA",25.11,9],[11,"ingreso","Cobro QA",1000,4],[11,"fijo","Renta QA",750,3],[10,"ingreso","Cobro QA",300,4],[10,"fijo","Renta QA",300,3],[9,"ingreso","Cobro QA",0,4],[8,"variable","Sin importe QA",null,3],[7,"variable","Fecha inválida",12.34,0]].map(([month,section,name,amount,day],i)=>({id:i+1,monthId:mes(month),week:1,section,name,amount,date:`2026-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`,paid:1,sortOrder:i+1,accountId:1,transferGroupId:null,transferLeg:null}));
 mes(6);
 mkdirSync("qa-screenshots",{recursive:true});
+const contrast=(fg,bg)=>{
+ const lum=rgb=>rgb.match(/\d+/g).slice(0,3).map(v=>Number(v)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((r,v,i)=>r+v*[.2126,.7152,.0722][i],0);
+ const a=lum(fg),b=lum(bg);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+};
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try{
  for(const [width,daily,full,classic,font] of [[320,"actual","actual",false],[390,"v3","patrimonial",false],[430,"actual","actual",false],[1280,"actual","actual",false],[1440,"v3","patrimonial",true],[390,"actual","actual",true],[320,"v3","patrimonial",false,"200%"]]){
@@ -32,11 +36,13 @@ try{
    console.log("pano palette",JSON.stringify(palette));
    assert.ok(palette.every(x=>x[1]==="rgb(255, 255, 255)"));
    assert.equal(palette.find(x=>x[0]==="flow")[2],"rgb(29, 56, 85)");
+   assert.equal(await cells.filter({hasText:"Flujo neto"}).locator(".ops-value").innerText(),"-$275.12");
+   assert.ok(palette.every(x=>contrast(x[2],x[1])>=4.5));
    if(!classic&&!font&&(width===390||width===1280))await el.locator('[data-panel="kpis"]').screenshot({path:`qa-screenshots/patrimonio19-after-panorama-kpis-${width}.png`});
  }
  if(mode==="after"&&name==="simulador"){
    const palette=await el.locator("[data-sim-metric]").evaluateAll(els=>els.map(e=>[e.dataset.simMetric,getComputedStyle(e).backgroundColor,getComputedStyle(e.querySelector(".ops-value")).color]));
-   console.log("sim palette",JSON.stringify(palette));assert.ok(palette.every(x=>x[1]==="rgb(243, 238, 249)"&&x[2]==="rgb(82, 52, 113)"));
+   console.log("sim palette",JSON.stringify(palette));assert.ok(palette.every(x=>x[1]==="rgb(243, 238, 249)"&&x[2]==="rgb(82, 52, 113)"&&contrast(x[2],x[1])>=4.5));
    if(!classic&&!font&&(width===390||width===1280))await el.locator('[data-panel="metrics"]').screenshot({path:`qa-screenshots/patrimonio19-after-simulador-kpis-${width}.png`});
  }
  if(mode==="after"&&name==="flujo"){
@@ -62,11 +68,15 @@ try{
  await c.close();
  }
  for(const [width,route,full] of [[390,"/plan/simulador","actual"],[1280,"/simulador","patrimonial"]]){
-   const fixture=structuredClone(model);fixture.debts=fixture.debts.slice(0,1);
+   const fixture=structuredClone(model);fixture.debts=fixture.debts.slice(0,1);fixture.budgetLines=[{id:1,name:"Renta QA",group:"fijo",monthlyAmount:2000,sortOrder:1}];
    const c=await browser.newContext({viewport:{width,height:900},hasTouch:width<600,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
    await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
    const p=await c.newPage();await p.clock.setFixedTime(now);
    await p.addInitScript(({fixture,key,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full}));}},{fixture,key,full});
+   await p.goto(root+"#/panorama");const plan=p.locator('[data-pano-kpi="plan"]');await plan.waitFor();
+   assert.equal(await plan.getAttribute("data-pano-positive"),"true");
+   assert.equal(await plan.locator(".ops-value").innerText(),"$724.88");
+   assert.equal(await plan.locator(".ops-value").evaluate(e=>getComputedStyle(e).color),"rgb(23, 63, 51)");
    await p.goto(root+"#"+route);const sim=p.locator(".simulador-tower");await sim.waitFor();
    const projection=sim.locator('[data-sim-metric="plazo"]'),count=sim.locator('[data-sim-metric="deudas"]');
    assert.equal(await projection.evaluate(e=>getComputedStyle(e).backgroundColor),"rgb(23, 63, 51)");
