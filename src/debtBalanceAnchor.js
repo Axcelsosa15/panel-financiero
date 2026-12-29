@@ -5,6 +5,8 @@
  */
 import { asDate, isoDate } from "../server/financePrimitives.js";
 import { exactTransferCents } from "./transferEvidence.js";
+import { accountsById, countsTowardDebtPaid } from "../server/ledgerRules.js";
+import { resolveExclusions } from "../server/reconciliationReviews.js";
 
 const fechaOk = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && isoDate(asDate(value)) === value;
 
@@ -42,9 +44,13 @@ export function pagoVisto(keys, row, kind) {
   return creation ? keys.has(creation) || keys.has(clavePago(row, kind))
     : keys.has(legacyKey(row)) || keys.has(clavePago(row, kind));
 }
-function anchorKeys(rows, name, kind, today) {
+function modernFingerprint(row) {
+  const key = creationKey(row);
+  return key ? `c3:${key.slice(2)}|${row.date}|${row.amount}` : null;
+}
+function anchorKeys(rows, name, kind, today, estimated = false) {
   return (rows || []).filter(row => fechaOk(row?.date) && row.date <= today && (kind === "pay" ? row.debtName : row.name) === name)
-    .flatMap(row => [legacyKey(row), creationKey(row)].filter(Boolean));
+    .flatMap(row => [legacyKey(row), creationKey(row), estimated ? modernFingerprint(row) : null].filter(Boolean));
 }
 
 function listaClaves(value) {
@@ -73,6 +79,47 @@ export function pagoObservadoConflicto(anchor, row, kind) {
   const ids = kind === "pay" ? anchor.payObservedIds : anchor.txnObservedIds;
   return Boolean(keys && ids?.has(String(row.id)) && !pagoVisto(keys, row, kind));
 }
+/** An estimated balance has no independent statement backing. Its observed
+ * payment evidence must still exist, be eligible for this debt and retain
+ * exact date/amount. SQLite strips creationId, so an exact unique legacy
+ * fingerprint is the only permitted fallback for that representation. */
+export function observedPaymentsIntact(anchor, rows, kind) {
+  if (!anchor.estimated) return true;
+  const keys = kind === "pay" ? anchor.payKeys : anchor.txnKeys;
+  if (!keys) return false;
+  const seen = new Map();
+  const fallbacks = [];
+  for (const row of rows || []) {
+    const legacy = [legacyKey(row), clavePago(row,kind)].filter(key=>keys.has(key));
+    const creation = creationKey(row);
+    const fingerprint = modernFingerprint(row);
+    const knownCreation = creation && keys.has(creation);
+    if (!legacy.length && !knownCreation) continue;
+    if (!legacy.length || creation && !knownCreation) return false;
+    if (!fechaOk(row.date) || row.date > anchor.date || !(exactTransferCents(row.amount)>0)) return false;
+    const matched = [...legacy, knownCreation ? creation : null, fingerprint && keys.has(fingerprint) ? fingerprint : null].filter(Boolean);
+    for (const key of matched) {
+      if (seen.has(key)) return false;
+      seen.set(key,true);
+    }
+    if (!creation) fallbacks.push(row);
+  }
+  const missing = [...keys].filter(key=>!seen.has(key));
+  if (missing.some(key=>!/^c(3)?:/.test(key))) return false;
+  // One untagged row can cover only one missing operation. Where a paired
+  // fingerprint is present, its exact date and amount must also agree.
+  const missingCreation = missing.filter(key=>key.startsWith("c:"));
+  const missingFingerprint = missing.filter(key=>key.startsWith("c3:"));
+  for (const key of missingCreation) {
+    const token = key.slice(2);
+    const paired = missingFingerprint.find(value=>value.startsWith(`c3:${token}|`));
+    const index = fallbacks.findIndex(row=>!paired || paired === `c3:${token}|${row.date}|${row.amount}`);
+    if (index < 0) return false;
+    fallbacks.splice(index,1);
+  }
+  return missingFingerprint.every(key=>missingCreation.includes(`c:${key.split("|")[0].slice(3)}`));
+}
+
 /** A newly recorded payment from the period already estimated has no
  * trustworthy retroactive interest allocation. Older history before the
  * actual statement is already outside the estimate; do not infer anything
@@ -126,7 +173,7 @@ export function normalizeBalanceAnchor(debt) {
     balanceConfirmedPayId: valid && idSeguro(payId) ? payId : null,
     balanceConfirmedTxnKeys: valid ? txnKeys : null,
     balanceConfirmedPayKeys: valid ? payKeys : null,
-    balanceAnchorEvidence: valid ? { balanceCents, interestStart:evidence.interestStart } : hasBalanceAnchor(debt) ? { unconfirmed:true } : null,
+    balanceAnchorEvidence: valid ? { balanceCents, interestStart:evidence.interestStart, ...(evidence.estimated === true || evidence.interestStart < date ? {estimated:true} : {}) } : hasBalanceAnchor(debt) ? { unconfirmed:true } : null,
   };
 }
 export function sanitizeBalanceAnchor(debt) {
@@ -169,7 +216,10 @@ export function remapObservedDebtPayments(model, key, moves) {
         || !Number.isSafeInteger(to) || to<=0 || (String(to)!==id && ids.has(String(to)))) {
         return sanitizeBalanceAnchor({...debt,balanceAnchorEvidence:{unconfirmed:true}});
       }
-      if (!oldKeys.length) continue; // immutable identity remains valid
+      if (!oldKeys.length) {
+        if (anchor.estimated) return sanitizeBalanceAnchor({...debt,balanceAnchorEvidence:{unconfirmed:true}});
+        continue; // independent statement, immutable identity remains valid
+      }
       const next = {...row,id:to};
       for (const oldKey of oldKeys) {
         result.delete(oldKey);
@@ -182,14 +232,17 @@ export function remapObservedDebtPayments(model, key, moves) {
 }
 
 /** Marca el saldo actual como confirmado hoy, con las identidades ya vistas. */
-export function stampBalanceAnchor(debt, model, today = hoyIso(), interestStart = today) {
+export function stampBalanceAnchor(debt, model, today = hoyIso(), interestStart = undefined) {
   if (!debt || !fechaOk(today)) return debt;
+  const estimated = interestStart !== undefined;
+  const accountIndex = accountsById(model.accounts);
+  const eligible = resolveExclusions(model).effectiveTxns.filter(row=>countsTowardDebtPaid(row,accountIndex));
   debt.balanceConfirmedAt = today;
   debt.balanceConfirmedTxnId = maxId(model?.txns);
   debt.balanceConfirmedPayId = maxId(model?.manualPayments);
-  debt.balanceConfirmedTxnKeys = anchorKeys(model?.txns, debt.name, "txn", today);
-  debt.balanceConfirmedPayKeys = anchorKeys(model?.manualPayments, debt.name, "pay", today);
-  debt.balanceAnchorEvidence = { balanceCents: exactTransferCents(debt.currentBalance), interestStart };
+  debt.balanceConfirmedTxnKeys = anchorKeys(eligible, debt.name, "txn", today, estimated);
+  debt.balanceConfirmedPayKeys = anchorKeys(model?.manualPayments, debt.name, "pay", today, estimated);
+  debt.balanceAnchorEvidence = { balanceCents: exactTransferCents(debt.currentBalance), interestStart:interestStart ?? today, ...(estimated ? {estimated:true} : {}) };
   Object.assign(debt, normalizeBalanceAnchor(debt));
   return debt;
 }
@@ -198,10 +251,12 @@ export function leerAncla(debt) {
   const normalized = normalizeBalanceAnchor(debt);
   const txnKeys = normalized.balanceConfirmedTxnKeys ? new Set(normalized.balanceConfirmedTxnKeys) : null;
   const payKeys = normalized.balanceConfirmedPayKeys ? new Set(normalized.balanceConfirmedPayKeys) : null;
+  const evidence = normalized.balanceAnchorEvidence;
   return {
     date: normalized.balanceConfirmedAt,
-    interestStart: normalized.balanceAnchorEvidence?.interestStart ?? null,
-    uncertain: normalized.balanceAnchorEvidence?.unconfirmed === true,
+    interestStart: evidence && "interestStart" in evidence ? evidence.interestStart : null,
+    uncertain: evidence?.unconfirmed === true,
+    estimated: Boolean(evidence && "estimated" in evidence && evidence.estimated === true),
     txnId: normalized.balanceConfirmedTxnId ?? 0,
     payId: normalized.balanceConfirmedPayId ?? 0,
     txnKeys, payKeys,

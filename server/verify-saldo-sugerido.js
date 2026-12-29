@@ -9,7 +9,7 @@ import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import seed from "./seed-data.json" with { type: "json" };
 import { monthlyDebtInterest } from "./financeSimulator.js";
-import { cubreInteres, interesesDeudas, mesesDelPeriodo, saldoSugerido } from "../src/deudasStats.js";
+import { assertSuggestedBalance, cubreInteres, interesesDeudas, mesesDelPeriodo, saldoSugerido } from "../src/deudasStats.js";
 import { openDb, replaceModel, loadModel } from "./db.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -498,7 +498,7 @@ console.log("PASS saldo-sugerido");
       : pago(1,50,day,{name:"Otra QA"});
     if(modern){own.creationId="10000000000000000000000000000001";other.creationId="20000000000000000000000000000001";}
     local[key]=[other];remote[key]=[own];
-    remote.debts[0].currentBalance=900;stampBalanceAnchor(remote.debts[0],remote,day);
+    remote.debts[0].currentBalance=900;stampBalanceAnchor(remote.debts[0],remote,day,"2026-12-01");
     for(const [l,r] of [[local,remote],[remote,local]]) {
       const merged=mergeModels(base,l,r,[]), row=merged[key].find(p=>p.amount===100);
       assert.deepEqual(merged[key].map(p=>p.amount).sort((a,b)=>a-b),[50,100]);
@@ -512,7 +512,7 @@ console.log("PASS saldo-sugerido");
       const pulled=clientApi.applySyncedModel(merged);
       assert.equal(saldoSugerido(pulled.debts.rows.find(d=>d.id===1),pulled).suggested,900);
     }
-    if(!modern){
+    {
       remote[key][0].amount=150;
       const changed=mergeModels(base,local,remote,[]), st=estado(changed);
       assert.equal(saldoSugerido(st.debts.rows.find(d=>d.id===1),st).suggested,null);
@@ -561,4 +561,97 @@ console.log("PASS saldo-sugerido");
   await assert.rejects(async()=>clientApi.patchDebt(1,{currentBalance:850,applySuggestedBalance:true}),/por confirmar/);
   assert.equal((await clientApi.state()).debts.rows[0].currentBalance,900);
   console.log("PASS unseen backdated payments in an estimated interval require reconfirmation");
+}
+
+// An applied estimate depends on the exact observed payment evidence, unlike
+// an independent bank statement. Edits, deletion and reclassification must
+// not silently preserve a stale estimated balance.
+{
+  const {stampBalanceAnchor}=await import("../src/debtBalanceAnchor.js");
+  for(const kind of ["txn","pay"]) for(const modern of [false,true]) {
+    for(const change of ["amount","date","delete","rename","reclassify"]) {
+      if(kind==="pay" && change==="reclassify")continue;
+      const model=hogar([deuda({apr:0})]);
+      const row=kind==="txn"?pago(1,100,"2026-12-20"):{id:1,debtName:"Tarjeta QA",date:"2026-12-20",amount:100};
+      if(modern)row.creationId="10000000000000000000000000000001";
+      const key=kind==="txn"?"txns":"manualPayments";
+      model[key]=[row];
+      stampBalanceAnchor(model.debts[0],model,"2026-12-01");
+      model.debts[0].currentBalance=900;
+      stampBalanceAnchor(model.debts[0],model,"2026-12-27","2026-12-01");
+      let st=estado(model);
+      assert.equal(saldoSugerido(st.debts.rows[0],st).suggested,900);
+      if(change==="amount")row.amount=150;
+      if(change==="date")row.date="2026-12-21";
+      if(change==="delete")model[key]=[];
+      if(change==="rename")row[kind==="txn"?"name":"debtName"]="Otra QA";
+      if(change==="reclassify")row.section="ingreso";
+      model[key].push(kind==="txn"?pago(2,10,"2026-12-28"):{id:2,debtName:"Tarjeta QA",date:"2026-12-28",amount:10});
+      st=estado(model);
+      assert.equal(saldoSugerido(st.debts.rows[0],st).suggested,null,`${kind} modern=${modern} ${change}`);
+      assert.equal(st.debts.rows[0].balanceAfter,null);
+      assert.equal(st.debts.rows[0].currentBalance,900);
+      assert.throws(()=>assertSuggestedBalance(model,1,890,"2026-12-28",message=>{throw new Error(message);}),/por confirmar/);
+    }
+  }
+  console.log("PASS mutable/deleted/reclassified estimated payment evidence requires reconfirmation");
+}
+
+{
+  const model=hogar([deuda({dueDay:10,minPayment:100}),deuda({id:2,dueDay:28,minPayment:10})],[pago(1,100,"2026-12-10")]);
+  const st=estado(model);
+  assert.deepEqual(st.debts.rows.map(d=>d.actualPaymentThisMonth),[100,0]);
+  assert.notEqual(cubreInteres(st.debts.rows[1],st).ok,true,"same-name debt cannot claim the other payment");
+  assert.notEqual(cubreInteres(st.debts.rows[1],st).paid,100);
+  assert.deepEqual(interesesDeudas(st).rows.map(row=>row.coverageUnknown),[true,true]);
+  console.log("PASS repeated creditor name does not certify another debt's coverage");
+}
+
+// Real client mutation and write guard, with same-day estimate anchoring and
+// SQLite's loss of creationId. A fresh real statement establishes new proof.
+{
+  const {stampBalanceAnchor,hoyIso}=await import("../src/debtBalanceAnchor.js");
+  const {normalizeImportModel}=await import("./importModel.js");
+  const {clientApi}=await import("../src/clientStore.js");
+  const store=new Map();
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,String(value)),removeItem:key=>store.delete(key)};
+  const now=new Date(),day=hoyIso(now);
+  const model=hogar([deuda({apr:0})]);
+  stampBalanceAnchor(model.debts[0],model,day);
+  await clientApi.importModel(model,{replace:true});
+  await clientApi.createPayment({debtName:"Tarjeta QA",date:day,amount:100});
+  await clientApi.patchDebt(1,{currentBalance:900,applySuggestedBalance:true});
+  let st=await clientApi.state();
+  assert.equal(st.debts.rows[0].balanceAnchorEvidence.estimated,true);
+  assert.equal(saldoSugerido(st.debts.rows[0],st).suggested,900);
+  const dir=mkdtempSync(path.join(os.tmpdir(),"saldo-modern-sqlite-"));
+  try {
+    const db=openDb(path.join(dir,"panel.db"));
+    const sqliteModel=hogar([deuda({apr:0,currentBalance:900})],[],{manualPayments:[{id:1,creationId:"10000000000000000000000000000001",debtName:"Tarjeta QA",date:day,amount:100}]});
+    stampBalanceAnchor(sqliteModel.debts[0],sqliteModel,day,day);
+    replaceModel(db,normalizeImportModel(sqliteModel));
+    let loaded=loadModel(db);
+    let state={...compute(loaded,day),manualPayments:loaded.manualPayments};
+    assert.equal(saldoSugerido(state.debts.rows[0],state).suggested,900,"exact SQLite fallback survives creationId omission");
+    db.prepare("UPDATE manual_payment SET amount=? WHERE id=?").run(150,1);
+    loaded=loadModel(db);state={...compute(loaded,day),manualPayments:loaded.manualPayments};
+    assert.equal(saldoSugerido(state.debts.rows[0],state).suggested,null);
+    assert.equal(state.debts.rows[0].balanceAfter,null);
+    assert.equal(loaded.manualPayments[0].amount,150);
+    db.close();
+  } finally {rmSync(dir,{recursive:true,force:true});}
+  await clientApi.patchPayment(1,{amount:150});
+  await clientApi.createPayment({debtName:"Tarjeta QA",date:day,amount:10});
+  st=await clientApi.state();
+  assert.equal(saldoSugerido(st.debts.rows[0],st).suggested,null);
+  await assert.rejects(async()=>clientApi.patchDebt(1,{currentBalance:890,applySuggestedBalance:true}),/por confirmar/);
+  await assert.rejects(async()=>clientApi.patchDebt(1,{currentBalance:840,applySuggestedBalance:true}),/por confirmar/);
+  st=await clientApi.state();
+  assert.equal(st.debts.rows[0].currentBalance,900);
+  assert.deepEqual(st.manualPayments.map(row=>row.amount),[150,10]);
+  await clientApi.patchDebt(1,{currentBalance:900,confirmCurrentBalance:true});
+  st=await clientApi.state();
+  assert.equal(saldoSugerido(st.debts.rows[0],st).suggested,900);
+  assert.notEqual(st.debts.rows[0].balanceAnchorEvidence.estimated,true);
+  console.log("PASS actual same-day client estimated write, exact SQLite fallback and explicit reconfirmation");
 }

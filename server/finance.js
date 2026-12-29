@@ -1,5 +1,5 @@
 import { resolveExclusions, activeReviewIndex, pairKey } from "./reconciliationReviews.js";
-import { hasBalanceAnchor, leerAncla, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla } from "../src/debtBalanceAnchor.js";
+import { observedPaymentsIntact, hasBalanceAnchor, leerAncla, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla } from "../src/debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "../src/transferEvidence.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { partsFor, applyCredit, planContractIssue } from "./installments.js";
@@ -598,6 +598,8 @@ export function compute(model, todayInput) {
       const pending = confirmedMonthRows.filter(row => pagoPosteriorAncla(anchor,row,"txn"));
       const pendingCents = pending.reduce((sum,row)=>sum+(exactTransferCents(row.amount) ?? NaN),0);
       if (paymentAllocationAmbiguous || !Number.isSafeInteger(pendingCents)
+        || !observedPaymentsIntact(anchor,confirmedTxns,"txn")
+        || !observedPaymentsIntact(anchor,manualByDebt.get(debt.id) || [],"pay")
         || confirmedTxns.some(row=>pagoObservadoConflicto(anchor,row,"txn") || pagoRetroactivoSinEvidencia(anchor,row,"txn"))
         || (manualByDebt.get(debt.id) || []).some(row=>pagoObservadoConflicto(anchor,row,"pay") || pagoRetroactivoSinEvidencia(anchor,row,"pay"))
         || pending.some(row=>debtPaymentIdentities?.duplicateTxn(row) || !(exactTransferCents(row.amount)>0))) balanceAfter = null;

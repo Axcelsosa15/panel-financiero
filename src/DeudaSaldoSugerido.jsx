@@ -34,7 +34,7 @@ export function DeudaSaldoSugerido({ debt, state, save, simple = false }) {
     return <p className={hint}>Anota el saldo del estado de cuenta para sugerir una actualización.</p>;
   }
   if (info.reason === "ambiguo") {
-    return <div className={box}><p className={alert} role="status">No se puede confirmar el cálculo con estos datos. Revisa el saldo y los movimientos antes de sugerir un saldo.</p>{confirmButton}</div>;
+    return <div className={box}><p className={alert} role="status">No se puede confirmar el cálculo con estos datos. Revisa el saldo y los movimientos antes de sugerir un saldo.</p>{cover.ok === null ? <p className={hint}>Cobertura del interés por confirmar: revisa los pagos registrados.</p> : null}{confirmButton}</div>;
   }
 
   const aplicar = async () => {
@@ -103,6 +103,7 @@ export function TarjetaIntereses({ state, simple = false }) {
             <span>Mes {row.monthly == null ? "Por confirmar" : money(row.monthly, { digits: 2 })}</span>
             <span>Periodo {row.period == null ? "Por confirmar" : money(row.period, { digits: 2 })}</span>
             {row.unpaidInterest ? <span className={simple ? "s-problem" : "caution-text"}>No cubre el interés</span> : null}
+            {row.coverageUnknown ? <span className={simple ? "s-muted" : "hint"}>Cobertura del interés por confirmar</span> : null}
           </li>
         ))}
       </ul>

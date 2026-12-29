@@ -4,7 +4,7 @@ import { asDate, centsOf, isoDate } from "../server/financePrimitives.js";
 import { monthlyDebtInterest } from "../server/financeSimulator.js";
 import { compute } from "../server/finance.js";
 import { countsTowardDebtPaid, isTransfer } from "../server/ledgerRules.js";
-import { pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla, leerAncla } from "./debtBalanceAnchor.js";
+import { observedPaymentsIntact, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla, leerAncla } from "./debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
 import { APR_MAX } from "../server/validation.js";
 const num = v => Number(v) || 0;
@@ -132,6 +132,8 @@ function pagosDeDeuda(debt, state, today) {
   if (stored.date > today || debt.balanceConfirmedAt != null && !stored.date) return { pagos: [], ambiguo: true };
   const byId = cuentasPorId(state);
   const txns = ledgerTxns(state), manual = state?.manualPayments || [];
+  if (!observedPaymentsIntact(stored,txns.filter(row=>row?.name===name && countsTowardDebtPaid(row,byId)),"txn")
+    || !observedPaymentsIntact(stored,manual.filter(row=>row?.debtName===name),"pay")) return {pagos:[],ambiguo:true};
   const txnIdentity = transferEvidenceLookups([], txns), manualIdentity = transferEvidenceLookups([], manual);
   const suspect = (row, lookup) => {
     if (fechaCivil(row.date) && (row.date < ancla.date || row.date > today)) return false;
@@ -273,6 +275,9 @@ export function cubreInteres(debt, state) {
   const interest = debt?.monthlyInterest;
   if (interest == null || !Number.isFinite(interest)) return { ok: null, interest: null, paid: null, expected: null };
   if (!(Number(interest) > 0)) return { ok: true, interest, paid: 0, expected: 0 };
+  if ((state?.debts?.rows || []).filter(row=>row?.name===debt.name).length > 1) {
+    return {ok:null,interest:Number(interest),paid:null,expected:null};
+  }
   const manual = pagosSueltosDelMes(debt, state);
   const byId = cuentasPorId(state);
   // Month choice is a viewing filter, not the actual calendar month.
@@ -326,6 +331,7 @@ export function interesesDeudas(state) {
       payments: suggestion.payments,
       shortfall: cover.ok === true ? 0 : cover.shortfall ?? null,
       unpaidInterest: cover.ok === false,
+      coverageUnknown: cover.ok === null,
     });
   }
   return {
