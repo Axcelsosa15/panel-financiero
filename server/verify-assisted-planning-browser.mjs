@@ -129,4 +129,59 @@ try{
     console.log("PASS 390: offline partial confirmation, interrupted cleanup retry idempotent, profile-isolated draft");
    }finally{await cx.close();}
  }
+ {
+   const model=fixture();model.accounts=[
+     {id:1,name:"Banco QA origen",kind:"banco",openingBalance:100,sortOrder:1,notes:null},
+     {id:2,name:"Banco QA destino",kind:"banco",openingBalance:0,sortOrder:2,notes:null}
+   ];
+   const monthId=model.months[0].id;
+   model.txns=[
+     {id:11,creationId:"a".repeat(32),monthId,week:1,section:"transferencia",name:"Transferencia QA",amount:50.01,date:"2027-01-01",accountId:1,transferGroupId:10,transferLeg:"out",sortOrder:1,notes:null,paid:null},
+     {id:12,creationId:"b".repeat(32),monthId,week:1,section:"transferencia",name:"Transferencia QA",amount:50.01,date:"2027-01-01",accountId:2,transferGroupId:10,transferLeg:"in",sortOrder:2,notes:null,paid:null}
+   ];
+   const {page,cx,region,errors}=await open(390,"v3",model);
+   try{
+     const before=await read(page);
+     const period=region.getByRole("combobox",{name:/Periodo de planificación/});
+     await period.selectOption("pay:2027-01-29");
+     assert.match(await region.innerText(),/2027-01-29 a 2027-02-04/);
+     await period.selectOption("pay:2027-01-01");
+     const transfer=region.getByRole("region",{name:"Transferencias del borrador"}).locator(".s-ap-row").first();
+     await transfer.getByLabel("Concepto").fill("Transferencia QA");
+     const row=rowBy(region,"Transferencia QA");
+     await row.getByLabel("Monto").fill("50.01");
+     await row.getByLabel("Fecha").fill("2027-01-01");
+     await row.getByLabel("Cuenta de origen").selectOption("1");
+     await row.getByLabel("Cuenta de destino").selectOption("2");
+     await row.getByLabel("Repetición").selectOption("weekly");
+     await row.getByLabel("Aplicación").selectOption("future");
+     const summary=region.getByLabel("Resumen del borrador");assert.match(await summary.innerText(),/Salidas previstas\s*\$0\.00/);
+     await region.getByRole("checkbox",{name:/Revisé las coincidencias/}).check();
+     await region.getByRole("button",{name:"Guardar 1 previsto",exact:true}).click();
+     await region.getByRole("status").filter({hasText:"1 previsto guardado"}).waitFor();
+     const saved=await read(page);
+     assert.deepEqual(saved.txns,before.txns);assert.deepEqual(saved.plans,before.plans);
+     assert.equal(Object.keys(saved.settings.assistedPlanning.templates).length,1);
+     assert.equal(Object.keys(saved.settings.assistedPlanning.transfers).length,1);
+     const transfers=region.getByRole("region",{name:"Transferencias previstas guardadas"});
+     page.once("dialog",dialog=>dialog.accept());
+     await transfers.getByRole("button",{name:/Vincular transferencia #11\/#12/}).click();
+     await transfers.getByText("Vinculada a transferencia real").waitFor();
+     assert.deepEqual((await read(page)).txns,before.txns);
+     await transfers.scrollIntoViewIfNeeded();await page.screenshot({path:"qa-screenshots/assisted-planning-transfer-390.png"});
+     page.once("dialog",dialog=>dialog.accept());
+     await transfers.getByRole("button",{name:"Quitar vínculo de transferencia"}).click();
+     await transfers.getByText("Prevista · no afecta el presupuesto").waitFor();
+     assert.deepEqual((await read(page)).txns,before.txns);
+     await period.selectOption("pay:2027-01-29");
+     await region.getByRole("button",{name:"Preparar borrador de recurrentes"}).click();
+     await rowBy(region,"Transferencia QA").waitFor();
+     assert.match(await rowBy(region,"Transferencia QA").innerText(),/Plantilla del hogar/);
+     assert.deepEqual((await read(page)).txns,before.txns);
+     await noOverflow(page,"390 transfer/template");
+     await page.screenshot({path:"qa-screenshots/assisted-planning-template-390.png"});
+     assert.deepEqual(errors,[]);
+     console.log("PASS 390: explicit Friday–Thursday period, household template, paired transfer link and revocation without ledger writes");
+   }finally{await cx.close();}
+ }
 }finally{await browser.close();}
