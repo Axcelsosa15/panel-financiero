@@ -8,7 +8,7 @@
  * Las reglas viven aquí para que SQLite y el almacén del navegador apliquen
  * las mismas. No toca finance.js: los borradores no son movimientos.
  */
-import { optionalUserAmount as optionalAmount, optionalDate, optionalText, SECTIONS } from "./fieldParsers.js";
+import { optionalUserAmount as optionalAmount, optionalAmount as storedAmount, optionalDate, optionalText, SECTIONS } from "./fieldParsers.js";
 import { asDate, weekOf } from "./finance.js";
 import { nextIdAbove } from "./plansJournal.js";
 import { isTransfer } from "./ledgerRules.js";
@@ -44,6 +44,29 @@ function validIso(value) {
   const [year, month, day] = value.split("-").map(Number);
   const date = new Date(year, month - 1, day);
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
+// Display may represent damaged stored evidence as unknown; it must not
+// round or manufacture money. Writes and imports validate the raw fields.
+function displayedAmount(value) {
+  try { return storedAmount(value,defaultFail); } catch { return null; }
+}
+function checkedStoredAmount(value,fail) {
+  const amount=storedAmount(value,message=>{fail(`Monto recurrente: ${message}`);throw new Error(message);});
+  if(!(amount>0))fail("Monto recurrente no válido");
+  return amount;
+}
+function checkedCivilDate(raw,fail) {
+  if(!validIso(raw))fail("Fecha recurrente no válida");
+  return raw;
+}
+function checkedDraft(raw,index,model,fail) {
+  if(!DRAFT_STATUSES.has(raw?.status)||!SECTIONS.has(raw?.section))fail("Estado o sección de borrador recurrente no válido");
+  const draft={...normalizeDraft(raw,index),amount:checkedStoredAmount(raw.amount,fail),date:checkedCivilDate(raw.date,fail)};
+  if(draft.status==="confirmed"){
+    if(!Number.isSafeInteger(draft.txnId)||(model.txns||[]).filter(row=>row.id===draft.txnId&&!isTransfer(row)).length!==1)fail("Borrador recurrente: movimiento confirmado no válido");
+  }else if(draft.txnId!=null)fail("Borrador recurrente: enlace al movimiento no válido");
+  return draft;
 }
 
 function nextId(rows) {
@@ -84,7 +107,7 @@ export function normalizeRecurring(item, index = 0) {
     kind,
     cadence,
     name: String(item?.name || "").trim(),
-    amount: item?.amount == null || item?.amount === "" ? null : cents(item.amount),
+    amount: displayedAmount(item?.amount),
     section: SECTIONS.has(item?.section) ? item.section : "variable",
     category: item?.category == null || item?.category === "" ? null : String(item.category),
     notes: item?.notes == null || item?.notes === "" ? null : String(item.notes),
@@ -106,13 +129,13 @@ export function normalizeDraft(item, index = 0) {
     monthId: Number(item?.monthId),
     txnId: item?.txnId == null || item?.txnId === "" ? null : Number(item.txnId),
     date: validIso(item?.date) ? item.date : null,
-    amount: item?.amount == null || item?.amount === "" ? null : cents(item.amount),
+    amount: displayedAmount(item?.amount),
     section: SECTIONS.has(item?.section) ? item.section : "variable",
     name: item?.name == null || item?.name === "" ? null : String(item.name),
     notes: item?.notes == null || item?.notes === "" ? null : String(item.notes),
     method: item?.method == null || item?.method === "" ? null : String(item.method),
     accountId: item?.accountId == null || item?.accountId === "" ? null : Number(item.accountId),
-    status: DRAFT_STATUSES.has(item?.status) ? item.status : "pending",
+    status: DRAFT_STATUSES.has(item?.status) ? item.status : null,
     sortOrder: Number(item?.sortOrder ?? index + 1),
   };
 }
@@ -264,11 +287,21 @@ export function proposeDrafts(model, monthId, fail) {
   const month = (model.months || []).find((row) => row.id === Number(monthId));
   if (!month) fail("No encontré ese mes");
   if (month.kind === "history") return 0;
-  if (!Array.isArray(model.recurring)) model.recurring = [];
-  if (!Array.isArray(model.recurringDrafts)) model.recurringDrafts = [];
+  const sourceRules=Array.isArray(model.recurring)?model.recurring:[];
+  const sourceDrafts=Array.isArray(model.recurringDrafts)?model.recurringDrafts:[];
+  // Validate every relevant raw row before proposing any new draft.
+  const rules=sourceRules.map(raw=>{
+    const rule=normalizeRecurring(raw);
+    if(rule.active&&(!RECURRING_KINDS.has(raw?.kind)||!SECTIONS.has(raw?.section)||!rule.name||
+       (raw.kind==="recurring"&&!RECURRING_CADENCES.has(raw.cadence))))fail("Regla recurrente no válida");
+    return rule.kind==="recurring"&&rule.active
+      ? {...rule,amount:checkedStoredAmount(raw.amount,fail),startDate:checkedCivilDate(raw.startDate,fail)} : rule;
+  });
+  for(const [index,raw] of sourceDrafts.entries())if(Number(raw.monthId)===month.id)checkedDraft(raw,index,model,fail);
+  if(!Array.isArray(model.recurring)) model.recurring=[];
+  if(!Array.isArray(model.recurringDrafts)) model.recurringDrafts=[];
   let created = 0;
-  for (const raw of model.recurring) {
-    const rule = normalizeRecurring(raw);
+  for (const rule of rules) {
     if (rule.kind !== "recurring" || !rule.active) continue;
     for (const date of occurrencesInMonth(rule, month.year, month.month)) {
       const exists = model.recurringDrafts.some((draft) => Number(draft.recurringId) === rule.id && draft.date === date);
@@ -284,7 +317,7 @@ export function proposeDrafts(model, monthId, fail) {
         date,
         amount: rule.amount,
         section: rule.section,
-        name: rule.category || rule.name,
+        name: rule.category,
         notes: rule.notes,
         method: rule.method,
         accountId: rule.accountId,
@@ -319,7 +352,10 @@ export function pendingDraftsForMonth(model, monthId) {
   return (model.recurringDrafts || [])
     .map((row, index) => normalizeDraft(row, index))
     .filter((draft) => draft.monthId === Number(monthId) && draft.status === "pending" && draft.date)
-    .map(draft=>({...draft,possibleRecorded:possibleRecorded(txns,draft)}));
+    .map(draft=>{
+      const matches=(model.recurring||[]).filter(rule=>rule.id===draft.recurringId);
+      return {...draft,displayName:draft.name || (matches.length===1 ? matches[0].name : null) || draft.notes || "Recurrente",possibleRecorded:possibleRecorded(txns,draft)};
+    });
 }
 
 function monthForDate(model, iso) {
@@ -334,7 +370,7 @@ export function confirmDraft(model, draftId, fail) {
   const drafts = Array.isArray(model.recurringDrafts) ? model.recurringDrafts : [];
   const index = drafts.findIndex((row) => row.id === Number(draftId));
   if (index < 0) fail("No encontré ese borrador");
-  const draft = normalizeDraft(drafts[index], index);
+  const draft = checkedDraft(drafts[index],index,model,fail);
   if (draft.status !== "pending") fail("Ese borrador ya se resolvió");
   if (!draft.date || !(draft.amount > 0)) fail("El borrador no tiene fecha o monto");
   const month = monthForDate(model, draft.date) || (model.months || []).find((row) => row.id === draft.monthId);
@@ -343,8 +379,11 @@ export function confirmDraft(model, draftId, fail) {
   const sortOrder = Math.max(0, ...(model.txns || [])
     .filter((row) => row.monthId === month.id && row.week === week && row.section === draft.section)
     .map((row) => row.sortOrder || 0)) + 1;
-  const rule = (model.recurring || []).find(row => row.id === draft.recurringId);
+  const rules = (model.recurring || []).filter(row => row.id === draft.recurringId);
+  if(rules.length!==1||rules[0].kind!=="recurring")fail("Borrador recurrente sin regla válida");
+  const rule=rules[0];
   const creationId = occurrenceIdentity(rule, draft.date, "txn");
+  if(creationId&&(model.txns||[]).some(row=>row.creationId===creationId))fail("Esa ocurrencia recurrente ya tiene un movimiento. Revisa el borrador.");
   const txn = {
     id: nextId(model.txns),
     ...(creationId ? { creationId } : {}),
@@ -390,7 +429,7 @@ export function skipDraft(model, draftId, fail) {
  */
 export function repeatSuggestions(model, opts = {}) {
   const { today, limit = 6 } = opts;
-  const rules = (model?.recurring || []).map((row, index) => normalizeRecurring(row, index)).filter((row) => row.active && row.amount > 0);
+  const rules = (model?.recurring || []).filter(row=>RECURRING_KINDS.has(row.kind)&&SECTIONS.has(row.section)&&(row.kind!=="recurring"||RECURRING_CADENCES.has(row.cadence))).map((row, index) => normalizeRecurring(row, index)).filter((row) => row.active && row.amount > 0);
   const templates = rules.filter((row) => row.kind === "template");
   const recurrings = rules.filter((row) => row.kind === "recurring");
   const seen = new Set();

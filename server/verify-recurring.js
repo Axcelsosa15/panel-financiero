@@ -25,6 +25,7 @@ import {
 import { mergeModels } from "../src/sync/merge.js";
 import { migrateModel, seedToModel, renameUses } from "../src/clientModel.js";
 import { initialData } from "./initial.js";
+import { pendingTxns } from "../src/simple/simpleModel.js";
 
 const today = new Date(2026, 11, 16);
 const dbFile = path.join(os.tmpdir(), `panel-recurring-verify-${process.pid}.db`);
@@ -250,7 +251,7 @@ function fixture() {
   assert.equal(saved.recurring[0].accountId,17);
   assert.equal(saved.recurringDrafts[0].txnId,123);
   assert.equal(saved.recurringDrafts[0].status,"confirmed");
-  assert.equal(proposeDrafts({...model,...saved},jan.id),0,"no repropone la primera ocurrencia vinculada");
+  assert.equal(proposeDrafts({...model,...saved,txns:[...model.txns,txn]},jan.id),0,"no repropone la primera ocurrencia vinculada");
   assert.throws(()=>captureRecurring([],[],"invalid",txn),/frecuencia/);
   const cache=new Map();globalThis.localStorage={getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)};
   const {clientApi}=await import("../src/clientStore.js");
@@ -290,6 +291,11 @@ function fixture() {
     const after=(await request("GET","/api/export.json")).data,record=after.txns.find(r=>r.name==="QA atómico"),rule=after.recurring.at(-1),draft=after.recurringDrafts.at(-1);
     assert.ok(record.accountId);assert.equal(record.accountId,rule.accountId);assert.equal(draft.txnId,record.id);assert.equal(draft.accountId,record.accountId);
     assert.equal(normalizeImportModel(after).recurring.at(-1).accountId,record.accountId);
+    for(const [key,field,value] of [["recurring","amount",12.345],["recurring","startDate","2026-12-32"],["recurringDrafts","amount","bad"],["recurringDrafts","date","2026-12-32"],["recurringDrafts","txnId",999999]]){
+      const broken=structuredClone(after);broken[key].at(-1)[field]=value;
+      assert.equal((await request("POST","/api/import",{model:broken,replace:true})).status,400);
+      assert.deepEqual((await request("GET","/api/export.json")).data,after,"HTTP import rejects before writing any records");
+    }
     assert.equal((await request("DELETE",`/api/txns/${record.id}`)).status,200);
     const deleted=(await request("GET","/api/export.json")).data;assert.equal(deleted.recurringDrafts.at(-1).txnId,null);assert.equal(deleted.recurringDrafts.at(-1).status,"skipped");
     assert.equal((await request("DELETE",`/api/accounts/${record.accountId}`)).status,200);
@@ -298,6 +304,86 @@ function fixture() {
   }finally{if(processServer.exitCode===null){processServer.kill();await new Promise(r=>processServer.once("exit",r));}fs.rmSync(dir,{recursive:true,force:true});}
 }
 
+
+// Never round, fabricate, or quietly drop material in a recurring backup.
+{
+ const {model,jan}=fixture();model.recurring=[];model.recurringDrafts=[];model.txns=[];
+ const date=`${jan.year}-${String(jan.month).padStart(2,"0")}-08`;
+ model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+ model.recurring=addRecurring([],{kind:"recurring",cadence:"monthly",name:"QA integridad",amount:42.01,section:"variable",category:"QA",startDate:date,accountId:1});
+ proposeDrafts(model,jan.id);
+ for(const [key,field,value] of [["recurring","amount",42.015],["recurring","amount","bad"],["recurring","startDate",date.slice(0,-2)+"32"],["recurring","cadence","invalid"],["recurring","section","invalid"],["recurringDrafts","amount",42.015],["recurringDrafts","amount","bad"],["recurringDrafts","date",date.slice(0,-2)+"32"],["recurringDrafts","status","bad"],["recurringDrafts","section","bad"]]){
+  const broken=structuredClone(model);broken[key][0][field]=value;
+  const before=structuredClone(broken);
+  assert.throws(()=>normalizeImportModel(broken),/recurrente|borrador/i,`${key} ${field} rejects raw value`);
+  assert.deepEqual(broken,before);
+  if(key==="recurring"){
+   broken.recurringDrafts=[];
+   assert.throws(()=>proposeDrafts(broken,jan.id),/recurrente/i);
+   assert.deepEqual(broken.recurringDrafts,[]);assert.deepEqual(broken.txns,[]);
+  }else{
+   assert.throws(()=>confirmDraft(broken,broken.recurringDrafts[0].id),/recurrente|borrador/i);
+   assert.deepEqual(broken,before);
+   broken.recurring=addRecurring(broken.recurring,{kind:"recurring",cadence:"monthly",name:"Otra QA",amount:20.01,section:"variable",category:"Otra QA",startDate:date,accountId:1});
+   const snapshot=structuredClone(broken);
+   assert.throws(()=>proposeDrafts(broken,jan.id),/recurrente|borrador/i);
+   assert.deepEqual(broken,snapshot,"validation precedes all proposals");
+  }
+ }
+ const valid=structuredClone(model);valid.recurring[0].amount="42.01";valid.recurringDrafts[0].amount="42.01";
+ const round=normalizeImportModel(valid);assert.equal(round.recurring[0].amount,42.01);assert.equal(round.recurringDrafts[0].amount,42.01);
+ const formatted=structuredClone(model);formatted.recurring[0].amount="1,234.50";formatted.recurringDrafts[0].amount="1,234.50";
+ const formattedResult=normalizeImportModel(formatted);assert.equal(formattedResult.recurring[0].amount,1234.5);assert.equal(formattedResult.recurringDrafts[0].amount,1234.5);
+ const store=new Map();globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ const {clientApi}=await import("../src/clientStore.js");
+ await clientApi.importModel(model,{replace:true});const persisted=clientApi.exportModel();
+ for(const [key,field,value] of [["recurring","amount",12.345],["recurring","startDate","2026-12-32"],["recurringDrafts","amount","bad"],["recurringDrafts","date","2026-12-32"],["recurringDrafts","status","bad"]]){
+  const corrupted=structuredClone(persisted);corrupted[key][0][field]=value;
+  await assert.rejects(async()=>clientApi.importModel(corrupted,{replace:true}),/recurrente|borrador/i);
+  assert.deepEqual(clientApi.exportModel(),persisted);
+ }
+ // A real txn, once confirmed, cannot be relabeled skipped by a competing device.
+ const base=structuredClone(model),skip=structuredClone(base),confirmed=structuredClone(base);
+ skipDraft(skip,skip.recurringDrafts[0].id);const txn=confirmDraft(confirmed,confirmed.recurringDrafts[0].id);
+ for(const edited of [false,true]){
+  const c=structuredClone(confirmed);if(edited){c.txns[0].amount=45.67;c.txns[0].notes="QA edición independiente";}
+  for(const [l,r] of [[skip,c],[c,skip]]){
+   const conflicts=[],merged=mergeModels(base,l,r,conflicts);
+   const draft=merged.recurringDrafts[0],actual=merged.txns[0];
+   assert.equal(merged.txns.length,1);assert.equal(actual.creationId,txn.creationId);
+   assert.equal(draft.status,"confirmed");assert.equal(draft.txnId,actual.id);
+   assert.equal(actual.amount,edited?45.67:42.01);assert.equal(actual.notes,edited?"QA edición independiente":txn.notes);
+   assert.equal(normalizeImportModel(merged).recurringDrafts[0].status,"confirmed");
+   assert.equal(compute(merged,today).accounts.rows.find(a=>a.id===1).balanceToday,edited?54.33:57.99);
+   assert.ok(!conflicts.some(c=>c.lista==="recurringDrafts"&&c.ruta?.includes("status")),"do not offer an impossible skipped status on a linked txn");
+  }
+ }
+ const badLink=structuredClone(confirmed);badLink.recurringDrafts[0].txnId=999999;
+ assert.throws(()=>normalizeImportModel(badLink),/borrador recurrente/i);
+ const skippedLink=structuredClone(confirmed);skippedLink.recurringDrafts[0].status="skipped";
+ assert.throws(()=>normalizeImportModel(skippedLink),/borrador recurrente/i);
+ console.log("PASS raw recurring import/operations and confirmed-vs-skipped merge");
+}
+
+
+// A display name is not a transaction category. Unassigned expenses stay
+// in Pendientes, both the captured original and the following occurrence.
+{
+ const {model,jan,feb}=fixture();assert.ok(feb);model.txns=[];model.recurring=[];model.recurringDrafts=[];
+ const date=`${jan.year}-${String(jan.month).padStart(2,"0")}-08`;
+ const txn={id:123,monthId:jan.id,date,amount:42.01,section:"variable",name:null,notes:"Netflix QA",accountId:null,sortOrder:1,week:2};
+ model.txns=[txn];Object.assign(model,captureRecurring([],[],"monthly",txn));
+ assert.equal(model.recurring[0].name,"Netflix QA");assert.equal(model.recurring[0].category,null);
+ assert.equal(proposeDrafts(model,feb.id),1);
+ const proposed=pendingDraftsForMonth(model,feb.id)[0];
+ assert.equal(proposed.name,null);assert.equal(proposed.displayName,"Netflix QA");
+ const actual=confirmDraft(model,proposed.id);
+ assert.equal(actual.name,null);assert.equal(actual.notes,"Netflix QA");assert.equal(actual.amount,42.01);
+ const state=compute(model,today);
+ assert.equal(pendingTxns(state).filter(t=>t.notes==="Netflix QA").length,2);
+ assert.equal(normalizeImportModel(model).txns.find(t=>t.id===actual.id).name,null);
+ console.log("PASS uncategorized recurring remains pending after later confirmation");
+}
 replaceModel(db, seed);
 const restored = compute(loadModel(db), today);
 assert.equal(restored.debts.totalPaid, 745);

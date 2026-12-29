@@ -465,8 +465,8 @@ export default function MesPlan({ state, save, route }) {
             {pendingDrafts.map((draft) => (
               <li key={draft.id} className="s-recurring-row">
                 <div>
-                  <strong>{draft.name || "Recurrente"}</strong>
-                  <span className="s-muted"> · {fechaCorta(draft.date)} · {money(draft.amount)}</span>
+                  <strong>{draft.displayName}</strong>
+                  <span className="s-muted"> · {fechaCorta(draft.date)} · {money(draft.amount)}{!draft.name && ["fijo","variable"].includes(draft.section) ? " · Sin categoría" : ""}</span>
                   {draft.possibleRecorded ? <p className="s-hint">Hay un movimiento parecido ya registrado. Revisa antes de confirmar.</p> : null}
                 </div>
                 <div className="s-recurring-actions">

@@ -392,6 +392,29 @@ try {
       assert.deepEqual(errors,[]);console.log(`ok  ${label}: dos pendientes, cancelar no escribe, confirmar solo agrega uno`);
     }finally{await context.close();}
   }
+
+  // Unclassified recurrence has a display label, not an invented category.
+  for(const [width,height,daily] of [[320,568,"actual"],[390,844,"v3"],[430,932,"actual"]]){
+    const fixture=structuredClone(model),monthId=fixture.months.find(m=>m.kind==="plan").id;
+    fixture.recurring=[{id:9901,creationId:"11111111111111111111111111111111",kind:"recurring",cadence:"monthly",name:"Netflix QA",category:null,amount:42.01,section:"variable",notes:"Netflix QA",accountId:null,startDate:today,dayOfMonth:15,active:true,sortOrder:1}];fixture.recurringDrafts=[];fixture.txns=[];
+    const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await context.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+    const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+    await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+    await page.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{key,fixture,daily});
+    try{
+      await page.goto(base+"#/plan/mes/"+monthId);
+      const panel=page.getByRole("region",{name:"Recurrentes por confirmar"});await panel.waitFor();
+      assert.match(await panel.innerText(),/Netflix QA[\s\S]*Sin categoría/);
+      await panel.getByRole("button",{name:"Confirmar",exact:true}).click();await panel.waitFor({state:"detached"});
+      const persisted=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+      assert.equal(persisted.txns.length,1);assert.equal(persisted.txns[0].name,null);assert.equal(persisted.txns[0].notes,"Netflix QA");assert.equal(persisted.txns[0].amount,42.01);
+      await page.goto(base+"#/plan/pendientes");
+      await page.locator(".s-pendientes").getByText("Netflix QA",{exact:true}).waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+      console.log("PASS uncategorized recurring visible in Pendientes",daily,width);
+    }finally{await context.close();}
+  }
   // Borrar la cuenta y la categoría elegidas con un borrador pendiente: el
   // borrador vuelve sin ellas y se puede guardar (antes: «Cuenta no válida»).
   {
