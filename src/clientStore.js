@@ -25,6 +25,7 @@ import { applyDuplicateReview, invalidateDeletedReviews, resolveExclusions } fro
 import { normalizeImportModel } from "../server/importModel.js";
 import { assertSubscriptionBookPreserved, SUBSCRIPTION_BOOK_KEY } from "../server/subscriptionBook.js";
 import { applySubscriptionAction } from "../server/subscriptionActions.js";
+import { subscriptionPlanId, previewSubscriptionPlan, applySubscriptionPlan } from "../server/subscriptionPlanBridge.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos } from "../server/retosSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../server/topesSettings.js";
@@ -1393,6 +1394,27 @@ export const clientApi = {
     undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
     saveUndo();
     return Promise.resolve(statePayload(model));
+  },
+
+  async previewSubscriptionPlan(body = {}, generation = getHouseholdGeneration()) {
+    const derived = await subscriptionPlanId(body.contractId, body.cycle);
+    if (generation !== getHouseholdGeneration()) fail("El hogar cambió. No se preparó el previsto.");
+    return previewSubscriptionPlan(loadModel(), body, isoDate(new Date()), derived);
+  },
+
+  async createSubscriptionPlan(body = {}, generation = getHouseholdGeneration()) {
+    const derived = await subscriptionPlanId(body.contractId, body.cycle);
+    if (generation !== getHouseholdGeneration()) fail("El hogar cambió. No se guardó el previsto.");
+    invalidateStaleUndo();
+    const model = loadModel();
+    const result = applySubscriptionPlan(model, body, isoDate(new Date()), derived);
+    if (!result.changed) return statePayload(model);
+    model.plans = result.plans;
+    persist(model);
+    undoHistory.noteWrite();
+    undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+    saveUndo();
+    return statePayload(model);
   },
 
   createRecurring(body = {}) {
