@@ -154,7 +154,7 @@ export default function DebtExitPlan({
       ) : null}
 
       {compact ? (
-        <p className="hint"><a href="#/plan/simulador">Ver el calendario mes a mes en el Simulador →</a></p>
+        <p className="hint"><a href="#/simulador">Ver el calendario mes a mes en el Simulador →</a></p>
       ) : (
         <>
           <h3>Mes a mes</h3>
