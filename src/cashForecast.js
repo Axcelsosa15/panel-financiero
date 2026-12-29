@@ -197,16 +197,27 @@ export function buildCashForecast(state, options = {}) {
   const cashRaw = matchPaycheck ? input.cash : (options.cash ?? (hasUnknownCash ? "" : liquidCashToday(state, { requireConfirmed: true })));
   const cashCents = parseMoney(cashRaw, { allowNegative: true, empty: null });
   const payday = validDate(input.payday) ? input.payday : nextPaydayReference(state.today);
+  // Explicit, bounded sensitivity: delay only the next deposit, never the
+  // scheduled expenses or subsequent weekly deposits. Keep Cheque's exact
+  // matching mode separate, because its original contract has no delay.
+  const delayProvided = Object.hasOwn(options, "nextPaydayDelayDays");
+  const rawDelay = delayProvided ? options.nextPaydayDelayDays : 0;
+  const invalidDelay = !Number.isInteger(rawDelay) || rawDelay < 0 || rawDelay > 6 ||
+    (rawDelay > 0 && (matchPaycheck || !(remaining > 0)));
+  const delayDays = invalidDelay ? 0 : rawDelay;
+  const modeledPayday = shiftDay(payday, delayDays);
   const includePlans = options.includePlans !== false && !matchPaycheck;
   const warnings = [];
   const schedule = paycheckCashSchedule(state,{replayIndependentIncome:!matchPaycheck});
   warnings.push(...schedule.warnings);
 
   const confidence = paycheckCashConfidence(state);
-  const invalidScenario = weeklyCents == null || floorCents == null || netValue == null || remaining == null;
+  const invalidAmounts = weeklyCents == null || floorCents == null || netValue == null || remaining == null;
+  const invalidScenario = invalidAmounts || invalidDelay;
   let provisional = !matchPaycheck && (confidence.provisional || confidence.projectionProvisional);
   if (cashCents == null) warnings.push("Saldo líquido sin confirmar; el pronóstico queda provisional.");
-  if (invalidScenario) warnings.push("Revisa los importes del escenario: deben ser números de 0 o más, con hasta dos decimales.");
+  if (invalidAmounts) warnings.push("Revisa los importes del escenario: deben ser números de 0 o más, con hasta dos decimales.");
+  if (invalidDelay) warnings.push("El retraso debe ser de 0 a 6 días y solo se aplica al próximo cobro modelado con saldo pendiente, fuera del cálculo exacto de Cheque.");
   if (provisional) warnings.push("Pronóstico provisional: "+[...confidence.reasons,...confidence.projectionReasons].join(" · "));
   if (schedule.omittedBills.length) {
     warnings.push(`Obligaciones sin calendarizar: ${[...new Set(schedule.omittedBills)].join(", ")}. No se reservan; confirma sus importes y vencimientos.`);
@@ -221,7 +232,9 @@ export function buildCashForecast(state, options = {}) {
     for (const item of items) addItem(outflows, date, { name: item.name, amount: item.amount, kind: item.ref?.tipo || "obligacion" });
   }
 
-  const paydayDates = new Set(netCents > 0 || remaining > 0 || matchPaycheck ? paydaySeries(payday, window.to) : []);
+  const scheduledPaydayDates = new Set(netCents > 0 || remaining > 0 || matchPaycheck ? paydaySeries(payday, window.to) : []);
+  const paydayDates = new Set(scheduledPaydayDates);
+  if (delayDays && paydayDates.delete(payday) && modeledPayday <= window.to) paydayDates.add(modeledPayday);
   if (!matchPaycheck) {
     const allRows=(state.ledger||[]).flatMap(month=>month.transactions||[]);
     const evidence=transferEvidenceLookups(state.accounts?.rows||[],allRows);
@@ -242,7 +255,7 @@ export function buildCashForecast(state, options = {}) {
     // A date does not identify payroll. Independent refunds or deposits can
     // coincide with payday. Preserve them and disclose possible overlap until
     // the user explicitly states the remaining next deposit.
-    if ([...inflows.keys()].some(date=>paydayDates.has(date) && (date!==payday || remainingRaw==null || String(remainingRaw).trim()===""))) {
+    if ([...inflows.keys()].some(date=>paydayDates.has(date) && (date!==modeledPayday || remainingRaw==null || String(remainingRaw).trim()===""))) {
       warnings.push("Hay ingresos previstos o registrados en días de cobro. Se conservan por separado; comprueba que no correspondan al mismo cheque.");
       provisional=true;
     }
@@ -257,7 +270,7 @@ export function buildCashForecast(state, options = {}) {
 
   const weeklyDates = new Set();
   if ((weeklyCents || 0) > 0) {
-    if (paydayDates.size) for (const date of paydayDates) weeklyDates.add(date);
+    if (scheduledPaydayDates.size) for (const date of scheduledPaydayDates) weeklyDates.add(date);
     else {
       for (let i = 7; i < simDays; i += 7) weeklyDates.add(shiftDay(state.today, i));
     }
@@ -280,7 +293,7 @@ export function buildCashForecast(state, options = {}) {
     const outgoing = dayOut.reduce((sum, item) => sum + item.amount, 0);
     const incomingPlans = dayIn.reduce((sum, item) => sum + item.amount, 0);
     const paydayNow = paydayDates.has(date);
-    const deposit = paydayNow ? (date === payday ? (remaining ?? 0) + overtime : netCents) : 0;
+    const deposit = paydayNow ? (date === modeledPayday ? (remaining ?? 0) + overtime : netCents) : 0;
     const weekly = weeklyDates.has(date) ? (weeklyCents || 0) : 0;
     const opening = balance;
     let low = balance;
@@ -311,7 +324,7 @@ export function buildCashForecast(state, options = {}) {
         ...(weekly ? [{ name: "Gasto semanal", amount: dollars(weekly), kind: "weekly", flow: "out" }] : []),
       ],
     });
-    if (date === payday && balance != null) {
+    if (date === modeledPayday && balance != null) {
       untilPayday = { date, low: dollars(lowest), close: dollars(balance) };
     }
   }
@@ -331,7 +344,8 @@ export function buildCashForecast(state, options = {}) {
     floor: dollars(floorCents),
     weekly: dollars(weeklyCents || 0),
     net: dollars(netCents),
-    payday,
+    payday: modeledPayday,
+    ...(delayProvided ? { timingScenario: { scheduledNextPayday: payday, modeledNextPayday: invalidDelay ? null : modeledPayday, delayDays: invalidDelay ? null : delayDays, conditional: true } } : {}),
     minimum: selected.low,
     minimumDate: selected.lowDate,
     closing: selected.closing,
