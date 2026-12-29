@@ -335,6 +335,42 @@ check("300 hogares al azar: cuadra, y la semana es justo el máximo que no abre 
   assert.ok(conCifra > 60 && conReserva > 60, `muestra útil: ${conCifra} con cifra, ${conReserva} con reserva`);
 });
 
+check("previsto en tarjeta: compra no es una salida de caja ni duplica el pago reservado", () => {
+  const accounts=[{id:1,kind:"banco",openingBalance:100,name:"Banco",sortOrder:1},{id:5,kind:"tarjeta",openingBalance:20,name:"Tarjeta",sortOrder:2}];
+  const scenario={net:"0",essentials:"0",weekly:"0",floor:"0"};
+  const card=previsto(1,"2026-12-03",29.99,{accountId:5});
+  const bank=previsto(2,"2026-12-03",30.01,{accountId:1});
+  const fixed=previsto(3,"2026-12-04",.01,{accountId:5,section:"fijo"});
+  const base=leer(hogar({accounts}),scenario).d;
+  const cardOnly=leer(hogar({accounts,plans:[card]}),scenario).d;
+  assert.equal(cardOnly.semana.monto,100);
+  assert.equal(cardOnly.previstos.si,null,"la compra en tarjeta no reduce el efectivo disponible condicional");
+  assert.deepEqual(cardOnly.previstos.tarjeta,{count:1,monto:29.99,sinMonto:0});
+  const both=leer(hogar({accounts,plans:[card,bank,fixed]}),scenario).d;
+  assert.equal(both.semana.monto,base.semana.monto);
+  assert.deepEqual(both.previstos.si,{semana:69.99,mes:69.99});
+  assert.deepEqual(both.previstos.tarjeta,{count:2,monto:30,sinMonto:0});
+  assert.deepEqual(both.previstos.cobro,{count:1,monto:30.01,sinMonto:0});
+  // If a card payment is reserved, it is an actual cash obligation; not the purchase itself.
+  const debt={id:6,name:"Tarjeta",currentBalance:20,minPayment:10,dueDay:4,apr:0,sortOrder:1};
+  const owed=leer(hogar({accounts,debts:[debt],plans:[card]}),scenario).d;
+  const owedBase=leer(hogar({accounts,debts:[debt]}),scenario).d;
+  assert.equal(owed.semana.monto,owedBase.semana.monto);
+  assert.equal(owed.previstos.si,null);
+  // A missing or ambiguous account cannot establish the purchase as card-funded.
+  const unknown=leer(hogar({accounts,plans:[{...card,accountId:null}]}),scenario).d;
+  assert.equal(unknown.previstos.si.semana,70.01);
+  assert.equal(unknown.previstos.tarjeta,undefined);
+  const aliased=leer(hogar({accounts:[...accounts,{...accounts[1],id:5,name:"Otra tarjeta"}],plans:[card]}),scenario).d;
+  assert.equal(aliased.previstos.si.semana,70.01);
+  assert.equal(aliased.previstos.tarjeta,undefined);
+  const payment=leer(hogar({accounts,plans:[{...card,section:"deuda"}]}),scenario).d;
+  assert.equal(payment.previstos.si.semana,70.01,"un pago de deuda puede necesitar efectivo; no se libera por la cuenta tarjeta");
+  const unknownAmount=leer(hogar({accounts,plans:[{...card,amount:null}]}),scenario).d;
+  assert.deepEqual(unknownAmount.previstos.tarjeta,{count:1,monto:0,sinMonto:1});
+  assert.equal(unknownAmount.previstos.si,null);
+});
+
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("verify-disponibilidad: FALLÓ");
 else console.log("PASS disponible hoy, hasta el cobro y en el mes");

@@ -89,7 +89,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
           </svg>
         </button>
       )}
-      <p className="disp-nota">Dinero en banco y efectivo que no está reservado. No es tu presupuesto.</p>
+      <p className="disp-nota">Estimación de banco y efectivo según tus registros y reservas anotadas. No es tu presupuesto ni confirma el saldo disponible del banco.</p>
     </header>
   );
   const props = { className: `disp ${diario ? "s-card" : "pay-box"}`, "aria-labelledby": "disp-title" };
@@ -138,6 +138,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
           sinDato={`Falta ${lista(faltan.map((row) => row.label))}`}
           nota={mes.porCobrar > 0 ? `Con ${val(mes.porCobrar)} por cobrar` : null} />
       </div>
+      {previstos?.tarjeta ? <p className="disp-nota" data-disp-card-plans>{previstos.tarjeta.count} {previstos.tarjeta.count === 1 ? "compra prevista" : "compras previstas"} en tarjeta. No saldrán de banco o efectivo al registrarlas; revisa el pago de la tarjeta.</p> : null}
       <details className="disp-detalle">
         <summary>Cómo sale</summary>
         <div className="disp-desgloses">
@@ -219,12 +220,15 @@ function Previstos({ datos, finMes, val, conSigno }) {
   return (
     <div className="disp-previstos">
       <h3>Previstos sin pagar</h3>
-      <dl>{rows.map(([name, grupo]) => <div key={name}><dt>{name} ({grupo.count})</dt><dd>{importe(grupo)}</dd></div>)}</dl>
-      <p className="disp-nota">
+      <dl>{rows.map(([name, grupo]) => <div key={name}><dt>{name} ({grupo.count})</dt><dd>{importe(grupo)}</dd></div>)}
+        {datos.tarjeta ? <div><dt>Compras en tarjeta ({datos.tarjeta.count})</dt><dd>{importe(datos.tarjeta)}</dd></div> : null}
+      </dl>
+      {rows.length ? <p className="disp-nota">
         No están restados, porque pueden ser parte de tus gastos reservados.
         {datos.si ? ` Si van aparte, la semana quedaría en ${conSigno(datos.si.semana)}${datos.si.mes == null ? "" : ` y el mes en ${conSigno(datos.si.mes)}`}.` : ""}
         {fuera.length ? ` ${datos.si ? "Esa cuenta no incluye" : "No se puede calcular cuánto quedaría con"} ${fuera.join(" ni ")}.` : ""}
-      </p>
+      </p> : null}
+      {datos.tarjeta ? <p className="disp-nota">Aumentan la deuda de la tarjeta, no reducen el efectivo al registrarse. Su pago debe quedar reservado por separado.</p> : null}
     </div>
   );
 }
