@@ -25,7 +25,7 @@ fixture.plans=[
  {id:902,name:"Vinculado día 30 QA",amount:12.34,dueDate:"2027-01-28",saved:0,section:"variable",investmentGoalId:1,sortOrder:2},
  {id:903,name:"Vinculado día 31 QA",amount:20,dueDate:"2027-01-29",saved:0,section:"variable",investmentGoalId:1,sortOrder:3},
  {id:904,name:"Meta aporte QA",amount:15,dueDate:"2027-01-06",saved:0,section:"variable",sortOrder:4}
-];
+].map(row=>({accountId:null,category:null,dueTime:null,notes:null,...row}));
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 await mkdir("qa-screenshots",{recursive:true});
 try{
