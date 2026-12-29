@@ -162,7 +162,7 @@
 .simple.s-v3-layout .s-v3-cycle-list li > div { display:grid; gap:2px; }
 .simple.s-v3-layout .s-v3-cycle-list li > div:last-child { text-align:right; }
 .simple.s-v3-layout .s-v3-move-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:0; }
-.simple.s-v3-layout .s-v3-move-kpis div { border:1px solid var(--s-line); background:#fbfcf8; border-radius:12px; padding:8px; min-width:0; }
+.simple.s-v3-layout .s-v3-move-kpis > div { border:1px solid var(--s-line); background:#fbfcf8; border-radius:12px; padding:8px; min-width:0; }
 .simple.s-v3-layout .s-v3-move-kpis dt { font-size:.8rem; color:var(--s-muted); font-weight:600; }
 .simple.s-v3-layout .s-v3-move-kpis dd { font-size:1rem; font-weight:750; margin:3px 0 0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .simple.s-v3-layout .s-v3-quick-actions button {
@@ -214,7 +214,7 @@
 .simple.s-v3-layout.s-v3-compact .s-hoy-moves-total { font-size:.85rem; margin-top:0; }
 .simple.s-v3-layout.s-v3-compact .s-legacy { --radius:16px; --ds-radius-card:16px; }
 .simple.s-v3-layout.s-v3-compact .s-conexiones { margin-top:18px; padding-top:10px; }
-.simple.s-v3-layout.s-v3-compact .s-v3-move-kpis div { padding:7px; }
+.simple.s-v3-layout.s-v3-compact .s-v3-move-kpis > div { padding:7px; }
 @media (min-width:1200px) {
   .simple.s-v3-layout.s-v3-compact .s-flows-top { padding:16px 12px; gap:3px; }
   .simple.s-v3-layout.s-v3-compact .s-v3-rail-brand { margin-bottom:18px; }
@@ -282,3 +282,7 @@
 }
 
 .simple .s-layout-picker { margin-bottom: 16px; }
+
+.simple.s-v3-layout .s-v3-move-kpis > .pf-pressable-card > dl { margin:0; }
+.simple.s-v3-layout .s-v3-move-kpis { align-items:start; }
+.simple.s-v3-layout .s-v3-move-kpis > .pf-pressable-card > .pf-card-detail-toggle { padding-inline:5px; }

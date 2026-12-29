@@ -35,7 +35,7 @@ try {
     await page.goto(base + "#/mapa-financiero");
     const panel = page.getByRole("region", { name: "Pronóstico de flujo de caja" });
     await panel.waitFor();
-    await panel.getByText("Punto más bajo").waitFor();
+    await panel.getByText("Punto más bajo",{exact:true}).waitFor();
     assert.match(await panel.locator("[data-forecast-low]").innerText(), /\$550/);
     assert.match(await panel.locator("[data-forecast-floor-date]").innerText(), /20/);
     const storedBefore = await page.evaluate((storageKey) => localStorage.getItem(storageKey), key);

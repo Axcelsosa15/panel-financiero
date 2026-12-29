@@ -1,3 +1,4 @@
+import { PressableSurface } from "./PressableCard.jsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { isClientStore } from "../api.js";
@@ -71,7 +72,7 @@ function usePorDentroCtx(state) {
 function Fila({ herramienta, fijada, lleno, onFijar }) {
   const bloqueada = !fijada && lleno;
   return (
-    <li className="s-herr-fila">
+    <PressableSurface as="li" className="s-herr-fila" action={()=>{window.location.hash=hrefOf(herramienta.path)}}>
       <a className="s-mas-item s-herr-link" href={hrefOf(herramienta.path)}>
         <span>
           <strong>{herramienta.label}</strong>
@@ -93,7 +94,7 @@ function Fila({ herramienta, fijada, lleno, onFijar }) {
           <path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill={fijada ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
         </svg>
       </button>
-    </li>
+    </PressableSurface>
   );
 }
 

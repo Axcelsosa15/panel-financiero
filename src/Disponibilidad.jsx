@@ -1,3 +1,4 @@
+import { PressableSurface } from "./simple/PressableCard.jsx";
 /**
  * «Para gastar»: hoy, esta semana (hasta el cobro) y este mes, en una tarjeta.
  *
@@ -58,6 +59,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
   // La cifra que se está explicando: "hoy", "semana" o "mes".
   const [abierta, setAbierta] = useState(null);
   const origenTraza=useRef(null);
+  const desgloseRef=useRef(null);
   // Una sola vez por cálculo: la misma traza decide si la cifra se puede tocar y qué enseña la hoja.
   const trazas = useMemo(() => ({ hoy: trazarCifra(data, "hoy"), semana: trazarCifra(data, "semana"), mes: trazarCifra(data, "mes") }), [data]);
   // Si los datos cambian con la hoja abierta (sincronización, otro aparato) y
@@ -98,13 +100,13 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
     // Con el dato que falta en otra pantalla, el enlace va a esa pantalla.
     const enCuentas = faltan.some((row) => row.donde === "cuentas");
     return (
-      <section {...props}>
+      <PressableSurface {...props} action={()=>{const href=enCuentas?cuentasHref:chequeHref;if(href)window.location.hash=href;}}>
         {titulo}
         <p className="disp-nota">
           {data.error || `Para saber cuánto puedes gastar hoy, esta semana y este mes falta ${lista(faltan.map((row) => row.label))}.`}
         </p>
         <a className={link} href={enCuentas ? cuentasHref : chequeHref}>{enCuentas ? "Poner el saldo en Cuentas →" : "Completar en Cheque →"}</a>
-      </section>
+      </PressableSurface>
     );
   }
 
@@ -120,7 +122,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
     return sinContar ? `Con previstos conocidos: ${conSigno(value)}. Falta contar ${sinContar}.` : `Con previstos: ${conSigno(value)}`;
   };
   return (
-    <section {...props}>
+    <PressableSurface {...props} action={()=>{const d=desgloseRef.current;if(d)d.open=!d.open;}}>
       {titulo}
       <div className="disp-hoy">
         <span className="disp-label">Hoy</span>
@@ -139,7 +141,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
           nota={mes.porCobrar > 0 ? `Con ${val(mes.porCobrar)} por cobrar` : null} />
       </div>
       {previstos?.tarjeta ? <p className="disp-nota" data-disp-card-plans>{previstos.tarjeta.count} {previstos.tarjeta.count === 1 ? "compra prevista" : "compras previstas"} en tarjeta. No saldrán de banco o efectivo al registrarlas; revisa el pago de la tarjeta.</p> : null}
-      <details className="disp-detalle">
+      <details className="disp-detalle" ref={desgloseRef} data-no-card-action="">
         <summary>Cómo sale</summary>
         <div className="disp-desgloses">
           <Desglose titulo="Esta semana" gastos="Reservado: gastos hasta cobrar" margen="Margen hasta el cobro" datos={semana.desglose} val={val} conSigno={conSigno} oculto={oculto} />
@@ -155,7 +157,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
       </details>
       <a className={link} href={chequeHref}>{mes.monto == null ? "Completar en Cheque →" : "Ajustar en Cheque →"}</a>
       {traza ? <TrazaHoja traza={traza} val={val} conSigno={conSigno} oculto={oculto} origenRef={origenTraza} onClose={() => setAbierta(null)} /> : null}
-    </section>
+    </PressableSurface>
   );
 }
 

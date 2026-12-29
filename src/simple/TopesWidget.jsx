@@ -1,3 +1,5 @@
+import { ExpandableCard } from "./PressableCard.jsx";
+import { CardDetailRows,moneyRecorded } from "./CardDetails.jsx";
 import { hrefOf } from "./routes.js";
 import { money, monthName } from "./simpleModel.js";
 import { nivelBarra, semanaDe, topesDe, totalDe } from "./topes.js";
@@ -46,7 +48,7 @@ export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) 
   const editar = <a className="s-link" href={hrefOf("/plan/presupuesto")}>{list.length ? "Cambiar topes →" : "Poner topes →"}</a>;
 
   return (
-    <section className={`s-card s-topes s-widget s-widget-topes${total.over ? " is-over" : ""}`} aria-labelledby={id}>
+    <ExpandableCard className={`s-card s-topes s-widget s-widget-topes${total.over ? " is-over" : ""}`} aria-labelledby={id} label={TITULO[periodo]} summary={<>
       <header className="s-card-head">
         <h2 id={id}>{TITULO[periodo]}</h2>
         {list.length ? (
@@ -91,6 +93,6 @@ export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) 
       )}
       <SinCategoria monto={sinCategoria} />
       {list.length ? <p className="s-hero-foot s-topes-foot">{editar}</p> : null}
-    </section>
+    </>} details={<CardDetailRows rows={list.map(row=>{const m=row[periodo];return [row.categoria,`Gastado: ${moneyRecorded(m.gastado)} · Límite: ${m.limitProvisional?"Por confirmar":moneyRecorded(m.tope)} · Margen: ${m.spendProvisional||m.limitProvisional?"Por confirmar":moneyRecorded(m.queda)}`];})} empty={VACIO[periodo]} note={provisional?"Límites o movimientos por confirmar.":"Misma selección de categoría y período."} href={hrefOf("/plan/presupuesto")} link="Cambiar topes →"/>}/>
   );
 }

@@ -1,4 +1,4 @@
-import { CanonicalCardDetail } from "./CardDetails.jsx";
+import { CanonicalCardDetail,LedgerCardDetail } from "./CardDetails.jsx";
 import { Fragment, useEffect, useRef, useState } from "react";
 import PaycheckPeek, { PaycheckDetails, usePaycheckPeek } from "./PaycheckPeek.jsx";
 import NavIcon from "../NavIcon";
@@ -373,11 +373,11 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         </header>
         {layoutV3 ? <>
 <div className="s-seg s-v3-periods" role="group" aria-label="Período de movimientos">{[["hoy","Hoy"],["semana","Semana"],["mes","Mes"]].map(([id,label])=><button type="button" key={id} aria-pressed={periodoMov===id} className={periodoMov===id?"is-on":""} onClick={()=>{if(periodoMov!==id && prepareMovesScope()){setPeriodoMov(id);setMovimientosAbiertos(false);}}}>{label}</button>)}</div>
-        <dl className="s-v3-move-kpis" aria-label={`Totales: ${movesLabel}`}>
-          <div><dt>Entradas</dt><dd className="s-amount-in">{money(displayedTotal.entro)}</dd></div>
-          <div><dt>Salidas</dt><dd>{money(displayedTotal.salio)}</dd></div>
-          <div><dt>Neto</dt><dd>{money(displayedTotal.entro - displayedTotal.salio)}</dd></div>
-        </dl>
+        <div role="group" className="s-v3-move-kpis" aria-label={`Totales: ${movesLabel}`}>
+          <ExpandableCard as="div" label="entradas" summary={<dl><dt>Entradas</dt><dd className="s-amount-in">{money(displayedTotal.entro)}</dd></dl>} details={<LedgerCardDetail rows={displayedMoves} groups={["ingreso"]}/>}/>
+          <ExpandableCard as="div" label="salidas" summary={<dl><dt>Salidas</dt><dd>{money(displayedTotal.salio)}</dd></dl>} details={<LedgerCardDetail rows={displayedMoves} groups={["fijo","variable","ahorro","deuda"]}/>}/>
+          <ExpandableCard as="div" label="neto" summary={<dl><dt>Neto</dt><dd>{money(displayedTotal.entro - displayedTotal.salio)}</dd></dl>} details={<LedgerCardDetail rows={displayedMoves} groups={["ingreso","fijo","variable","ahorro","deuda"]}/>}/>
+        </div>
         </> : null}
         {displayedMoves.length ? (
           <p className="s-muted s-hoy-moves-total">
@@ -445,7 +445,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         </PressableSurface>
   );
   const cierreCard = (
-        <section className="s-card s-soft s-widget s-widget-cierre" aria-labelledby="s-close-title">
+        <PressableSurface className="s-card s-soft s-widget s-widget-cierre" aria-labelledby="s-close-title" action={()=>{window.location.hash=hrefOf("/hoy/cierre")}}>
           <p className="s-eyebrow" id="s-close-title">Cierre del día</p>
           <WeekStrip week={state.journal?.week || []} />
           <p className="s-muted">
@@ -454,7 +454,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           </p>
           <a className="s-link" href={hrefOf("/hoy/cierre")}>{closed ? "Ver cierre →" : cierre.noche ? "Cerrar ayer →" : "Hacer el cierre →"}</a>
           {ayerPendiente ? <div className="s-stack-sm"><p className="s-muted">Ayer quedó sin cerrar</p><a className="s-link" href={hrefOf(`/hoy/cierre#cierre-${ayerPendiente}`)}>Cerrar ayer →</a></div> : null}
-        </section>
+        </PressableSurface>
   );
   // Lo próximo y Cierre del día van lado a lado cuando los pones seguidos.
   const duoCards = (ids) => (

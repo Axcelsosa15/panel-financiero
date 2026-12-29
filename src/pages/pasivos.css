@@ -24,8 +24,8 @@
   margin: 0;
   text-align: left;
 }
-.liability-stats div { padding: 14px 16px; }
-.liability-stats div + div { border-left: 1px solid var(--border); }
+.liability-stats > div { padding: 14px 16px; }
+.liability-stats > div + div { border-left: 1px solid var(--border); }
 .liability-stats dt, .credit-facts dt, .credit-fields label {
   color: var(--text-secondary);
   font-size: .86rem;
@@ -38,7 +38,7 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.liability-stats div:first-child dd { color: var(--primary); }
+.liability-stats > div:first-child dd { color: var(--primary); }
 .credit-title h2 span { color: var(--text-secondary); font-size: .9rem; padding-left: 4px; }
 .credit-create { padding: 12px 0; }
 .credit-create .edit { flex: 1 1 170px; min-width: 0; }
@@ -112,9 +112,9 @@
 .deudas-tower [data-panel="payments"] .hint, .deudas-tower [data-panel="strategy"] .hint { margin: 8px 0 12px; }
 @container pw-panel (max-width: 660px) {
   .deudas-tower .liability-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .liability-stats div { padding: 10px; }
-  .liability-stats div:nth-child(3) { border-left: 0; }
-  .liability-stats div:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .liability-stats > div { padding: 10px; }
+  .liability-stats > div:nth-child(3) { border-left: 0; }
+  .liability-stats > div:nth-child(n+3) { border-top: 1px solid var(--border); }
   .credit-title button, .credit-create :is(button,input) { min-height: 44px; }
 }
 @container (max-width: 680px) {
@@ -275,3 +275,6 @@
     overflow-wrap: anywhere;
   }
 }
+
+.liability-stats > .pf-pressable-card > dl { margin:0; }
+.liability-stats { align-items:start; }

@@ -1,3 +1,4 @@
+import { PressableSurface } from "./PressableCard.jsx";
 import { useRef } from "react";
 import useSyncStatus, { syncLabel, syncLastConfirmed, syncPendingText } from "../sync/useSyncStatus.js";
 import { FLOWS, IN_MAS, TOOL_HINTS, hrefOf } from "./routes.js";
@@ -43,13 +44,13 @@ export default function Mas() {
         <ul className="s-mas-list">
           {ATAJOS.filter((atajo) => atajo.path).map((atajo) => (
             <li key={atajo.id}>
-              <a className="s-mas-item" href={hrefOf(atajo.path)}>
+              <PressableSurface as="a" className="s-mas-item" href={hrefOf(atajo.path)}>
                 <span>
                   <strong>{atajo.label}</strong>
                   <span className="s-muted s-mas-hint">{atajo.hint}</span>
                 </span>
                 <span aria-hidden="true">→</span>
-              </a>
+              </PressableSurface>
             </li>
           ))}
         </ul>
@@ -74,13 +75,13 @@ export default function Mas() {
                 const hint = flow.id === "herramientas" ? TOOL_HINTS[tab.id] : null;
                 return (
                   <li key={tab.id}>
-                    <a className="s-mas-item" href={hrefOf(tab.path)}>
+                    <PressableSurface as="a" className="s-mas-item" href={hrefOf(tab.path)}>
                       <span>
                         <strong>{tab.label}</strong>
                         {hint ? <span className="s-muted s-mas-hint">{hint}</span> : null}
                       </span>
                       <span aria-hidden="true">→</span>
-                    </a>
+                    </PressableSurface>
                   </li>
                 );
               })}

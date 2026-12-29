@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import "./pressable-card.css";
 
-const INTERACTIVE = "a[href],button,input,select,textarea,label,summary,[contenteditable=true],[role=button],[role=link],[role=slider],[role=checkbox],[role=switch],[data-no-card-action]";
+const INTERACTIVE = "a[href],button,input,select,textarea,label,summary,dialog,[role=dialog],[contenteditable=true],[role=button],[role=link],[role=slider],[role=checkbox],[role=switch],[data-no-card-action]";
 
 /** Explicit opt-in only: the card's secondary action is always also exposed by
  * a native link/button. Never treat the section as a button with nested controls.
@@ -10,7 +10,7 @@ export function PressableSurface({ as: Tag = "section", action, className = "", 
   const gesture = useRef(null);
   function isBackground(event) {
     const root = event.currentTarget;
-    return !root.closest("[data-layout-editing=true]") && root.contains(event.target) && event.target.closest?.(".pf-pressable-card") === root && !event.target.closest?.(INTERACTIVE);
+    return !root.closest("[data-layout-editing=true]") && root.contains(event.target) && event.target.closest?.(".pf-pressable-card") === root && (!event.target.closest?.(INTERACTIVE) || (!action && event.target.closest?.(INTERACTIVE)===root && root.matches("a[href],button")));
   }
   function clear(event) {
     delete event.currentTarget.dataset.cardPressed;

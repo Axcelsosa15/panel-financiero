@@ -82,10 +82,10 @@
 }
 /* Deudas: una lectura por indicador; el primer dato conserva su significado. */
 .wrap.powerhouse-preview .deudas-tower .liability-stats {background:transparent;border:0;gap:8px;}
-.wrap.powerhouse-preview .deudas-tower .liability-stats div {background:var(--pat-theme-surface,#fff);border:1px solid var(--pat-theme-border,#dce5d7);padding:10px 12px;border-radius:13px;}
-.wrap.powerhouse-preview .deudas-tower .liability-stats div:first-child {background:var(--pat-theme-primary,#173f33);border-color:var(--pat-theme-primary,#173f33);}
-.wrap.powerhouse-preview .deudas-tower .liability-stats div:first-child dt {color:var(--pat-theme-border,#c4d7c9);}
-.wrap.powerhouse-preview .deudas-tower .liability-stats div:first-child dd {color:var(--pat-theme-primarySubtle,#d9ef83);}
+.wrap.powerhouse-preview .deudas-tower .liability-stats > div {background:var(--pat-theme-surface,#fff);border:1px solid var(--pat-theme-border,#dce5d7);padding:10px 12px;border-radius:13px;}
+.wrap.powerhouse-preview .deudas-tower .liability-stats > div:first-child {background:var(--pat-theme-primary,#173f33);border-color:var(--pat-theme-primary,#173f33);}
+.wrap.powerhouse-preview .deudas-tower .liability-stats > div:first-child dt {color:var(--pat-theme-border,#c4d7c9);}
+.wrap.powerhouse-preview .deudas-tower .liability-stats > div:first-child dd {color:var(--pat-theme-primarySubtle,#d9ef83);}
 .wrap.powerhouse-preview .liability-stats dd {font-size:clamp(1.02rem,1.65cqi,1.35rem);line-height:1.25;}
 .wrap.powerhouse-preview .deudas-tower .tw-workspace {margin-top:10px;}
 .wrap.powerhouse-preview .deudas-tower .tw-toolbar {margin-bottom:8px;}
@@ -96,12 +96,12 @@
 .wrap.powerhouse-preview .deudas-tower .tw-table thead th {padding-block:8px;}
 }
 @media(max-width:700px){
-.wrap.powerhouse-preview .deudas-tower .liability-stats div {padding:9px 10px;}
+.wrap.powerhouse-preview .deudas-tower .liability-stats > div {padding:9px 10px;}
 }
 @container pw-panel (min-width: 900px) {
   .wrap.powerhouse-preview .deudas-tower .liability-stats {grid-template-columns:repeat(12,minmax(0,1fr));}
-  .wrap.powerhouse-preview .deudas-tower .liability-stats div {grid-column:span 3;}
-  .wrap.powerhouse-preview .deudas-tower .liability-stats div:nth-child(n+5) {grid-column:span 4;}
+  .wrap.powerhouse-preview .deudas-tower .liability-stats > div {grid-column:span 3;}
+  .wrap.powerhouse-preview .deudas-tower .liability-stats > div:nth-child(n+5) {grid-column:span 4;}
   /* Keep an action visible while scanning columns; other columns still scroll. */
   .wrap.powerhouse-preview [data-table-id="creditors"] .tw-table:is(th,td)[data-col="actions"] {position:sticky;right:0;box-shadow:-1px 0 var(--pat-theme-border,#dce5d7);z-index:2;background:var(--pat-theme-surface,#fff);}
   .wrap.powerhouse-preview [data-table-id="creditors"] .tw-table th[data-col="actions"] {z-index:4;background:var(--pat-theme-surfaceSecondary,#edf2e9);}
@@ -167,7 +167,7 @@
 .wrap.powerhouse-preview.powerhouse-pro .pay-box.pay-box.is-holgado .pay-alert {color:var(--pat-theme-warning,#92550d);}
 .wrap.powerhouse-preview.powerhouse-pro .pay-box.pay-box.is-holgado .pay-alert p {color:var(--pat-theme-warning,#92550d);}
 .wrap.powerhouse-preview.powerhouse-pro .deudas-tower .liability-stats {gap:8px;}
-.wrap.powerhouse-preview.powerhouse-pro .deudas-tower .liability-stats div {border-radius:12px;}
+.wrap.powerhouse-preview.powerhouse-pro .deudas-tower .liability-stats > div {border-radius:12px;}
 @media(min-width:1000px){
   .wrap.powerhouse-preview.powerhouse-pro {--ph-nav-width:clamp(206px,var(--workspace-nav-width),25vw);max-width:none;padding-left:calc(var(--ph-nav-width) + var(--workspace-padding));padding-right:var(--workspace-padding);padding-top:0;}
   .wrap.powerhouse-preview.powerhouse-pro.side-collapsed {--ph-nav-width:68px;}

@@ -234,3 +234,6 @@
 }
 .simulador-tower .traffic-board :is(.traffic-warning,.traffic-warn)::before { content:"!"; font-weight:800; border:1px solid currentColor; border-radius:50%; width:1em; height:1em; display:inline-flex; align-items:center; justify-content:center; flex:none; font-size:.85em; }
 .simulador-tower .ops-strip .ops-cell .ops-meta { white-space:normal; overflow-wrap:anywhere; }
+
+.simulador-tower .sim-vol-metrics > .pf-pressable-card > dl {margin:0;}
+.simulador-tower .sim-vol-metrics {align-items:start;}
