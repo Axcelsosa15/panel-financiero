@@ -164,4 +164,41 @@ for(const [width,kind] of [[320,"date"],[390,"account"],[430,"direction"],[430,"
   const saved=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(saved.txns.length,fromWait.txns.length+1);const txn=saved.txns.at(-1);assert.equal(txn.amount,7.25);assert.equal(txn.notes,"Audífonos QA");assert.equal(txn.accountId,800);
   assert.deepEqual(saved.settings.retos,JSON.parse(before).settings.retos,"anotar no altera decisiones");assert.equal(await p.evaluate(()=>location.hash),"#/hoy/retos");assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));console.log("PASS Retos captura real opcional, sin duplicar",width);await cx.close();
  }
+
+ // Budget challenges and the waiting-list estimate must never turn an
+ // invalid literal into a positive amount. They store settings, not expenses.
+ const retosFixture=structuredClone(model);
+ retosFixture.categories=[{id:9701,name:"Comida QA",group:"variable",sortOrder:1}];retosFixture.settings.retos={retos:[],espera:[]};
+ for(const width of [320,390,430]){
+  const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);p.setDefaultTimeout(8000);
+  await p.addInitScript(({retosFixture,key,width})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(retosFixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"v3":"actual",full:"patrimonial"}));},{retosFixture,key,width});
+  const stored=()=>p.evaluate(k=>localStorage.getItem(k),key);
+  try{
+   await p.goto(root+"#/hoy/retos");const reto=p.locator("form.s-reto-form");await reto.waitFor();
+   await reto.getByRole("button",{name:"Tope en una categoría"}).click();await reto.getByLabel("Categoría").selectOption("variable:Comida QA");
+   const cap=reto.getByLabel("Tope para todo el reto"),start=reto.getByRole("button",{name:"Empezar reto"});
+   const before=await stored();
+   for(const raw of ["-15.01","1e3","abc18","1.234"]){
+    await cap.fill(raw);assert.equal(await cap.inputValue(),raw,"preserve challenge amount");
+    await start.click();await reto.getByRole("alert").waitFor();assert.equal(await cap.getAttribute("aria-invalid"),"true");assert.equal(await cap.evaluate(n=>document.activeElement===n),true);
+    assert.equal(await cap.inputValue(),raw);assert.equal(await stored(),before,"invalid challenge must not write");
+   }
+   await cap.fill("12,34");await start.click();await p.getByText(/Tope de \$12.34 en Comida QA/).waitFor();
+   const after=JSON.parse(await stored());assert.equal(after.settings.retos.retos[0].limite,12.34);assert.deepEqual(after.txns,retosFixture.txns);
+   const wait=p.locator("form.s-add-line").filter({has:p.getByLabel("Qué quieres comprar")});
+   const name=wait.getByLabel("Qué quieres comprar"),cost=wait.getByLabel("Cuánto cuesta"),send=wait.getByRole("button",{name:"Esperar 48 h"});
+   await name.fill("QA compra");
+   const beforeWait=await stored();
+   for(const raw of ["-15.01","1e3","abc18","1.234"]){
+    await cost.fill(raw);assert.equal(await cost.inputValue(),raw,"preserve waiting estimate");
+    await send.click();await wait.getByRole("alert").waitFor();assert.equal(await cost.getAttribute("aria-invalid"),"true");assert.equal(await cost.evaluate(n=>document.activeElement===n),true);assert.equal(await name.inputValue(),"QA compra");assert.equal(await stored(),beforeWait);
+   }
+   await cost.fill("29,99");await send.click();await p.getByText("QA compra",{exact:true}).waitFor();
+   await name.fill("QA desconocido");await cost.fill("");await send.click();await p.getByText("QA desconocido",{exact:true}).waitFor();
+   const saved=JSON.parse(await stored());assert.equal(saved.settings.retos.espera[0].monto,29.99);assert.equal(saved.settings.retos.espera[1].monto,null);assert.deepEqual(saved.txns,retosFixture.txns);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+   console.log("PASS challenge/waiting amounts preserve literal, no invalid writes, known/unknown and no real expense",width);
+  }finally{await cx.close();}
+ }
 }finally{await b.close();}
