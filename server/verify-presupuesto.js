@@ -107,8 +107,10 @@ const evidence={activeMonth:{id:2},ledger:[
 assert.deepEqual(movimientosPorConfirmar(evidence).map(t=>t.id),[10,11]);
 assert.deepEqual(movimientosPorConfirmar(evidence,2),[]);
 
-const linesAmbiguous={budget:{fijo:{lines:[{id:1,monthlyAmount:100.01,week:1}]},variable:{lines:[{id:"01",monthlyAmount:20.02,week:2},{id:2,monthlyAmount:30.03,week:3}]}}};
+const linesAmbiguous={budget:{fijo:{lines:[{id:1,name:"Renta",monthlyAmount:100.01,week:1}]},variable:{lines:[{id:"01",name:"Comida",monthlyAmount:20.02,week:2},{id:2,name:"Gas",monthlyAmount:30.03,week:3}]}}};
 assert.equal(planesPorConfirmar(linesAmbiguous),2,"both alias identities must be provisional");
 assert.equal(planesPorConfirmar(linesAmbiguous,1),1);
 assert.equal(planesPorConfirmar(linesAmbiguous,2),1);
 assert.equal(planesPorConfirmar(linesAmbiguous,3),0);
+
+assert.equal(planesPorConfirmar({budget:{variable:{lines:[{id:4,name:null,monthlyAmount:20.02,week:3}]}}},3),1,"a nameless line is provisional independently of identity");

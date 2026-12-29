@@ -628,3 +628,22 @@ console.log(checks.join("\n"));
  const jan=topesHoy(janOnly).find(r=>r.categoria==="Comida");
  assert.equal(jan.dia.spendProvisional,undefined);assert.equal(jan.semana.spendProvisional,true);
 }
+
+// A nameless/invalid legacy line is still part of the registered plan, but
+// it is not a category and must not borrow another category's linked account.
+{
+ const st={...conCuentas,budget:{variable:{lines:[
+   {id:91,name:null,monthlyAmount:10.01,spent:0,group:"variable"},
+   {id:92,name:{text:"Ropa"},monthlyAmount:20.02,spent:0,group:"variable"},
+   {id:93,name:"Categoría por identificar",monthlyAmount:30.03,spent:1.01,group:"variable"}
+ ]},fijo:{lines:[]}},
+ settings:{topes:[{categoria:"Categoría por identificar",seccion:"variable",cuentaId:1,dia:10,semana:20}]}};
+ const snapshot=structuredClone(st),bars=categoryBars(st);
+ assert.equal(bars.filter(b=>b.nameProvisional).length,2);assert.equal(bars.filter(b=>b.nameProvisional).reduce((s,b)=>s+Math.round(b.limit*100),0),3003);
+ const cuentas=presupuestoPorCuenta(st);assert.equal(cuentas.find(r=>r.cuentaId==null).limite,30.03);
+ assert.equal(cuentas.find(r=>r.cuentaId===1).limite,30.03);
+ const cap=topesHoy(st);assert.equal(cap.filter(r=>r.nameProvisional).length,1);
+ assert.equal(cap.find(r=>r.nameProvisional).mes.limitProvisional,true);
+ assert.equal(cap.find(r=>!r.nameProvisional&&r.categoria==="Categoría por identificar").mes.tope,30.03);
+ assert.deepEqual(st,snapshot);
+}

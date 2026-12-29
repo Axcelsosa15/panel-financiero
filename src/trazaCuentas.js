@@ -14,7 +14,7 @@ import { accountTotals, balanceHoy } from "./cuentasStats.js";
 import { validDate } from "./financialMap.js";
 import { transferEvidenceGroups, transferEvidenceLookups, transferIdentityKey, verifiedTransferPair } from "./transferEvidence.js";
 import { simpleSummary } from "./simple/simpleModel.js";
-import { budgetLineEvidence } from "./presupuestoStats.js";
+import { budgetLineEvidence, budgetNameUncertain, budgetLineDisplay } from "./presupuestoStats.js";
 import { centsOf, cerrar, conDiferencia, fila, hrefDe, parte } from "./trazabilidad.js";
 
 const blank = (value) => value == null || value === "";
@@ -186,6 +186,7 @@ export function trazaPresupuesto(state) {
   const pendientes = new Set();
   const identityUncertain=budgetLineEvidence(state);
   if(GASTO.some(group=>(state.budget?.[group]?.lines||[]).some(identityUncertain)))pendientes.add("Hay límites del mes con identidad por confirmar.");
+  if(GASTO.some(group=>(state.budget?.[group]?.lines||[]).some(budgetNameUncertain)))pendientes.add("Hay categorías del mes por identificar.");
   const montoRegistrado = value => centavosRegistro(numeroRegistro(value)) / 100;
   const notaLegado = value => blank(value) ? "Monto sin confirmar · no suma" : centavosValidos(value) ? (value < 0 ? "Importe negativo por revisar" : null)
     : typeof value !== "number" || !Number.isFinite(value)
@@ -196,7 +197,7 @@ export function trazaPresupuesto(state) {
     .map(line => {
       if (!centavosValidos(line.monthlyAmount)) pendientes.add("Hay límites del mes con precisión no válida.");
       else if (line.monthlyAmount < 0) pendientes.add("Hay límites del mes con importe negativo.");
-      return parte(line.name || "Sin nombre", montoRegistrado(line.monthlyAmount), 1, {
+      return parte(budgetLineDisplay(line), montoRegistrado(line.monthlyAmount), 1, {
         nota: [GRUPOS[grupo], line.week ? `Semana ${line.week}` : null, notaLegado(line.monthlyAmount), identityUncertain(line)?"Identidad por confirmar":null].filter(Boolean).join(" · "),
         href: identityUncertain(line)?null:`#/presupuesto${line.week ? `/${line.week}` : ""}#budget-line-${encodeURIComponent(line.id)}`,
       });
@@ -246,6 +247,7 @@ export function trazaPresupuestoSemana(state, week) {
   const seleccion = GASTO.flatMap(group => bucket.groups?.[group]?.lines || []);
   const identityUncertain=budgetLineEvidence(state);
   if(seleccion.some(identityUncertain))pendientes.add("Hay límites con identidad por confirmar.");
+  if(seleccion.some(budgetNameUncertain))pendientes.add("Hay categorías por identificar.");
   const selectedIds = new Set(seleccion.map(line => line.id));
   const byName = new Map();
   for (const line of lines) {
@@ -257,7 +259,7 @@ export function trazaPresupuestoSemana(state, week) {
     if (blank(line.monthlyAmount)) pendientes.add("Hay límites sin monto confirmado.");
     else if (!centavosValidos(line.monthlyAmount)) pendientes.add("Hay límites con precisión no válida.");
     else if (line.monthlyAmount < 0) pendientes.add("Hay límites con importe negativo.");
-    return parte(line.name || "Sin nombre", centavosRegistro(numeroRegistro(line.monthlyAmount)) / 100, 1, {
+    return parte(budgetLineDisplay(line), centavosRegistro(numeroRegistro(line.monthlyAmount)) / 100, 1, {
       nota: [GRUPOS[line.group], identityUncertain(line)?"Identidad por confirmar":null, blank(line.monthlyAmount) ? "Monto sin confirmar · no suma" : !centavosValidos(line.monthlyAmount) ? `Original: ${String(line.monthlyAmount)}` : line.monthlyAmount < 0 ? "Importe negativo por revisar" : null].filter(Boolean).join(" · "),
       href: identityUncertain(line)?null:`#/presupuesto/${week}#budget-line-${encodeURIComponent(line.id)}`,
     });

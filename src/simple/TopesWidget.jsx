@@ -61,10 +61,10 @@ export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) 
         <ul className="s-bars">
           {list.map((row) => {
             const m = row[periodo];
-            const esDestacado = destacado === `${row.seccion}:${row.categoria}`;
+            const esDestacado = !m.limitProvisional && !m.spendProvisional && destacado === `${row.seccion}:${row.categoria}`;
             const nivel = nivelBarra({ group: row.seccion, limit: m.tope, pct: m.pct, over: m.over }) || "bien";
             return (
-              <li key={`${row.seccion}:${row.categoria}`} className={`${m.over ? "is-over " : ""}${esDestacado ? "is-destacado" : ""}`}>
+              <li key={row.nameProvisional ? `sin-categoria:${row.seccion}` : `${row.seccion}:${row.categoria}`} className={`${m.over ? "is-over " : ""}${esDestacado ? "is-destacado" : ""}`}>
                 <div className="s-bars-head">
                   <strong>
                     <span className="s-cat-dot" style={{ background: colorCategoria(row.categoria) }} aria-hidden="true" />

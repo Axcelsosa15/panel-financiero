@@ -10,7 +10,7 @@ import { isTransfer } from "../../server/ledgerRules.js";
 import { sumCents, centsOf, num as montoRegistro } from "../../server/financePrimitives.js";
 import { validDate } from "../financialMap.js";
 import { exactTransferCents } from "../transferEvidence.js";
-import { budgetLineEvidence } from "../presupuestoStats.js";
+import { budgetLineEvidence, budgetNameUncertain, budgetLineDisplay } from "../presupuestoStats.js";
 
 const SPENDING = ["fijo", "variable", "ahorro", "deuda"];
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -194,17 +194,19 @@ export function categoryBars(state, scope = "monthly") {
       const limit = centsOf(montoRegistro(line.monthlyAmount)) / 100;
       const spent = centsOf(montoRegistro(line.spent)) / 100;
       const identityProvisional = identityUncertain(line);
-      const provisional = identityProvisional || (line.monthlyAmount != null && line.monthlyAmount !== "" &&
+      const nameProvisional = budgetNameUncertain(line);
+      const provisional = identityProvisional || nameProvisional || (line.monthlyAmount != null && line.monthlyAmount !== "" &&
         (exactTransferCents(line.monthlyAmount) == null || line.monthlyAmount < 0));
       bars.push({
         id: line.id,
         group,
-        name: line.name,
+        name: budgetLineDisplay(line),
         week,
         limit,
         spent,
         ...(provisional ? { limitProvisional: true } : {}),
         ...(identityProvisional ? { identityProvisional: true } : {}),
+        ...(nameProvisional ? { nameProvisional: true } : {}),
         left: Math.round((limit - spent) * 100) / 100,
         pct: limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0,
         over: !provisional && limit > 0 && spent > limit,

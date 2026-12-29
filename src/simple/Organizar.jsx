@@ -373,7 +373,7 @@ function Presupuesto({ state, save }) {
   const [done, setDone] = useState("");
   const saved = useMemo(() => topesGuardados(state), [state]);
   const capKey = (bar) => `${bar.group}:${bar.name.trim().toLocaleLowerCase("es")}`;
-  const savedCap = (bar) => saved.find((row) => `${row.seccion}:${row.categoria.toLocaleLowerCase("es")}` === capKey(bar)) || null;
+  const savedCap = (bar) => bar.nameProvisional ? null : saved.find((row) => `${row.seccion}:${row.categoria.toLocaleLowerCase("es")}` === capKey(bar)) || null;
   const capValue = (bar, field) => caps[bar.id]?.[field] ?? (savedCap(bar)?.[field] ?? "");
   const setCap = (bar, field, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], [field]: value.replace(/[^0-9.,]/g, "") } }));
   const accounts = state.accounts?.rows || [];
@@ -387,7 +387,7 @@ function Presupuesto({ state, save }) {
   const porCuenta = useMemo(() => presupuestoPorCuenta(state), [state]);
   const [newLine, setNewLine] = useState({ category: "", amount: "" });
   const [detalleId, setDetalleId] = useState(null);
-  const lineNames = new Set(bars.map((bar) => `${bar.group}:${bar.name}`));
+  const lineNames = new Set(bars.filter(bar=>!bar.nameProvisional).map((bar) => `${bar.group}:${bar.name}`));
   const free = expenseCategories(state).filter((option) => !lineNames.has(`${option.group}:${option.name}`));
 
   // Lo que de verdad cambió: volver a dejar el valor de antes no cuenta. Un
@@ -396,10 +396,11 @@ function Presupuesto({ state, save }) {
     const { value, error } = leerMonto(escrito);
     return Boolean(error) || (value ?? 0) !== (Number(guardado) || 0);
   };
-  const blockedDraft = bars.some(bar=>bar.identityProvisional && (Object.hasOwn(limits,bar.id) || Object.hasOwn(caps,bar.id)));
-  const changed = bars.filter((bar) => !bar.identityProvisional && Object.hasOwn(limits,bar.id) && (bar.limitProvisional || cambioMonto(limits[bar.id], bar.limit)));
+  const blocked = bar => bar.identityProvisional || bar.nameProvisional;
+  const blockedDraft = bars.some(bar=>blocked(bar) && (Object.hasOwn(limits,bar.id) || Object.hasOwn(caps,bar.id)));
+  const changed = bars.filter((bar) => !blocked(bar) && Object.hasOwn(limits,bar.id) && (bar.limitProvisional || cambioMonto(limits[bar.id], bar.limit)));
   const cappedBars = bars.filter((bar) => {
-    if (bar.identityProvisional) return false;
+    if (blocked(bar)) return false;
     const edit = caps[bar.id];
     if (!edit) return false;
     const cap = savedCap(bar);
@@ -500,13 +501,13 @@ function Presupuesto({ state, save }) {
                 cuentaNombre(bar) ? `Sale de ${cuentaNombre(bar)}` : null,
               ].filter(Boolean).join(" · ");
               return (
-              <li key={bar.identityProvisional ? `incierto:${index}:${bar.id}` : bar.id} className={bar.over ? "is-over" : ""} data-budget-category-identity={bar.identityProvisional ? "" : undefined}>
+              <li key={blocked(bar) ? `incierto:${index}:${bar.id}` : bar.id} className={bar.over ? "is-over" : ""} data-budget-category-identity={bar.identityProvisional ? "" : undefined} data-budget-category-name={bar.nameProvisional ? "" : undefined}>
                 <div className="s-bars-head">
                   <strong>
                     <span className="s-cat-dot" style={{ background: colorCategoria(bar.name) }} aria-hidden="true" />
                     {bar.name}{bar.group === "fijo" ? <small> · fijo</small> : null}
                   </strong>
-                  {bar.identityProvisional ? <span>Registrado {money(bar.limit)}</span> : editing ? (
+                  {blocked(bar) ? <span>Registrado {money(bar.limit)}</span> : editing ? (
                     <span className="s-actions-inline">
                       <label className="s-inline-input">
                         <span className="sr-only">Límite de {bar.name}</span>
@@ -535,16 +536,16 @@ function Presupuesto({ state, save }) {
                     <span>{money(bar.spent)} <span className="s-muted">{bar.limitProvisional ? "límite por confirmar" : "sin límite"}</span></span>
                   )}
                 </div>
-                {!bar.identityProvisional ? <div
+                {!blocked(bar) ? <div
                   className={`s-bar is-thin${nivel ? ` is-${nivel}` : ""}`}
                   role="img"
                   aria-label={bar.limitProvisional ? `${bar.name}: límite por confirmar` : bar.limit > 0 ? `${bar.name}: usaste ${bar.pct}% del límite` : `${bar.name}: sin límite`}
                 >
                   <span style={{ "--llena": `${bar.pct}%` }} />
                 </div> : null}
-                {bar.identityProvisional ? <small className="s-muted">Identidad del límite por confirmar. No se puede editar ni quitar esta fila sin identificarla.</small> : bar.limitProvisional ? <small className="s-muted">Monto del límite por confirmar. Edítalo para verificarlo.</small> : null}
+                {bar.identityProvisional ? <small className="s-muted">Identidad del límite por confirmar. No se puede editar ni quitar esta fila sin identificarla.</small> : bar.nameProvisional ? <small className="s-muted">Falta una categoría válida. <a className="s-link" href={hrefOf("/plan/presupuesto/completo")+`#budget-line-${bar.id}`}>Identificar línea →</a></small> : bar.limitProvisional ? <small className="s-muted">Monto del límite por confirmar. Edítalo para verificarlo.</small> : null}
                 {editing && bar.over ? <small className="s-problem-text">Te pasaste por {money(-bar.left)}</small> : null}
-                {editing && !bar.identityProvisional ? (
+                {editing && !blocked(bar) ? (
                   <span className="s-actions-inline s-topes-inputs">
                     <label className="s-inline-input">
                       <span>Día</span>
@@ -569,7 +570,7 @@ function Presupuesto({ state, save }) {
                     {detalle}
                   </small>
                 )}
-                {editing || bar.identityProvisional ? null : (
+                {editing || blocked(bar) ? null : (
                   <button
                     type="button"
                     className="s-link-btn s-cat-toggle"
@@ -582,7 +583,7 @@ function Presupuesto({ state, save }) {
                     <span aria-hidden="true">{detalleId === bar.id ? "▴" : "▾"}</span>
                   </button>
                 )}
-                {!editing && !bar.identityProvisional && detalleId === bar.id ? (
+                {!editing && !blocked(bar) && detalleId === bar.id ? (
                   <CategoriaDetalle id={`s-cat-detalle-${bar.id}`} categoria={bar} state={state} save={save} />
                 ) : null}
               </li>
