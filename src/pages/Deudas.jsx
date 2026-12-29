@@ -1,3 +1,5 @@
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import KpiRows from "../simple/KpiRows.jsx";
 import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import "./pasivos.css";
@@ -460,26 +462,26 @@ export default function Deudas({ state, save }) {
       <h2>Estrategia de pago</h2>
       <p className="hint">APR ponderado {pct(debts.weightedApr, 1)} · Interés mensual {interestMonthDisplay(debts)}</p>
       <div className="ops-strip ops-strip-compact" aria-label="Estrategia de pago">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="Mayor APR" summary={<>
           <div className="ops-label">Mayor APR</div>
           <div className="ops-value ops-value-sm">{debts.highest?.name || "—"}</div>
           <div className="ops-meta">{debts.highest ? `${pct(debts.highest.apr, 1)} · conviene pagarla primero para ahorrar interés` : "Sin APR anotado"}</div>
-        </article>
-        <article className="ops-cell">
+         </>} details={<KpiRows rows={(debts.rows||[]).filter(r=>Number(r.currentBalance)>0).map(r=>[r.name,r.apr==null?"APR por confirmar":pct(r.apr,1)])} note="APR de cada acreedor con saldo positivo; la tasa no es lo mismo que el mínimo." href="#/simulador" link="Comparar estrategias"/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Menor saldo" summary={<>
           <div className="ops-label">Menor saldo</div>
           <div className="ops-value ops-value-sm">{debts.smallest?.name || "—"}</div>
           <div className="ops-meta">{debts.smallest ? `${money(debts.smallest.balance)} · la más rápida de cerrar` : "Sin saldo anotado"}</div>
-        </article>
-        <article className="ops-cell">
+         </>} details={<KpiRows rows={(debts.rows||[]).filter(r=>Number(r.currentBalance)>0).map(r=>[r.name,money(r.currentBalance)])} note="Saldos positivos registrados, sin incluir una deuda liquidada." href="#/simulador" link="Comparar estrategias"/>} />
+        <ExpandableCard as="article" className="ops-cell" label="En cobranza" summary={<>
           <div className="ops-label">En cobranza</div>
           <div className="ops-value">{debts.collections.count}</div>
           <div className="ops-meta">{money(debts.collections.balance)}</div>
-        </article>
-        <article className="ops-cell">
+         </>} details={<KpiRows rows={(debts.rows||[]).filter(r=>r.inCollection==="Sí"||r.inCollection==="Si").map(r=>[r.name,r.currentBalance==null?null:money(r.currentBalance)])} note="Saldos registrados por acreedor en cobranza, no importes de liquidación."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Ofertas" summary={<>
           <div className="ops-label">Ofertas</div>
           <div className="ops-value">{money(debts.collections.offers)}</div>
           <div className="ops-meta">Ofertas de liquidación anotadas</div>
-        </article>
+         </>} details={<KpiRows rows={(debts.rows||[]).filter(r=>(r.inCollection==="Sí"||r.inCollection==="Si")&&r.settlementOffer!=null).map(r=>[r.name,money(r.settlementOffer)])} note="Ofertas registradas; no son pagos realizados."/>} />
       </div>
       <p className="hint"><a href="#/simulador">Comparar estrategias →</a></p>
         </WorkspacePanel>
