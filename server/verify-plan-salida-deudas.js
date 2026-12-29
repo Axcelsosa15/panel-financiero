@@ -9,6 +9,8 @@ import { seedToModel } from "../src/clientStore.js";
 import seed from "./seed-data.json" with { type: "json" };
 import { payoffCalendar, payoffPlans, PAYOFF_STRATEGIES } from "../src/debtScenarios.js";
 import { extraPayoffCompare } from "../src/simuladorScenarios.js";
+import { buildStrategicPlan } from "../src/strategicPlan.js";
+import { verifyStrategicAllocation } from "./strategicAllocationCases.mjs";
 
 const today = new Date(2026, 11, 16);
 const start = new Date(2027, 0, 1);
@@ -125,3 +127,22 @@ assert.deepEqual(extraPayoffCompare([], { strategy: "Avalancha", extra: 0, today
 assert.equal(payoffCalendar([], { strategy: "Avalancha", extra: 0, start }).empty, true);
 
 console.log("PASS plan-salida-deudas");
+
+ // Join debt and goal proposals on one fictitious cash forecast: no separate
+ // envelope can spend the same dollar a second time.
+verifyStrategicAllocation();
+const jointModel=structuredClone(model);
+Object.assign(jointModel,{accounts:[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}],
+  debts:[],budgetLines:[],txns:[],plans:[],manualPayments:[],
+  settings:{...jointModel.settings,paycheck:{net:0,weekly:0,floor:0,essentials:0,extra:0}}});
+const jointState={...compute(jointModel,today),settings:jointModel.settings};
+const beforeJoint=JSON.stringify(jointState);
+const joint=buildStrategicPlan(jointState,[
+  {id:"deuda-extra-qa",kind:"debt-extra",date:"2026-12-17",amount:700,priority:20,incremental:true,allowPartial:true},
+  {id:"meta-qa",kind:"goal-reserve",date:"2026-12-17",amount:500,priority:10,incremental:true,allowPartial:true}
+],{days:30,allowProvisionalPreview:true});
+assert.equal(joint.allocatedTotal,1000);
+assert.deepEqual(joint.allocations.map(r=>r.allocated),[700,300]);
+assert.equal(joint.projectedMinimum,0);
+assert.equal(JSON.stringify(jointState),beforeJoint);
+console.log("PASS shared cash capacity: debt and goal proposals");
