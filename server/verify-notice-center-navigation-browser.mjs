@@ -23,7 +23,14 @@ try {for(const [width,height,daily,full,path,center,motion] of [[320,568,"v3","a
  const financial=()=>p.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k));return {txns:s.txns,accounts:s.accounts,debt:s.debts};},key),original=await financial();
  if(width<760)await entry.tap();else await entry.click();await p.waitForURL("**/#"+center);
  const heading=p.locator("[data-notice-center-heading]");await heading.waitFor();await p.waitForTimeout(300);assert.equal(await heading.evaluate(e=>document.activeElement===e),true,"Center receives route focus");
- assert.equal(await p.locator('nav a[href="#/avisos"],nav a[href="#/herramientas/avisos"]').count(),0,"No separate dock/sidebar entry");
+ // The requested lateral logo switches mode to the equivalent page; it
+ // is not a dedicated notification menu entry. Keep the old no-duplicate
+ // rule for every other navigation link and verify the logo's distinct action.
+ const navEntries=p.locator('nav a[href="#/avisos"],nav a[href="#/herramientas/avisos"]');
+ const logo=navEntries.filter({hasText:"Panel completo"});
+ const count=await navEntries.count();
+ assert.equal(count,await logo.count(),"No separate dock/sidebar entry");
+ if(count){assert.equal(count,1);assert.equal(await logo.getAttribute("aria-label"),"P. Finance: abrir Panel completo");assert.equal(await logo.getAttribute("data-salir-del-marco"),"");}
  const eligible=p.locator('.nc-notice[data-notice-id="accounts:unassigned"]');await eligible.waitFor();assert.equal(await eligible.getAttribute("data-policy"),"compact");
  await eligible.getByRole("button",{name:/Ocultar temporalmente|Reducir temporalmente/}).click();
  await p.getByRole("button",{name:/Temporales 1/}).waitFor();
