@@ -35,6 +35,7 @@ assert.equal(golden.debts.totalPaid, 745);
 assert.equal(golden.simulator.freeLabel, "Jul-2029");
 assert.equal(goldenForecast.horizons.map((row) => row.days).join(","), "30,60,90");
 assert.ok(goldenForecast.readOnly);
+assert.ok(goldenForecast.recovery.readOnly);
 
 assert.deepEqual(forecastWindow(isoToday, 30), { from: isoToday, to: "2027-01-14", days: 30 });
 
@@ -51,6 +52,8 @@ assert.ok(dryForecast.rows.every((row) => !row.payday));
 assert.ok(dryForecast.minimum < dryForecast.start);
 assert.equal(dryForecast.minimumDate, "2026-12-20");
 assert.equal(dryForecast.minimum, 550);
+assert.equal(dryForecast.recovery.baseline.minimum, 550);
+assert.equal(dryForecast.recovery.baseline.requiredUpfront, 0);
 assert.equal(liquidityCashForecast(dry, 30, "0").minimum, dryForecast.minimum);
 
 // Paycheck on the same day as a due date: bills clear before the deposit.
@@ -151,6 +154,7 @@ for(const accounts of [
 ]){
  const f=buildCashForecast(stateOf({accounts}),{days:30});
  assert.equal(f.start,null);assert.equal(f.cashUnknown,true);assert.equal(f.minimum,null);assert.equal(f.closing,null);assert.equal(f.firstBelowFloor,null);
+ assert.equal(f.recovery.status,"unavailable");
  assert.ok(f.horizons.every(h=>h.low===null&&h.closing===null));
 }
 
