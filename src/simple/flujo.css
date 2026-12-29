@@ -117,3 +117,10 @@
 @media (prefers-reduced-motion:reduce) { .s-flujo-banda,.s-flujo-totales .s-flujo-resumen { transition:none; } }
 .s-flujo-pendientes > li { flex-wrap:wrap; align-items:baseline; gap:4px 8px; overflow-wrap:anywhere; }
 .s-flujo-pendientes > li > span:last-child { font-weight:650; font-variant-numeric:tabular-nums; }
+.s-flujo-detalle-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.s-flujo-detalle-actions > button { min-height:44px; max-width:100%; white-space:normal; }
+.s-flujo-totales .s-flujo-resultado:focus { outline:2px solid var(--s-green); outline-offset:2px; }
+.s-flujo-mes { container:flujo-mes / inline-size; }
+@container flujo-mes (max-width:15rem) {
+  .s-flujo .s-flujo-totales { grid-template-columns:minmax(0,1fr); }
+}

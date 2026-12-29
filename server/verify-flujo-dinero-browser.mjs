@@ -102,6 +102,10 @@ try {
       assert.match(await p.locator(".s-flujo-cat-detalle:not([hidden])").innerText(),/06\/12\/2026[\s\S]*\$310/);
       await p.getByRole("button",{name:"Volver al grupo"}).click();
       assert.equal(await comida.getAttribute("aria-expanded"),"false");
+      await comida.click();
+      await p.getByRole("button",{name:"Ver total mensual"}).click();
+      assert.equal(await comida.getAttribute("aria-expanded"),"false");
+      assert.ok(await card.locator(".s-flujo-resultado").evaluate(el=>document.activeElement===el),`${tag}: regreso explícito al total`);
       assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),antes,`${tag}: el desglose es solo de lectura`);
 
       await p.getByRole("button", { name: "Mes anterior" }).click();

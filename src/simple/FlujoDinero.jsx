@@ -78,7 +78,7 @@ function Diagrama({ flujo, destaque }) {
   );
 }
 
-function DetalleCategoria({ flujo, grupo, categoria }) {
+function DetalleCategoria({ flujo, grupo, categoria, verTotal }) {
   const id=useId();
   const control=useRef(null);
   const [abierto, setAbierto]=useState(false);
@@ -93,12 +93,15 @@ function DetalleCategoria({ flujo, grupo, categoria }) {
     <div id={id} hidden={!abierto} className="s-flujo-cat-detalle">
       <p className="s-muted">{filas.length} {filas.length===1?"movimiento":"movimientos"} registrados</p>
       <ul>{filas.map((m,i)=><li key={i}><div><strong>{m.nombre}</strong><small>{m.fecha?m.fecha.split("-").reverse().join("/"):"Fecha por confirmar"}{m.provisional?" · Por revisar":""}</small></div><span>{m.centavos===null?"Importe por confirmar":pesos(m.centavos)}</span></li>)}</ul>
-      <button type="button" className="s-ghost" onClick={()=>{setAbierto(false);control.current?.focus();}}>Volver al grupo</button>
+      <div className="s-flujo-detalle-actions">
+        <button type="button" className="s-ghost" onClick={()=>{setAbierto(false);control.current?.focus();}}>Volver al grupo</button>
+        <button type="button" className="s-ghost" onClick={()=>{setAbierto(false);verTotal();}}>Ver total mensual</button>
+      </div>
     </div>
   </li>;
 }
 
-function Desglose({ flujo }) {
+function Desglose({ flujo, verTotal }) {
   if (!flujo.grupos.length) return null;
   return (
     <section className="s-card s-flujo-desglose" aria-label="A dónde se fue">
@@ -107,7 +110,7 @@ function Desglose({ flujo }) {
         <div key={g.id} className={`s-flujo-grupo is-${g.id}`}>
           <h3><span className="s-flujo-punto" aria-hidden="true" />{g.label}<span className="s-flujo-pct">{flujo.ingreso > 0&&!flujo.incompleto ? `${Math.round((g.centavos / flujo.ingreso) * 100)}% de lo que entró` : ""}</span><strong>{pesos(g.centavos)}</strong></h3>
           <ul className="s-list s-flujo-cats">
-            {g.categorias.map((c,i)=><DetalleCategoria key={`${c.nombre}-${i}`} flujo={flujo} grupo={g} categoria={c}/>)}
+            {g.categorias.map((c,i)=><DetalleCategoria key={`${c.nombre}-${i}`} flujo={flujo} grupo={g} categoria={c} verTotal={verTotal}/>)}
           </ul>
         </div>
       ))}
@@ -150,6 +153,8 @@ export default function FlujoDinero({ state }) {
   const meses = useMemo(() => mesesConFlujo(state), [state]);
   const activo = useMemo(()=>state?.activeMonth ? { year: state.activeMonth.year, month: state.activeMonth.month } : meses[0] || null,[state,meses]);
   const [elegido, setElegido] = useState(null);
+  const totalRef=useRef(null);
+  const verTotal=()=>{totalRef.current?.focus({preventScroll:true});totalRef.current?.scrollIntoView({block:"center",behavior:"instant"});};
   const [seleccion, setSeleccion]=useState(null);
   const [enfasis, setEnfasis]=useState(null);
   const cambioMes=mes=>{setElegido(mes);setSeleccion(null);setEnfasis(null);};
@@ -190,7 +195,7 @@ export default function FlujoDinero({ state }) {
         ) : (
           <>
             <dl className="s-flujo-totales">
-              <div className={`s-flujo-resultado ${flujo.incompleto?"is-provisional":flujo.queda<0?"is-neg":"is-pos"}`}>
+              <div ref={totalRef} tabIndex={-1} className={`s-flujo-resultado ${flujo.incompleto?"is-provisional":flujo.queda<0?"is-neg":"is-pos"}`}>
                 <dt>{resultadoLabel(flujo)}</dt><dd>{pesos(flujo.queda)}</dd>
                 <span>{flujo.incompleto?"Importe registrado, no confirmado":"Entradas menos salidas del mes"}</span>
               </div>
@@ -202,7 +207,7 @@ export default function FlujoDinero({ state }) {
           </>
         )}
       </section>
-      {flujo.vacio ? null : <Desglose key={`${flujo.year}-${flujo.month}`} flujo={flujo} />}
+      {flujo.vacio ? null : <Desglose key={`${flujo.year}-${flujo.month}`} flujo={flujo} verTotal={verTotal} />}
       {flujo.incompleto?<section className="s-card" aria-label="Movimientos por confirmar">
         <header className="s-card-head"><h2>Movimientos por confirmar</h2></header>
         <ul className="s-list s-flujo-pendientes">{flujo.movimientos.filter(m=>m.provisional).map((m,i)=><li key={i}><span className="s-list-main">{m.nombre}<small>{m.fecha?m.fecha.split("-").reverse().join("/"):"Fecha por confirmar"}</small></span><span>{m.centavos===null?"Importe por confirmar":pesos(m.centavos)}</span></li>)}</ul>
