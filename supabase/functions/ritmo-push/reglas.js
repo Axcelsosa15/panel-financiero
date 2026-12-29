@@ -150,18 +150,20 @@ export function reglaManana(ultimo, fechaLocal) {
 
 export { horaCierrePorDia, normalizarHorarioCierre } from "./horarioCierre.js";
 
-/** Cierre a la hora elegida: mañana baja ≥ 20 % frente a lo que podías gastar hoy. */
+/** Reminder at the configured hour. A verified closed entry suppresses
+ * the reminder. Old snapshots lack journal evidence and keep the original
+ * conditional pace warning; never invent that a legacy day is unfinished. */
 export function reglaCierre(snapshot, fechaLocal) {
-  if (!snapshot || snapshot.estado === "sin-presupuesto") return null;
-  if (snapshot.fecha !== fechaLocal) return null;
+  if (!snapshot || snapshot.fecha !== fechaLocal || snapshot.cierreCompletado === true) return null;
+  const pendiente = snapshot.cierreCompletado === false;
   const hoy = snapshot.hoy?.presupuesto;
   const manana = snapshot.manana?.presupuesto;
-  if (hoy == null || manana == null || hoy <= 0) return null;
-  if (manana >= hoy * 0.8) return null;
-  return {
+  const baja = snapshot.estado !== "sin-presupuesto" && hoy != null && manana != null && hoy > 0 && manana < hoy * 0.8;
+  if (baja) return {
     regla: "manana-baja",
-    body: `Mañana tu día baja a ${dinero(manana)} (hoy era ${dinero(hoy)}) por lo gastado hoy.`,
+    body: `Mañana tu día baja a ${dinero(manana)} (hoy era ${dinero(hoy)}) por lo gastado hoy.${pendiente?" Puedes cerrar tu día cuando estés listo.":""}`,
   };
+  return pendiente ? {regla:"manana-baja",body:"Tu cierre de hoy está pendiente. Repasa tu día cuando estés listo."}:null;
 }
 
 /**

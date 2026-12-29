@@ -16,7 +16,7 @@ export const REGLAS = [
   { id: "manana", label: "Resumen de mañana (8:00 AM)", defecto: true },
   { id: "umbral-80", label: "Al llegar al 80% de tu día", defecto: true },
   { id: "umbral-100", label: "Al pasarte de tu día", defecto: true },
-  { id: "manana-baja", label: "Cierre en la hora elegida si mañana tu día baja mucho", defecto: true },
+  { id: "manana-baja", label: "Recordatorio de cierre en la hora elegida", defecto: true },
   { id: "mes-exceso", label: "Si el mes se pasa de presupuesto", defecto: true },
   { id: "gasto-grande", label: "Gasto grande (80% de tu día en un gasto)", defecto: true },
   { id: "meta-cerca", label: "Meta cerca de cumplirse (90%)", defecto: true },
@@ -142,7 +142,7 @@ export async function suscripcionActual() {
  * Activa las notificaciones en este aparato y guarda la suscripción.
  * Debe llamarse desde un toque del usuario (iOS lo exige para el permiso).
  */
-export async function activarNotificaciones(supabase, ownerId, vapidPublicKey) {
+export async function activarNotificaciones(supabase, ownerId, vapidPublicKey, initialRules = null) {
   if (!supabase || !ownerId) return { ok: false, motivo: "sin-sesion" };
   if (!vapidPublicKey) return { ok: false, motivo: "sin-clave" };
   const permiso = await Notification.requestPermission();
@@ -186,7 +186,7 @@ export async function activarNotificaciones(supabase, ownerId, vapidPublicKey) {
       auth: json.keys.auth,
       zona_horaria: Intl.DateTimeFormat().resolvedOptions().timeZone,
       aparato: navigator.userAgent.slice(0, 200),
-      reglas: existente?.reglas || reglasPorDefecto(),
+      reglas: existente?.reglas || { ...reglasPorDefecto(), ...Object.fromEntries(REGLAS.filter(r => typeof initialRules?.[r.id] === "boolean").map(r => [r.id,initialRules[r.id]])) },
       vapid_public_key: vapidPublicKey,
       updated_at: new Date().toISOString(),
     },

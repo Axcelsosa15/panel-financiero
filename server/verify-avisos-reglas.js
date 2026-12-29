@@ -4,6 +4,7 @@
  * encender un aviso que la persona había apagado.
  */
 import assert from "node:assert/strict";
+import { estadoDispositivo, modoDeReglas, reglasDelModo } from "../src/simple/deviceNoticePrefs.js";
 import { activarNotificaciones, desactivarNotificaciones, guardarReglas, leerReglas, reglasPorDefecto } from "../src/pushClient.js";
 
 const ENDPOINT = "https://push.example/aparato";
@@ -77,6 +78,12 @@ tabla = base(null);
 assert.equal((await activarNotificaciones(tabla, "yo", "AQID")).ok, true);
 assert.deepEqual(tabla.fila.reglas, reglasPorDefecto(), "la primera vez, todos encendidos");
 
+tabla = base(null);
+assert.equal((await activarNotificaciones(tabla, "yo", "AQID", {manana:false,"umbral-100":true,invalid:"no"})).ok,true);
+assert.equal(tabla.fila.reglas.manana,false);assert.equal(tabla.fila.reglas["umbral-100"],true);assert.equal(tabla.fila.reglas.invalid,undefined);
+tabla = base({reglas:apagada});await activarNotificaciones(tabla,"yo","AQID",{manana:false,"racha-7":true});
+assert.deepEqual(tabla.fila.reglas,apagada,"borrador solo se aplica en registro nuevo");
+
 assert.equal(await leerReglas(base(null)),null,"sin fila no inventa reglas");
 assert.equal(await leerReglas(null),null,"sin sesión no inventa reglas");
 let actual = suscripcion;
@@ -89,4 +96,17 @@ suscripcion.unsubscribe=async()=>{actual=null;return true;};
 const baseFallida={from:()=>({delete:()=>({eq:async()=>{throw Error("offline");}})})};
 assert.equal((await desactivarNotificaciones(baseFallida)).ok,true,"retira suscripción local aunque falle nube");
 assert.equal(actual,null);
-console.log("PASS avisos: lo apagado sigue apagado y un fallo se dice");
+const soportado={soportado:true,instalado:true,esIOS:false,permiso:"granted",conSesion:true,suscrito:true};
+assert.match(estadoDispositivo(soportado,apagada).label,/Activo.*sin comprobar/);
+assert.equal(estadoDispositivo({...soportado,permiso:"denied"},apagada).label,"Permiso denegado");
+assert.equal(estadoDispositivo({...soportado,soportado:false},null).label,"No disponible");
+assert.equal(estadoDispositivo({...soportado,esIOS:true,instalado:false},null).label,"No disponible aún");
+assert.equal(estadoDispositivo({...soportado,suscrito:null},null).label,"Pendiente de verificación");
+assert.equal(estadoDispositivo(soportado,null,true).label,"Error temporal");
+assert.equal(estadoDispositivo({...soportado,suscrito:false},null).label,"No activado");
+const urgente=reglasDelModo("urgent",{"future":true});
+assert.equal(modoDeReglas(urgente),"urgent");assert.equal(urgente.future,true);
+assert.equal(urgente.manana,false);assert.equal(urgente["umbral-100"],true);
+const resumen=reglasDelModo("daily",urgente);assert.equal(modoDeReglas(resumen),"daily");assert.equal(resumen["umbral-100"],false);assert.equal(resumen["manana-baja"],true);
+assert.equal(modoDeReglas({...resumen,"gasto-grande":true}),"custom");
+console.log("PASS avisos: lo apagado sigue apagado, modos/estados verificados y ningún fallo se calla");

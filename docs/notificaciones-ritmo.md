@@ -40,7 +40,7 @@ quiere un ritmo solo de gasto variable, se cambia el productor.
 | `manana` | 8:00 AM local: «De tu presupuesto quedan $X para hoy» | encendida |
 | `umbral-80` | el % del día cruza 80 hacia arriba | encendida |
 | `umbral-100` | gastas más que tu día, aunque sea un centavo | encendida |
-| `manana-baja` | 9:00 PM por defecto, si mañana baja ≥ 20 % vs hoy | encendida |
+| `manana-baja` | 9:00 PM por defecto, recordatorio si el cierre está pendiente; informa si mañana baja ≥ 20 % vs hoy. Con snapshot antiguo aplica solo la segunda condición. | encendida |
 | `mes-exceso` | el restante del mes cruza a negativo | encendida |
 | `gasto-grande` | un gasto de hoy cruza el 80 % de tu día | encendida |
 | `meta-cerca` | tu meta principal cruza el 90 % | encendida |
@@ -163,7 +163,7 @@ quedó calculado y dice «Con lo anotado hasta ayer». Con dos días sin abrir,
 el día 1 o con el mes ya pasado no hay resumen. Si a las 8 algo falla, el
 resumen y el aviso de deuda se reintentan a las 9 y a las 10, sin repetirse;
 el resumen tardío no sale si ese día ya abriste el panel. El cierre solo
-se evalúa durante la hora local configurada. Contrato de la preferencia:
+se evalúa durante la hora local configurada. El snapshot aditivo incluye `cierreCompletado` solo si el diario conoce el estado de la fecha. Si está cerrado no se avisa; si está pendiente se puede recordar, sin exigir que mañana baje. Los snapshots anteriores conservan la regla de ritmo original. La hora de la mañana sigue fija a las 8 AM. Contrato de la preferencia:
 `settings.cierrePorDia` es un arreglo de siete horas enteras (lunes a domingo,
 7–23), enviado en el snapshot. Si falta o es inválido, conserva las 9 PM.
 La interfaz vive en Más → Notificaciones y widget → «Hora del aviso de

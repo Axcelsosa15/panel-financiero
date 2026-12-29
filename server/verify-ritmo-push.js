@@ -142,6 +142,15 @@ check("cierre solo si mañana baja 20% o más", () => {
   assert.equal(reglaCierre({ ...snap(50), manana: { presupuesto: 70 } }, "2026-12-20"), null);
 });
 
+check("recordatorio de cierre sólo pendiente con evidencia; cerrado no avisa",()=>{
+ const baja={...snap(95),manana:{presupuesto:50}};
+ assert.equal(reglaCierre({...baja,cierreCompletado:true},"2026-12-20"),null);
+ assert.equal(reglaCierre({...baja,cierreCompletado:false},"2026-12-20").regla,"manana-baja");
+ const sinBaja={...snap(0),manana:{presupuesto:81.07},cierreCompletado:false};
+ assert.match(reglaCierre(sinBaja,"2026-12-20").body,/cierre de hoy está pendiente/);
+ assert.equal(reglaCierre(sinBaja,"2026-12-21"),null);
+ const viejo={...sinBaja};delete viejo.cierreCompletado;assert.equal(reglaCierre(viejo,"2026-12-20"),null);
+});
 check("horario de cierre lunes a domingo, validación y zona local", () => {
   const horas = [17,18,19,20,21,22,23];
   for (let i=0; i<7; i++) assert.equal(horaCierrePorDia(horas, `2026-12-${21+i}`), horas[i]);
@@ -528,6 +537,31 @@ check("la función dice qué secreto falta o cuál está mal, sin valores", () =
   }
 }
 
+// Execute the four Scriptable scripts with a fake ListWidget and local data.
+// No real endpoint, token or device access; the Request below never opens a socket.
+{
+ try{
+  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+  const date=new Date(),fecha=[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+  const snapshot={fecha,estado:"vas-bien",hoy:{queda:42.70,gastado:19.01,pctUsado:31},semana:{queda:72.03},mes:{restante:-200.02,diasRestantes:4},meta:{nombre:"Meta QA",pct:42,falta:500.25,objetivo:1000.50}};
+  class ColorQA{static gray(){return new ColorQA();}static white(){return new ColorQA();}}
+  for(const name of ["PanelRitmoWidget","PanelHoyWidget","PanelBloqueoWidget","PanelMetaWidget"]){
+   const source=readFileSync(new URL("../scriptable/"+name+".js",import.meta.url),"utf8");
+   const execute=new AsyncFunction("args","Color","ListWidget","Font","Request","config","Script",source);
+   const run=async parameter=>{
+    const texts=[];
+    class WidgetQA{addText(t){texts.push(String(t));return {};}addStack(){return this;}addSpacer(){}layoutVertically(){}}
+    const font=new Proxy({}, {get:()=>()=>({})});
+    class RequestQA{async loadJSON(){return snapshot;}}
+    await execute({widgetParameter:parameter},ColorQA,WidgetQA,font,RequestQA,{runsInWidget:true,widgetFamily:"medium"},{setWidget(){},complete(){}});
+    return texts.join(" ");
+   };
+   const priv=await run("privado"),normal=await run("");
+   assert.match(priv,/••••/,name+" mascara");assert.doesNotMatch(priv,/\$/u,name+" sin moneda");assert.match(normal,/\$/u,name+" sin parámetro muestra monto");
+  }
+  checks.push("ok  cuatro widgets Scriptable preservan la opción privado usando un motor de prueba sin red");
+ }catch(error){checks.push("FAIL Widget privado: "+error.message);process.exitCode=1;}
+}
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("\n✗ verify-ritmo-push falló");
 else console.log("\n✓ verify-ritmo-push en verde");
