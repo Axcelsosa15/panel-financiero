@@ -117,3 +117,24 @@
  .simple .s-top-inner>.s-search-btn{order:4}
  .simple .s-top-inner>.s-quick-btn{order:5}
 }
+/* 320–360px Patrimonial uses the older explicit four-column grid. Admit
+   the capsule as a fifth column rather than placing it on a second row.
+   At enlarged text keep the existing reflow and full density label. */
+@media(max-width:360px){
+ .simple.s-v3-layout.pf-master-design .s-top-inner{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px 44px;gap:4px;padding:5px 4px}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-logo{grid-area:1/1}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.day-clock.is-simple{grid-area:1/2}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.pf-island-wrap{grid-area:1/3;margin:0}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{grid-area:1/4;font-size:0;padding:0;min-width:44px;max-width:44px}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span{display:flex;flex-direction:column;align-items:center;line-height:1;font-size:.85rem}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span::before{content:"Vista";font-size:.64rem;line-height:1.1}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-search-btn{grid-area:1/5;margin:0}
+}
+@container simple-shell (max-width:15rem){
+ .simple.s-v3-layout.pf-master-design .s-top-inner{grid-template-columns:44px minmax(0,1fr) 44px}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.pf-island-wrap{grid-area:2/1}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{grid-area:2/2;font-size:inherit;max-width:none;min-width:0}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span{display:inline;font-size:inherit}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span::before{content:none}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-search-btn{grid-area:1/3}
+}

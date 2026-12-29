@@ -12,7 +12,7 @@ fixture.budgetLines=[...(fixture.budgetLines||[]),{id:9001,name:"Renta QA",group
 const out=process.env.EVIDENCE_DIR;
 if(out)await mkdir(out,{recursive:true});
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
-try{for(const [daily,width,height] of [["actual",320,650],["v3",390,844],["v3",430,900],["v3",1280,900]]){
+try{for(const [daily,width,height] of [["actual",320,650],["v3",320,650],["v3",390,844],["v3",430,900],["v3",1280,900]]){
   const cx=await b.newContext({viewport:{width,height},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce",hasTouch:width<760});await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
   const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(date);const errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));window.qaWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return set.call(this,k,v);};},{fixture,key,daily});
@@ -32,7 +32,9 @@ try{for(const [daily,width,height] of [["actual",320,650],["v3",390,844],["v3",4
   await p.reload();await trigger.waitFor();await trigger.click();await tray.getByRole("button",{name:/^Ocultas/}).click();
   for(const id of ids)await tray.locator(`[data-notice-id="${id}"]`).waitFor();
   const box=await island.boundingBox();assert.ok(box.height>=44);
-  if(width<760){const header=await p.locator(".s-top").boundingBox();assert.ok(header.height<=64,JSON.stringify({width,header}));}
+  if(width<760){const header=await p.locator(".s-top").boundingBox();assert.ok(header.height<=64,JSON.stringify({width,header}));
+    const bad=await p.locator(".s-top-inner").evaluate(e=>[...e.children].filter(n=>{const r=n.getBoundingClientRect();return r.width&&r.height&&n.scrollWidth>n.clientWidth+3}).map(n=>n.className));assert.deepEqual(bad,[]);
+    }
   // Capsule shares state: restore first here, then verify inline changed too.
   await island.click();const popup=p.getByRole("region",{name:"Avisos del panel"});await popup.waitFor();await popup.getByRole("button",{name:/^Ocultas/}).click();const item=popup.locator(`[data-notice-id="${firstId}"]`);await item.getByRole("button",{name:/^Restaurar/}).click();
   assert.equal(await tray.locator(`[data-notice-id="${firstId}"]`).count(),0);await tray.getByRole("button",{name:/^Activas/}).evaluate(e=>e.click());assert.match(await tray.locator(`[data-notice-id="${firstId}"]`).innerText(),/Leído/);
