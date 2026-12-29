@@ -587,7 +587,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
                 {veredicto.barras.map((barra) => (
                   <li key={barra.id}>
                     <span>{barra.etiqueta}</span>
-                    <span className="s-bar is-thin" role="img" aria-label={barra.pct == null ? `${barra.etiqueta}: sin presupuesto asignado` : `${barra.etiqueta}: ${barra.pct}% tras este gasto`}>
+                    <span className="s-bar is-thin" role="img" aria-label={barra.provisional ? `${barra.etiqueta}: movimientos por confirmar` : barra.pct == null ? `${barra.etiqueta}: sin presupuesto asignado` : `${barra.etiqueta}: ${barra.pct}% tras este gasto`}>
                       <span style={{ "--llena": `${Math.min(100, barra.pct ?? 0)}%` }} />
                     </span>
                     <span>{barra.pct == null ? "—" : `${barra.pct}%`}</span>
@@ -597,7 +597,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
               <p className="s-muted">
                 Tras este gasto: {margenTras(veredicto.despuesHoy, "hoy")} · {margenTras(veredicto.despuesSemana, semanalTexto)} · {margenTras(veredicto.despuesMes, "en el mes")}.
               </p>
-              {prefsControl.semana === "lunes-domingo" ? <p className="s-muted">La barra semanal incluye lo gastado desde el lunes; el disponible es lo que queda desde hoy, sin restar dos veces lo anterior.</p> : null}
+              {veredicto.semanaIncompleta ? <p className="s-muted">Porcentaje semanal por confirmar: hay movimientos de la semana con fecha, importe o identidad incierta. El disponible desde hoy sigue siendo el del presupuesto de este mes.</p>
+                : prefsControl.semana === "lunes-domingo" ? <p className="s-muted">La barra semanal incluye lo gastado desde el lunes; el disponible es lo que queda desde hoy, sin restar dos veces lo anterior.</p> : null}
               {veredicto.alternativa ? (
                 <p className="s-muted">Si gastas {money(monto)} hoy, mañana tu presupuesto sería {money(veredicto.alternativa.manana)} por día.</p>
               ) : null}
