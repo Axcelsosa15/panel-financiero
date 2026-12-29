@@ -107,7 +107,14 @@ try {
       await hoja.waitFor();
       assert.equal(await hoja.getByRole("heading").innerText(), titulo, donde);
       assert.equal(await hoja.locator("[data-traza-total]").innerText(), total, donde);
-      assert.match(await hoja.innerText(), /Cuadra al centavo/, donde);
+      if (titulo === NETO[0]) {
+        // The fixture deliberately has an unlinked $430 card. The recorded
+        // subtotal reconciles exactly, but must not certify net worth.
+        assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"), "no", donde);
+        assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-registro"), "provisional", donde);
+        assert.match(await hoja.innerText(), /La suma del registro coincide, pero faltan datos por confirmar/, donde);
+        assert.match(await hoja.locator("[data-traza-provisional]").innerText(), /Tarjeta Demo/i, donde);
+      } else assert.match(await hoja.innerText(), /Cuadra al centavo/, donde);
       await desplegar(hoja);
       assert.deepEqual(await sumas(hoja), [], donde);
       assert.deepEqual(await rotos(hoja), [], donde);
