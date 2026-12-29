@@ -479,3 +479,86 @@ console.log("PASS saldo-sugerido");
   assert.equal(st.debts.rows[0].balanceAnchorEvidence.interestStart,hoyIso(earlier));
   console.log("PASS real client apply keeps actual payment totals and does not deduct them twice");
 }
+
+// Remapping is an explicit row identity change in sync. Preserve the exact
+// observed fingerprint from the device that owned that operation, never
+// attach it to the unrelated operation with the colliding old ID.
+{
+  const { stampBalanceAnchor } = await import("../src/debtBalanceAnchor.js");
+  const { mergeModels } = await import("../src/sync/merge.js");
+  const store=new Map();
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,String(value)),removeItem:key=>store.delete(key)};
+  const {clientApi}=await import("../src/clientStore.js");
+  for (const key of ["manualPayments","txns"]) for(const modern of [false,true]) {
+    const base=hogar([deuda({apr:0}),deuda({id:2,name:"Otra QA",apr:0,currentBalance:500,sortOrder:2})]);
+    const local=structuredClone(base),remote=structuredClone(base), day="2026-12-28";
+    const own=key==="manualPayments" ? {id:1,debtName:"Tarjeta QA",date:day,amount:100,sortOrder:1}
+      : pago(1,100,day);
+    const other=key==="manualPayments" ? {id:1,debtName:"Otra QA",date:day,amount:50,sortOrder:1}
+      : pago(1,50,day,{name:"Otra QA"});
+    if(modern){own.creationId="10000000000000000000000000000001";other.creationId="20000000000000000000000000000001";}
+    local[key]=[other];remote[key]=[own];
+    remote.debts[0].currentBalance=900;stampBalanceAnchor(remote.debts[0],remote,day);
+    for(const [l,r] of [[local,remote],[remote,local]]) {
+      const merged=mergeModels(base,l,r,[]), row=merged[key].find(p=>p.amount===100);
+      assert.deepEqual(merged[key].map(p=>p.amount).sort((a,b)=>a-b),[50,100]);
+      const keys=merged.debts[0][key==="manualPayments"?"balanceConfirmedPayKeys":"balanceConfirmedTxnKeys"];
+      assert.ok(keys.includes(`v2:${row.id}|${day}|100`),"fallback follows its actual observed row");
+      if(modern)assert.ok(keys.includes("c:"+own.creationId));
+      const st=estado(merged),debt=st.debts.rows.find(d=>d.id===1);
+      assert.equal(saldoSugerido(debt,st).suggested,900,"rekey does not subtract the observed $100 twice");
+      assert.equal(debt.balanceAfter,900);
+      // The real pure-pull apply path also keeps the rekeyed evidence.
+      const pulled=clientApi.applySyncedModel(merged);
+      assert.equal(saldoSugerido(pulled.debts.rows.find(d=>d.id===1),pulled).suggested,900);
+    }
+    if(!modern){
+      remote[key][0].amount=150;
+      const changed=mergeModels(base,local,remote,[]), st=estado(changed);
+      assert.equal(saldoSugerido(st.debts.rows.find(d=>d.id===1),st).suggested,null);
+      assert.equal(changed.debts[0].balanceAnchorEvidence.unconfirmed,true);
+      assert.equal(changed[key].find(p=>p.amount===150).amount,150);
+    }
+  }
+  console.log("PASS exact ledger/manual payment rekey retains observed evidence in both sync directions and actual client pull");
+}
+
+// A payment entered late inside an estimated snapshot cannot be silently
+// discarded as pre-anchor, or treated as precisely retroactive APR. Require
+// a fresh actual statement; older history predating that statement is safe.
+{
+  const {stampBalanceAnchor,hoyIso}=await import("../src/debtBalanceAnchor.js");
+  const {assertSuggestedBalance}=await import("../src/deudasStats.js");
+  const model=hogar([deuda({apr:0})]);
+  stampBalanceAnchor(model.debts[0],model,"2026-12-01");
+  model.manualPayments=[{id:1,debtName:"Tarjeta QA",date:"2026-12-20",amount:100}];
+  const estimate=assertSuggestedBalance(model,1,900,"2026-12-29",message=>{throw new Error(message);});
+  model.debts[0].currentBalance=estimate.suggested;
+  stampBalanceAnchor(model.debts[0],model,"2026-12-29",estimate.interestStart);
+  model.manualPayments.push({id:2,debtName:"Tarjeta QA",date:"2026-11-30",amount:20});
+  let st={...compute(model,"2026-12-29"),manualPayments:model.manualPayments};
+  assert.equal(saldoSugerido(st.debts.rows[0],st).suggested,900,"earlier actual-statement history is not deducted again");
+  model.manualPayments.push({id:3,debtName:"Tarjeta QA",date:"2026-12-28",amount:50});
+  st={...compute(model,"2026-12-29"),manualPayments:model.manualPayments};
+  assert.equal(saldoSugerido(st.debts.rows[0],st).suggested,null);
+  assert.equal(st.debts.rows[0].balanceAfter,null);
+  assert.equal(st.debts.rows[0].currentBalance,900);
+  assert.equal(model.manualPayments[2].amount,50);
+  // Real client write path, independent of when CI runs.
+  const store=new Map();
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,String(value)),removeItem:key=>store.delete(key)};
+  const {clientApi}=await import("../src/clientStore.js");
+  const now=new Date(), dateAt=offset=>hoyIso(new Date(now.getFullYear(),now.getMonth(),now.getDate()+offset));
+  const actual=hogar([deuda({apr:0})]);
+  stampBalanceAnchor(actual.debts[0],actual,dateAt(-28));
+  actual.manualPayments=[{id:1,debtName:"Tarjeta QA",date:dateAt(-10),amount:100}];
+  await clientApi.importModel(actual,{replace:true});
+  await clientApi.patchDebt(1,{currentBalance:900,applySuggestedBalance:true});
+  await clientApi.createPayment({debtName:"Tarjeta QA",date:dateAt(-1),amount:50});
+  const after=await clientApi.state();
+  assert.equal(saldoSugerido(after.debts.rows[0],after).suggested,null);
+  assert.equal(after.debts.rows[0].balanceAfter,null);
+  await assert.rejects(async()=>clientApi.patchDebt(1,{currentBalance:850,applySuggestedBalance:true}),/por confirmar/);
+  assert.equal((await clientApi.state()).debts.rows[0].currentBalance,900);
+  console.log("PASS unseen backdated payments in an estimated interval require reconfirmation");
+}

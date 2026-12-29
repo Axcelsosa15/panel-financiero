@@ -4,7 +4,7 @@ import { asDate, centsOf, isoDate } from "../server/financePrimitives.js";
 import { monthlyDebtInterest } from "../server/financeSimulator.js";
 import { compute } from "../server/finance.js";
 import { countsTowardDebtPaid, isTransfer } from "../server/ledgerRules.js";
-import { pagoObservadoConflicto, pagoPosteriorAncla, leerAncla } from "./debtBalanceAnchor.js";
+import { pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla, leerAncla } from "./debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
 import { APR_MAX } from "../server/validation.js";
 const num = v => Number(v) || 0;
@@ -141,13 +141,13 @@ function pagosDeDeuda(debt, state, today) {
   const pagos = [];
   for (const txn of txns) {
     if (!txn || txn.name !== name || isTransfer(txn) || !countsTowardDebtPaid(txn, byId)) continue;
-    if (suspect(txn, txnIdentity) || pagoObservadoConflicto(ancla,txn,"txn")) return { pagos: [], ambiguo: true };
+    if (suspect(txn, txnIdentity) || pagoObservadoConflicto(ancla,txn,"txn") || pagoRetroactivoSinEvidencia(ancla,txn,"txn")) return { pagos: [], ambiguo: true };
     if (!pagoCuenta(txn, ancla, today, "txn")) continue;
     pagos.push({ id: txn.id, date: txn.date, amount: Number(txn.amount), kind: "txn" });
   }
   for (const payment of manual) {
     if (!payment || payment.debtName !== name) continue;
-    if (suspect(payment, manualIdentity) || pagoObservadoConflicto(ancla,payment,"pay")) return { pagos: [], ambiguo: true };
+    if (suspect(payment, manualIdentity) || pagoObservadoConflicto(ancla,payment,"pay") || pagoRetroactivoSinEvidencia(ancla,payment,"pay")) return { pagos: [], ambiguo: true };
     if (!pagoCuenta(payment, ancla, today, "pay")) continue;
     pagos.push({ id: payment.id, date: payment.date, amount: Number(payment.amount), kind: "pay" });
   }

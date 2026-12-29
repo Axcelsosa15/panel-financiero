@@ -1,5 +1,5 @@
 import { mergeReservation } from "../../server/planReservations.js";
-import { DEBT_ANCHOR_FIELDS, hasBalanceAnchor, sanitizeBalanceAnchor } from "../debtBalanceAnchor.js";
+import { DEBT_ANCHOR_FIELDS, hasBalanceAnchor, sanitizeBalanceAnchor, remapObservedDebtPayments } from "../debtBalanceAnchor.js";
 import { bankSyncReview } from "./bankSyncReview.js";
 import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
@@ -226,6 +226,9 @@ export function mergeModels(base, local, remote, choques = null) {
 function remapRows(model, key, moves, foreignKey, collections) {
   if (!moves.size) return model;
   let result = { ...model, [key]: (model[key] || []).map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
+  if ((key === "txns" || key === "manualPayments") && Array.isArray(model.debts) && model.debts.some(hasBalanceAnchor)) {
+    result={...result,debts:remapObservedDebtPayments(model,key,moves)};
+  }
   if((key==="txns"||key==="plans")&&result.settings?.planConfirmationConflicts)result={...result,settings:{...result.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(result.settings.planConfirmationConflicts,key==="txns"?moves:new Map(),key==="plans"?moves:new Map())}};
   if (["txns","months","accounts"].includes(key) && result.settings?.reconciliationReviews) {
     result={...result,settings:{...result.settings,reconciliationReviews:remapReconciliationReviews(result.settings.reconciliationReviews,{[key]:moves})}};

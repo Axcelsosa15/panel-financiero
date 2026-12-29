@@ -197,10 +197,13 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
  data.debts=[
    {id:1,name:"Sin ancla QA",currentBalance:1000,apr:0,minPayment:100,dueDay:28,sortOrder:1},
    {id:2,name:"Con ancla QA",currentBalance:1000,apr:0,minPayment:100,dueDay:28,sortOrder:2,balanceConfirmedAt:"2026-11-30",balanceConfirmedTxnKeys:[],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:100000,interestStart:"2026-11-30"}},
+   {id:3,name:"Retroactiva QA",currentBalance:900,apr:0,minPayment:100,dueDay:28,sortOrder:3,balanceConfirmedAt:"2026-12-25",balanceConfirmedTxnKeys:["v2:3|2026-12-20|100"],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:90000,interestStart:"2026-11-30"}},
  ];
  data.txns=[
    {id:1,monthId:dec.id,week:3,section:"deuda",name:"Sin ancla QA",date:"2026-12-20",amount:100,accountId:1,sortOrder:1},
    {id:2,monthId:dec.id,week:3,section:"deuda",name:"Con ancla QA",date:"2026-12-20",amount:150,accountId:1,sortOrder:2},
+   {id:3,monthId:dec.id,week:3,section:"deuda",name:"Retroactiva QA",date:"2026-12-20",amount:100,accountId:1,sortOrder:3},
+   {id:4,monthId:dec.id,week:4,section:"deuda",name:"Retroactiva QA",date:"2026-12-24",amount:50,accountId:1,sortOrder:4},
  ];
  data.manualPayments=[];data.budgetLines=[];
  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
@@ -235,7 +238,19 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
   assert.match(await saldoTrasPago.innerText(),/Saldo tras el pago del mes[\s\S]*\$850/);
   assert.doesNotMatch(await saldoTrasPago.innerText(),/\$700/);
   assert.equal((await raw()).debts[0].currentBalance,1000);
-  assert.equal((await raw()).txns.length,2);
+  assert.equal((await raw()).txns.length,4);
+  const beforeRetro=await p.evaluate(k=>localStorage.getItem(k),key);
+  await p.getByRole("button",{name:"Detalle de Retroactiva QA"}).tap();
+  const retro=p.getByRole("group",{name:"Detalle de Retroactiva QA"});
+  await retro.getByText(/No se puede confirmar el cálculo/).waitFor();
+  assert.equal(await retro.getByRole("button",{name:"Usar este saldo"}).count(),0);
+  const reconfirm=retro.getByRole("button",{name:"El saldo guardado coincide con mi estado de cuenta"});
+  assert.ok((await reconfirm.boundingBox()).height>=43.5);
+  const retroSaldo=retro.locator("dl > div").filter({hasText:"Saldo tras el pago del mes"});
+  assert.match(await retroSaldo.innerText(),/Saldo tras el pago del mes[\s\S]*—/);
+  assert.equal((await raw()).debts[2].currentBalance,900);
+  assert.equal((await raw()).txns[3].amount,50);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeRetro,"visitar el caso retroactivo no modifica datos");
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),daily+" "+width);
   assert.deepEqual(errors,[]);
  } finally { await cx.close(); }

@@ -73,6 +73,17 @@ export function pagoObservadoConflicto(anchor, row, kind) {
   const ids = kind === "pay" ? anchor.payObservedIds : anchor.txnObservedIds;
   return Boolean(keys && ids?.has(String(row.id)) && !pagoVisto(keys, row, kind));
 }
+/** A newly recorded payment from the period already estimated has no
+ * trustworthy retroactive interest allocation. Older history before the
+ * actual statement is already outside the estimate; do not infer anything
+ * from a late entry inside it, including the statement day. */
+export function pagoRetroactivoSinEvidencia(anchor, row, kind) {
+  if (!anchor.interestStart || !anchor.date || anchor.interestStart >= anchor.date
+    || !fechaOk(row?.date) || row.date < anchor.interestStart || row.date >= anchor.date) return false;
+  const keys = kind === "pay" ? anchor.payKeys : anchor.txnKeys;
+  return !keys || !pagoVisto(keys,row,kind);
+}
+
 export function pagoPosteriorAncla(anchor, row, kind) {
   if (!fechaOk(row?.date) || row.date < anchor.date) return false;
   const keys = kind === "pay" ? anchor.payKeys : anchor.txnKeys;
@@ -120,6 +131,54 @@ export function normalizeBalanceAnchor(debt) {
 }
 export function sanitizeBalanceAnchor(debt) {
   return hasBalanceAnchor(debt) ? { ...debt, ...normalizeBalanceAnchor(debt) } : debt;
+}
+
+/** The merge already knows which numeric row it is rekeying. Carry an
+ * observed legacy fingerprint only when that exact original row is present;
+ * a changed or ambiguous legacy row invalidates the statement evidence.
+ * Modern immutable tokens never change, even when their fallback is rekeyed. */
+export function remapObservedDebtPayments(model, key, moves) {
+  const kind = key === "manualPayments" ? "pay" : "txn";
+  const field = kind === "pay" ? "balanceConfirmedPayKeys" : "balanceConfirmedTxnKeys";
+  const rows = Array.isArray(model?.[key]) ? model[key] : [];
+  const moved = rows.filter(row=>moves.has(String(row?.id)));
+  const debts = model?.debts;
+  if (!moved.length || !Array.isArray(debts)) return debts;
+  const counts = new Map();
+  for (const row of rows) {
+    const id = String(row?.id);
+    counts.set(id,(counts.get(id)||0)+1);
+  }
+  return debts.map(debt=>{
+    const anchor = leerAncla(debt);
+    const keys = kind === "pay" ? anchor.payKeys : anchor.txnKeys;
+    const ids = kind === "pay" ? anchor.payObservedIds : anchor.txnObservedIds;
+    if (!anchor.date || !keys) return debt;
+    const result = new Set(keys);
+    let changed = false;
+    for (const row of moved) {
+      const id = String(row.id), to = moves.get(id);
+      const creation = creationKey(row), knownCreation = creation && keys.has(creation);
+      // An unrelated new creation can reuse an old numeric ID. It is not
+      // observed just because it has the same mutable fields.
+      if (creation && !knownCreation) continue;
+      if (!ids.has(id)) continue;
+      const oldKeys = [legacyKey(row),clavePago(row,kind)].filter(value=>keys.has(value));
+      const sameDebt = (kind === "pay" ? row.debtName : row.name) === debt.name;
+      if ((!knownCreation && (!sameDebt || !oldKeys.length || counts.get(id)!==1))
+        || !Number.isSafeInteger(to) || to<=0 || (String(to)!==id && ids.has(String(to)))) {
+        return sanitizeBalanceAnchor({...debt,balanceAnchorEvidence:{unconfirmed:true}});
+      }
+      if (!oldKeys.length) continue; // immutable identity remains valid
+      const next = {...row,id:to};
+      for (const oldKey of oldKeys) {
+        result.delete(oldKey);
+        result.add(oldKey.startsWith("v2:") ? legacyKey(next) : clavePago(next,kind));
+      }
+      changed = true;
+    }
+    return changed ? {...debt,[field]:[...result]} : debt;
+  });
 }
 
 /** Marca el saldo actual como confirmado hoy, con las identidades ya vistas. */
