@@ -397,11 +397,11 @@ export function panoramaKpis(state) {
     {
       id: "plan",
       label: "Vs plan",
-      value: planKnown?money(plan.left):!plan.provisional&&num(state.budgetSpent)>0?money(state.budgetSpent):plan.value,
+      value: planKnown?money(plan.left):!plan.provisional&&num(state.budgetSpent)>0?money(state.budgetSpent):"—",
       positiveRemaining:planKnown&&plan.left>0,
       meta: planRapido
         ? `Queda, pero vas rápido: ${pct(plan.spendShare, 0)} gastado, ${pct(plan.timeShare, 0)} del mes`
-        : plan.meta,
+        : !plan.provisional&&!planKnown&&num(state.budgetSpent)>0 ? "Gastado · sin presupuesto" : plan.meta,
       level: planRapido ? "caution" : plan.level,
     },
     {
