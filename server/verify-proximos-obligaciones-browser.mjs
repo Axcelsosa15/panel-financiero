@@ -304,5 +304,84 @@ for(const width of [320,390,430])for(const daily of ["actual","v3"]){
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   await cx.close();console.log("PASS incomplete planned amount repaired without false zero or ledger write",daily,width);
 }
+
+// Literal user input must never be silently converted to another amount.
+for (const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
+  const fixture=structuredClone(model);fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:5000,sortOrder:1}];
+  fixture.debts=[];fixture.budgetLines=[];fixture.plans=[];fixture.txns=[];
+  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);
+  const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+  const stored=()=>p.evaluate(k=>localStorage.getItem(k),key);
+  await p.goto(root+"#/metas");
+  await p.getByRole("button",{name:"+ Planear gasto para apartar",exact:true}).click();
+  const nuevo=p.getByRole("region",{name:"Nuevo gasto planeado",exact:true});
+  const amount=nuevo.getByLabel("Monto",{exact:true}),saved=nuevo.getByLabel("Ya apartaste");
+  await nuevo.getByLabel("¿Qué vas a pagar?").fill("Compra exacta QA");
+  const before=await stored();
+  const submit=nuevo.getByRole("button",{name:"Guardar plan",exact:true});
+  for(const raw of ["-15","1e3","abc13","$15","1.234"]){
+    await amount.fill(raw);
+    assert.equal(await amount.inputValue(),raw,"no convertir lo escrito en otro importe");
+    await submit.click();
+    const alert=nuevo.getByRole("alert");await alert.waitFor();
+    assert.equal(await amount.getAttribute("aria-invalid"),"true");
+    assert.equal(await amount.getAttribute("aria-describedby"),await alert.getAttribute("id"));
+    assert.equal(await amount.evaluate(el=>document.activeElement===el),true);
+    assert.equal(await stored(),before,"importe inválido no escribe");
+    if(raw==="1.234"){
+      if(width===320){
+        await p.evaluate(()=>{document.documentElement.style.fontSize="200%";});
+        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"error de monto a 200% sin desborde");
+        await p.evaluate(()=>{document.documentElement.style.fontSize="";});
+      }
+      if(width===390&&process.env.QA_CAPTURE)await nuevo.screenshot({path:process.env.QA_CAPTURE});
+    }
+  }
+  await amount.fill("1,234.56");
+  await saved.fill("-12");
+  assert.equal(await saved.inputValue(),"-12");
+  await submit.click();
+  await nuevo.getByRole("alert").waitFor();
+  assert.equal(await saved.getAttribute("aria-invalid"),"true");
+  assert.equal(await stored(),before);
+  await saved.fill("12,34");
+  await nuevo.getByLabel("Fecha (opcional)").fill("2026-12-29");
+  await nuevo.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("1");
+  await submit.click();await nuevo.waitFor({state:"detached"});
+  const exact=JSON.parse(await stored());
+  assert.equal(exact.plans.length,1);assert.equal(exact.plans[0].amount,1234.56);assert.equal(exact.plans[0].saved,12.34);
+  assert.deepEqual(exact.txns,[]);
+
+  await p.goto(root+"#/metas/apartar");
+  const card=p.getByRole("region",{name:"Compra exacta QA",exact:true});
+  const custom=card.getByLabel("Otra cantidad para Compra exacta QA");
+  const aside=card.getByRole("button",{name:"Apartar",exact:true});
+  const prior=await stored();
+  for(const raw of ["1e3","abc13","$15","1.234"]){
+    await custom.fill(raw);assert.equal(await custom.inputValue(),raw);
+    await aside.click();const alert=card.getByRole("alert");await alert.waitFor();
+    assert.equal(await custom.getAttribute("aria-invalid"),"true");
+    assert.equal(await custom.getAttribute("aria-describedby"),await alert.getAttribute("id"));
+    assert.equal(await custom.evaluate(el=>document.activeElement===el),true);
+    assert.equal(await stored(),prior);
+  }
+  await custom.fill("-5,01");await aside.click();
+  await card.getByText(/\$5\.01 quitado de Compra exacta QA/).waitFor();
+  assert.equal(JSON.parse(await stored()).plans[0].saved,7.33,"quita exactamente 501 centavos");
+  assert.equal(await custom.inputValue(),"");
+  await p.goto(root+"#/metas/ideas");
+  const idea=p.getByRole("region",{name:"Ideas sin fecha",exact:true});
+  await idea.getByLabel("¿Qué vas a pagar?").fill("Idea sin importe QA");
+  await idea.getByRole("button",{name:"Guardar idea",exact:true}).click();
+  await p.getByText("Idea sin importe QA",{exact:true}).waitFor();
+  const after=JSON.parse(await stored());
+  assert.equal(after.plans.find(x=>x.name==="Idea sin importe QA").amount,null);
+  assert.deepEqual(after.txns,[]);assert.deepEqual(after.accounts,fixture.accounts);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+  await cx.close();console.log("PASS planes y Apartar conservan texto literal, centavos y desconocido",daily,width);
+}
 } finally {await browser.close();await writeFile("evidence/proximos-obligaciones.json",JSON.stringify(results,null,2));}
 console.log("PASS Próximos: filtros, obligaciones y CTA, 4 anchos.");
