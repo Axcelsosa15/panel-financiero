@@ -1,3 +1,4 @@
+import { localApiGuard } from "./localApiGuard.js";
 import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "./assistedMetadata.js";
 import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "./partialPlanLinks.js";
 import { applyAssistedBatch, linkAssistedExisting, plannerId } from "./assistedPlanning.js";
@@ -81,6 +82,7 @@ function snapshotDb() {
     console.error("No se pudo hacer la copia diaria de la base:", error);
   }
 }
+app.use(localApiGuard());
 app.use(express.json({ limit: "2mb" }));
 
 function fail(message, status = 400) {
