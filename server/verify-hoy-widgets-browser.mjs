@@ -250,7 +250,7 @@ try {
     const date=new Date("2026-12-31T12:00:00"),fixture=seedToModel(initialData(date));
     const dec=fixture.months.find(m=>m.year===2026&&m.month===12).id,jan=fixture.months.find(m=>m.year===2027&&m.month===1).id;
     fixture.settings.topes=[{categoria:"Comida QA",seccion:"variable",dia:30,semana:100},{categoria:"Gas QA",seccion:"variable",dia:20,semana:50}];
-    fixture.budgetLines=[];
+    fixture.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:100,sortOrder:1},{id:2,group:"variable",name:"Gas QA",monthlyAmount:50,sortOrder:2}];
     fixture.txns=[
      {id:101,monthId:dec,week:4,section:"variable",name:"Comida QA",amount:1.01,date:"2026-12-31",sortOrder:1},
      {id:102,monthId:dec,week:4,section:"variable",name:"Comida QA",amount:90,date:"2026-12-32",sortOrder:2},
@@ -273,6 +273,16 @@ try {
      assert.match(await week.locator("li").filter({hasText:"Gas QA"}).innerText(),/Quedan \$42\.93[\s\S]*Incluye \$5\.05 con fecha futura/);
      assert.match(await day.locator("li").filter({hasText:"Gas QA"}).innerText(),/Quedan \$17\.98/);
      assert.doesNotMatch(await day.innerText(),/fecha futura/);
+
+     const monthly=p.locator("section[aria-labelledby='s-topes-mes']");await monthly.waitFor();
+     const mComida=monthly.locator("li").filter({hasText:"Comida QA"}),mGas=monthly.locator("li").filter({hasText:"Gas QA"});
+     assert.match(await monthly.innerText(),/Margen por confirmar/);
+     assert.match(await mComida.innerText(),/Registrado \$91\.01[\s\S]*Movimientos por confirmar/);
+     assert.equal(await mComida.locator('[role="img"]').count(),0);
+     assert.match(await mGas.innerText(),/Quedan \$47\.98/);
+     assert.equal(await mGas.locator('[role="img"]').count(),1);
+     if(width===390){await monthly.scrollIntoViewIfNeeded();await p.screenshot({path:"qa-screenshots/topes-month-evidence-390.png"});}
+
      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
      console.log("PASS category caps exact and provisional scoped cross-year",width,daily);
     }finally{await cx.close();}

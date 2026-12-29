@@ -51,7 +51,7 @@ export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) 
         <h2 id={id}>{TITULO[periodo]}</h2>
         {list.length ? (
           <span className={total.over ? "s-problem-text" : "s-muted"}>
-            {provisional ? `Margen conocido ${money(total.queda)}` : total.over ? `Pasado por ${money(-total.queda)}` : `Quedan ${money(total.queda)}`}
+            {periodo==="mes" && spendProvisional ? "Margen por confirmar" : provisional ? `Margen conocido ${money(total.queda)}` : total.over ? `Pasado por ${money(-total.queda)}` : `Quedan ${money(total.queda)}`}
           </span>
         ) : null}
       </header>

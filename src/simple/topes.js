@@ -18,6 +18,7 @@ import { exactTransferCents, transferEvidenceLookups } from "../transferEvidence
 import { AMOUNT_MAX } from "../../server/fieldParsers.js";
 import { isTransfer } from "../../server/ledgerRules.js";
 import { centsOf, num as montoRegistro } from "../../server/financePrimitives.js";
+import { movimientosPorConfirmar, lineaRealPorConfirmar } from "../presupuestoStats.js";
 
 function num(value) {
   const n = Number(value);
@@ -150,6 +151,28 @@ function medida(tope, gastado, uncertain=false, future=0) {
   };
 }
 
+/** The monthly cap inherits the editable budget's unresolved records.
+ * A wrong-book civil date must also not certify the active month's cap. */
+function gastosMesPorConfirmar(state) {
+  const active=state?.activeMonth;
+  if(!active)return [];
+  const ledger=Array.isArray(state?.ledger)?state.ledger.filter(row=>row?.month):[];
+  const pending=new Set(movimientosPorConfirmar({...state,ledger}));
+  const monthKey=Number.isInteger(active.year)&&Number.isInteger(active.month)&&active.month>=1&&active.month<=12
+    ? `${active.year}-${String(active.month).padStart(2,"0")}`:null;
+  for(const row of ledger){
+    const selected=row.month.id===active.id;
+    if(!selected&&row.month.kind!=="plan")continue;
+    for(const txn of Array.isArray(row.transactions)?row.transactions:[]){
+      if(!txn||isTransfer(txn)||!["fijo","variable","ahorro","deuda"].includes(txn.section)||!txn.name)continue;
+      if(selected&&(txn.amount>AMOUNT_MAX||txn.transferLeg!=null||txn.transfer_leg!=null))pending.add(txn);
+      if(monthKey&&validDate(txn.date)&&selected!==(txn.date.slice(0,7)===monthKey))pending.add(txn);
+      if(!selected&&monthKey&&row.month.year===active.year&&row.month.month===active.month)pending.add(txn);
+    }
+  }
+  return [...pending];
+}
+
 /**
  * Una fila por categoría que tiene algún tope (día, semana o mes):
  * { categoria, seccion, dia, semana, mes } donde cada periodo es
@@ -165,21 +188,23 @@ export function topesHoy(state, today = state?.today) {
   // mensual en los demás casos). Ambas asignaciones son disjuntas: para el
   // tope agregado por categoría entran todas, en centavos, una sola vez.
   const mensual = new Map();
+  const pendientesMes = gastosMesPorConfirmar(state);
   for (const bar of categoryBars(state, "all")) {
     const name = String(bar.name || "").trim();
     if (!name) continue;
     const k = bar.nameProvisional ? `sin-categoria:${bar.group}` : id(bar.group, name);
-    const acc = mensual.get(k) || { categoria: name, seccion: bar.group, limit: 0, spent: 0, provisional: false };
+    const acc = mensual.get(k) || { categoria: name, seccion: bar.group, limit: 0, spent: 0, provisional: false, spendUncertain:false };
     acc.limit += centsOf(bar.limit);
     acc.spent += centsOf(bar.spent);
     acc.provisional ||= Boolean(bar.limitProvisional);
+    acc.spendUncertain ||= lineaRealPorConfirmar({name,group:bar.group,week:null},pendientesMes);
     if (bar.nameProvisional) acc.nameProvisional=true;
     mensual.set(k, acc);
   }
   for (const [k, acc] of mensual) {
     if (!(acc.limit > 0) && !acc.provisional) continue;
     rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, ...(acc.nameProvisional?{nameProvisional:true}:{}), dia: null, semana: null, mes: {
-      ...medida(acc.limit / 100, acc.spent / 100), ...(acc.provisional ? { limitProvisional: true, over: false, pct: null } : {}),
+      ...medida(acc.limit / 100, acc.spent / 100, acc.spendUncertain), ...(acc.provisional ? { limitProvisional: true, over: false, pct: null } : {}),
     } });
   }
   for (const tope of topesGuardados(state)) {
