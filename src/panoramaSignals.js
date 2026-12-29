@@ -6,6 +6,10 @@ import { moneyWhole, pct, cuenta } from "./format.js";
 import { actualMonth, payAmbiguous } from "./debtPaymentDisplay.js";
 import { liquidCashToday } from "./paycheck.js";
 import {simulationDataQuality} from "./simuladorScenarios.js";
+import { budgetLineEvidence, budgetNameUncertain, planPorConfirmar, movimientosPorConfirmar } from "./presupuestoStats.js";
+import { validDate } from "./financialMap.js";
+import { isTransfer } from "../server/ledgerRules.js";
+import { AMOUNT_MAX } from "../server/fieldParsers.js";
 
 function num(value) {
   const n = Number(value);
@@ -26,6 +30,32 @@ export function positiveFlowStreak(annualRows) {
     else break;
   }
   return streak;
+}
+
+const PACE_EXPENSES=new Set(["fijo","variable","ahorro","deuda"]);
+/** Same budget entry evidence as the editable budget, with civil-month
+ * scope. The recorded arithmetic is preserved; the signal cannot certify it. */
+function budgetPaceProvisional(state){
+  const lines=[...PACE_EXPENSES].flatMap(group=>Array.isArray(state?.budget?.[group]?.lines)?state.budget[group].lines:[]);
+  const ambiguous=budgetLineEvidence(state);
+  if(lines.some(line=>planPorConfirmar(line)||budgetNameUncertain(line)||ambiguous(line)||line.monthlyAmount>AMOUNT_MAX))return true;
+  const ledger=Array.isArray(state?.ledger)?state.ledger.filter(row=>row?.month):[];
+  const active=state?.activeMonth;
+  if(!active)return false;
+  if(movimientosPorConfirmar({...state,ledger}).some(txn=>PACE_EXPENSES.has(txn.section)))return true;
+  if(!Number.isInteger(active.year)||!Number.isInteger(active.month)||active.month<1||active.month>12)return true;
+  const key=`${active.year}-${String(active.month).padStart(2,"0")}`;
+  for(const bucket of ledger){
+    // A historical mirror of a plan is not a second actual ledger.
+    if(bucket?.month?.id!==active.id&&bucket?.month?.kind!=="plan")continue;
+    for(const txn of Array.isArray(bucket?.transactions)?bucket.transactions:[]){
+      if(!txn||isTransfer(txn)||!PACE_EXPENSES.has(txn.section)||(!txn.name&&!txn.notes&&txn.amount==null))continue;
+      if(bucket.month.id===active.id && (txn.amount>AMOUNT_MAX || txn.transferLeg!=null || txn.transfer_leg!=null))return true;
+      if(bucket.month.id!==active.id && bucket.month.year===active.year && bucket.month.month===active.month)return true;
+      if(validDate(txn.date)&&((bucket.month.id===active.id)!==(txn.date.slice(0,7)===key)))return true;
+    }
+  }
+  return false;
 }
 
 /** Budget pace: spent share of plan vs elapsed share of month. */
@@ -57,6 +87,12 @@ export function budgetPace(state) {
     level = "caution";
   }
 
+  const provisional=budgetPaceProvisional(state);
+  if(provisional)return {
+    id:"plan",label:"Vs plan",value:"—",meta:"Presupuesto por confirmar",level:"caution",
+    status:"Revisa límites, fechas, importes e identidades antes de confirmar el ritmo",
+    spendShare:null,timeShare,left,provisional:true,href:"#/presupuesto",
+  };
   return {
     id: "plan",
     label: "Vs plan",
@@ -267,6 +303,10 @@ export function habitSignal(state) {
   const streak = Number.isInteger(state.annual?.observedStreak) ? state.annual.observedStreak : positiveFlowStreak(state.annual?.rows);
   const negative = num(state.annual?.negative);
 
+  if (overBudget.length > 0 && budgetPaceProvisional(state)) {
+    return {id:"habit",label:"Hábito",value:"—",meta:"Presupuesto por confirmar",level:"caution",
+      status:"Revisa límites y movimientos antes de confirmar partidas sobre plan",streak,href:"#/presupuesto"};
+  }
   if (overBudget.length > 0) {
     const first = overBudget[0].name || "partida";
     return {
@@ -338,7 +378,7 @@ export function panoramaKpis(state) {
   const moved = [dash.income, dash.expenses, dash.savings].some(n=>num(n)!==0);
   // Si todavía queda dinero, ir adelantado al ritmo no sale en rojo y se
   // dice por qué; el rojo queda para cuando ya te pasaste.
-  const planRapido = plan.left >= 0 && plan.spendShare > 0 && (plan.level === "warn" || plan.level === "caution");
+  const planRapido = !plan.provisional && plan.left >= 0 && plan.spendShare > 0 && (plan.level === "warn" || plan.level === "caution");
 
   return [
     {

@@ -102,4 +102,43 @@ try {
       assert.deepEqual(errors,[]);console.log("PASS racha observada en Metas y Patrones",daily,width,variant);
     }finally{await cx.close();}
   }
+
+  // The daily hero and Panorama signal must agree on a provisional budget.
+  for(const [daily,width,malformed] of [["actual",320,"date"],["v3",390,"amount"],["actual",430,"limit"]]){
+    const fixture=seedToModel(initialData(today));
+    fixture.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+    fixture.settings.monthChoice="Dic 2026";fixture.debts=[];
+    fixture.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:malformed==="limit"?"100":100,sortOrder:1}];
+    fixture.txns=[{id:1,monthId:1,week:2,section:"variable",name:"Comida QA",amount:10.01,date:"2026-12-08",sortOrder:1}];
+    if(malformed==="date")fixture.txns.push({id:2,monthId:1,week:2,section:"variable",name:"Comida QA",amount:5,date:"2026-12-00",sortOrder:2});
+    if(malformed==="amount")fixture.txns.push({id:2,monthId:1,week:2,section:"variable",name:"Comida QA",amount:0.005,date:"2026-12-09",sortOrder:2});
+    const cx=await b.newContext({viewport:{width,height:844},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(today);
+    await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));},{fixture,key,daily});
+    const errors=[];p.on("pageerror",e=>errors.push(e.message));
+    try{
+      await p.goto(root+"#/hoy");
+      await p.getByRole("region",{name:"Presupuesto que te queda este mes"}).getByText(/Presupuesto por confirmar:/).waitFor();
+      // The hero intentionally suppresses the duplicate signal. Hide only
+      // the synthetic device's card to exercise the linked signal itself.
+      await p.evaluate(()=>localStorage.setItem("panel-financiero-hoy-widgets-v1",JSON.stringify({hidden:["mes"],version:2})));
+      await p.reload();
+      const row=p.getByRole("region",{name:"Necesita atención"}).locator(".s-senal").filter({hasText:"Ritmo del presupuesto"});await row.waitFor();
+      assert.match(await row.getAttribute("class"),/is-caution/);
+      assert.match(await row.innerText(),/Revisa límites, fechas, importes e identidades/);
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      assert.ok(await row.getByRole("link",{name:/Ritmo del presupuesto/}).evaluate(n=>n.getBoundingClientRect().height>=44));
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      if(width===390){await row.scrollIntoViewIfNeeded();await p.screenshot({path:"qa-screenshots/budget-signal-evidence-390.png"});}
+      await p.goto(root+"#/panorama");
+      const kpi=p.locator(".ops-cell").filter({has:p.getByText("Vs plan",{exact:true})});await kpi.waitFor();
+      assert.equal(await kpi.locator(".ops-value").innerText(),"—");
+      assert.match(await kpi.innerText(),/Presupuesto por confirmar/);
+      assert.match(await kpi.getAttribute("class"),/ops-caution/);
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      assert.deepEqual(errors,[]);console.log("PASS ritmo de presupuesto provisional, Hoy y Panorama",daily,width,malformed);
+    }finally{await cx.close();}
+  }
 }finally{await b.close();}
