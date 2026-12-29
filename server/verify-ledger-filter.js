@@ -188,6 +188,49 @@ check("search finds saved view", index.some((item) => item.kind === "vista" && i
 const catalogo = vistaCatalogo("vistas-movimientos", state);
 check("hoy catalog lists saved view", catalogo.lines.includes("Tarjeta sin revisar"), true);
 
+// Independent offline additions with colliding labels must preserve every filter.
+const { guardarChoques, leerChoques } = await import("../src/sync/choques.js");
+const named = (id,name,query) => ({id,name,filter:{...emptyLedgerFilter(),query}});
+const asViews = list => ({...before,settings:{...before.settings,ledgerViews:list}});
+const nameCollision = mergeModels(asViews([]),asViews([named(1,"Pendiente","renta"),named(7,"Pendiente (2)","seguro")]),asViews([named(2,"pendiente","luz")]),[]);
+const retained = leerLedgerViews(nameCollision.settings.ledgerViews) || [];
+check("merged duplicate labels preserve both distinct filters and preexisting suffix",retained.map(v=>v.filter.query).sort(),["luz","renta","seguro"]);
+check("merged labels remain unique",new Set(retained.map(v=>v.name.toLowerCase())).size,3);
+api.applySyncedModel(nameCollision);
+check("sync persists every renamed filter",api.exportModel().settings.ledgerViews.map(v=>v.filter.query).sort(),["luz","renta","seguro"]);
+const longName="X".repeat(40);
+const sameId = mergeModels(asViews([]),asViews([named(1,longName,"izq")]),asViews([named(1,longName,"der")]),[]);
+const readSame=leerLedgerViews(sameId.settings.ledgerViews)||[];
+check("same newly created id and 40-char names preserve both filters",readSame.map(v=>v.filter.query).sort(),["der","izq"]);
+check("collision names within write limits",readSame.every(v=>v.name.length<=40),true);
+let blockedOverflow=false;
+try {
+  mergeModels(asViews([]),asViews(Array.from({length:24},(_,i)=>named(i+1,`Local ${i}`,`local ${i}`))),asViews([named(99,"Remote","remote")]),[]);
+} catch(err) { blockedOverflow=/24/.test(err.message); }
+check("merge over view limit refuses silent loss",blockedOverflow,true);
+
+// Resolve a real nested saved-view conflict through the existing client API.
+const conflictBase=asViews([named(50,"Editar QA","antes")]);
+const conflictHere=asViews([named(50,"Editar QA","izq")]);
+const conflictThere=asViews([named(50,"Editar QA","der")]);
+const notices=[];
+const conflictModel=guardarChoques(mergeModels(conflictBase,conflictHere,conflictThere,notices),notices,"2026-12-24T10:00:00.000Z");
+check("nested conflict generated",notices.map(n=>[n.lista,n.fila,n.ruta]),[["settings.ledgerViews",50,["filter","query"]]]);
+api.applySyncedModel(conflictModel);
+const notice=leerChoques(api.exportModel().settings)[0];
+let resolved=false;
+try { await api.resolveSyncConflict(notice.id,{usar:true}); resolved=true; } catch(err) { console.log("nested resolver:",err.message); }
+check("nested conflict resolves",resolved,true);
+check("nested resolver persisted discarded query",api.exportModel().settings.ledgerViews[0].filter.query,"der");
+check("successful resolution removes only its notice",leerChoques(api.exportModel().settings).length,0);
+
+// A later edit is not overwritten by applying a stale conflict.
+api.applySyncedModel(conflictModel);
+await api.patchSettings({ledgerViews:[named(50,"Editar QA","nuevo")]});
+await assert.rejects(api.resolveSyncConflict(notice.id,{usar:true}),/cambió|no existe/);
+check("stale conflict leaves newer filter",api.exportModel().settings.ledgerViews[0].filter.query,"nuevo");
+check("stale resolution keeps notice",leerChoques(api.exportModel().settings).length,1);
+
 await api.patchSettings({ ledgerViews: null });
 check("clearing views removes them", api.exportModel().settings.ledgerViews, undefined);
 

@@ -2,7 +2,7 @@ import { mergeReservation } from "../../server/planReservations.js";
 import { bankSyncReview } from "./bankSyncReview.js";
 import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
-import { remapLedgerViews } from "../../server/ledgerViewsSettings.js";
+import { reconcileMergedLedgerViews, remapLedgerViews } from "../../server/ledgerViewsSettings.js";
 import { guardarChoques } from "./choques.js";
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts,normalizePlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
 import {remapReconciliationReviews,normalizeReviewEvents} from "../../server/reconciliationReviews.js";
@@ -291,6 +291,12 @@ function unirHogares(base, local, remote, choques) {
   const directoryPresent=[common,local,incoming].some(model=>model.settings?.bankDirectory!=null);
   const strip=model=>{const {bankDirectory,...settings}=model.settings||{};return {...model,settings};};
   let mergedModel=directoryPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  // Dedupe/remap below uses the tolerant reader. Resolve merged labels
+  // now, before either operation can hide an independently created view.
+  if (mergedModel.settings?.ledgerViews != null) {
+    const ledgerViews = reconcileMergedLedgerViews(mergedModel.settings.ledgerViews);
+    mergedModel = {...mergedModel,settings:{...mergedModel.settings,ledgerViews}};
+  }
   if(directoryPresent) {
     const {directory,alternate}=mergeBankDirectory(common.settings?.bankDirectory,local.settings?.bankDirectory,incoming.settings?.bankDirectory);
     mergedModel={...mergedModel,settings:{...mergedModel.settings,bankDirectory:directory}};

@@ -211,6 +211,42 @@ export function normalizeLedgerViews(raw, fail = failDefault) {
   return out.length ? out : null;
 }
 
+/**
+ * Merge can legitimately bring independently created views with the same
+ * display name. Preserve their ids and complete filters; only disambiguate
+ * labels before any tolerant reader would otherwise discard a row.
+ * @param {unknown} raw
+ */
+export function reconcileMergedLedgerViews(raw) {
+  if (raw == null) return null;
+  if (!Array.isArray(raw)) throw new Error("Las vistas sincronizadas no son válidas");
+  if (raw.length > MAX_LEDGER_VIEWS) {
+    failDefault(`Se combinaron ${raw.length} vistas (máximo ${MAX_LEDGER_VIEWS}). Quita las que no necesites en uno de tus dispositivos y vuelve a sincronizar; no se guardó una lista incompleta.`);
+  }
+  const views = raw.map(leerVista);
+  if (views.some(view => !view)) failDefault("Una vista de movimientos cambió de forma entre dispositivos. Revísala antes de sincronizar.");
+  const reserved = new Set(views.map(view => view.name.toLowerCase()));
+  const used = new Set();
+  const labels = new Map();
+  // Stable preference for the lower persisted id, independent of the order
+  // in which the two devices presented their lists. Reserve all originals
+  // up front, so an existing suffix is never renamed by a new collision.
+  for (const view of [...views].sort((a,b)=>a.id-b.id)) {
+    const original = view.name;
+    let name = original;
+    if (used.has(original.toLowerCase())) {
+      let n = 2;
+      do {
+        const suffix = ` (${n++})`;
+        name = original.slice(0,LEDGER_VIEW_NAME_MAX-suffix.length).trimEnd()+suffix;
+      } while (reserved.has(name.toLowerCase()) || used.has(name.toLowerCase()));
+    }
+    used.add(name.toLowerCase());
+    labels.set(view.id,name);
+  }
+  return normalizeLedgerViews(views.map(view=>({...view,name:labels.get(view.id)})));
+}
+
 export function nextLedgerViewId(views) {
   let max = 0;
   for (const view of views || []) {

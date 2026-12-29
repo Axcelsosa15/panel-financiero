@@ -84,10 +84,11 @@ export default function Detalle({ state, save, anchor }) {
   useEffect(() => {
     const id = ledgerViewIdFromAnchor(anchor);
     if (id == null) { anchorApplied.current = null; return; }
-    if (anchorApplied.current === id) return;
-    anchorApplied.current = id;
+    if (anchorApplied.current?.id !== id) anchorApplied.current = {id, applied:false};
+    if (anchorApplied.current.applied) return;
     const view = savedViews.find((row) => row.id === id);
     if (view) {
+      anchorApplied.current.applied = true;
       setFilter(normalizeLedgerFilter(view.filter));
       setMostrarTodos(false);
     }

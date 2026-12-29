@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import { waitForPageState } from "./browserWait.mjs";
 import { emptyLedgerFilter } from "../src/ledgerFilter.js";
 
 export async function verifyLedgerViewsBrowser(browser, base) {
@@ -30,7 +31,7 @@ export async function verifyLedgerViewsBrowser(browser, base) {
       const panel=page.getByRole("region",{name:"Filtros de movimientos"});
       await panel.waitFor();
       const search=panel.getByRole("searchbox",{name:"Buscar movimientos"});
-      await page.waitForFunction(()=>document.querySelector('[aria-label="Buscar movimientos"]').value==="Pendiente");
+      await waitForPageState(page,()=>document.querySelector('[aria-label="Buscar movimientos"]').value==="Pendiente");
       assert.match(await panel.innerText(),/1 sin monto confirmado/);
       assert.match(await panel.innerText(),/Sin monto confirmado/);
       // An unrelated saved-view write refreshes settings; it must not restore
@@ -61,6 +62,30 @@ export async function verifyLedgerViewsBrowser(browser, base) {
       await panel.getByText("Revisa los filtros: algún valor o rango no es válido.").waitFor();
       await panel.getByRole("textbox",{name:"Nombre de la vista de movimientos"}).fill("No guardar");
       assert.equal(await panel.getByRole("button",{name:"Guardar vista",exact:true}).isDisabled(),true);
+      // Deep link arrives before its saved filter does. A later sync event
+      // must apply that view once, not consume it while the list is missing.
+      await page.evaluate(()=>{ location.hash="/plan/movimientos#vista-99"; });
+      await page.waitForURL("**/#/plan/movimientos#vista-99");
+      // Navigate to a second missing anchor from a previous resolved anchor.
+      // Wait for all effects in the committed route before injecting sync.
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      await page.evaluate(({key,filter})=>{
+        const m=JSON.parse(localStorage.getItem(key));
+        m.settings.ledgerViews.push({id:99,name:"Vista sincronizada",filter});
+        localStorage.setItem(key,JSON.stringify(m));
+        window.dispatchEvent(new CustomEvent("panel-sync-applied"));
+      },{key,filter:{...emptyLedgerFilter(),query:"llegó"}});
+      await panel.getByRole("button",{name:"Vista sincronizada",exact:true}).waitFor();
+      await waitForPageState(page,()=>document.querySelector('[aria-label="Buscar movimientos"]').value==="llegó",null,2000);
+      await search.fill("editado");
+      await page.evaluate(({key,filter})=>{
+        const m=JSON.parse(localStorage.getItem(key));
+        m.settings.ledgerViews.push({id:100,name:"Otro sync QA",filter});
+        localStorage.setItem(key,JSON.stringify(m));
+        window.dispatchEvent(new CustomEvent("panel-sync-applied"));
+      },{key,filter:emptyLedgerFilter()});
+      await panel.getByRole("button",{name:"Otro sync QA",exact:true}).waitFor();
+      assert.equal(await search.inputValue(),"editado");
       const before=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
       assert.equal(before.length,1);assert.equal(before[0].amount,null);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
