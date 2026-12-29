@@ -85,6 +85,7 @@ function snapshotDb() {
 app.use(localApiGuard());
 app.use(express.json({ limit: "2mb" }));
 
+/** @returns {never} */
 function fail(message, status = 400) {
   const error = new Error(message);
   error.status = status;

@@ -28,6 +28,7 @@ import { normalizeReglas } from "./reglasSettings.js";
 import { normalizeLedgerViews } from "./ledgerViewsSettings.js";
 import { optionalMood } from "./txnMood.js";
 import { leerBank } from "./bankTxn.js";
+/** @returns {never} */
 function fail(message) {
   const error = new Error(message);
   error.status = 400;
