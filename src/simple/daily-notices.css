@@ -33,7 +33,7 @@
 .simple .pf-island-trigger.is-pulse{width:210px;background:#285344}
 .pf-island-trigger svg{flex:none}
 .pf-island-text{max-width:100%;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:.82rem;font-weight:700}
-.pf-island-badge{font-size:.72rem;border-radius:99px;min-width:22px;padding:3px 4px;background:#d8ecad;color:#173d31;flex:none;line-height:1.1}
+.pf-island-badge{font-size:.75rem;border-radius:99px;min-width:22px;padding:3px 4px;background:#d8ecad;color:#173d31;flex:none;line-height:1.1}
 .pf-island-trigger.is-urgent .pf-island-badge{background:#ffe3de;color:#81291f}
 .pf-island-popup{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 16px));max-height:min(68vh,560px);max-height:min(68dvh,560px);overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid #b9cbbb;border-radius:18px;box-shadow:0 15px 40px #183c3030;background:#fff;color:#1b3228;z-index:40;animation:pf-notice-in 180ms ease-out}
 .pf-island-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
@@ -48,7 +48,7 @@
  .simple .pf-island-wrap{position:static;flex:0 0 44px;width:44px}
  .simple .pf-island-trigger,.simple .pf-island-trigger.is-pulse{position:relative;width:44px;min-width:44px;padding:0;overflow:visible}
  .pf-island-trigger .pf-island-text{display:none}
- .pf-island-badge{position:absolute;right:-3px;top:-3px;min-width:17px;padding:2px 3px;font-size:.65rem;outline:1px solid #fff}
+ .pf-island-badge{position:absolute;right:-3px;top:-3px;min-width:18px;padding:2px 3px;font-size:.75rem;outline:1px solid #fff}
  .pf-island-popup{top:calc(100% + 5px)}
  .pf-island-preview{display:block;position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);padding:6px 12px;border-radius:999px;background:#285344;color:#fff;box-shadow:0 3px 10px #10251e26;overflow-wrap:anywhere;font-size:.82rem;pointer-events:none;animation:pf-notice-in 180ms ease-out}
 }
@@ -68,7 +68,7 @@
  .simple:not(.s-v3-layout) .pf-island-wrap{position:static;flex:0 0 44px}
  .simple:not(.s-v3-layout) .pf-island-trigger,.simple:not(.s-v3-layout) .pf-island-trigger.is-pulse{position:relative;width:44px;min-width:44px;padding:0;overflow:visible}
  .simple:not(.s-v3-layout) .pf-island-trigger .pf-island-text{display:none}
- .simple:not(.s-v3-layout) .pf-island-badge{position:absolute;right:-3px;top:-3px;min-width:17px;padding:2px 3px;font-size:.65rem;outline:1px solid #fff}
+ .simple:not(.s-v3-layout) .pf-island-badge{position:absolute;right:-3px;top:-3px;min-width:18px;padding:2px 3px;font-size:.75rem;outline:1px solid #fff}
  .simple:not(.s-v3-layout) .pf-island-popup{top:calc(100% + 5px)}
  .simple:not(.s-v3-layout) .pf-island-preview{display:block;position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);max-width:calc(100% - 16px);padding:6px 12px;border-radius:999px;background:#285344;color:#fff;pointer-events:none;animation:pf-notice-in 180ms ease-out}
 }
