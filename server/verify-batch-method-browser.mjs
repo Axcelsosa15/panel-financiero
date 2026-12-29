@@ -104,4 +104,28 @@ try{
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),true);
  assert.deepEqual(errors,[]);if(width===390 && process.env.QA_SCREENSHOT_DIR){await panel.getByRole("button",{name:"Método de pago"}).click();await panel.getByRole("checkbox",{name:/Compra QA 1/}).check();await panel.getByLabel("Nuevo método de pago").fill("ACH");await panel.getByRole("button",{name:"Revisar 1 cambio"}).click();await panel.screenshot({path:process.env.QA_SCREENSHOT_DIR+"/batch-method-preview.png"});}await cx.close();console.log("PASS mobile",width,"selection, preview, cancellation, double tap, method, appended note and category atomic save/undo, zero overflow");
  }
+ // A legacy transfer aliased in snake_case may still be visible in an
+ // older list, but it must not be selectable for any bulk write.
+ for(const [width,daily] of [[320,"v3"],[390,"actual"],[430,"v3"]]){
+  const fixture=structuredClone(m);fixture.txns[2].transfer_group_id=88;
+  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+  try{
+   await cx.route("**/*",r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(6000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+   await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));}},{key,fixture,daily});
+   await p.goto(url+"#/plan#metodos-grupo");
+   const panel=p.getByRole("region",{name:"Editar movimientos en grupo"});await panel.getByRole("button",{name:"Cerrar edición en grupo"}).waitFor();
+   const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   for(const mode of ["Método de pago","Añadir nota","Clasificar categoría"]){
+    await panel.getByRole("button",{name:mode,exact:true}).click();
+    assert.equal(await panel.getByRole("checkbox",{name:/Compra QA 3/}).count(),0);
+    assert.equal(await panel.getByRole("checkbox",{name:/Compra QA 1/}).count(),1);
+    assert.equal(await panel.getByRole("checkbox",{name:/Compra QA 2/}).count(),1);
+    await panel.getByText(/2 aptos visibles/).waitFor();
+   }
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS alias transferencia no apto en tres modos móviles",width,daily);
+  }finally{await cx.close();}
+ }
 }finally{await browser.close();}

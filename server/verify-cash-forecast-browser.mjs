@@ -15,7 +15,7 @@ model.settings = { ...model.settings, paycheck: { net: 0, weekly: 0, floor: 600,
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
-  for (const width of [390, 1280]) {
+  for (const width of [320, 390, 430, 1280]) {
     const context = await browser.newContext({
       viewport: { width, height: width < 760 ? 844 : 900 },
       isMobile: width < 760,
@@ -39,13 +39,48 @@ try {
     assert.match(await panel.locator("[data-forecast-low]").innerText(), /\$550/);
     assert.match(await panel.locator("[data-forecast-floor-date]").innerText(), /20/);
     const storedBefore = await page.evaluate((storageKey) => localStorage.getItem(storageKey), key);
+    const weeklyInput=panel.getByLabel("Si gasto por semana");
+    const syncWeekly=async (weekly,net=0)=>{
+      await page.evaluate(({key,weekly,net})=>{
+        const old=localStorage.getItem(key),value=JSON.parse(old);
+        value.settings.paycheck.weekly=weekly;
+        value.settings.paycheck.net=net;
+        localStorage.setItem(key,JSON.stringify(value));
+        window.dispatchEvent(new Event("panel-sync-applied"));
+      },{key,weekly,net});
+    };
+    await syncWeekly(17.02);
+    await page.waitForFunction(()=>document.activeElement !== null && document.querySelector('input[aria-label="Si gasto por semana"]')?.value === "17.02");
+    await panel.getByLabel("Si gasto por semana").fill("40");
+    await syncWeekly(20.03,123.45);
+    // Wait for a different synchronized field to render, rather than only
+    // the synchronous storage write, before checking the local override.
+    await panel.getByText("Neto habitual $123.45.",{exact:true}).waitFor();
+    assert.equal(await weeklyInput.inputValue(),"40");
+    await panel.getByRole("button",{name:"Usar gasto semanal de Cheque"}).click();
+    await page.waitForFunction(()=>document.querySelector('input[aria-label="Si gasto por semana"]')?.value === "20.03");
+    await syncWeekly(0);
+    await panel.getByText(/Sin cheque neto guardado/).waitFor();
+    await page.waitForFunction(()=>document.querySelector('input[aria-label="Si gasto por semana"]')?.value === "0");
+    const storedAfterSync=await page.evaluate(storageKey=>localStorage.getItem(storageKey),key);
     await panel.getByRole("button", { name: "90 días" }).click();
     assert.equal(await panel.getByRole("button", { name: "90 días" }).getAttribute("aria-pressed"), "true");
     await panel.getByLabel("Si gasto por semana").fill("40");
     await panel.getByLabel("Si gasto por semana").blur();
     const lowAfter = await panel.locator("[data-forecast-low]").innerText();
     assert.notEqual(lowAfter, "$550");
-    assert.equal(await page.evaluate((storageKey) => localStorage.getItem(storageKey), key), storedBefore);
+    assert.equal(await page.evaluate((storageKey) => localStorage.getItem(storageKey), key), storedAfterSync);
+    assert.notEqual(storedBefore,null);
+    await panel.getByLabel("Próximo cobro restante").fill("12.34");
+    assert.equal(await panel.getByLabel("Próximo cobro restante").inputValue(),"12.34");
+    assert.equal(await page.evaluate((storageKey) => localStorage.getItem(storageKey), key), storedAfterSync);
+    await panel.getByLabel("Próximo cobro restante").fill("bad");
+    await panel.getByText("Pronóstico provisional.",{exact:true}).waitFor();
+    assert.equal(await panel.locator("[data-forecast-low]").innerText(),"Por confirmar");
+    await panel.getByLabel("Próximo cobro restante").fill("");
+    const nextBox=await panel.getByLabel("Próximo cobro restante").boundingBox();
+    assert.ok(nextBox&&nextBox.height>=44);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
     const box = await panel.getByLabel("Si gasto por semana").boundingBox();
     assert.ok(box && box.height >= 44, "el escenario semanal mide al menos 44px");
     const horizonBtn = await panel.getByRole("button", { name: "30 días" }).boundingBox();

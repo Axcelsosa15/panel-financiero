@@ -305,6 +305,40 @@ check("volatilidad: datos insuficientes, subcentavos, semanas sin evidencia y du
   // Una semana cruza noviembre ausente y dos transacciones se refieren a la misma semana.
   assert.equal(weeklySpendDeviation(constant).sigmaCents,null);
 });
+check("volatilidad: cero explícito no invalida la semana y cantidades fuera del límite no alteran sigma", () => {
+  const state=sigmaFixture();
+  // A recorded zero in an otherwise observed week does not corrupt the
+  // sample; it is different from a missing, negative or fractional amount.
+  state.ledger[1].transactions.push({id:901,date:"2026-12-07",amount:0,section:"variable"});
+  const zero=weeklySpendDeviation(state);
+  assert.equal(zero.n,4);
+  assert.equal(zero.invalidRows,0);
+  assert.equal(zero.sigmaCents,2582);
+  for (const amount of [100_000_000.01, 1_000_000_000, "12.34", -0.01, 1.005]) {
+    const broken=sigmaFixture();
+    broken.ledger[1].transactions.push({id:902,date:"2026-12-07",amount,section:"variable"});
+    const result=weeklySpendDeviation(broken);
+    assert.equal(result.n,3, "monto inválido no da evidencia: "+amount);
+    assert.equal(result.invalidWeeks,1);
+    assert.equal(result.invalidRows,1);
+    assert.equal(result.sigmaCents,null);
+  }
+  for (const id of [0,-1,"900",true,{},1.5,Infinity]) {
+    const broken=sigmaFixture();
+    broken.ledger[1].transactions.push({id,date:"2026-12-07",amount:123.45,section:"variable"});
+    const result=weeklySpendDeviation(broken);
+    assert.equal(result.n,3,"identidad inválida no da evidencia: "+String(id));
+    assert.equal(result.invalidWeeks,1);
+    assert.equal(result.sigmaCents,null);
+  }
+  const duplicateAlias=sigmaFixture();
+  const first=duplicateAlias.ledger[0].transactions[0];
+  duplicateAlias.ledger[1].transactions.push({...first,id:String(first.id),date:"2026-12-07"});
+  const alias=weeklySpendDeviation(duplicateAlias);
+  assert.equal(alias.duplicateRows,1);
+  assert.equal(alias.invalidWeeks,2,"numeric/string ID aliases invalidate both affected weeks");
+});
+
 check("volatilidad: escenarios sobre el gasto semanal de Cheque; mismo motor y cero escrituras", () => {
   const {state,cheque}=leer(hogar(),CHEQUE,new Date(2026,11,25));
   const sample=weeklySpendDeviation(sigmaFixture());

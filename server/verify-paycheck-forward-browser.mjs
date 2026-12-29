@@ -260,4 +260,33 @@ for(const width of [320,390,430]){
  }
  await cx.close();console.log("PASS first floor breach trace before same-day deposit",width);
 }
+// A same-creation identity is uncertain even when cash cents add up and
+// the paycheck engine has no unrelated warning. All decision views agree.
+for(const width of [320,390,430]){
+ const op="000000000000000000000000000000a1",model=seedToModel(initialData(new Date(2026,11,16)));
+ model.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];model.settings.monthChoice="Dic 2026";
+ model.settings.paycheck={net:500,hourlyNet:0,essentials:0,weekly:0,floor:0};
+ model.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:100,sortOrder:1}];model.budgetLines=[];model.debts=[];
+ model.txns=[1,2].map(id=>({id,creationId:op,monthId:1,week:2,date:"2026-12-15",section:"variable",name:"Cargo QA",amount:.01,accountId:1,sortOrder:id,time:null,mood:null,transferGroupId:null,transferLeg:null}));
+ const cx=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
+  await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:"v3"}));}},{key,model});
+  let before;
+  for(const route of ["/plan/cheque","/cheque"]){
+   await p.goto(base+route);const hero=p.locator(route==="/cheque"?".pay-hero":".s-cheque-hero .s-hero-number");await hero.waitFor();before??=await p.evaluate(k=>localStorage.getItem(k),key);
+   assert.equal(await hero.innerText(),"$99.98");
+   const notice=p.locator("[data-paycheck-cash-provisional]");await notice.waitFor({timeout:3500});assert.match(await notice.innerText(),/identidad/i);
+   const purchase=p.locator("details.pay-box").filter({has:p.getByText("Simular una compra · 365 días",{exact:true})});
+   await purchase.locator("summary").click();assert.match(await purchase.innerText(),/Simulación provisional/);
+   await purchase.getByLabel("Precio USD").fill("1");
+   assert.match(await purchase.getByRole("status").innerText(),/fecha viable en este escenario provisional/);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  }
+  await p.goto(base+"/hoy");const peek=p.locator(".s-v3-paycheck");await peek.waitFor();
+  assert.match(await peek.innerText(),/Margen provisional/);assert.match(await peek.innerText(),/99\.98/);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+  console.log("PASS paycheck same registered cents but decision provisional",width);
+ }finally{await cx.close();}
+}
 }finally{await browser.close();}

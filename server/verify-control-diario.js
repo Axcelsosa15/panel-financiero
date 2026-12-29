@@ -25,7 +25,7 @@ function estado({ today = "2026-12-20", budgetTotal = 3100, txns = [], budget = 
     ledger: [{
       month: { kind: "plan", year, month },
       fijo: suma("fijo"), deuda: suma("deuda"), ahorro: suma("ahorro"), variable: suma("variable"),
-      transactions: txns,
+      transactions: txns.map((t,i)=>Object.hasOwn(t,"id")?t:{...t,id:i+1}),
     }],
     investments: { goals: { rows: goals } },
   };
@@ -205,6 +205,82 @@ check("domingo: quedan exactamente los mismos centavos en día y semana", () => 
   assert.equal(v.despuesSemana, v.despuesHoy);
 });
 
+check("un importe sin confirmar no inventa una reserva ni autoriza gasto", () => {
+  const base = estado({today:"2026-12-22",budgetTotal:100.02,txns:[
+    {section:"variable",name:"Comida",amount:5.04,date:"2026-12-21"},
+  ],budget:{fijo:{amount:0,lines:[{name:"Renta",monthlyAmount:"80.01",week:null}]},
+    variable:{amount:100.02,lines:[{name:"Comida",monthlyAmount:100.02,week:null}]}}});
+  const data = ritmoDisponible(base);
+  assert.equal(data.reservado,0,"el motor no suma ese importe textual a su presupuesto");
+  assert.equal(data.left,94.98);
+  assert.equal(data.porConfirmar,1);
+  const verdict=veredictoGasto(base,.01,{tono:"directo"});
+  assert.equal(verdict.nivel,null);
+  assert.match(verdict.titulo,/por confirmar/i);
+  assert.equal(sobranteHoy(base),null);
+  base.budget.fijo.lines[0].monthlyAmount=0;
+  assert.equal(ritmoDisponible(base).porConfirmar,0,"cero explícito es conocido");
+  assert.equal(veredictoGasto(base,.01).nivel,"bien");
+  base.ledger[0].transactions.push({id:2,section:"variable",name:"Gasto por revisar",amount:"7.25",date:"2026-12-22"});
+  assert.equal(ritmoDisponible(base).porConfirmar,1);
+  assert.equal(veredictoGasto(base,.01).nivel,null);
+  base.ledger[0].transactions[1].amount=7.25;
+  base.ledger[0].variable=12.29;
+  assert.equal(ritmoDisponible(base).porConfirmar,0);
+  assert.equal(veredictoGasto(base,.01).nivel,"bien");
+  base.ledger[0].transactions.push(
+    {section:"variable",name:"",amount:"",date:"2026-12-22"},
+    {section:"variable",name:"Transferencia",amount:null,transferGroupId:99,date:"2026-12-22"},
+  );
+  assert.equal(ritmoDisponible(base).porConfirmar,0,"fila vacía y transferencias no son gastos pendientes");
+  base.ledger[0].transactions.push({id:5,section:"variable",name:"Pendiente",amount:null,date:"2026-12-22"});
+  assert.equal(ritmoDisponible(base).porConfirmar,1,"un gasto nombrado sin importe no es cero");
+});
+check("una fecha incierta no autoriza gasto ni libera el ritmo diario", () => {
+  for (const [date, label] of [[null,"sin fecha"],["2026-12-00","imposible"],["2026-11-30","mes distinto"]]) {
+    const s=estado({today:"2026-12-22",budgetTotal:100.02,txns:[
+      {name:"Comida",section:"variable",amount:5.04,date},
+    ]});
+    const datos=ritmoDisponible(s);
+    assert.equal(datos.left,94.98,label+" conserva importe conocido");
+    assert.equal(datos.porConfirmar,1,label);
+    assert.equal(datos.fechasPorConfirmar,1,label);
+    assert.equal(veredictoGasto(s,.01).nivel,null,label);
+    assert.match(veredictoGasto(s,.01).texto,/fechas/,label);
+    assert.equal(sobranteHoy(s),null,label);
+    s.ledger[0].transactions[0].date="2026-12-21";
+    assert.equal(ritmoDisponible(s).porConfirmar,0,label+" corregido");
+    assert.equal(veredictoGasto(s,.01).nivel,"bien");
+  }
+  // Una fila vacía u otro mes sin relación no impide un ritmo confirmado.
+  const s=estado({today:"2026-12-22",budgetTotal:100.02});
+  s.ledger[0].transactions=[{section:"variable",amount:null,date:null}];
+  s.ledger.push({month:{kind:"plan",year:2026,month:11},transactions:[
+    {name:"Comida",section:"variable",amount:40,date:null},
+    {name:"Comida",section:"variable",amount:90,date:"2026-12-22"}
+  ]});
+  assert.equal(ritmoDisponible(s).gastadoHoy,90);
+  assert.equal(ritmoDisponible(s).left,100.02);
+  assert.equal(veredictoGasto(s,.01).nivel,null,"el gasto de hoy en el mes incorrecto no suma al amanecer");
+  s.ledger[1].transactions.pop();
+  assert.equal(ritmoDisponible(s).porConfirmar,0,"un registro de otro mes sin fecha no cambia el mensual actual");
+});
+
+check("una identidad ambigua no autoriza gasto ni inventa un ritmo",() => {
+  const op="000000000000000000000000000000a1";
+  const s=estado({today:"2026-12-22",budgetTotal:100.02,txns:[
+   {id:1,creationId:op,name:"Comida QA",section:"variable",amount:5.03,date:"2026-12-21"},
+   {id:2,creationId:op,name:"Comida QA",section:"variable",amount:.01,date:"2026-12-22"},
+  ]});
+  assert.equal(ritmoDisponible(s).left,94.98);
+  assert.equal(ritmoDisponible(s).porConfirmar,2);
+  assert.equal(veredictoGasto(s,.01).nivel,null);
+  assert.match(veredictoGasto(s,.01).texto,/identidades/);
+  assert.equal(sobranteHoy(s),null);
+  s.ledger[0].transactions[1].creationId="000000000000000000000000000000a2";
+  assert.equal(ritmoDisponible(s).porConfirmar,0);
+  assert.equal(veredictoGasto(s,.01).nivel,"bien");
+});
 check("sobrante: repartir y meta", () => {
   const goals = [{ name: "Fondo", targetAmount: 1000, scopeValue: 680 }];
   const repartir = sobranteHoy(estado({ goals }), {});

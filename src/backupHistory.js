@@ -147,8 +147,9 @@ export function recordDailyCopy(model, { storage, now = new Date(), blank = fals
   const store = getStorage(storage);
   if (!store) return { status: "no-storage" };
   const existing = readStore(store);
-  // Un historial ilegible puede ser la única copia: no se pisa.
-  if (existing.status === "unreadable") return { status: "kept-unreadable" };
+  // Aunque parte del historial se pueda leer, las entradas descartadas pueden
+  // contener datos recuperables. Una copia automática no debe eliminarlas.
+  if (existing.status === "unreadable" || existing.incomplete) return { status: "kept-unreadable" };
 
   const day = dayKey(now);
   if (!day) return { status: "skipped-blank" };
@@ -315,9 +316,15 @@ export function backupReminder({ lastDownload = null, now = new Date(), hasData 
   return null;
 }
 
-/** Quita solo el historial de localStorage, cuando ya está en IndexedDB. */
+/** Quita solo el historial de localStorage, cuando ya está en IndexedDB.
+ * Si había entradas ilegibles, migrar las válidas no basta para borrar el original.
+ */
 export function clearHistoryKey({ storage } = {}) {
-  getStorage(storage)?.removeItem(HISTORY_KEY);
+  const store = getStorage(storage);
+  if (!store) return;
+  const existing = readStore(store);
+  if (existing.status === "unreadable" || existing.incomplete) return;
+  store.removeItem(HISTORY_KEY);
 }
 
 /**

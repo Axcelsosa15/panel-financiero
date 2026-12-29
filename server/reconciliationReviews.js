@@ -1,3 +1,7 @@
+import {isTransfer} from "./ledgerRules.js";
+import { AMOUNT_MAX } from "./fieldParsers.js";
+import { exactTransferCents, transferIdentityKey, duplicateCreationIdentity } from "../src/transferEvidence.js";
+import { validDate } from "../src/financialMap.js";
 import {isPlanConfirmationPair,normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 /**
  * Persistent, reversible reconciliation decisions. Each event has its own
@@ -6,7 +10,24 @@ import {isPlanConfirmationPair,normalizePlanConfirmationConflicts} from "./planC
  */
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validId = id => Number.isSafeInteger(id) && id > 0;
-export const isTransfer = t => t.section === "transferencia" || t.transferGroupId != null;
+// Preserve previous conservative collisions for malformed retained values,
+// and also fence equivalent numeric strings such as 02. Never upgrade them.
+const identityKey = id => transferIdentityKey(id) ?? String(id);
+// Numeric/string aliases are not separate trustworthy identities. Build a
+// unique index once for each projection, never select first/last duplicate.
+function identityIndex(rows) {
+  const counts = new Map(), unique = new Map(), repeated=duplicateCreationIdentity(rows||[]);
+  for (const row of rows || []) {
+    const key=identityKey(row?.id);
+    counts.set(key,(counts.get(key)||0)+1);
+    if(validId(row?.id)&&!repeated(row)) unique.set(row.id,row);
+  }
+  for (const id of unique.keys()) if(counts.get(identityKey(id))!==1) unique.delete(id);
+  return { unique, counts };
+}
+// Keep reconciliation and account widgets on the canonical predicate; a
+// retained snake_case transfer must never be treated as an ordinary candidate.
+export {isTransfer};
 export const hasAmount = t => t.amount != null && t.amount !== "";
 export const baseKey = t => JSON.stringify([t.date, t.section, String(t.name || "").trim().toLowerCase(), t.amount]);
 export const eligible = t => !isTransfer(t) && t.date && String(t.name || "").trim() && hasAmount(t);
@@ -121,16 +142,21 @@ function append(model, event) {
 /** Only a verified keeper can replace a duplicate. A linked payment stays intact. */
 export function exclusionBlocker(keep, exclude, accounts, plans = []) {
   if (!keep || !exclude) return "Falta uno de los registros.";
-  const accountIds = new Set((accounts || []).map(a => a.id));
+  const {unique:accountIds,counts} = identityIndex(accounts);
+  if (!validId(keep.id) || !validId(exclude.id) ||
+      [keep,exclude].some(t => t.accountId != null && (!validId(t.accountId) || (counts.get(identityKey(t.accountId))||0)>1)))
+    return "La identidad de un movimiento o cuenta no está confirmada.";
   if (!isCandidate(keep,exclude,accountIds)) return "Ya no son movimientos comparables.";
   if (keep.name !== exclude.name) return "Iguala exactamente el concepto antes de excluir; el presupuesto y las deudas usan ese nombre.";
+  if ([keep,exclude].some(t=>t.paid!=null && ![0,1,true,false].includes(t.paid))) return "La marca de pago requiere confirmación.";
   if (exclude.paid && !keep.paid) return "Conserva el registro marcado como pagado o corrige su estado primero.";
   if (!hasKnownAccount(keep,accountIds)) return "El registro que conservas necesita una cuenta válida.";
   if (keep.monthId !== exclude.monthId || keep.week !== exclude.week) return "Los registros pertenecen a periodos distintos; corrige su periodo primero.";
+  if (!validDate(keep.date) || !validDate(exclude.date)) return "La fecha no es válida para excluir.";
   if (!["ingreso","fijo","variable","ahorro","deuda"].includes(exclude.section) ||
-      typeof exclude.amount !== "number" || !Number.isFinite(exclude.amount) || exclude.amount <= 0)
+      [keep,exclude].some(t => {const cents=exactTransferCents(t.amount);return cents==null||cents<=0||cents>AMOUNT_MAX*100;}))
     return "El importe o la sección no son válidos para excluir.";
-  if ((plans || []).some(p => p.paidTxnId === exclude.id)) return "Este registro confirma el pago de un plan. Conserva ese pago o corrige su vínculo.";
+  if ((plans || []).some(p => [p.paidTxnId,p.paid_txn_id].some(id=>id!=null && identityKey(id)===identityKey(exclude.id)))) return "Este registro confirma el pago de un plan. Conserva ese pago o corrige su vínculo.";
   return null;
 }
 
@@ -141,7 +167,7 @@ export function exclusionBlocker(keep, exclude, accounts, plans = []) {
  */
 export function resolveExclusions(model) {
   const rows = model.txns || [];
-  const byId = new Map(rows.map(t => [t.id,t]));
+  const {unique:byId} = identityIndex(rows);
   const events = activeEvents(model.settings?.reconciliationReviews);
   const distinctKeys = new Set(events.filter(([,e])=>e.action === "distinct").map(([,e])=>e.key));
   const grouped = new Map();
@@ -204,9 +230,10 @@ export function applyDuplicateReview(model, body, fail) {
   if (!["distinct","reopen","exclude"].includes(action) || !Array.isArray(ids) ||
       ids.length !== 2 || !ids.every(validId) || ids[0] === ids[1] || typeof key !== "string")
     return fail("Decisión de conciliación no válida");
-  const a = model.txns.find(t => t.id === ids[0]);
-  const b = model.txns.find(t => t.id === ids[1]);
-  const accountIds = new Set(model.accounts.map(a => a.id));
+  const {unique:byId} = identityIndex(model.txns);
+  const a = byId.get(ids[0]);
+  const b = byId.get(ids[1]);
+  const {unique:accountIds} = identityIndex(model.accounts);
   if (!a || !b || (!isCandidate(a,b,accountIds)&&!isPlanConfirmationPair(model.settings.planConfirmationConflicts,a,b)) || pairKey(a,b) !== key)
     return fail("La coincidencia cambió. Actualiza la revisión antes de decidir.", 409);
   const targets = activeReviewIndex(model.settings.reconciliationReviews).get(key) || [];

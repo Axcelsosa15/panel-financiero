@@ -25,3 +25,7 @@ main.anual-tower td.name a {
   align-items: center;
   min-height: 44px;
 }
+main.anual-tower td.name a.anual-report {
+  margin-inline-start: 8px;
+  font-size: .8rem;
+}

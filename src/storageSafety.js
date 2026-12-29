@@ -19,6 +19,7 @@ export const MODEL_VERSION = 1;
 
 /** Error de almacén con mensaje en español y una pista de qué pasó. */
 export class StorageError extends Error {
+  /** @param {string} message @param {{kind?:string,cause?:unknown}} [options] */
   constructor(message, { kind = "desconocido", cause } = {}) {
     super(message);
     this.name = "StorageError";
@@ -79,6 +80,17 @@ export function writeModel(model, { storage } = {}) {
     }
     throw new StorageError("El navegador rechazó la escritura. Lo último no se guardó.", { kind: "escritura", cause: error });
   }
+  // Un navegador puede ignorar setItem sin lanzar, o una pestaña puede
+  // cambiar el hogar antes de confirmar. No anunciar un éxito sin evidencia.
+  const noConfirmado = "No se confirmó el guardado. Recarga el panel y revisa si aparece el cambio antes de repetirlo.";
+  let actual;
+  try {
+    actual = store.getItem(STORAGE_KEY);
+  } catch (error) {
+    // La escritura pudo quedar en disco; no la rebobines ni invites a repetir.
+    throw new StorageError(noConfirmado, { kind: "lectura", cause: error });
+  }
+  if (actual !== text) throw new StorageError(noConfirmado, { kind: "escritura" });
   return model;
 }
 
@@ -165,14 +177,18 @@ export function isModelShape(value) {
  * Si ni la cuarentena se puede escribir, el original se queda donde está.
  */
 function quarantine(store, text, reason, cause) {
-  let saved = false;
+  let saved = false, preservedPrior = false;
   try {
-    store.setItem(QUARANTINE_KEY, text);
-    saved = true;
-  } catch {
-    saved = false;
-  }
-  const where = saved ? "El panel no lo sobrescribió y apartó una copia igual." : "El panel no lo sobrescribió; no cupo otra copia, así que no lo borres.";
+    const previous=store.getItem(QUARANTINE_KEY);
+    if(previous===text)saved=true;
+    else if(previous==null){
+      store.setItem(QUARANTINE_KEY,text);
+      saved=store.getItem(QUARANTINE_KEY)===text;
+    } else preservedPrior=true;
+  } catch { /* Never claim a second copy when the write/readback failed. */ }
+  const where = saved ? "El panel no lo sobrescribió y apartó una copia igual." : preservedPrior
+    ? "El panel no lo sobrescribió ni reemplazó otra copia dañada previa."
+    : "El panel no lo sobrescribió; no se confirmó otra copia, así que no lo borres.";
   return new StorageError(
     `${reason} ${where} Descarga la copia dañada antes de hacer nada más: es lo que hace falta para rescatar tus datos.`,
     { kind: "corrupto", cause: cause || undefined },
@@ -198,6 +214,19 @@ export function readDamagedText({ storage } = {}) {
   } catch {
     return null;
   }
+}
+
+/** A distinct earlier quarantine can be the only recoverable version of
+ * older data. Read raw bytes without writing or interpreting either copy.
+ * @param {{storage?: Storage}} [options]
+ */
+export function readPriorDamagedText({ storage } = {}) {
+  const store=getStorage(storage);
+  if(!store)return null;
+  let prior;
+  try {prior=store.getItem(QUARANTINE_KEY);} catch {return null;}
+  if(typeof prior!=="string"||prior==="")return null;
+  try {return prior===store.getItem(STORAGE_KEY)?null:prior;} catch {return prior;}
 }
 
 /**

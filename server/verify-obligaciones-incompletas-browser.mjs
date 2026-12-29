@@ -10,12 +10,12 @@ const key = "panel-financiero-model-v1";
 const model = seedToModel(initialData(today));
 model.settings.windowDays = 3;
 model.debts = [{id:1,name:"Saldo QA muy largo pero sin importe",currentBalance:null,minPayment:null,dueDay:null,apr:.1,sortOrder:1}];
-model.budgetLines = [{id:2,group:"fijo",name:"Fijo QA mañana",monthlyAmount:null,dueDay:25,sortOrder:1}];
+model.budgetLines = [{id:2,group:"fijo",name:"Fijo QA mañana",monthlyAmount:null,dueDay:25,sortOrder:1},{id:3,group:"fijo",name:"Cuotas QA no cuadran",monthlyAmount:20.01,dueDay:null,sortOrder:2,plan:{repeat:false,parts:[{date:"2026-12-25",amount:20}]}}];
 model.accounts = [{id:1,name:"Bank QA",kind:"banco",openingBalance:1000,sortOrder:1}];
 model.txns=[];model.plans=[];
 const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN || "/usr/bin/chromium"});
 try {
-  for (const width of [320,390,1280]) {
+  for (const width of [320,390,430,1280]) {
     const ctx=await browser.newContext({viewport:{width,height:844}});
     await ctx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
     const page=await ctx.newPage();
@@ -25,8 +25,9 @@ try {
       await page.goto(root+route);
       const section=page.getByRole("region",{name:"Obligaciones por completar",exact:true});
       await section.waitFor();
-      await section.getByText("2 obligaciones necesitan datos").waitFor();
-      assert.equal(await section.getByRole("listitem").count(),2);
+      await section.getByText("3 obligaciones necesitan datos").waitFor();
+      assert.equal(await section.getByRole("listitem").count(),3);
+      await section.getByText("Plan de cuotas · Fecha de pago").waitFor();
       assert.equal(await page.getByText(/Nada pendiente|Nada por pagar en 3 días/).count(),0);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),0);
       const before=await page.evaluate(key=>{const m=JSON.parse(localStorage.getItem(key));return JSON.stringify([m.debts,m.budgetLines,m.txns])},key);

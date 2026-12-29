@@ -425,3 +425,15 @@ assert.equal(observedFixed.fondo.unverified,0);
 assert.equal(observedFixed.fondo.weeklySpend,100.0125);
 assert.equal(observedFixed.fondo.target,100.0125*FONDO_SEMANAS.completa);
 console.log("PASS resumen metas: provisional weekly amounts cannot claim reserve coverage");
+
+// The raw setting is the source: a legacy string may have been coerced by
+// compute() into a number, but neither layout can treat it as confirmed.
+for (const raw of ["100.01", true, -1, 1.005]) {
+  const bad = resumenMetas({settings:{emergencyFund:raw},kpis:{emergencyFund:Number(raw)}},TODAY).fondo;
+  assert.equal(bad.reserve,null);
+  assert.equal(bad.reserveInvalid,true);
+  assert.equal(bad.weeks,null);
+  assert.equal(bad.progress,null);
+}
+assert.equal(resumenMetas({settings:{emergencyFund:0},kpis:{emergencyFund:0}},TODAY).fondo.reserve,0);
+console.log("PASS resumen metas: raw invalid emergency fund is distinct from confirmed zero");

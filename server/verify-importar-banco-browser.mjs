@@ -141,6 +141,55 @@ try {
     await saldo.getByLabel(/según el banco/).fill("1,000.00");
     await saldo.getByText(/\$231\.40 de diferencia/).waitFor();
     await saldo.getByLabel("Ajustar el saldo inicial para que cuadre").check();
+    // Switching source after explicit review must not silently lose approvals.
+    let prompted=false;
+    const decline=async dialog=>{prompted=true;await dialog.dismiss();};
+    p.on("dialog",decline);
+    await cuenta.selectOption({label:"Ahorros QA"});
+    assert.equal(prompted,true,"cambiar cuenta con revisión requiere confirmación");
+    assert.equal(await cuenta.locator("option:checked").innerText(),"Cheques QA");
+    assert.ok(await saldo.getByLabel("Ajustar el saldo inicial para que cuadre").isChecked());
+    prompted=false;
+    await input.setInputFiles(archivo("Date,Description,Amount\n12/24/2026,VACACIONES QA,-0.01\n","otro-valido.csv"));
+    await p.getByText("Revisando: movimientos.csv",{exact:true}).waitFor();
+    for(let i=0;i<30&&!prompted;i++)await p.waitForTimeout(50);
+    p.off("dialog",decline);
+    assert.equal(prompted,true,"cambiar CSV válido con revisión requiere confirmación");
+    assert.equal(await revisar.locator("li").count(),2);
+    assert.ok(await saldo.getByLabel("Ajustar el saldo inicial para que cuadre").isChecked());
+    assert.equal(await guardado(),antes);
+    // A damaged replacement must not discard the previously reviewed file,
+    // link decisions or the balance adjustment the user explicitly approved.
+    // Hold the read completion to verify the old review is still visible,
+    // but cannot save under the misleading name of the replacement.
+    await p.evaluate(()=>{
+      const original=File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer=function(){
+        if(this.name!=="archivo-danado.xlsx")return original.call(this);
+        return new Promise(resolve=>{window.__releaseImportRead=()=>resolve(original.call(this));});
+      };
+    });
+    for(const invalid of [archivo("PK\u0003\u0004","archivo-danado.xlsx"),archivo("Date,Description,Amount\n","vacio.csv"),archivo('Date,Description,Amount\n12/23/2026,"BANCO QA" basura,-7.25\n',"comillas-danadas.csv")]){
+      await input.setInputFiles(invalid);
+      if(invalid.name==="archivo-danado.xlsx"){
+        await p.getByText("Leyendo el archivo…",{exact:true}).waitFor();
+        assert.ok(await guardar.isDisabled(),"no guardar mientras se lee el sustituto");
+        assert.equal(await revisar.locator("li").count(),2);
+        assert.equal(await guardado(),antes);
+        await p.evaluate(()=>window.__releaseImportRead());
+      }
+      const error=p.getByText(/Eso es un Excel|El archivo no trae movimientos|texto después de cerrar las comillas/).first();await error.waitFor();
+      assert.equal(await revisar.locator("li").count(),2,"un archivo ilegible conserva las filas revisadas");
+      assert.ok(await supermercado.inputValue());
+      assert.equal(await gas.nth(1).locator("option:checked").innerText(),categoria);
+      assert.equal(await saldo.getByLabel(/según el banco/).inputValue(),"1,000.00");
+      assert.ok(await saldo.getByLabel("Ajustar el saldo inicial para que cuadre").isChecked());
+      assert.equal(await guardado(),antes,"rechazar archivo no escribe");
+      await p.getByText("Revisando: movimientos.csv",{exact:true}).waitFor();
+      assert.ok(await guardar.isEnabled());
+      if(invalid.name==="comillas-danadas.csv"&&daily==="v3"&&process.env.EVIDENCE_DIR){await error.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.EVIDENCE_DIR+"/csv-estructura-rechazada.png"});}
+    }
+    console.log("PASS reemplazo CSV ilegible o comillas dañadas conserva revisión, monto y aprobación",daily);
 
     for (const ancho of [320, 390]) {
       await p.setViewportSize({ width: ancho, height: 844 });
@@ -238,6 +287,7 @@ try {
     assert.equal(await review.getByRole("combobox",{name:/MICRO QA.*línea 2$/}).count(),0);
     assert.deepEqual(await read(),before);
     if(width===390)await p.screenshot({path:"qa-screenshots/banco-pendientes-390.png",fullPage:false});
+    p.once("dialog",dialog=>dialog.accept());
     await input.setInputFiles(archivo(csv));await review.waitFor();
     const parking=review.getByRole("combobox",{name:/PARKING QA/}),coffee=review.getByRole("combobox",{name:/CAFETERIA QA/});
     assert.equal(await parking.inputValue(),"");assert.equal(await coffee.inputValue(),"");
@@ -382,12 +432,20 @@ try {
     await cuenta.selectOption("2");await input.setInputFiles(first);
     const trueZero=p.getByRole("region",{name:"Saldo de Cero real QA"});
     await trueZero.waitFor();assert.match(await trueZero.innerText(),/Ahora[\s\S]*\$0[\s\S]*Después de importar[\s\S]*−\$7\.26/);
+    const beforeSwitch=await read();
+    await trueZero.getByLabel(/según el banco/).fill("0.01");
+    let switchConfirmed=false;
+    p.once("dialog",async dialog=>{switchConfirmed=true;await dialog.accept();});
     await cuenta.selectOption("1");
+    assert.equal(switchConfirmed,true,"confirmar cambio permite descartar solo la revisión del origen anterior");
+    assert.deepEqual(await read(),beforeSwitch,"cambiar cuenta no escribe");
+
     const saldo=p.getByRole("region",{name:"Saldo de Sin apertura QA"}), save=p.getByRole("button",{name:/^Guardar \d/});
     await saldo.waitFor();
     assert.match(await saldo.innerText(),/Ahora[\s\S]*Por confirmar[\s\S]*Después de importar[\s\S]*Por confirmar/);
     assert.match(await saldo.innerText(),/No has confirmado el saldo inicial/);
     const typed=saldo.getByLabel(/según el banco/);
+    assert.equal(await typed.inputValue(),"","el saldo anterior no se aplica a otra cuenta");
     const before=await read();
     await typed.fill("1e3");assert.equal(await typed.inputValue(),"1e3");
     assert.ok(await save.isDisabled());assert.equal(await typed.getAttribute("aria-invalid"),"true");assert.deepEqual(await read(),before);
@@ -501,6 +559,7 @@ try {
     await p.getByLabel("Saldo de hoy según el banco (opcional)").fill("99.96");assert.match(await p.getByText(/Saldo provisional: comprueba las coincidencias/).innerText(),/Saldo provisional/);assert.equal(await p.getByRole("checkbox",{name:"Ajustar el saldo inicial para que cuadre"}).count(),0);
     assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
     await acknowledge.check();assert.ok(await save.isEnabled());
+    p.once("dialog",dialog=>dialog.accept());
     await file.setInputFiles(archivo(head+a+b+other,"extracto-completo.csv"));await acknowledge.waitFor();assert.equal(await acknowledge.isChecked(),false,"otro archivo no hereda confirmación");
     await p.getByRole("combobox",{name:/Qué hacer con MICRO QA/}).selectOption(`nuevo:variable:${categoria}`);await p.getByRole("combobox",{name:/Qué hacer con OTRO QA/}).selectOption(`nuevo:variable:${categoria}`);
     assert.ok(await save.isDisabled());await acknowledge.check();await p.getByLabel("Saldo de hoy según el banco (opcional)").fill("99.96");await p.getByText("Cuadra con el banco.",{exact:true}).waitFor();
@@ -508,6 +567,159 @@ try {
     const stored=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(stored.txns.length,3);assert.deepEqual(stored.txns.map(x=>Math.round(x.amount*100)).sort((a,b)=>a-b),[1,1,2]);assert.equal(stored.accounts[0].openingBalance,100);assert.equal(new Set(stored.txns.map(x=>x.bank.ref)).size,3);assert.doesNotMatch(JSON.stringify(stored),/QA-[ABC]\d+/);
     assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));console.log("PASS identidad no confirmada, extracto completo conserva dos cargos legítimos",width);await cx.close();
   }
+  // Live CSV review must agree with the shared alias grouping; a canonical
+  // pair with an extra numerical alias is not linkable. A separately recorded
+  // transfer must also reserve IDs referenced only in the legacy schema.
+  for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+    for(const mode of ["ambiguous","fresh"]){
+      const fixture=seedToModel(initialData(today));
+      const mon=fixture.months.find(m=>m.year===2026&&m.month===12).id;
+      fixture.accounts=[
+        {id:1,name:"Cheques QA",kind:"banco",openingBalance:100,sortOrder:1},
+        {id:2,name:"Ahorros QA",kind:"banco",openingBalance:20,sortOrder:2},
+        {id:3,name:"Reserva QA",kind:"banco",openingBalance:30,sortOrder:3}
+      ];
+      const leg=(id,group,side,accountId)=>({id,monthId:mon,week:3,section:"transferencia",name:"Prueba QA",amount:12.34,date:"2026-12-20",accountId,sortOrder:id,transferGroupId:group,transferLeg:side});
+      fixture.txns=mode==="ambiguous"?[leg(1,17,"out",1),leg(2,17,"in",2),leg(3,"017","in",3)]:[
+        {id:1,monthId:mon,week:3,section:"variable",name:"Movimiento legado QA",amount:7.25,date:"2026-12-20",accountId:1,sortOrder:1,transfer_group_id:1,transferLeg:"out"}
+      ];
+      const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+      await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());
+      const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);
+      await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,fixture,daily});
+      await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+      await p.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("1");
+      const read=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+      const before=await read();
+      if(mode==="ambiguous"){
+        assert.equal(before.txns[2].transferGroupId,"017");
+        await p.getByLabel("Archivo CSV").setInputFiles(archivo("Date,Description,Amount\n12/20/2026,TRANSFERENCIA AMBIGUA QA,-12.34"));
+        const choice=p.getByRole("combobox",{name:/Qué hacer con TRANSFERENCIA AMBIGUA QA/});await choice.waitFor();
+        const warning=p.getByText(/Coincide con una transferencia incompleta o incoherente/);
+        await warning.waitFor();
+        assert.equal(await choice.inputValue(),"");
+        assert.equal(await choice.locator('option[value="enlazar:1"]').count(),0);
+        assert.ok(await p.getByRole("button",{name:/^Guardar \d/}).isDisabled());
+        assert.deepEqual(await read(),before);
+        if(width===390&&process.env.EVIDENCE_DIR){await warning.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.EVIDENCE_DIR+"/bank-alias-blocked-390.png",fullPage:false});}
+      }else{
+        assert.equal(before.txns[0].transfer_group_id,1);
+        await p.getByLabel("Archivo CSV").setInputFiles(archivo("Date,Description,Amount\n12/24/2026,NUEVA OPERACION QA,-12.34"));
+        const choice=p.getByRole("combobox",{name:/Qué hacer con NUEVA OPERACION QA/});await choice.waitFor();
+        await choice.selectOption("transferencia:2");
+        assert.deepEqual(await read(),before);
+        await p.getByRole("button",{name:"Guardar 1 movimiento",exact:true}).click();
+        await p.getByText(/Listo:/).waitFor();
+        const after=await read();
+        assert.deepEqual(after.txns.find(t=>t.id===1),before.txns[0]);
+        const added=after.txns.filter(t=>t.id!==1);
+        assert.equal(added.length,2);
+        assert.equal(added[0].transferGroupId,added[1].transferGroupId);
+        assert.ok(added[0].transferGroupId>1);
+        assert.deepEqual(added.map(t=>t.transferLeg).sort(),["in","out"]);
+        assert.deepEqual(added.map(t=>Math.round(t.amount*100)),[1234,1234]);
+      }
+      assert.deepEqual(errors,[]);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await cx.close();console.log("PASS bank alias group",mode,width,daily);
+    }
+  }
+
+  // The recorded balance can remain numerically unchanged while a concurrent
+  // edit assigns the selected manual expense to this bank account. Its import
+  // delta changes from -$7.25 to $0; reapprove the resulting opening adjustment.
+  for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+    const fixture=seedToModel(initialData(today));
+    const mon=fixture.months.find(m=>m.year===2026&&m.month===12).id;
+    fixture.accounts=[{id:1,name:"Banco QA firma",kind:"banco",openingBalance:100,sortOrder:1}];
+    fixture.txns=[
+      {id:70,monthId:mon,week:3,section:"variable",name:categoria,notes:"CAFE QA",amount:7.25,date:"2026-12-20",accountId:null,sortOrder:1},
+      {id:71,monthId:mon,week:1,section:"variable",name:categoria,notes:"OTRO QA",amount:7.25,date:"2026-12-01",accountId:1,sortOrder:2},
+    ];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);
+    const errors=[];p.on("pageerror",e=>errors.push(e.message));
+    await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,fixture,daily});
+    await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+    const file=p.getByLabel("Archivo CSV");
+    await file.setInputFiles(archivo("Date,Description,Amount\n12/20/2026,CAFE QA,-7.25"));
+    const choose=p.getByRole("combobox",{name:/Qué hacer con CAFE QA/});
+    await choose.selectOption("enlazar:70");
+    const saldo=p.getByRole("region",{name:"Saldo de Banco QA firma"});
+    await saldo.waitFor();
+    assert.match(await saldo.innerText(),/Ahora[\s\S]*\$92\.75[\s\S]*Después de importar[\s\S]*\$85\.50/);
+    await saldo.getByLabel(/según el banco/).fill("90");
+    const adjust=saldo.getByLabel("Ajustar el saldo inicial para que cuadre");await adjust.check();
+    const another=await cx.newPage();await another.clock.setFixedTime(today);await another.goto(BASE_URL+"/panel-financiero/#/hoy");
+    const updated=await another.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.txns.find(t=>t.id===70).accountId=1;m.txns.find(t=>t.id===71).accountId=null;const raw=JSON.stringify(m);localStorage.setItem(k,raw);return raw;},key);
+    await saldo.getByText(/Hay \$2\.75 de diferencia/).waitFor();
+    assert.equal(await choose.inputValue(),"enlazar:70","el movimiento elegido sigue disponible");
+    assert.equal(await adjust.isChecked(),false,"cambio de efecto de ajuste exige nueva aprobación");
+    assert.match(await saldo.innerText(),/Ahora[\s\S]*\$92\.75[\s\S]*Después de importar[\s\S]*\$92\.75/);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),updated,"la revisión no escribe");
+    await adjust.check();await p.getByRole("button",{name:"Guardar 1 movimiento",exact:true}).click();await p.getByText(/Listo:/).waitFor();
+    const saved=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.equal(saved.accounts[0].openingBalance,97.25);assert.equal(saved.txns.length,2);
+    assert.ok(saved.txns.find(t=>t.id===70).bank?.ref);assert.equal(saved.txns.find(t=>t.id===71).accountId,null);
+    assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await cx.close();console.log("PASS import balance approval invalidated by change in selected link effect",width,daily);
+  }
+
+
+  // Older builds accepted a nested array as a source fingerprint. Keep the
+  // backup evidence intact, hold its matching bank row and allow an unrelated
+  // penny to be imported exactly once without certifying the opening balance.
+  for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+    const fixture=seedToModel(initialData(today));
+    const mon=fixture.months.find(m=>m.year===2026&&m.month===12).id;
+    const csv="Date,Description,Amount\n12/20/2026,REFERENCIA LEGACY QA,-0.01\n12/24/2026,INDEPENDIENTE QA,-0.01";
+    const [existing,independent]=parse(csv);
+    const rawRef=[[existing.ref]];
+    fixture.accounts=[{id:1,name:"Banco QA referencia",kind:"banco",openingBalance:100,sortOrder:1}];
+    fixture.txns=[{id:70,monthId:mon,week:3,section:"variable",name:categoria,amount:.01,date:existing.fecha,accountId:1,sortOrder:1,bank:{ref:rawRef,text:existing.texto}}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());
+    const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);
+    await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,fixture,daily});
+    await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+    const read=()=>p.evaluate(k=>localStorage.getItem(k),key),before=await read();
+    assert.deepEqual(JSON.parse(before).txns[0].bank.ref,rawRef);
+    const file=p.getByLabel("Archivo CSV");
+    await file.setInputFiles(archivo(csv,"referencia-legacy.csv"));
+    const held=p.getByRole("region",{name:"No se importan"});
+    await held.getByText(/Coincide con una referencia anterior no válida/).waitFor();
+    assert.doesNotMatch(await held.innerText(),/ya importado/,"no afirmar identidad confirmada");
+    assert.equal(await p.getByRole("combobox",{name:/Qué hacer con REFERENCIA LEGACY QA/}).count(),0);
+    const choice=p.getByRole("combobox",{name:/Qué hacer con INDEPENDIENTE QA/});
+    await choice.selectOption(`nuevo:variable:${categoria}`);
+    const saldo=p.getByRole("region",{name:"Saldo de Banco QA referencia"});
+    await saldo.getByLabel(/según el banco/).fill("99");
+    await saldo.getByText(/Saldo provisional: una referencia anterior no válida/).waitFor();
+    assert.match(await saldo.innerText(),/Después de importar[\s\S]*Por confirmar/);
+    assert.equal(await saldo.getByRole("checkbox",{name:"Ajustar el saldo inicial para que cuadre"}).count(),0);
+    assert.equal(await saldo.getByText("Cuadra con el banco.",{exact:true}).count(),0);
+    assert.equal(await read(),before,"preview, choices and bank observation do not write");
+    await p.getByRole("button",{name:"Guardar 1 movimiento",exact:true}).click();
+    await p.getByText("Listo: 1 movimiento nuevo.",{exact:true}).waitFor();
+    const after=await read(),stored=JSON.parse(after);
+    assert.equal(stored.accounts[0].openingBalance,100,"no ajuste inicial implícito");
+    assert.equal(stored.txns.length,2);
+    assert.deepEqual(stored.txns.find(t=>t.id===70).bank.ref,rawRef);
+    assert.equal(stored.txns.filter(t=>t.bank?.ref===independent.ref).length,1);
+    assert.deepEqual(stored.txns.map(t=>Math.round(t.amount*100)).sort((a,b)=>a-b),[1,1]);
+    // Replay keeps the malformed match held and recognizes the independent
+    // canonical row already saved, without adding any third penny.
+    await file.setInputFiles(archivo(csv,"referencia-legacy-repetida.csv"));
+    await held.getByText(/Coincide con una referencia anterior no válida/).waitFor();
+    await held.getByText("ya importado",{exact:true}).waitFor();
+    assert.equal(await p.getByRole("button",{name:/^Guardar \d/}).count(),0);
+    assert.equal(await read(),after);
+    assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await cx.close();console.log("PASS legacy malformed fingerprint held, unrelated penny saved once and raw ref preserved",width,daily);
+  }
+
+
   console.log("ok  importar del banco en el navegador");
 } finally {
   await browser.close();

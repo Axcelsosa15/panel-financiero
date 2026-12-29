@@ -49,7 +49,7 @@ function LiquidityChart({ rows, active, onPick, paydayReference }) {
 
 function CashForecastChart({ rows, floor }) {
   if (!rows.length || rows.some(r => [r.opening, r.closing, r.low].some(n => n == null))) {
-    return <p className="fm-empty">Gráfico del pronóstico no disponible: saldo sin confirmar. <a href="#/cuentas">Revisar cuentas</a>.</p>;
+    return <p className="fm-empty">Gráfico del pronóstico no disponible: saldo o escenario por confirmar. <a href="#/cuentas">Revisar cuentas</a>.</p>;
   }
   const values = rows.flatMap(r => [r.closing, r.low, r.opening, floor]);
   const high = Math.max(0, ...values), low = Math.min(0, ...values), spread = Math.max(1, high - low);
@@ -74,9 +74,15 @@ function CashForecastChart({ rows, floor }) {
 function CashForecastPanel({ state }) {
   const defaults = useMemo(() => cashForecastDefaults(state), [state]);
   const [horizon, setHorizon] = useState(30);
-  const [weekly, setWeekly] = useState(defaults.weekly || "0");
-  const forecast = useMemo(() => liquidityCashForecast(state, horizon, weekly), [state, horizon, weekly]);
-  const lowLabel = forecast.minimum == null ? "Saldo sin confirmar" : money(forecast.minimum);
+  // A null draft follows cloud updates until the first intentional edit.
+  const [weeklyDraft, setWeeklyDraft] = useState(null);
+  const weekly = weeklyDraft ?? defaults.weekly;
+  const [nextDraft, setNextDraft] = useState(null);
+  // A remaining-deposit override is scoped to the next payday; never carry
+  // it forward automatically to a different cycle after a date rollover.
+  const nextNet = nextDraft?.payday === defaults.payday ? nextDraft.amount : "";
+  const forecast = useMemo(() => liquidityCashForecast(state, horizon, weekly, nextNet), [state, horizon, weekly, nextNet]);
+  const lowLabel = forecast.minimum == null ? "Por confirmar" : money(forecast.minimum);
   const floorDrop = forecast.firstBelowFloor;
   return <section className="cf-panel" aria-label="Pronóstico de flujo de caja">
     <div className="fm-heading fm-wrap">
@@ -91,17 +97,23 @@ function CashForecastPanel({ state }) {
     <div className="cf-kpis">
       <article><span>Saldo líquido hoy</span><strong>{forecast.start == null ? "Sin confirmar" : money(forecast.start)}</strong><small>Banco y efectivo</small></article>
       <article><span>Punto más bajo</span><strong className={forecast.minimum < 0 || forecast.belowFloor ? "fm-negative" : ""} data-forecast-low>{lowLabel}</strong><small>{forecast.minimumDate ? fechaCorta(forecast.minimumDate) + " · " + relativeDay(forecast.today, forecast.minimumDate) : "Sin fecha"}</small></article>
-      <article><span>Baja del mínimo</span><strong className={floorDrop ? "fm-negative" : ""} data-forecast-floor-date>{floorDrop ? fechaCorta(floorDrop) : "No baja"}</strong><small>{floorDrop ? "Saldo protegido " + money(forecast.floor) : "Se mantiene en o sobre " + money(forecast.floor)}</small></article>
+      <article><span>Baja del mínimo</span><strong className={floorDrop ? "fm-negative" : ""} data-forecast-floor-date>{floorDrop ? fechaCorta(floorDrop) : forecast.provisional ? "Por confirmar" : "No baja"}</strong><small>{floorDrop ? "Saldo protegido " + money(forecast.floor) : forecast.provisional ? "Proyección provisional" : "Se mantiene en o sobre " + money(forecast.floor)}</small></article>
       <article><span>Saldo al día {horizon}</span><strong className={forecast.closing < 0 ? "fm-negative" : ""}>{forecast.closing == null ? "Sin confirmar" : money(forecast.closing)}</strong><small>Cierre del horizonte</small></article>
     </div>
     <div className="cf-horizon-grid" aria-label="Mínimos a 30, 60 y 90 días">
-      {forecast.horizons.map(row => <article key={row.days}><span>{row.days} días</span><strong className={row.low < forecast.floor || row.low < 0 ? "fm-negative" : ""}>{row.low == null ? "—" : money(row.low)}</strong><small>{row.lowDate ? fechaCorta(row.lowDate) : "Sin fecha"}{row.firstBelowFloor && row.firstBelowFloor !== row.lowDate ? " · bajo el mínimo el " + fechaCorta(row.firstBelowFloor) : row.firstBelowFloor ? " · bajo el mínimo" : ""}</small></article>)}
+      {forecast.horizons.map(row => <article key={row.days}><span>{row.days} días</span><strong className={row.low != null && (row.low < forecast.floor || row.low < 0) ? "fm-negative" : ""}>{row.low == null ? "—" : money(row.low)}</strong><small>{row.lowDate ? fechaCorta(row.lowDate) : "Sin fecha"}{row.firstBelowFloor && row.firstBelowFloor !== row.lowDate ? " · bajo el mínimo el " + fechaCorta(row.firstBelowFloor) : row.firstBelowFloor ? " · bajo el mínimo" : ""}</small></article>)}
     </div>
     <label className="fm-control cf-weekly">Si gasto por semana
-      <input className="edit" inputMode="decimal" aria-label="Si gasto por semana" value={weekly} onChange={e => setWeekly(e.target.value)} />
+      <input className="edit" inputMode="decimal" aria-label="Si gasto por semana" value={weekly} onChange={e => setWeeklyDraft(e.target.value)} />
     </label>
-    <p className="hint">El escenario semanal no guarda ni cambia Cheque, el libro ni los planes. {forecast.net > 0 ? "Usa el cheque neto de " + money(forecast.net) + " cada cobro." : "Sin cheque neto guardado: suma ingresos registrados y planes de ingreso."} <a href="#/cheque">Abrir Cheque</a></p>
-    {forecast.warnings.length > 0 ? <ul className="cf-warnings">{forecast.warnings.slice(0, 4).map(text => <li key={text}>{text}</li>)}</ul> : null}
+    {weeklyDraft != null ? <button type="button" className="ghost cf-horizon-btn" onClick={()=>setWeeklyDraft(null)}>Usar gasto semanal de Cheque</button> : null}
+    <label className="fm-control cf-weekly">Próximo cobro restante (opcional)
+      <input className="edit" inputMode="decimal" aria-label="Próximo cobro restante" placeholder={defaults.net || "Sin importe guardado"} value={nextNet} onChange={e=>setNextDraft({payday:defaults.payday,amount:e.target.value})}/>
+    </label>
+    <p className="hint">Si ya recibiste un adelanto, pon solo lo que falta cobrar. Este importe solo cambia el próximo {fechaCorta(defaults.payday)}; los siguientes cobros usan el neto habitual. Deja vacío para usar Cheque. Los escenarios no guardan ni cambian tus datos. <a href="#/cheque">Abrir Cheque</a></p>
+    <p className="hint">{forecast.net > 0 ? "Neto habitual " + money(forecast.net) + "." : "Sin cheque neto guardado: suma ingresos registrados y previstos con cuenta confirmada."}</p>
+    {forecast.provisional ? <p className="hint" role="status"><strong>Pronóstico provisional.</strong> No confirma la cobertura.</p> : null}
+    {forecast.warnings.length > 0 ? <ul className="cf-warnings">{forecast.warnings.map(text => <li key={text}>{text}</li>)}</ul> : null}
     <CashForecastChart rows={forecast.rows} floor={forecast.floor || 0} />
   </section>;
 }

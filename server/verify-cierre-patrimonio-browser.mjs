@@ -17,12 +17,13 @@ const model = seedToModel(raw);
 model.accounts = [{ id: 1, name: "Banco", kind: "banco", openingBalance: 12500, sortOrder: 1 }];
 model.savings = [{ id: 1, name: "Fondo", balance: 3000, apr: null, sortOrder: 1 }];
 const key = "panel-financiero-model-v1";
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+const origin = process.env.CLOSING_PREVIEW_ORIGIN || "http://127.0.0.1:4173";
+const base = origin + "/panel-financiero/#";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
   for (const daily of ["actual", "v3"]) {
     const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, serviceWorkers: "block" });
-    await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
+    await cx.route("**/*", (r) => (r.request().url().startsWith(origin + "/") ? r.continue() : r.abort()));
     const p = await cx.newPage();
     p.setDefaultTimeout(10000);
     await p.clock.setFixedTime(diciembre);
@@ -63,6 +64,26 @@ try {
     assert.match(await tarjeta.innerText(), /\$13,499\.50/);
     await p.reload();
     await tarjeta.getByText("$13,499.50").waitFor();
+    // A later synchronized legacy cash row lacks a date. Its recorded cent
+    // still changes the reconstructed balance, but the historical correction
+    // can no longer be presented as certain.
+    await p.evaluate(k=>{
+      const m=JSON.parse(localStorage.getItem(k));
+      const month=m.months.find(r=>r.year===2026&&r.month===12);
+      m.txns.push({id:9999,monthId:month.id,week:4,section:"variable",name:"Cargo QA sin fecha",amount:.01,date:null,accountId:1,sortOrder:99});
+      localStorage.setItem(k,JSON.stringify(m));
+    },key);
+    await p.reload();
+    await tarjeta.getByText("$13,499.49").waitFor();
+    await tarjeta.getByText("Provisional: revisa los saldos · Corregido por ti",{exact:true}).waitFor();
+    const snapshot=await p.evaluate(k=>localStorage.getItem(k),key);
+    for(const width of [320,390,430]){
+      await p.setViewportSize({width,height:844});
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),`no overflow provisional close ${daily} ${width}`);
+      assert.equal(await tarjeta.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll("*")].filter(n=>n.getBoundingClientRect().right>r.right+1).length;}),0);
+      console.log("PASS corrected historical cash remains provisional",daily,width);
+    }
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),snapshot);
     assert.deepEqual(errors, []);
     await cx.close();
   }
@@ -74,7 +95,7 @@ try {
   finPlan.settings.monthChoice="AUTO";
   for(const width of [320,390,430]){
     const cx=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,reducedMotion:"reduce",serviceWorkers:"block"});
-    await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+    await cx.route("**/*",r=>r.request().url().startsWith(origin + "/")?r.continue():r.abort());
     const p=await cx.newPage(), errors=[];p.on("pageerror",e=>errors.push(e.message));
     await p.clock.setFixedTime(new Date("2027-01-01T09:00:00"));
     await p.addInitScript(({finPlan,key})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(finPlan));},{finPlan,key});
@@ -94,7 +115,7 @@ try {
   // Si la nube aún no confirmó quién es el dueño del hogar, no se autoanota.
   {
     const cx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
-    await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+    await cx.route("**/*",r=>r.request().url().startsWith(origin + "/")?r.continue():r.abort());
     const p=await cx.newPage();await p.clock.setFixedTime(new Date("2027-01-01T09:00:00"));
     await p.addInitScript(({finPlan,key})=>{
       if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(finPlan));

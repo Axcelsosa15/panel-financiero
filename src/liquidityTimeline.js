@@ -121,6 +121,6 @@ export function buildLiquidityTimeline(state, days = 14, selected = "all") {
 /** Consolidated 30/60/90 cash forecast. Account-level daily rows stay in
  * buildLiquidityTimeline; this view answers when the pooled balance drops
  * below the protected minimum. Read-only. */
-export function liquidityCashForecast(state, days = 30, weekly) {
-  return buildCashForecast(state, { days, weekly });
+export function liquidityCashForecast(state, days = 30, weekly, nextNet) {
+  return buildCashForecast(state, { days, weekly, nextNet });
 }

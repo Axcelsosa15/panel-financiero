@@ -3,9 +3,19 @@ import { validDate } from "./financialMap.js";
 import { FLOW_SECTIONS, isTransfer } from "../server/ledgerRules.js";
 import { AMOUNT_MAX } from "../server/fieldParsers.js";
 import { exactTransferCents } from "./transferEvidence.js";
+import { calidadSaldos } from "./trazaCuentas.js";
 const DAY = 86400000;
 const dateKey = (time) => new Date(time).toISOString().slice(0, 10);
-const value = (raw) => raw == null || raw === "" || !Number.isFinite(Number(raw)) ? null : Number(raw);
+const moneyValue = (raw, { nonnegative = false, single = false } = {}) => {
+  const amount = exactTransferCents(raw);
+  if (amount == null || (nonnegative && amount < 0) || (single && Math.abs(amount) > AMOUNT_MAX * 100)) return null;
+  return amount / 100;
+};
+const countValue = raw => Number.isSafeInteger(raw) && raw >= 0 ? raw : null;
+const rawReserve = state => Object.hasOwn(state?.settings || {}, "emergencyFund")
+  ? state.settings.emergencyFund : state?.kpis?.emergencyFund;
+export const reserveValue = state => moneyValue(rawReserve(state),{nonnegative:true,single:true});
+export const reserveInvalid = state => rawReserve(state) != null && rawReserve(state) !== "" && reserveValue(state) == null;
 const cents = (n) => exactTransferCents(n);
 
 /** Four fully elapsed Friday–Thursday periods; independent of activeMonth and timezone. */
@@ -58,28 +68,45 @@ export function financialStages(state, cash = null) {
   const spendingCents = weeks.reduce((sum, w) => sum + Math.round(w.spent * 100), 0);
   const weeklySpend = recorded === 4 && unverified === 0 && Number.isSafeInteger(spendingCents) && spendingCents > 0 ? spendingCents / 400 : null;
   const amountNote = unverified === 1 ? "1 movimiento con importe por revisar" : unverified + " movimientos con importe por revisar";
-  const reserve = value(state.kpis?.emergencyFund);
+  const reserve = reserveValue(state);
   const reserveWeeks = weeklySpend != null && reserve != null ? reserve / weeklySpend : null;
   const debts = state.debts || {};
   const rows = debts.rows || [];
-  // An empty household or a blank balance is not evidence of being debt free.
-  const debtKnown = rows.length > 0 && rows.every(d => value(d.currentBalance) != null);
-  const incomplete = rows.filter(d => d.incomplete && value(d.currentBalance) !== 0).length;
+  // A blank or malformed balance is not evidence of being debt free.
+  const balances = rows.map(d => moneyValue(d?.currentBalance,{single:true}));
+  const debtCents = balances.reduce((sum, amount) => sum + Math.round(Math.max(0, amount ?? 0) * 100), 0);
+  const debtKnown = rows.length > 0 && balances.every(amount => amount != null) && Number.isSafeInteger(debtCents);
+  const incomplete = rows.filter((d,i) => d?.incomplete && balances[i] !== 0).length;
   const debtComplete = debtKnown && incomplete === 0;
-  const total = debtKnown ? rows.reduce((sum, d) => sum + Math.max(0, value(d.currentBalance)), 0) : null;
-  const overdue = value(debts.overdueCount);
-  const collections = value(debts.collections?.count);
-  const plan = value(state.budgetTotal);
-  const due7 = value(state.upcoming?.sum7);
+  const total = debtKnown ? debtCents / 100 : null;
+  const overdue = countValue(debts.overdueCount);
+  const collections = countValue(debts.collections?.count);
+  const plan = moneyValue(state.budgetTotal,{nonnegative:true});
+  const due7 = moneyValue(state.upcoming?.sum7,{nonnegative:true});
   const cashRows = Array.isArray(state.accounts?.rows) ? state.accounts.rows.filter(a => ["banco", "efectivo"].includes(a?.kind)) : [];
-  const cashIncomplete = cashRows.some(a => value(a.openingBalance) == null) || (value(state.accounts?.withoutAccount) ?? 0) > 0;
+  const quality = calidadSaldos(state);
+  const cashIncomplete = cashRows.some(a => moneyValue(a.openingBalance,{single:true}) == null
+    || moneyValue(Object.hasOwn(a,"balanceToday") ? a.balanceToday : a.balance) == null || quality.get(a.id)?.length)
+    || new Set(cashRows.map(a => a.id)).size !== cashRows.length || (countValue(state.accounts?.withoutAccount) ?? 0) > 0;
+  cash = moneyValue(cash);
   const cashKnown = cash != null && !cashIncomplete;
   const upcomingRows = state.upcoming?.horizonRows ?? state.upcoming?.rows ?? [];
-  const dueIncomplete = Array.isArray(upcomingRows) && upcomingRows.some(row =>
-    row && row.days != null && row.days <= 7 && row.status !== "Pagado ✓" && value(row.amount) == null);
+  const dueIncomplete = !Array.isArray(upcomingRows) || upcomingRows.some(row => {
+    if (!row || row.status === "Pagado ✓") return false;
+    if (!Number.isSafeInteger(row.days)) return true;
+    if (row.days > 7) return false;
+    const remaining = Object.hasOwn(row,"remaining") ? row.remaining : row.amount;
+    return (row.date != null && !validDate(row.date))
+      || moneyValue(row.amount,{nonnegative:true,single:true}) == null
+      || moneyValue(remaining,{nonnegative:true,single:true}) == null;
+  });
   const dueKnown = due7 != null && !dueIncomplete;
-  const net = value(state.balance?.netWorthToday ?? state.balance?.netWorth);
-  const invested = value(state.investments?.totalValue);
+  const net = moneyValue(Object.hasOwn(state.balance || {}, "netWorthToday") ? state.balance.netWorthToday : state.balance?.netWorth);
+  const invested = moneyValue(state.investments?.totalValue,{nonnegative:true});
+  const investmentRows = state.investments?.rows || [];
+  const investmentsComplete = investmentRows.every(row => moneyValue(row?.currentValue,{nonnegative:true,single:true}) != null);
+  const savingsComplete = (state.savings?.rows || []).every(row => moneyValue(row?.balance,{single:true}) != null);
+  const capitalComplete = investmentsComplete && savingsComplete;
   const stageDefinitions = [
     {
       name: "Emergencia", description: "Ordenar obligaciones y proteger el próximo cheque.",
@@ -88,7 +115,7 @@ export function financialStages(state, cash = null) {
         criterion("Inventario de pasivos completo", check(debtKnown, debtComplete), debtKnown ? (incomplete === 1 ? "1 deuda incompleta" : incomplete + " deudas incompletas") : "Anota el saldo de cada deuda, o deja en $0 las que ya pagaste", "#/deudas"),
         criterion("Presupuesto registrado", check(plan != null && plan > 0, true), fmt(plan), "#/presupuesto"),
         criterion("Sin atrasos registrados", check(debtComplete && overdue != null, overdue === 0), !debtComplete ? "Completa el inventario para confirmar los atrasos" : overdue == null ? "Sin datos" : overdue === 1 ? "1 atraso" : overdue + " atrasos", "#/deudas"),
-        criterion("Saldo para vencimientos de 7 días", check(cashKnown && dueKnown && debtComplete, cash >= due7 && cash >= 0), cashIncomplete ? "Completa saldos iniciales y concilia movimientos sin cuenta" : cash == null ? "Anota tu saldo en Cuentas" : !debtComplete || !dueKnown ? "Vencimientos sin confirmar · revisa pasivos y pagos fijos" : "Tienes " + fmt(cash) + " · vencen " + fmt(due7), "#/cheque"),
+        criterion("Saldo para vencimientos de 7 días", check(cashKnown && dueKnown && debtComplete, cash >= due7 && cash >= 0), cashIncomplete ? "Confirma los saldos y concilia movimientos, importes o fechas pendientes" : cash == null ? "Anota tu saldo en Cuentas" : !debtComplete || !dueKnown ? "Vencimientos sin confirmar · revisa pasivos y pagos fijos" : "Tienes " + fmt(cash) + " · vencen " + fmt(due7), "#/cheque"),
       ],
     },
     {
@@ -97,7 +124,7 @@ export function financialStages(state, cash = null) {
       criteria: [
         criterion("4 semanas completas con ingreso registrado", check(weeks.length === 4 && (recorded === 4 || unverified === 0), recorded === 4), recorded + " / 4" + (unverified && recorded < 4 ? " · " + amountNote : ""), "#/mes"),
         criterion("4 semanas sin déficit registrado", check(recorded === 4 && unverified === 0, positive === 4), positive + " / 4" + (unverified ? " · " + amountNote : ""), "#/mes"),
-        criterion("Fondo equivalente a 1 semana de gasto", check(reserveWeeks != null, reserveWeeks >= 1), unverified ? amountNote : number(reserveWeeks) + (reserveWeeks == null ? "" : " / 1 semanas"), unverified ? "#/mes" : "#/detalle"),
+        criterion("Fondo equivalente a 1 semana de gasto", check(reserveWeeks != null, reserveWeeks >= 1), unverified ? amountNote : reserveInvalid(state) ? "Importe del fondo por confirmar" : number(reserveWeeks) + (reserveWeeks == null ? "" : " / 1 semanas"), unverified ? "#/mes" : "#/detalle"),
       ],
     },
     {
@@ -112,15 +139,15 @@ export function financialStages(state, cash = null) {
       name: "Protección", description: "Construir una reserva antes de depender del capital de riesgo.",
       action: "Separar y verificar el fondo de emergencia.", href: "#/equity#ahorros",
       criteria: [
-        criterion("Fondo equivalente a 13 semanas de gasto", check(reserveWeeks != null, reserveWeeks >= 13), number(reserveWeeks) + (reserveWeeks == null ? "" : " / 13 semanas"), "#/detalle"),
+        criterion("Fondo equivalente a 13 semanas de gasto", check(reserveWeeks != null, reserveWeeks >= 13), reserveInvalid(state) ? "Importe del fondo por confirmar" : number(reserveWeeks) + (reserveWeeks == null ? "" : " / 13 semanas"), "#/detalle"),
       ],
     },
     {
       name: "Crecimiento", description: "Acumular patrimonio y capital de largo plazo.",
       action: "Revisar patrimonio y objetivos de capital.", href: "#/equity",
       criteria: [
-        criterion("Patrimonio neto positivo", check(debtComplete && cashKnown && net != null, net > 0), fmt(net), "#/balance"),
-        criterion("Capital invertido registrado", check(invested != null && (state.investments?.rows || []).length > 0, invested > 0), fmt(invested), "#/equity"),
+        criterion("Patrimonio neto positivo", check(debtComplete && cashKnown && capitalComplete && net != null, net > 0), capitalComplete ? fmt(net) : "Patrimonio provisional: confirma valoraciones y ahorros", "#/balance"),
+        criterion("Capital invertido registrado", check(investmentsComplete && invested != null && investmentRows.length > 0, invested > 0), investmentsComplete ? fmt(invested) : "Valor de inversiones por confirmar", "#/equity"),
       ],
     },
   ];

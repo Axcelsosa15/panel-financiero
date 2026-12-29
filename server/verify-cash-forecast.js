@@ -130,3 +130,60 @@ const dryWeekly = buildCashForecast(dry, { days: 30, weekly: "40" });
 assert.ok(dryWeekly.minimum < dryForecast.minimum);
 
 console.log("PASS cash forecast: goldens, dry months, payday+due, paid plans once, income plans, Cheque match, weekly scenario");
+
+// Full recurring schedule: independent of the upcoming display range.
+const longRent = stateOf({
+  budgetLines:[{id:1,name:"Renta",group:"fijo",monthlyAmount:250,dueDay:20,sortOrder:1}],
+  plans:[{id:11,name:"Renta",section:"fijo",amount:250,dueDate:"2027-02-20",accountId:1,sortOrder:1}],
+});
+const rentForecast=buildCashForecast(longRent,{days:90});
+assert.equal(rentForecast.rows.find(r=>r.date==="2027-02-20").outgoing,250);
+assert.equal(rentForecast.closing,50);
+assert.equal(rentForecast.provisional,true,"possible overlap is not certified");
+const extraRent=structuredClone(longRent);
+extraRent.plans.pending.push({...extraRent.plans.pending[0],id:12});
+assert.equal(buildCashForecast(extraRent,{days:90}).rows.find(r=>r.date==="2027-02-20").outgoing,500,"one slot only matches one plan");
+
+// Unknown opening balance cannot become a confirmed zero, including mixed accounts.
+for(const accounts of [
+  [{id:1,name:"Sin apertura",kind:"banco",openingBalance:null,sortOrder:1}],
+  [{id:1,name:"Sin apertura",kind:"banco",openingBalance:null,sortOrder:1},{id:2,name:"Efectivo",kind:"efectivo",openingBalance:50,sortOrder:2}],
+]){
+ const f=buildCashForecast(stateOf({accounts}),{days:30});
+ assert.equal(f.start,null);assert.equal(f.cashUnknown,true);assert.equal(f.minimum,null);assert.equal(f.closing,null);assert.equal(f.firstBelowFloor,null);
+ assert.ok(f.horizons.every(h=>h.low===null&&h.closing===null));
+}
+
+// A card purchase increases card debt; never debit pooled cash immediately.
+const card=stateOf({accounts:[{id:1,name:"Banco",kind:"banco",openingBalance:800,sortOrder:1},{id:2,name:"Tarjeta",kind:"tarjeta",openingBalance:0,sortOrder:2}],
+ plans:[{id:1,name:"Compra",section:"variable",amount:200,dueDate:"2026-12-20",accountId:2,sortOrder:1}]});
+assert.equal(buildCashForecast(card,{days:30}).closing,800);
+
+// Refunds and other future deposits are independent even on payday. A linked
+// confirmation is already a movement, not a second pending plan.
+const payrollSettings={...baseModel().settings,paycheck:{net:200,weekly:0,floor:0}};
+const sameDayIncome=stateOf({accounts:[{id:1,name:"Banco",kind:"banco",openingBalance:100,sortOrder:1}],settings:payrollSettings,
+ plans:[{id:1,name:"Reembolso",section:"ingreso",amount:25.03,dueDate:"2026-12-18",accountId:1,sortOrder:1},
+ {id:2,name:"Depósito confirmado",section:"ingreso",amount:10.07,dueDate:"2026-12-19",accountId:1,paidTxnId:91,paidDate:"2026-12-19",sortOrder:2}],
+ txns:[{id:91,monthId:unpaid.activeMonth.id,week:3,name:"Depósito confirmado",section:"ingreso",amount:10.07,date:"2026-12-19",accountId:1,sortOrder:1}]});
+const distinct=buildCashForecast(sameDayIncome,{days:7});
+assert.equal(distinct.start,100);
+assert.equal(distinct.rows.find(r=>r.date==="2026-12-18").incoming,225.03);
+assert.equal(distinct.rows.find(r=>r.date==="2026-12-19").incoming,10.07);
+assert.equal(distinct.closing,335.10);assert.equal(distinct.provisional,true);
+
+// An already-deposited advance reduces only the next expected deposit.
+const advance=stateOf({accounts:[{id:1,name:"Banco",kind:"banco",openingBalance:100,sortOrder:1}],settings:payrollSettings,
+ txns:[{id:92,monthId:unpaid.activeMonth.id,week:3,name:"Adelanto",section:"ingreso",amount:75.03,date:isoToday,accountId:1,sortOrder:1}]});
+const beforeAdvance=JSON.stringify(advance),afterAdvance=buildCashForecast(advance,{days:15,nextNet:"124.97"});
+assert.equal(afterAdvance.start,175.03);
+assert.equal(afterAdvance.rows.find(r=>r.date==="2026-12-18").incoming,124.97);
+assert.equal(afterAdvance.rows.find(r=>r.date==="2026-12-25").incoming,200);
+assert.equal(afterAdvance.closing,500);assert.equal(JSON.stringify(advance),beforeAdvance);
+const noMore=buildCashForecast(advance,{days:15,nextNet:"0"});
+assert.equal(noMore.rows.find(r=>r.date==="2026-12-18").incoming,0);
+assert.equal(noMore.rows.find(r=>r.date==="2026-12-25").incoming,200);
+for(const options of [{weekly:"1.005"},{nextNet:"bad"},{floor:"bad"}]){
+ const f=buildCashForecast(advance,options);assert.equal(f.minimum,null);assert.equal(f.closing,null);assert.equal(f.invalidScenario,true);
+}
+console.log("PASS forecast review cases: recurring overlap, unknown/mixed cash, card, independent receipts, one-cycle advances, invalid scenario");

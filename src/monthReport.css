@@ -1,0 +1,165 @@
+/* Reporte del mes: lectura e impresión. Toques ≥44px y letra ≥0.8rem. */
+main.month-report .tower-eyebrow,
+main.month-report .month-report-label,
+main.month-report .month-report-hint,
+main.month-report th {
+  font-size: .8rem;
+}
+main.month-report .month-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+main.month-report .month-report-actions > *,
+main.month-report .month-report-back a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+}
+main.month-report .month-report-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+}
+main.month-report .month-report-figure {
+  border: 1px solid var(--line, #d7d1c4);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--card, #fffdf8);
+}
+main.month-report .month-report-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+main.month-report .month-report-section {
+  margin: 0 0 22px;
+}
+main.month-report .month-report-section h2,
+main.month-report .month-report-budget-group h3 {
+  margin: 0 0 8px;
+}
+main.month-report .month-report-budget-group {
+  margin: 0 0 14px;
+}
+main.month-report .table-wrap {
+  overflow-x: auto;
+}
+main.month-report table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+}
+main.month-report th,
+main.month-report td {
+  text-align: left;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line, #d7d1c4);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  main.month-report th,
+  main.month-report td {
+    padding: 8px 4px;
+    font-size: .8rem;
+  }
+  main.month-report .table-wrap table th:first-child,
+  main.month-report .table-wrap table td:first-child {
+    position: static;
+    box-shadow: none;
+  }
+}
+main.month-report td.num,
+main.month-report th:nth-child(n+2) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+main.month-report .month-report-list {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+main.month-report .month-report-list li {
+  margin: 0 0 6px;
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body:has(main.month-report) {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  body:has(main.month-report) .shell-top,
+  body:has(main.month-report) .nav-toggle,
+  body:has(main.month-report) .side-panel,
+  body:has(main.month-report) .side-backdrop,
+  body:has(main.month-report) .edit-banner,
+  body:has(main.month-report) .undo-bar,
+  body:has(main.month-report) .avisos-error,
+  body:has(main.month-report) .day-notice,
+  body:has(main.month-report) .fab-overlay,
+  body:has(main.month-report) .s-top,
+  body:has(main.month-report) .s-flows,
+  body:has(main.month-report) .s-flows-bottom,
+  body:has(main.month-report) .s-bottom-add,
+  body:has(main.month-report) .s-page-head,
+  body:has(main.month-report) .s-legacy-back,
+  body:has(main.month-report) .month-report-actions,
+  body:has(main.month-report) .month-report-back,
+  body:has(main.month-report) button,
+  body:has(main.month-report) nav,
+  body:has(main.month-report) .simple .s-tabs {
+    display: none !important;
+  }
+  body:has(main.month-report) .wrap,
+  body:has(main.month-report) .app-body,
+  body:has(main.month-report) .app-main,
+  body:has(main.month-report) .s-main,
+  body:has(main.month-report) .s-legacy,
+  body:has(main.month-report) main.month-report {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+  body:has(main.month-report) main.month-report a {
+    color: inherit !important;
+    text-decoration: none !important;
+    pointer-events: none;
+  }
+  body:has(main.month-report) main.month-report .table-wrap {
+    overflow: visible !important;
+  }
+  body:has(main.month-report) main.month-report table {
+    page-break-inside: auto;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  body:has(main.month-report) main.month-report .table-wrap table th:first-child,
+  body:has(main.month-report) main.month-report .table-wrap table td:first-child {
+    position: static !important;
+    box-shadow: none !important;
+  }
+  body:has(main.month-report) main.month-report tr,
+  body:has(main.month-report) main.month-report .month-report-figure,
+  body:has(main.month-report) main.month-report .month-report-section h2 {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  body:has(main.month-report) main.month-report thead {
+    display: table-header-group;
+  }
+  body:has(main.month-report) main.month-report .month-report-section {
+    break-inside: auto;
+  }
+}

@@ -373,8 +373,14 @@ export function accountLiquidityUntilPayday(state, txns, payday) {
 /** Remaining dated outflows after matching recorded payments: fixed bills,
  * debt minimums, installments and future liquid ledger exits. Same rules as
  * Cheque. Does not add the net paycheck, weekly reserve, essentials or extra. */
-export function paycheckCashSchedule(state) {
+export function paycheckCashSchedule(state, { replayIndependentIncome = false } = {}) {
   const { bills, warnings, txns, liquidIds, verifiedTransfers, early } = obligations(state);
+  if (replayIndependentIncome) {
+    // The long-range forecast replays independent booked income. Cheque keeps
+    // its existing scenario semantics.
+    const old = warnings.indexOf("Hay ingresos futuros en el libro; se usa el cheque neto indicado en el escenario, sin contar esos ingresos otra vez.");
+    if (old >= 0) warnings.splice(old, 1);
+  }
   // Aviso de deuda sin acreedor inequívoco: depende solo del estado, no del
   // cobro ni de los importes, así que se calcula antes de validar el escenario
   // para que el error de cobro no lo tape. No cambia ningún número del plan.
@@ -471,7 +477,7 @@ export function paycheckCashSchedule(state) {
     }else if(FLOW_OUT.has(t.section))addOutflow(t.date,"Registrado · "+(t.name||"Salida"),Math.max(0,cents(t.amount)-(creditedFuture.get(t.id)||0)),{tipo:"movimiento",id:t.id,monthId:t.monthId,date:t.date});
   }
   for(const transfer of futureTransfers.values())addOutflow(transfer.date,"Transferencia registrada",transfer.amount,transfer.ref);
-  return { bills, warnings, txns, liquidIds, verifiedTransfers, early, events };
+  return { bills, warnings, txns, liquidIds, verifiedTransfers, early, events, slots };
 }
 
 function cloneCashEvents(events) {

@@ -73,3 +73,48 @@ assert.match(css, /main\.tower\.cuentas-tower \.table-wrap th,[\s\S]*?font-size:
 assert.match(simpleCss, /\.s-patrimonio-head \.s-stat small \.s-link \{[\s\S]*?min-height:\s*44px/, "los enlaces de las cifras de Patrimonio deben poder tocarse (44px)");
 
 console.log("PASS cuentas");
+
+// A retained typed ID alias makes the UI select indistinguishable accounts;
+// coercing the chosen option to Number would move money from the wrong one.
+const accounts=[{id:1},{id:"01"},{id:2},{id:2},{id:3},{id:4},{id:"5"},{id:0}];
+const transfer={accountCount:accounts.length,accounts,fromId:"1",toId:"3",amount:"7.25"};
+assert.match(transferIssue(transfer),/identidad.*origen/i);
+assert.match(transferIssue({...transfer,fromId:"3",toId:"2"}),/identidad.*destino/i);
+assert.match(transferIssue({...transfer,fromId:"5"}),/identidad.*origen/i);
+assert.match(transferIssue({...transfer,fromId:"0"}),/identidad.*origen/i);
+assert.equal(transferIssue({...transfer,fromId:"3",toId:"4"}),"","unrelated valid accounts remain usable");
+
+// The server sees every leg, including one whose month is missing from the
+// projected ledger; a history row cannot present a safe delete for that group.
+{
+ const {buildTransfers}=await import("./financeBalances.js");
+ const a=[{id:1,name:"Banco"},{id:2,name:"Efectivo"}];
+ const leg=(id,group,side,accountId,other={})=>({id,transferGroupId:group,transferLeg:side,section:"transferencia",accountId,amount:7.25,date:"2026-12-24",monthId:1,...other});
+ const rows=[leg(1,1,"out",1),leg(2,1,"in",2),leg(3,1,"out",1,{monthId:999}),
+  leg(4,2,"out",1),leg(5,2,"in",2),leg(6,null,"out",1,{transfer_group_id:2}),
+  leg(7,3,"out",1),leg(8,3,"in",2),
+  leg(9,4,"out",1,{date:null}),leg(10,4,"in",2,{date:null}),
+  leg(11,5,"out",1,{transfer_group_id:6}),leg(12,5,"in",2),leg(13,6,"out",1),leg(14,6,"in",2),
+  leg(15,null,"in",2)];
+ const before=JSON.stringify(rows),history=buildTransfers(rows,a);
+ assert.equal(history.length,6);assert.equal(transfersTotal(history),7.25);
+ for(const group of [1,2,5]){
+  const row=history.find(t=>t.groupId===group);assert.equal(row.deletable,false);assert.equal(row.amount,null);
+ }
+ assert.ok(history.some(t=>t.key.startsWith("orphan:")&&!t.deletable&&t.amount===null));
+ assert.equal(history.some(t=>t.groupId===6),false,"related contradictory groups are not duplicated");
+ const undated=history.find(t=>t.groupId===4);assert.equal(undated.deletable,true);assert.equal(undated.complete,false);
+ assert.deepEqual(history.filter(t=>t.complete).map(t=>t.groupId),[3]);
+ assert.equal(JSON.stringify(rows),before);
+ assert.equal(transfersTotal([{amount:0.10},{amount:0.20}]),0.30);
+ const aliased=[leg(1,7,"out",1),leg(2,7,"in",2),leg(3,"07","out",1)];
+ const ambiguous=buildTransfers(aliased,a);
+ assert.equal(ambiguous.length,1,"canonical aliases belong to one review group");
+ assert.equal(ambiguous[0].deletable,false);assert.equal(ambiguous[0].amount,null);
+ assert.equal(transfersTotal(ambiguous),0);
+ const cross=buildTransfers([leg(1,7,"out",1,{transfer_group_id:"08"}),leg(2,7,"in",2),leg(3,8,"out",1),leg(4,8,"in",2)],a);
+ assert.equal(cross.length,1,"contradictory alias joins both groups without certifying either");
+ assert.ok(cross.every(t=>!t.deletable&&t.amount===null));
+}
+const legacyActivity=accountActivity({ledger:[{transactions:[{accountId:1,section:"variable",date:"2026-12-24"},{accountId:1,section:"variable",transfer_group_id:77,date:"2026-12-40"}]}]});
+assert.deepEqual(legacyActivity(1),{txns:1,transfers:1,lastDate:"2026-12-24"});

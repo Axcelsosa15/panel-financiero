@@ -35,6 +35,7 @@ suite() {
 declare_suites() {
 suite node server/verify-workspace-browser.mjs
 suite node server/verify-panel-browser.mjs
+suite node server/verify-month-report-browser.mjs
 suite node server/verify-panel-quitar-browser.mjs
 suite node server/verify-design-browser.mjs
 suite node server/verify-undo-browser.mjs

@@ -13,7 +13,8 @@ import { waitForPageState } from "./browserWait.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const url = "http://127.0.0.1:4173/panel-financiero/#/hoy";
+const base = (process.env.QUICK_PREVIEW_ORIGIN || "http://127.0.0.1:4173") + "/panel-financiero/";
+const url = base + "#/hoy";
 const key = "panel-financiero-model-v1";
 const raw = initialData();
 const month = raw.months[0];
@@ -206,7 +207,7 @@ try {
       if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
       localStorage.setItem("panel-financiero-vidrio", "on");
     }, { key, model: conCuenta });
-    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/hoy`);
+    await page.goto(`${base}#/hoy`);
     const hoja = page.getByRole("dialog", { name: "Gasto rápido" });
     const abrir = page.getByRole("button", { name: "Gasto rápido", exact: true });
     await abrir.click();
@@ -216,11 +217,11 @@ try {
     assert.notEqual(await hoja.locator(".s-primary").evaluate((n) => getComputedStyle(n, "::after").backgroundColor), "rgb(255, 255, 255)", "sin franja blanca bajo Guardar con el vidrio encendido");
     await page.screenshot({ path: "qa-screenshots/66-gasto-rapido-vidrio.png" });
     await page.keyboard.press("Escape");
-    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/patrimonio/cuentas`);
+    await page.goto(`${base}#/patrimonio/cuentas`);
     await page.getByRole("button", { name: "Quitar Cuenta QA" }).click();
-    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/herramientas/categorias`);
+    await page.goto(`${base}#/herramientas/categorias`);
     await page.getByRole("button", { name: /^(Quitar|Borrar|Eliminar).*Gasolina/ }).first().click();
-    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/hoy`);
+    await page.goto(`${base}#/hoy`);
     await abrir.click();
     await hoja.getByText("Seguimos donde lo dejaste.").waitFor();
     await hoja.getByRole("button", { name: "Guardar gasto · $45", exact: true }).click();
@@ -340,6 +341,42 @@ try {
     assert.deepEqual(errores, [], `${label}: sin errores`);
     await context.close();
     console.log(`ok  ${label}`);
+  }
+  // A rounded/textual opening balance does not become available cash just
+  // because the existing aggregate has already converted it to a number.
+  for(const width of [320,390,430]) for(const daily of ["actual","v3"]){
+    const fixture=structuredClone(model);
+    fixture.accounts=[
+      {id:1,name:"Saldo legado QA",kind:"banco",openingBalance:"100.01",sortOrder:1},
+      {id:2,name:"Saldo exacto QA",kind:"banco",openingBalance:100.01,sortOrder:2},
+      {id:3,name:"Saldo subcentavo QA",kind:"efectivo",openingBalance:100.005,sortOrder:3}
+    ];
+    const live=fixture.months.find(m=>m.kind==="plan" && m.year===month.year && m.month===month.month);
+    fixture.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:3100,sortOrder:1}];
+    fixture.txns=[{id:1,monthId:live.id,week:3,date:today,section:"variable",name:"Comida QA",amount:0,accountId:2,sortOrder:1}];
+    const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+    const origin=new URL(url).origin;
+    await context.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+    const page=await context.newPage();
+    await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+    await page.addInitScript(({fixture,key,daily})=>{
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));
+      localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));
+    },{fixture,key,daily});
+    await page.goto(url);await page.locator(".s-bottom-add").click();
+    const sheet=page.getByRole("dialog",{name:"Gasto rápido"});await sheet.waitFor();
+    const before=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    const amount=sheet.locator("#s-quick-amount"),account=sheet.getByRole("combobox",{name:"Cuenta",exact:true});
+    const warn=sheet.locator("[data-gasto-cash-warning]");
+    await amount.fill("1");await account.selectOption("1");
+    await warn.waitFor();assert.equal(await warn.innerText(),"Saldo legado QA: saldo sin confirmar");
+    await account.selectOption("3");await warn.waitFor();assert.equal(await warn.innerText(),"Saldo subcentavo QA: saldo sin confirmar");
+    await account.selectOption("2");await warn.waitFor({state:"hidden"});
+    await amount.fill("100.02");await warn.waitFor();assert.match(await warn.innerText(),/Saldo exacto QA: faltarían \$0\.01/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    const after=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.deepEqual(after.accounts,before.accounts);assert.deepEqual(after.txns,before.txns);
+    await context.close();console.log("PASS selected cash account exact opening evidence",width,daily);
   }
   console.log("\nPASS hoja de Gasto rápido");
 } finally {
