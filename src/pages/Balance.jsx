@@ -408,7 +408,7 @@ export default function Balance({ state }) {
                   <td className="muted">{CLASS_LABEL[row.assetClass] || row.assetClass}</td>
                   <td className="num">{money(row.currentValue)}</td>
                   <td className={`num ${row.gain != null && row.gain >= 0 ? "ok-text" : row.gain != null ? "warn-text" : "muted"}`}>
-                    {row.gain == null ? "—" : money(row.gain)}
+                    {row.gain == null ? "Por confirmar" : money(row.gain)}
                   </td>
                 </tr>
               ))}
@@ -418,7 +418,7 @@ export default function Balance({ state }) {
                   <td />
                   <td />
                   <td className="num">{money(state.investments?.totalValue)}</td>
-                  <td className="num">{state.investments?.totalGain == null ? "—" : money(state.investments.totalGain)}</td>
+                  <td className="num">{state.investments?.totalGain == null ? "—" : money(state.investments.totalGain)}{state.investments?.withoutGain > 0 ? <div className="muted">{cuenta(state.investments.withoutGain, "posición", "posiciones")} por confirmar</div> : null}</td>
                 </tr>
               ) : null}
             </tbody>

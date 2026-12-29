@@ -4,6 +4,7 @@ import { centsOf, num, isBlank, sumCents } from "./financePrimitives.js";
 import { propCashEvidence } from "../src/propFirmsStats.js";
 import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair, duplicateCreationIdentity } from "../src/transferEvidence.js";
 import { validDate } from "../src/financialMap.js";
+import { AMOUNT_MAX } from "./fieldParsers.js";
 
 const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
@@ -76,6 +77,14 @@ export function buildAccounts(model, txns, todayIso) {
   };
 }
 
+// Persisted legacy values must be finite, nonnegative, exact cents. A
+// recorded valuation can remain visible for repair but cannot certify P/L.
+function investmentCents(value) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > AMOUNT_MAX) return null;
+  const cents = Math.round(value * 100);
+  return Math.abs(value * 100 - cents) <= 1e-6 ? cents || 0 : null;
+}
+
 export function buildInvestments(model) {
   const accountRows = [...(Array.isArray(model.investmentAccounts) ? model.investmentAccounts : [])]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id);
@@ -86,6 +95,8 @@ export function buildInvestments(model) {
     .map((row) => {
       const investmentAccountId = row.investmentAccountId ?? null;
       const account = investmentAccountId != null ? accountById.get(investmentAccountId) : null;
+      const valueCents = investmentCents(row.currentValue);
+      const costCents = investmentCents(row.costBasis);
       return {
         id: row.id,
         name: row.name || "",
@@ -96,7 +107,7 @@ export function buildInvestments(model) {
         sortOrder: row.sortOrder,
         investmentAccountId,
         accountName: account?.name || null,
-        gain: row.currentValue != null && row.costBasis != null ? num(row.currentValue) - num(row.costBasis) : null,
+        gain: valueCents != null && costCents != null ? (valueCents - costCents) / 100 : null,
       };
     });
 
@@ -144,15 +155,17 @@ export function buildInvestments(model) {
     });
 
   const totalValue = portfolioValue;
-  const totalCost = rows.reduce((sum, row) => sum + centsOf(num(row.costBasis)), 0)/100;
-  // Sin costo (o sin valor de hoy) no se sabe si ganó o perdió: no entra en la ganancia.
-  const withBoth = rows.filter((row) => row.currentValue != null && row.costBasis != null);
-  const gainCost = withBoth.reduce((sum, row) => sum + centsOf(num(row.costBasis)), 0)/100;
+  const withCost = rows.filter(row => investmentCents(row.costBasis) != null);
+  const totalCost = withCost.reduce((sum, row) => sum + investmentCents(row.costBasis), 0)/100;
+  // Sin costo o valor válido no se sabe si ganó o perdió; un cero explícito sí cuenta.
+  const withBoth = rows.filter(row => row.gain != null);
+  const gainCost = withBoth.reduce((sum, row) => sum + investmentCents(row.costBasis), 0)/100;
   return {
     rows,
     totalValue,
-    totalCost: withBoth.length ? totalCost : null,
-    totalGain: withBoth.length ? withBoth.reduce((sum, row) => sum + centsOf(num(row.currentValue)) - centsOf(num(row.costBasis)), 0)/100 : null,
+    totalCost: withCost.length ? totalCost : null,
+    withoutCost: rows.length - withCost.length,
+    totalGain: withBoth.length ? withBoth.reduce((sum, row) => sum + investmentCents(row.currentValue) - investmentCents(row.costBasis), 0)/100 : null,
     gainCost: withBoth.length ? gainCost : null,
     withoutGain: rows.length - withBoth.length,
     count: rows.length,

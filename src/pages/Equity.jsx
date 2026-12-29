@@ -120,11 +120,11 @@ export default function Equity({ state, save }) {
           <div className="ops-value">{equity.gain == null ? "—" : money(equity.gain)}</div>
           <div className="ops-meta">
             {equity.gain == null
-              ? "Anota cuánto pagaste para verla"
+              ? "Confirma el valor y el costo para verla"
               : inv.gainCost > 0
                 ? `${equity.gain >= 0 ? "+" : ""}${formatPct(equity.gain / inv.gainCost)} frente a lo que pagaste`
                 : "Frente a lo que pagaste"}
-            {equity.gain != null && inv.withoutGain > 0 ? ` · sin contar ${cuenta(inv.withoutGain, "posición", "posiciones")} sin costo o sin valor` : null}
+            {equity.gain != null && inv.withoutGain > 0 ? ` · sin contar ${cuenta(inv.withoutGain, "posición", "posiciones")} sin costo o valor válido` : null}
           </div>
         </article>
         <article className="ops-cell">
@@ -451,7 +451,7 @@ export default function Equity({ state, save }) {
                     <Edit kind="number" label={`Costo de ${row.name}`} value={row.costBasis} onSave={(value) => save(() => api.patchInvestment(row.id, { costBasis: value }))} />
                   </td>
                   <td className={`num ${row.gain != null && row.gain >= 0 ? "ok-text" : row.gain != null ? "warn-text" : ""}`} data-label="G/P">
-                    {row.gain == null ? "—" : money(row.gain)}
+                    {row.gain == null ? "Por confirmar" : money(row.gain)}
                   </td>
                   <td data-label="Notas">
                     <Edit label={`Notas de ${row.name}`} value={row.notes} placeholder="Notas" onSave={(value) => save(() => api.patchInvestment(row.id, { notes: value }))} />
@@ -474,9 +474,10 @@ export default function Equity({ state, save }) {
                 <td data-label="">{withoutAccount ? <span className="muted">{withoutAccount} sin cuenta</span> : null}</td>
                 <td data-label=""></td>
                 <td className="num" data-label="Valor">{money(inv.totalValue)}</td>
-                <td className="num" data-label="Costo">{inv.totalCost == null ? "—" : money(inv.totalCost)}</td>
+                <td className="num" data-label="Costo">{inv.totalCost == null ? "—" : money(inv.totalCost)}{inv.withoutCost > 0 ? <div className="muted">{cuenta(inv.withoutCost, "costo", "costos")} por confirmar</div> : null}</td>
                 <td className={`num ${inv.totalGain != null && inv.totalGain >= 0 ? "ok-text" : inv.totalGain != null ? "warn-text" : ""}`} data-label="G/P">
                   {inv.totalGain == null ? "—" : money(inv.totalGain)}
+                  {inv.withoutGain > 0 ? <div className="muted">{cuenta(inv.withoutGain, "posición", "posiciones")} por confirmar</div> : null}
                 </td>
                 <td data-label=""></td>
                 <td data-label=""></td>
