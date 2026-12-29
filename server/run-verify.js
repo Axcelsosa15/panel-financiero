@@ -34,6 +34,7 @@ const SUITES = [
   "server/verify-csv.js",
   "server/verify-security-headers.js",
   "server/verify-local-api-guard.js",
+  "server/verify-review-preflight.js",
   "server/verify-shell-context.js",
   "server/verify-data-links.js",
   "server/verify-proximos.js",

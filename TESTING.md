@@ -52,3 +52,7 @@ node server/verify-<area>-browser.mjs
 - El iPhone real de Axcel: la confirmación final de un cambio visual es en su teléfono.
 - El Supabase real: las pruebas SQL corren en una base desechable, nunca en el proyecto alojado.
 - Restaurar con un respaldo real: es un paso de Axcel con `node server/ensayo-restauracion.js` (ver [`docs/RESTAURAR.md`](docs/RESTAURAR.md)).
+
+### Preflight de revisión local
+
+Antes de abrir/pushear un PR, con un candidato limpio: `npm run review:preflight -- --base origin/main`. Informa SHA, árbol, alcance UI/backend/CI/migraciones sin exponer el contenido de posibles credenciales; bloquea diff inválido y rutas privadas. Luego ejecuta las pruebas dirigidas, calidad, lógica, cliente y build sobre el mismo árbol, más navegador/backend según el alcance. No sustituye los checks de GitHub ni autoriza migraciones o publicación.
