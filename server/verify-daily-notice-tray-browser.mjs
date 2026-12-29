@@ -34,6 +34,7 @@ try{for(const [daily,width,height,glass=false] of [["actual",320,650],["v3",320,
   await p.reload();await trigger.waitFor();await trigger.click();await tray.getByRole("button",{name:/^Ocultas/}).click();
   for(const id of ids)await tray.locator(`[data-notice-id="${id}"]`).waitFor();
   const box=await island.boundingBox();assert.ok(box.height>=44);
+  const badge=island.locator(".pf-island-badge");if(await badge.count())assert.ok(await badge.evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=11),"Readable notice count");
   if(width<760){const header=await p.locator(".s-top").boundingBox();assert.ok(header.height<=64,JSON.stringify({width,glass,header}));
     const bad=await p.locator(".s-top-inner").evaluate(e=>[...e.children].filter(n=>{const r=n.getBoundingClientRect();return r.width&&r.height&&n.scrollWidth>n.clientWidth+3}).map(n=>n.className));assert.deepEqual(bad,[]);
     }
