@@ -191,7 +191,7 @@ function pendingForMonth(state, current, ledger) {
       kind: "sin-categoria",
       id: txn.id,
       text: `${txn.section === "fijo" ? "Fijo" : "Variable"} sin categoría`,
-      amount: txn.amount,
+      amount: knownAmount(txn.amount) ? txn.amount : null,
       date: txn.date || null,
     }));
   const prefix = monthPrefix(current);
@@ -204,7 +204,7 @@ function pendingForMonth(state, current, ledger) {
       kind: "previsto",
       id: plan.id,
       text: plan.name || "Previsto",
-      amount: plan.amount,
+      amount: knownAmount(plan.amount) ? plan.amount : null,
       date: plan.dueDate,
     }));
   return [...uncategorized, ...plans];
@@ -278,6 +278,9 @@ export function buildMonthReport(state, route) {
     title: `Reporte de ${current.label}`,
     month: current,
     isActive,
+    // The selected active book month can differ from the calendar month.
+    // Debt balances/statuses always describe today's state.
+    isCurrentMonth: validDate(state?.today) && monthPrefix(current) === state.today.slice(0,7),
     summary,
     unknownMovementAmounts: importesPendientesHoy(ledger.transactions),
     provisionalMovementAmounts: importesProvisionalesHoy(ledger.transactions),

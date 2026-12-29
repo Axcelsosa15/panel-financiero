@@ -185,7 +185,7 @@ export default function MonthReport({ state, route, inFrame = false }) {
       <section className="month-report-section" aria-labelledby="reporte-deudas">
         <h2 id="reporte-deudas">Estado de pagos de deudas</h2>
         <p className="hint">Pagado este mes {money(report.debtsPaidThisMonth)}</p>
-        {!report.isActive ? <p className="hint">Pagos atribuidos al mes seleccionado. Saldos, mínimos y estado corresponden a la situación actual.</p> : null}
+        {!report.isCurrentMonth ? <p className="hint">Pagos atribuidos al mes seleccionado. Saldos, mínimos y estado corresponden a la situación actual.</p> : null}
         <div className="table-wrap">
           <table>
             <thead>
@@ -223,7 +223,7 @@ export default function MonthReport({ state, route, inFrame = false }) {
             {report.pending.map((item) => (
               <li key={`${item.kind}-${item.id}`}>
                 {item.date ? `${fecha(item.date)} · ` : ""}{item.text}
-                {item.amount != null ? ` · ${money(item.amount)}` : ""}
+                {item.amount != null ? ` · ${money(item.amount)}` : " · Importe por confirmar"}
               </li>
             ))}
           </ul>

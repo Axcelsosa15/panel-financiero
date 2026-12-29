@@ -122,6 +122,28 @@ assert.equal(historyReport.budget.unknownAmounts,1);
 assert.equal(buildMonthReport(withEntries,"/mes/999999/reporte").empty,true,"No imprimir el mes activo por un enlace inválido");
 console.log("ok  no confunde ingresos ni pagos futuros ni compras con deuda pagada; conserva notas del mes completo y no inventa importes");
 
+// La selección «mes activo» puede apuntar a un mes pasado. El saldo de
+// Pasivos todavía es el actual y la advertencia debe conservarse.
+const selectedPast=structuredClone(fixture);
+selectedPast.months.find(m=>m.id===previousMonth.id).kind="plan";
+selectedPast.settings.monthChoice=previousMonth.label;
+selectedPast.txns.push(
+  {id:firstId+6,monthId:previousMonth.id,week:1,section:"variable",name:"",amount:"81.23",date:"2026-11-06",sortOrder:6},
+  {id:firstId+7,monthId:previousMonth.id,week:1,section:"fijo",name:"",amount:.01,date:"2026-11-07",sortOrder:7}
+);
+const pastState=compute(selectedPast,today);
+const pastReport=buildMonthReport(pastState,`/mes/${previousMonth.id}/reporte`);
+assert.equal(pastReport.isActive,true);
+assert.equal(pastReport.pending.find(p=>p.id===firstId+6).amount,null,"importe de texto pendiente no es dinero");
+assert.equal(pastReport.pending.find(p=>p.id===firstId+7).amount,.01,"importe conocido permanece exacto");
+assert.equal(pastReport.summary.variable,20);
+assert.equal(pastReport.isCurrentMonth,false,"selección activa no vuelve contemporáneo un mes pasado");
+assert.equal(report.isCurrentMonth,true);
+assert.equal(pastReport.debts.find(d=>d.id===targetDebt.id).balance,pastState.debts.rows.find(d=>d.id===targetDebt.id).currentBalance);
+assert.equal(pastReport.debts.find(d=>d.id===targetDebt.id).paidThisMonth,14.51);
+console.log("ok  mes pasado seleccionado: saldo actual con aviso y pendientes sin inventar importes");
+
+
 const share = monthReportShareText(report);
 assert.match(share, new RegExp(month.label));
 assert.match(share, /Ingreso/);

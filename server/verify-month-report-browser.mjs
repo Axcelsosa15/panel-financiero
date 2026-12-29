@@ -32,7 +32,7 @@ const ledger = state.ledger.find((row) => row.month.id === monthId);
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 
-async function open(width, height) {
+async function open(width, height, fixture = model) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 1,
@@ -49,7 +49,7 @@ async function open(width, height) {
       localStorage.setItem(key, JSON.stringify(model));
       localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
     }
-  }, { key, model, daily: width===320 || width===430 ? "v3" : "actual" });
+  }, { key, model:fixture, daily: width===320 || width===430 ? "v3" : "actual" });
   return { context, page, errors };
 }
 
@@ -181,6 +181,47 @@ try {
       await context.close();
     }
   }
-} finally {
+
+
+  // El mes anterior elegido como activo no cambia la naturaleza del saldo
+  // actual. Un pendiente legado de texto no se puede imprimir como dinero.
+  const pastModel=structuredClone(model);
+  const pastDate=new Date(`${today}T12:00:00`);
+  pastDate.setDate(1);pastDate.setMonth(pastDate.getMonth()-1);
+  const pastMonth={id:Math.max(...pastModel.months.map(m=>m.id))+1,year:pastDate.getFullYear(),month:pastDate.getMonth()+1,label:"QA Mes anterior",kind:"plan"};
+  pastModel.months.push(pastMonth);
+  pastModel.settings.monthChoice=pastMonth.label;
+  const datePrefix=`${pastMonth.year}-${String(pastMonth.month).padStart(2,"0")}`;
+  const moveId=Math.max(0,...pastModel.txns.map(t=>t.id))+1;
+  pastModel.txns.push(
+    {id:moveId,monthId:pastMonth.id,week:1,section:"variable",name:"",amount:"91.02",date:`${datePrefix}-01`,sortOrder:1},
+    {id:moveId+1,monthId:pastMonth.id,week:1,section:"fijo",name:"",amount:.01,date:`${datePrefix}-02`,sortOrder:2}
+  );
+  assert.equal(compute(pastModel,today).activeMonth.id,pastMonth.id);
+  for(const [width,path] of [[320,"/plan/mes"],[390,"/mes"],[430,"/plan/mes"]]){
+    const {context,page,errors}=await open(width,844,pastModel);
+    try{
+      await page.goto(`${base}${path}/${pastMonth.id}/reporte`);
+      const main=page.locator("main.month-report");
+      await main.waitFor();
+      await main.getByRole("heading",{name:`Reporte de ${pastMonth.label}`}).waitFor();
+      const stored=await page.evaluate(k=>localStorage.getItem(k),key);
+      for(const media of ["screen","print"]){
+        await page.emulateMedia({media});
+        const debtSection=main.getByRole("region",{name:"Estado de pagos de deudas"});
+        assert.match(await debtSection.innerText(),/Saldos, mínimos y estado corresponden a la situación actual/);
+        const pending=main.getByRole("region",{name:"Pendientes del mes"}),text=await pending.innerText();
+        assert.match(text,/Variable sin categoría · Importe por confirmar/);
+        assert.doesNotMatch(text,/\$91\.02/);
+        assert.match(text,/Fijo sin categoría · \$0\.01/);
+        assert.ok(await main.isVisible());
+        if(media==="print") assert.equal(await page.locator("button:visible, nav:visible").count(),0);
+      }
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),stored);
+      assert.deepEqual(errors,[]);
+      console.log("PASS selected past month, provisional pending, screen and print",width);
+    }finally{await context.close();}
+  }
+ } finally {
   await browser.close();
 }
