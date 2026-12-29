@@ -64,7 +64,7 @@ function baseFalsa(tablas, caidas) {
   };
   const rpc=async(name, args)=>{
     assert.equal(name,"ritmo_reservar_aviso_aparato");
-    if(caidas.has("notificaciones_enviadas"))return {error:{message:"sin respuesta"},data:null};
+    if(caidas.has("notificaciones_enviadas")||caidas.has(args.p_subscription_id)||caidas.has(args.p_subscription_id+":"+args.p_regla))return {error:{message:"sin respuesta"},data:null};
     const sub=tablas.push_subscriptions.find(s=>s.id===args.p_subscription_id&&s.user_id===args.p_user_id);
     if(!sub)return {data:null};
     const hash=createHash("sha256").update(sub.endpoint).digest("hex");
@@ -188,11 +188,13 @@ const pruebas = {
     assert.deepEqual(await summer.llamar("2027-07-06T10:05:00Z"),[]);
     assert.deepEqual(await summer.llamar("2027-07-06T11:05:00Z"),["manana"]);
     assert.ok(summer.opciones[0].TTL<=7200);
-    const g=montar({snapshot:el22(15),rechazo:"ambiguo"});
-    assert.deepEqual(await g.llamar("2026-12-23T13:05:00Z"),[]);
-    g.rechazo=null;
-    assert.deepEqual(await g.llamar("2026-12-23T14:05:00Z"),[],"aceptación desconocida no se reintenta");
-    assert.deepEqual(g.registradas(),["2026-12-23 manana"]);
+    for(const rechazo of ["ambiguo",408,503]){
+      const g=montar({snapshot:el22(15),rechazo});
+      assert.deepEqual(await g.llamar("2026-12-23T13:05:00Z"),[]);
+      g.rechazo=null;
+      assert.deepEqual(await g.llamar("2026-12-23T14:05:00Z"),[],"aceptación desconocida no se reintenta: "+rechazo);
+      assert.deepEqual(g.registradas(),["2026-12-23 manana"]);
+    }
   },
   "preferencias inválidas vuelven a defaults, no abren el silencio": async () => {
     const f=montar({snapshot:{...el22(15),cierreCompletado:false}});
@@ -201,6 +203,26 @@ const pruebas = {
     assert.deepEqual(await f.llamar("2026-12-22T13:05:00Z"),["manana"]);
     assert.deepEqual(await f.llamar("2026-12-23T02:05:00Z"),["manana-baja"]);
     assert.deepEqual(await f.llamar("2026-12-23T04:05:00Z"),[]);
+  },
+  "un aparato con error de reserva no impide al otro recibir":async()=>{
+    const f=montar({snapshot:el22(15),anterior:el22(0)});
+    const first=f.tablas.push_subscriptions[0];
+    f.tablas.push_subscriptions.push({...first,id:"s2",endpoint:"https://push.example/2"});
+    f.caidas.add(first.id);
+    assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z",undefined,undefined,500),["manana"]);
+    assert.deepEqual(f.destinos,["https://push.example/2"]);
+    f.caidas.clear();
+    assert.deepEqual(await f.llamar("2026-12-23T14:05:00Z"),["manana"]);
+    assert.deepEqual(f.destinos,[first.endpoint]);
+    f.caidas.add(first.id);
+    f.tablas.ritmo_snapshot[0].snapshot=el22(45);
+    assert.deepEqual(await f.llamar("2026-12-22T18:05:00Z",{modo:"cruces",user_id:USUARIO},"authenticated",500),["umbral-100"]);
+    assert.deepEqual(f.destinos,["https://push.example/2"]);
+  },
+  "reserva posterior falla sin perder conteo de avisos ya aceptados":async()=>{
+    const f=montar({snapshot:{...el22(15),deudaProxima:{nombre:"QA",fecha:"2026-12-26",minimo:10}}});
+    f.caidas.add("s1:manana");
+    assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z",undefined,undefined,500),["deuda-vence"]);
   },
   "8 AM sin abrir el panel hoy: sale el resumen con lo de ayer, una vez": async () => {
     const f = montar({ snapshot: el22(15) });
@@ -235,7 +257,7 @@ const pruebas = {
     assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z", undefined, undefined, 500), ["manana"]);
   },
   "si a las 8 el aparato no lo acepta, se reintenta hasta las 10": async () => {
-    const f = montar({ snapshot: el22(15), rechazo: 503 });
+    const f = montar({ snapshot: el22(15), rechazo: 429 });
     assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z"), []);
     assert.deepEqual(await f.llamar("2026-12-23T14:05:00Z"), []);
     f.rechazo = null;
@@ -269,7 +291,7 @@ const pruebas = {
     assert.ok(avisos.includes("umbral-100"), avisos.join());
   },
   "si ningún aparato lo acepta no queda registrado, y se reintenta": async () => {
-    const f = montar({ snapshot: el22(320), rechazo: 503 });
+    const f = montar({ snapshot: el22(320), rechazo: 429 });
     assert.deepEqual(await f.llamar("2026-12-22T20:05:00Z"), []);
     assert.deepEqual(f.registradas(), []);
     f.rechazo = null;

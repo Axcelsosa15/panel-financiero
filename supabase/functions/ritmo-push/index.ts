@@ -118,7 +118,7 @@ async function evaluar(
   supabase: ReturnType<typeof supabaseAdmin>, userId: string, sub: Suscripcion,
   candidatas: { regla: string; body: string }[], fecha: string, hora: number, segundoDeHora:number,
   cierreNocturno = false,
-): Promise<number> {
+): Promise<{enviadas:number;fallos:number}> {
   if (enSilencio(hora)) candidatas = cierreNocturno ? candidatas.filter(c=>c.regla==="manana-baja") : [];
   let enviadas = 0;
   const disponibles = candidatas.filter(c=>reglaEncendida(sub.reglas,c.regla));
@@ -130,29 +130,31 @@ async function evaluar(
   const gasto = !ritmo&&disponibles.some(c=>c.regla==="gasto-grande");
   const relevantes=disponibles.filter(c=>!(ritmo&&c.regla==="gasto-grande")&&!(gasto&&c.regla==="umbral-80"));
   for (const {regla,body} of ordenarPorPrioridad(relevantes, relevantes.length)) {
-    const {data: key} = await leer(supabase.rpc("ritmo_reservar_aviso_aparato", {
-      p_user_id:userId,p_subscription_id:sub.id,p_regla:regla,p_fecha:fecha,
-    }));
-    if (!key) continue;
-    try {
-      // Scheduled messages expire within their useful local-hour window.
-      const ttl=ttlAviso(regla,hora,segundoDeHora);
-      await webpush.sendNotification(
-        {endpoint:sub.endpoint,keys:{p256dh:sub.p256dh,auth:sub.auth}},
-        JSON.stringify({title:"Panel · tu día",body,tag:`ritmo-${fecha}-${regla}`,url:"./#hoy",regla}),
-        {TTL:ttl},
-      );
-      enviadas++;
-    } catch(error) {
-      const status=(error as {statusCode?:number})?.statusCode;
-      if (status===404||status===410) {
-        await leer(supabase.from("push_subscriptions").delete().eq("user_id",userId).eq("id",sub.id));
-        break;
+    try{
+      const {data: key} = await leer(supabase.rpc("ritmo_reservar_aviso_aparato", {
+        p_user_id:userId,p_subscription_id:sub.id,p_regla:regla,p_fecha:fecha,
+      }));
+      if (!key) continue;
+      try {
+        // Scheduled messages expire within their useful local-hour window.
+        const ttl=ttlAviso(regla,hora,segundoDeHora);
+        await webpush.sendNotification(
+          {endpoint:sub.endpoint,keys:{p256dh:sub.p256dh,auth:sub.auth}},
+          JSON.stringify({title:"Panel · tu día",body,tag:`ritmo-${fecha}-${regla}`,url:"./#hoy",regla}),
+          {TTL:ttl},
+        );
+        enviadas++;
+      } catch(error) {
+        const status=(error as {statusCode?:number})?.statusCode;
+        if (status===404||status===410) {
+          await leer(supabase.from("push_subscriptions").delete().eq("user_id",userId).eq("id",sub.id));
+          break;
+        }
+        if (status && [400,401,403,413,429].includes(status)) await leer(supabase.from("notificaciones_enviadas").delete().eq("user_id",userId).eq("regla",key).eq("fecha",fecha));
       }
-      if (status && status>=400) await leer(supabase.from("notificaciones_enviadas").delete().eq("user_id",userId).eq("regla",key).eq("fecha",fecha));
-    }
+    }catch{return {enviadas,fallos:1};}
   }
-  return enviadas;
+  return {enviadas,fallos:0};
 }
 async function subsDe(supabase: ReturnType<typeof supabaseAdmin>,userId:string):Promise<Suscripcion[]> {
   const {data}=await leer(supabase.from("push_subscriptions").select("id, endpoint, p256dh, auth, zona_horaria, reglas").eq("user_id",userId));
@@ -263,15 +265,19 @@ async function atender(req: Request): Promise<Response> {
     }
     const fila = await snapshotDe(supabase, userId);
     if (!fila?.snapshot) return responderJson({ enviadas: 0 });
-    let enviadas=0;
+    let enviadas=0, fallos=0;
     const candidatas=reglasQueCruzan(fila.anterior,fila.snapshot);
     for(const sub of await subsDe(supabase,userId)){
-      const {fecha,hora,segundoDeHora}=horaYFechaEnZona(sub.zona_horaria||"America/New_York");
-      // A stale snapshot from a different device-local date cannot prove a
-      // current-day threshold. Monthly overrun remains eligible via cron.
-      if(fila.snapshot.fecha!==fecha)continue;
-      enviadas+=await evaluar(supabase,userId,sub,candidatas,fecha,hora,segundoDeHora);
+      try{
+        const {fecha,hora,segundoDeHora}=horaYFechaEnZona(sub.zona_horaria||"America/New_York");
+        // A stale snapshot from a different device-local date cannot prove a
+        // current-day threshold. Monthly overrun remains eligible via cron.
+        if(fila.snapshot.fecha!==fecha)continue;
+        const resultado=await evaluar(supabase,userId,sub,candidatas,fecha,hora,segundoDeHora);
+        enviadas+=resultado.enviadas;fallos+=resultado.fallos;
+      }catch{fallos++;}
     }
+    if(fallos)return responderJson({enviadas,fallos,error:"base-sin-respuesta"},500);
     return responderJson({ enviadas });
   }
 
@@ -285,26 +291,29 @@ async function atender(req: Request): Promise<Response> {
     for (const fila of filas ?? []) {
       try {
         for(const sub of await subsDe(supabase,fila.user_id)){
-          const {fecha,hora,segundoDeHora}=horaYFechaEnZona(sub.zona_horaria||"America/New_York");
-          const candidatas=[];
-          const horaManana=horaMananaAparato(sub.reglas);
-          if(hora>=horaManana&&hora<=horaManana+2){
-            const manana=reglaManana(fila.snapshot,fecha);
-            if(manana&&(hora===horaManana||fila.snapshot.fecha!==fecha))candidatas.push(manana);
-          }
-          // Debt notices keep their original independent 8–10 local window.
-          if(hora>=8&&hora<=10){
-            const deuda=reglaDeudaVence(fila.snapshot,fecha);
-            if(deuda)candidatas.push(deuda);
-          }
-          const horaCierre=horaCierreAparato(sub.reglas,fila.snapshot?.cierrePorDia,fecha);
-          const cierre=horaCierre===hora?reglaCierre(fila.snapshot,fecha):null;
-          if(cierre)candidatas.push(cierre);
-          if(hora>=7){
-            const exceso=reglaMesExcesoPendiente(fila.snapshot,fecha);
-            if(exceso&&!(exceso.deAyer&&await yaAvisada(supabase,fila.user_id,sub,exceso.regla,fila.snapshot.fecha)))candidatas.push(exceso);
-          }
-          enviadas+=await evaluar(supabase,fila.user_id,sub,candidatas,fecha,hora,segundoDeHora,Boolean(cierre&&hora>=22));
+          try{
+            const {fecha,hora,segundoDeHora}=horaYFechaEnZona(sub.zona_horaria||"America/New_York");
+            const candidatas=[];
+            const horaManana=horaMananaAparato(sub.reglas);
+            if(hora>=horaManana&&hora<=horaManana+2){
+              const manana=reglaManana(fila.snapshot,fecha);
+              if(manana&&(hora===horaManana||fila.snapshot.fecha!==fecha))candidatas.push(manana);
+            }
+            // Debt notices keep their original independent 8–10 local window.
+            if(hora>=8&&hora<=10){
+              const deuda=reglaDeudaVence(fila.snapshot,fecha);
+              if(deuda)candidatas.push(deuda);
+            }
+            const horaCierre=horaCierreAparato(sub.reglas,fila.snapshot?.cierrePorDia,fecha);
+            const cierre=horaCierre===hora?reglaCierre(fila.snapshot,fecha):null;
+            if(cierre)candidatas.push(cierre);
+            if(hora>=7){
+              const exceso=reglaMesExcesoPendiente(fila.snapshot,fecha);
+              if(exceso&&!(exceso.deAyer&&await yaAvisada(supabase,fila.user_id,sub,exceso.regla,fila.snapshot.fecha)))candidatas.push(exceso);
+            }
+            const resultado=await evaluar(supabase,fila.user_id,sub,candidatas,fecha,hora,segundoDeHora,Boolean(cierre&&hora>=22));
+            enviadas+=resultado.enviadas;fallos+=resultado.fallos;
+          }catch{fallos++;}
         }
       } catch {
         fallos += 1; // que una persona falle no deja sin aviso a las demás
