@@ -22,8 +22,8 @@ model.plans = [{ id: 1, name: "Reparación QA", section: "variable", amount: 300
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
-  for (const tocarMenu of [true, false]) {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block", timezoneId: "America/New_York" });
+  for (const [tocarMenu,height] of [[true,844],[true,550],[false,844]]) {
+    const context = await browser.newContext({ viewport: { width: 390, height }, isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block", timezoneId: "America/New_York" });
     await context.addInitScript(({ key, model }) => {
       if (localStorage.getItem(key)) return;
       localStorage.setItem(key, JSON.stringify(model));
@@ -59,7 +59,18 @@ try {
     await page.locator(".s-cheque-hero").waitFor();
     await trigger.waitFor();
     // Clic por DOM: Playwright espera cuadros para pulsar y aquí están detenidos.
-    if (tocarMenu) await trigger.evaluate((node) => node.click());
+    if (tocarMenu) {
+      // A real person must bring the control into view before tapping it.
+      // DOM click alone can target a control below the viewport, and the
+      // menu correctly dismisses an offscreen anchor. Model that scroll
+      // without releasing the deliberately held navigation-focus frames.
+      await trigger.evaluate(node => node.scrollIntoView({block:"center",behavior:"instant"}));
+      assert.ok(await trigger.evaluate(node => {
+        const r=node.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+        return r.top>=0 && r.bottom<=innerHeight+1 && Boolean(hit&&node.contains(hit));
+      }),"the notice trigger is visible and not behind fixed controls");
+      await trigger.evaluate((node) => node.click());
+    }
     const menu = page.getByRole("menu");
     if (tocarMenu) await menu.waitFor();
     assert.ok(await page.evaluate(() => window.qaSoltarCuadros()) > 0, "había un cuadro de foco pendiente");
@@ -74,7 +85,7 @@ try {
     }
     assert.deepEqual(errors, []);
     await context.close();
-    console.log(`PASS ${tocarMenu ? "menú abierto al llegar: no se cierra" : "sin menú: el foco va al título"}`);
+    console.log(`PASS ${tocarMenu ? "menú abierto al llegar: no se cierra" : "sin menú: el foco va al título"} ${height}px`);
   }
 } finally {
   await browser.close();
