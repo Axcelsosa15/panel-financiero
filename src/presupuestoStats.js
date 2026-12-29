@@ -24,6 +24,12 @@ function blank(value) {
   return value == null || value === "";
 }
 
+export function budgetNameUncertain(line) {
+  return typeof line?.name !== "string" || !line.name.trim();
+}
+export function budgetLineDisplay(line) {
+  return budgetNameUncertain(line) ? "Categoría por identificar" : line.name;
+}
 export function planPorConfirmar(line) {
   const amount = line?.monthlyAmount;
   return !blank(amount) && (exactTransferCents(amount) == null || amount < 0);
@@ -42,7 +48,7 @@ export function budgetLineEvidence(state) {
 export function planesPorConfirmar(state, week = null) {
   const ambiguous=budgetLineEvidence(state);
   return Object.values(state?.budget || {}).flatMap(group => group?.lines || [])
-    .filter(line => (week == null || Number(line.week) === week) && (planPorConfirmar(line)||ambiguous(line))).length;
+    .filter(line => (week == null || Number(line.week) === week) && (planPorConfirmar(line)||ambiguous(line)||budgetNameUncertain(line))).length;
 }
 
 /** Known cents are retained; a meaningful row without exact cents

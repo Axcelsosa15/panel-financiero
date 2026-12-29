@@ -330,4 +330,47 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
  }finally{await cx.close();}
 }
 
+
+// A malformed category cannot crash the daily budget or steal a real
+// category's account association. A valid line ID remains repairable.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+ const fixture=structuredClone(model);
+ fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+ fixture.settings.topes=[{categoria:"Categoría por identificar",seccion:"variable",dia:10,semana:20,cuentaId:1}];
+ fixture.budgetLines=[
+  {id:91,group:"variable",name:null,monthlyAmount:10.01,sortOrder:1},
+  {id:92,group:"variable",name:{text:"Ropa"},monthlyAmount:20.02,sortOrder:2},
+  {id:93,group:"variable",name:"Categoría por identificar",monthlyAmount:30.03,sortOrder:3}
+ ];fixture.txns=[];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(6000);await p.clock.setFixedTime(today);
+  await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+  await p.goto(base+"/plan/presupuesto");const category=p.getByRole("region",{name:"Presupuesto por categoría"});await category.waitFor();
+  const before=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  const unknown=category.locator("[data-budget-category-name]");assert.equal(await unknown.count(),2);
+  assert.match(await unknown.first().innerText(),/Falta una categoría válida/);
+  const accounts=p.getByRole("region",{name:"Presupuesto por cuenta"});
+  assert.match(await accounts.locator("li").filter({hasText:"Banco QA"}).innerText(),/\$30\.03/);
+  assert.match(await accounts.locator("li").filter({hasText:"Sin cuenta"}).innerText(),/\$30\.03/);
+  await p.goto(base+"/hoy");const cap=p.locator("section[aria-labelledby='s-topes-mes']");await cap.waitFor();
+  assert.match(await cap.innerText(),/Total provisional/);assert.equal(await cap.locator("li").filter({hasText:"Categoría por identificar"}).count(),2);
+  await p.goto(base+"/plan/presupuesto");await category.waitFor();
+  const repair=category.locator('[data-budget-category-name] a[href$="#budget-line-91"]');await repair.click();
+  const row=p.locator("#budget-line-91");await row.waitFor();const indicators=p.getByRole("region",{name:"Indicadores de presupuesto"});
+  assert.match(await indicators.innerText(),/Margen provisional · hay categorías por identificar/);
+  assert.equal(await row.locator("input[aria-label=\"Categoría\"]").inputValue(),"");
+  assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),before);
+  await row.locator("input[aria-label=\"Categoría\"]").fill("Comida recuperada QA");
+  await row.locator("input[aria-label=\"Categoría\"]").press("Enter");
+  await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).budgetLines.find(x=>x.id===91)?.name==="Comida recuperada QA",key);
+  const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  assert.deepEqual(after.budgetLines.find(x=>x.id===92),before.budgetLines.find(x=>x.id===92));
+  assert.deepEqual(after.budgetLines.find(x=>x.id===93),before.budgetLines.find(x=>x.id===93));
+  assert.deepEqual(after.txns,before.txns);assert.deepEqual(after.settings.topes,before.settings.topes);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  console.log("PASS malformed category safe recovery preserving separate real category",width,daily);
+ }finally{await cx.close();}
+}
+
 }finally{await browser.close();}

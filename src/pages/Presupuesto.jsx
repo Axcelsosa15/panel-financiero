@@ -14,7 +14,7 @@ import { trazaPresupuesto, trazaPresupuestoSemana } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
-import { incomeOutsidePlanNote, biggestOverrun, linesTotals, planShortNote, unplannedNote, weekStatus, weeklySpendNote, planPorConfirmar, movimientosPorConfirmar, lineaRealPorConfirmar, budgetLineEvidence } from "../presupuestoStats";
+import { incomeOutsidePlanNote, biggestOverrun, linesTotals, planShortNote, unplannedNote, weekStatus, weeklySpendNote, planPorConfirmar, movimientosPorConfirmar, lineaRealPorConfirmar, budgetLineEvidence, budgetNameUncertain, budgetLineDisplay } from "../presupuestoStats";
 import PresupuestoAvisos from "../PresupuestoAvisos";
 import "./presupuesto.css";
 
@@ -57,14 +57,15 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
   const over = remaining < 0;
   const planGap = plannedIncome - plannedSpend;
   const identityUncertain=budgetLineEvidence(state),inWeek=(row,week)=>week==null||Number(row.week)===week;
-  const uncertainPlan=allBudgetLines(state).filter(line=>planPorConfirmar(line)||identityUncertain(line));
+  const uncertainPlan=allBudgetLines(state).filter(line=>planPorConfirmar(line)||identityUncertain(line)||budgetNameUncertain(line));
   const planProvisional=uncertainPlan.filter(line=>inWeek(line,selectedWeek)).length;
   const planIdentity=uncertainPlan.some(line=>inWeek(line,selectedWeek)&&identityUncertain(line));
+  const planName=uncertainPlan.some(line=>inWeek(line,selectedWeek)&&budgetNameUncertain(line));
   // Build global identity evidence once per render, not again for every tab.
   const actualInciertoMes=movimientosPorConfirmar(state);
   const actualIncierto=actualInciertoMes.filter(txn=>inWeek(txn,selectedWeek));
   const provisional = planProvisional > 0 || actualIncierto.length > 0;
-  const avisoProvisional = planIdentity ? "Margen provisional · hay líneas con identidad por confirmar" + (actualIncierto.length ? " y movimientos por confirmar" : "") : planProvisional && actualIncierto.length ? "Margen provisional · hay montos del plan y movimientos por confirmar"
+  const avisoProvisional = planIdentity ? "Margen provisional · hay líneas con identidad por confirmar" + (actualIncierto.length ? " y movimientos por confirmar" : "") : planName ? "Margen provisional · hay categorías por identificar" + (actualIncierto.length ? " y movimientos por confirmar" : "") : planProvisional && actualIncierto.length ? "Margen provisional · hay montos del plan y movimientos por confirmar"
     : planProvisional ? "Margen provisional · hay montos del plan por confirmar" : "Margen provisional · hay movimientos por confirmar";
   const usedShare = plannedSpend > 0 && !provisional ? actualSpend / plannedSpend : null;
   const planShort = planProvisional ? null : planShortNote(plannedIncome, plannedSpend);
@@ -168,7 +169,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
       {GROUPS.map(([group, title, note]) => {
         const bucket = weekBucket.groups?.[group] || { lines: [], amount: 0, spent: 0, difference: 0 };
         const actualLabel = group === "ingreso" ? "recibido" : "gastado";
-        const groupProvisional = (bucket.lines || []).some(line => planPorConfirmar(line) || identityUncertain(line) || lineaRealPorConfirmar(line, actualIncierto));
+        const groupProvisional = (bucket.lines || []).some(line => planPorConfirmar(line) || identityUncertain(line) || budgetNameUncertain(line) || lineaRealPorConfirmar(line, actualIncierto));
         return (
           <WorkspacePanel key={group} id={group} label={title} minSpan={6}>
             <h2 id={`budget-${group}`}>{title}</h2>
@@ -213,7 +214,7 @@ function Lines({ group, lines, week, state, save, actualIncierto = [] }) {
   const actualHeader = group === "ingreso" ? "Recibido" : "Gastado";
   const realIncierto = line => lineaRealPorConfirmar(line, actualIncierto);
   const identityUncertain=budgetLineEvidence(state);
-  const lineaIncierta = line => planPorConfirmar(line) || identityUncertain(line) || realIncierto(line);
+  const lineaIncierta = line => planPorConfirmar(line) || identityUncertain(line) || budgetNameUncertain(line) || realIncierto(line);
   const colSpan = group === "fijo" ? 8 : 7;
   const totals = linesTotals(lines);
   const subtotalProvisional = Boolean(totals.provisional || lines.some(lineaIncierta));
@@ -242,20 +243,21 @@ function Lines({ group, lines, week, state, save, actualIncierto = [] }) {
               return (
               <tr key={identity?`ambiguous-${index}`:line.id} id={identity?undefined:`budget-line-${line.id}`} data-budget-identity-uncertain={identity?"":undefined}>
                 <td className="budget-name" data-label="Categoría">
-                  {identity ? <span>{line.name||"Sin categoría"}</span> : <Edit
+                  {identity ? <span>{budgetLineDisplay(line)}</span> : <Edit
                     label="Categoría"
                     list={`budget-options-${group}`}
-                    value={line.name}
+                    value={budgetNameUncertain(line) ? "" : line.name}
+                    placeholder={budgetNameUncertain(line) ? "Nombre por confirmar" : ""}
                     onSave={renameBudgetLine({ state, save, line, group, week })}
                   />}
                 </td>
                 <td data-label="Plan">{identity?<span>{money(line.monthlyAmount)}</span>:<Edit kind="number" label={amountLabel} value={line.monthlyAmount} onSave={(value) => save(() => api.patchBudget(line.id, { monthlyAmount: value }))} />}</td>
-                {group === "fijo" ? <td className="budget-due" data-label="Día de pago">{identity?<span>{line.dueDay??"—"}</span>:<><Edit kind="number" label="Día de pago" value={line.dueDay} onSave={(value) => save(() => api.patchBudget(line.id, { dueDay: value }))} /><PlanButton item={line} source="fijo" today={state.today} save={save} /></>}</td> : null}
+                {group === "fijo" ? <td className="budget-due" data-label="Día de pago">{identity?<span>{line.dueDay??"—"}</span>:<><Edit kind="number" label="Día de pago" value={line.dueDay} onSave={(value) => save(() => api.patchBudget(line.id, { dueDay: value }))} />{!budgetNameUncertain(line) ? <PlanButton item={line} source="fijo" today={state.today} save={save} /> : null}</>}</td> : null}
                 <td className="num" data-label={actualHeader}>{money(line.spent)}</td>
                 <td className="num" data-label="Diferencia">{lineaIncierta(line) || line.difference == null ? "—" : money(line.difference)}</td>
                 <td className="num" data-label="% del plan">{lineaIncierta(line) || line.used == null ? "—" : pct(line.used, 0)}</td>
                 <td data-label="Estado" className={lineaIncierta(line) ? "muted" : statusIsWarn(line.status) ? "warn-text" : statusIsOk(line.status) ? "ok-text" : ""}>
-                  {identity ? "Identidad por confirmar" : planPorConfirmar(line) ? "Monto por confirmar" : realIncierto(line) ? "Movimiento por confirmar" : statusText(line.status)}
+                  {identity ? "Identidad por confirmar" : budgetNameUncertain(line) ? "Categoría por identificar" : planPorConfirmar(line) ? "Monto por confirmar" : realIncierto(line) ? "Movimiento por confirmar" : statusText(line.status)}
                 </td>
                 <td className="budget-remove">
                   <button

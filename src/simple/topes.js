@@ -168,16 +168,17 @@ export function topesHoy(state, today = state?.today) {
   for (const bar of categoryBars(state, "all")) {
     const name = String(bar.name || "").trim();
     if (!name) continue;
-    const k = id(bar.group, name);
+    const k = bar.nameProvisional ? `sin-categoria:${bar.group}` : id(bar.group, name);
     const acc = mensual.get(k) || { categoria: name, seccion: bar.group, limit: 0, spent: 0, provisional: false };
     acc.limit += centsOf(bar.limit);
     acc.spent += centsOf(bar.spent);
     acc.provisional ||= Boolean(bar.limitProvisional);
+    if (bar.nameProvisional) acc.nameProvisional=true;
     mensual.set(k, acc);
   }
   for (const [k, acc] of mensual) {
     if (!(acc.limit > 0) && !acc.provisional) continue;
-    rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, dia: null, semana: null, mes: {
+    rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, ...(acc.nameProvisional?{nameProvisional:true}:{}), dia: null, semana: null, mes: {
       ...medida(acc.limit / 100, acc.spent / 100), ...(acc.provisional ? { limitProvisional: true, over: false, pct: null } : {}),
     } });
   }
@@ -193,7 +194,7 @@ export function topesHoy(state, today = state?.today) {
   const index = hoy ? gastosPorCategoria(state,hoy,semana) : new Map();
   const out = [];
   for (const row of rows.values()) {
-    const entry = index.get(id(row.seccion,row.categoria));
+    const entry = row.nameProvisional ? null : index.get(id(row.seccion,row.categoria));
     const { topeDia, topeSemana, ...rest } = row;
     out.push({
       ...rest,
@@ -297,7 +298,7 @@ export function presupuestoPorCuenta(state) {
   const linked = new Map(topesGuardados(state).map(row => [`${row.seccion}:${key(row.categoria)}`, row.cuentaId]));
   const lookup = transferEvidenceLookups(accounts, []);
   const bars = categoryBars(state, "all");
-  const cuentaPara = bar => linked.get(`${bar.group}:${key(bar.name)}`) ?? null;
+  const cuentaPara = bar => bar.nameProvisional ? null : linked.get(`${bar.group}:${key(bar.name)}`) ?? null;
   // No full-ledger confidence scan for an unassigned budget.
   const quality = bars.some(bar => cuentaPara(bar) != null) ? calidadSaldos(state) : new Map();
   const groups = new Map();
