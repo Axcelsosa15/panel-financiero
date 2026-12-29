@@ -330,7 +330,8 @@ assert.match(app, /<PatrimonioEncabezado state=\{state\} \/>[\s\S]{0,400}\{legac
 const vista = readFileSync(new URL("../src/simple/ResumenMetas.jsx", import.meta.url), "utf8");
 assert.match(vista, /goal\.weekly/);
 assert.match(vista, /fondo\.days/);
-assert.match(vista, /metas\.weeklyTotal/);
+assert.match(vista, /metas\.weeklyRecommendedTotal/);
+assert.doesNotMatch(vista, /metas\.weeklyTotal|goal\.weekly(?:[^A-Za-z]|$)/, "no ofrecer el promedio teórico como aporte si falta el plan al centavo");
 ok("fase 3: patrimonio en cinco tarjetas con los números de Balance, enlaces que existen y Cuentas intacta debajo");
 
 // --- 6. Enlaces ---------------------------------------------------------------
@@ -437,3 +438,41 @@ for (const raw of ["100.01", true, -1, 1.005]) {
 }
 assert.equal(resumenMetas({settings:{emergencyFund:0},kpis:{emergencyFund:0}},TODAY).fondo.reserve,0);
 console.log("PASS resumen metas: raw invalid emergency fund is distinct from confirmed zero");
+
+// The finance engine rounds legacy values for its aggregate. Metas must not
+// certify completion (or a week's contribution) from an invalid fractional cent.
+{
+  const fixture=seedToModel(initialData(new Date(2026,11,18,12)));
+  fixture.investmentAccounts=[{id:1,name:"Incierta QA",sortOrder:1},{id:2,name:"Confirmada QA",sortOrder:2}];
+  fixture.investments=[
+    {id:1,investmentAccountId:1,currentValue:99.995,name:"Legado QA",sortOrder:1},
+    {id:2,investmentAccountId:2,currentValue:99.99,name:"Exacta QA",sortOrder:2}
+  ];
+  fixture.investmentGoals=[
+    {id:1,name:"Meta incierta QA",investmentAccountId:1,targetAmount:100,targetDate:"2027-01-01",sortOrder:1},
+    {id:2,name:"Meta confirmada QA",investmentAccountId:2,targetAmount:100,targetDate:"2027-01-01",sortOrder:2},
+  ];
+  const before=structuredClone(fixture), st=compute(fixture,TODAY);
+  assert.equal(st.investments.goals.rows[0].scopeValue,100,"motor antiguo redondea el valor legado");
+  const r=resumenMetas(st,TODAY).metas, byId=Object.fromEntries(r.rows.map(row=>[row.id,row]));
+  assert.equal(byId[1].done,false,"$99.995 no demuestra que se cumpla una meta de $100");
+  assert.equal(byId[1].scopeIncomplete,true);
+  assert.equal(byId[1].progress,null);
+  assert.equal(byId[1].weeklyRecommended,null);
+  assert.equal(byId[2].remaining,.01);
+  assert.equal(byId[2].weeklyRecommended,.01);
+  assert.equal(r.done,0);assert.equal(r.missingUnknown,1);
+  const widget=vistaMetas(st);
+  assert.equal(widget.value,"0 de 2");assert.equal(widget.level,"warn");
+  assert.ok(!widget.grafica.items.some(item=>item.label==="Meta incierta QA"),"Hoy tampoco debe pintar 100% provisional");
+  assert.deepEqual(fixture,before,"el diagnóstico solo lee");
+
+  // A malformed target from an old backup is not a confirmed goal either.
+  fixture.investmentGoals[1].targetAmount=99.995;
+  const target=resumenMetas(compute(fixture,TODAY),TODAY).metas.rows.find(row=>row.id===2);
+  assert.equal(target.targetInvalid,true);
+  assert.equal(target.done,false);
+  assert.equal(target.progress,null);
+  assert.equal(target.weeklyRecommended,null);
+}
+ok("Metas: precisión de valuación y objetivo antes de certificar cumplimiento");

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { leerMonto, optionalUserAmount } from "../../server/fieldParsers.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
@@ -92,20 +93,34 @@ function PlanForm({ state, save, undated = false, onDone }) {
   const conFecha = !undated && Boolean(form.dueDate);
   const [busy, setBusy] = useState(false);
   const busyRef=useRef(false);
+  const [problem,setProblem]=useState(null);
+  const problemId=useId();
+  const amountRef=useRef(null),savedRef=useRef(null);
   useDraftGuard(Boolean(form.name.trim() || String(form.amount).trim()));
-  const set = (patch) => setForm((current) => ({ ...current, ...patch }));
+  const set = (patch) => {
+    setForm((current) => ({ ...current, ...patch }));
+    setProblem(current => current && Object.hasOwn(patch,current.field) ? null : current);
+  };
 
   const submit = async (event) => {
     event.preventDefault();
     if (busyRef.current||!form.name.trim()) return;
+    const amount=leerMonto(form.amount),saved=leerMonto(form.saved);
+    if(amount.error||saved.error){
+      const field=amount.error?"amount":"saved";
+      setProblem({field,message:amount.error||saved.error});
+      (amount.error?amountRef:savedRef).current?.focus();
+      return;
+    }
+    setProblem(null);
     busyRef.current=true;
     const picked = categories.find((option) => `${option.group}:${option.name}` === form.category) || null;
     try{
     const ok = await run(save, () => api.createPlan({
       name: form.name,
-      amount: form.amount,
+      amount: amount.value,
       dueDate: undated ? null : form.dueDate || null,
-      saved: form.saved,
+      saved: saved.value,
       section: picked?.group || "variable",
       category: picked?.name || null,
       // Sin cuenta, un plan con fecha no baja el saldo en Liquidez diaria.
@@ -126,8 +141,9 @@ function PlanForm({ state, save, undated = false, onDone }) {
       </label>
       <label className="s-field">
         <span>Monto{undated ? " (si lo sabes)" : ""}</span>
-        <input inputMode="decimal" value={form.amount} onChange={(event) => set({ amount: event.target.value.replace(/[^0-9.,]/g, "") })} placeholder="0" />
+        <input ref={amountRef} inputMode="decimal" value={form.amount} aria-invalid={problem?.field==="amount"} aria-describedby={problem?.field==="amount"?problemId:undefined} onChange={(event) => set({ amount: event.target.value })} placeholder="0" />
       </label>
+      {problem?.field==="amount" ? <p id={problemId} className="s-problem" role="alert">{problem.message}</p> : null}
       {undated ? null : (
         <>
           <label className="s-field">
@@ -137,8 +153,9 @@ function PlanForm({ state, save, undated = false, onDone }) {
           {conFecha ? <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} /> : null}
           <label className="s-field">
             <span>Ya apartaste</span>
-            <input inputMode="decimal" value={form.saved} onChange={(event) => set({ saved: event.target.value.replace(/[^0-9.,]/g, "") })} placeholder="0" />
+            <input ref={savedRef} inputMode="decimal" value={form.saved} aria-invalid={problem?.field==="saved"} aria-describedby={problem?.field==="saved"?problemId:undefined} onChange={(event) => set({ saved: event.target.value })} placeholder="0" />
           </label>
+          {problem?.field==="saved" ? <p id={problemId} className="s-problem" role="alert">{problem.message}</p> : null}
           <label className="s-field">
             <span>Categoría (opcional)</span>
             <select value={form.category} onChange={(event) => set({ category: event.target.value })}>
@@ -438,6 +455,8 @@ function Apartar({ state, save }) {
   const pendingData = outgoing.filter(plan => plan.amount == null || plan.missing == null);
   const plans = outgoing.filter(plan => plan.amount != null && plan.missing != null);
   const [custom, setCustom] = useState({});
+  const [customErrors,setCustomErrors]=useState({});
+  const asideErrorId=useId();
   // El ocupado es por plan, como en Pendientes: guardar un apartado no
   // bloquea los botones de las demás tarjetas mientras tanto.
   const [busyIds, setBusyIds] = useState(() => new Set());
@@ -450,6 +469,7 @@ function Apartar({ state, save }) {
     return next;
   });
   const aside = async (plan, amount) => {
+    setCustomErrors(current=>({...current,[plan.id]:""}));
     setHecho(null);
     const ok = await run(save, () => api.setAsidePlan(plan.id, amount), busySetter(plan.id));
     if (ok) setHecho({ id: plan.id, antes: Number(plan.saved) || 0 });
@@ -505,8 +525,16 @@ function Apartar({ state, save }) {
               className="s-add-line"
               onSubmit={(event) => {
                 event.preventDefault();
-                const value = custom[plan.id];
-                if (!value) return;
+                const raw = custom[plan.id];
+                let value;
+                try {
+                  value=optionalUserAmount(raw,message=>{throw new Error(message);},{allowNegative:true});
+                  if(value==null||value===0)throw new Error("Indica cuánto apartar");
+                } catch(error) {
+                  setCustomErrors(current=>({...current,[plan.id]:error.message}));
+                  event.currentTarget.querySelector("input")?.focus();
+                  return;
+                }
                 aside(plan, value).then((ok) => ok && setCustom((current) => ({ ...current, [plan.id]: "" })));
               }}
             >
@@ -515,9 +543,16 @@ function Apartar({ state, save }) {
                 inputMode="decimal"
                 placeholder="Otra cantidad (usa - para quitar)"
                 value={custom[plan.id] || ""}
-                onChange={(event) => setCustom((current) => ({ ...current, [plan.id]: event.target.value.replace(/[^0-9.,-]/g, "") }))}
+                aria-invalid={Boolean(customErrors[plan.id])}
+                aria-describedby={customErrors[plan.id]?`${asideErrorId}-${plan.id}`:undefined}
+                onChange={(event) => {
+                  const value=event.target.value;
+                  setCustom((current) => ({ ...current, [plan.id]: value }));
+                  setCustomErrors(current=>({...current,[plan.id]:""}));
+                }}
               />
               <button type="submit" className="s-ghost" disabled={busyIds.has(plan.id) || !custom[plan.id]}>Apartar</button>
+              {customErrors[plan.id] ? <p id={`${asideErrorId}-${plan.id}`} className="s-problem" role="alert" style={{flexBasis:"100%"}}>{customErrors[plan.id]}</p> : null}
             </form>}
           </section>
         );

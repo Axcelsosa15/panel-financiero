@@ -75,7 +75,15 @@ for(const daily of ["actual","v3"])for(const width of [320,390]){
   const label=daily+" "+width+" "+ruta,form=p.locator("form.s-week-add"),monto=form.getByLabel("Monto"),nombre=form.locator("input[list]"),boton=form.locator("button[type=submit]");
   const dosVeces=()=>form.evaluate(n=>{n.requestSubmit();n.requestSubmit();});
   accept=false;await p.goto(root+ruta);await form.waitFor();
-  await nombre.fill("Tacos QA");await monto.fill("$1a2.50");assert.equal(await monto.inputValue(),"12.50",label+": limpia el monto");
+  await nombre.fill("Tacos QA");await monto.fill("$1a2.50");assert.equal(await monto.inputValue(),"$1a2.50",label+": conserva literal inválido");
+  const beforeInvalid=await txns();
+  await dosVeces();await form.getByRole("alert").waitFor();
+  assert.equal(await monto.getAttribute("aria-invalid"),"true");assert.equal(await monto.evaluate(n=>document.activeElement===n),true);
+  assert.equal(await monto.inputValue(),"$1a2.50");assert.equal(await nombre.inputValue(),"Tacos QA");
+  assert.deepEqual(await txns(),beforeInvalid,label+": doble toque inválido no escribe nada");
+  const invalidBefore=prompts.length;await p.goto(root+"#/plan/pendientes");await p.waitForURL(root+ruta);
+  assert.equal(prompts.length,invalidBefore+1,label+": salir con importe inválido conserva el borrador");assert.equal(await monto.inputValue(),"$1a2.50");
+  await monto.fill("12.50");assert.equal(await monto.inputValue(),"12.50",label+": corrección explícita");await form.getByRole("alert").waitFor({state:"detached"});
   assert.ok((await boton.boundingBox()).height>=44,label+": Agregar táctil");
   await p.evaluate(()=>{window.qaFail=true;});await dosVeces();await form.locator("button[type=submit]:not([disabled])").waitFor();
   assert.equal(await nombre.inputValue(),"Tacos QA",label+": si falla se queda lo escrito");assert.equal((await txns()).length,total);

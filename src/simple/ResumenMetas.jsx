@@ -30,10 +30,11 @@ export default function ResumenMetas({ state, save }) {
   const { etapa, fondo, metas, deuda, links } = resumenMetas(state, state?.today || undefined);
   // Lo que se enseña es el plan exacto en centavos (weeklyRecommended): el
   // promedio teórico (weekly) puede quedarse corto por centavos al multiplicar
-  // por las semanas. Solo se cae al teórico si el plan en centavos no existe.
-  const semanalTotal = metas.sharedOpenScope ? null : (metas.weeklyRecommendedTotal ?? metas.weeklyTotal);
+  // por las semanas. No sustituir un plan sin confirmar por un promedio.
+  const semanalTotal = metas.sharedOpenScope ? null : metas.weeklyRecommendedTotal;
   const enlaces = enlacesDeCriterios(state);
   const pct = (fraction) => `${Math.round((fraction ?? 0) * 100)}%`;
+  const goalPct = (goal) => `${goal.done ? 100 : Math.min(99.99, Math.round(goal.progress * 10000) / 100)}%`;
 
   return (
     <div className="s-stack s-resumen-metas">
@@ -157,19 +158,19 @@ export default function ResumenMetas({ state, save }) {
                 <span className="s-list-main">
                   <a className="s-rm-ir" href={`${hrefOf(links.capital)}#goal-${goal.id}`}><strong>{goal.name} <span aria-hidden="true">→</span></strong></a>
                   <small>
-                    {goal.scopeIncomplete ? "Provisional · inversión sin valorar" : goal.done ? "Cumplida" : goal.remaining != null ? `Faltan ${money(goal.remaining)}` : goal.target == null ? "Sin objetivo" : "Saldo actual sin confirmar"}
+                    {goal.targetInvalid ? "Provisional · objetivo por confirmar" : goal.scopeIncomplete ? "Provisional · inversión sin valorar" : goal.done ? "Cumplida" : goal.remaining != null ? `Faltan ${money(goal.remaining)}` : goal.target == null ? "Sin objetivo" : "Saldo actual sin confirmar"}
                     {goal.late ? " · Ya pasó la fecha" : ""}
                   </small>
-                  {(goal.weeklyRecommended ?? goal.weekly) != null ? (
+                  {goal.weeklyRecommended != null ? (
                     <small className="s-rm-semana">
-                      Aparta {money(goal.weeklyRecommended ?? goal.weekly)} por semana{goal.weeksLeft > 1 ? ` durante ${goal.weeksLeft} semanas` : " esta semana"} para llegar a la fecha.
+                      Aparta {money(goal.weeklyRecommended)} por semana{goal.weeksLeft > 1 ? ` durante ${goal.weeksLeft} semanas` : " esta semana"} para llegar a la fecha.
                     </small>
                   ) : !goal.scopeIncomplete && !goal.done && !goal.date && goal.remaining > 0 ? (
                     <small className="s-rm-semana">Ponle fecha en Capital para saber cuánto apartar por semana.</small>
                   ) : null}
                   {goal.progress != null && !goal.scopeIncomplete ? (
-                    <span className="s-bar is-thin" role="img" aria-label={`Progreso de ${goal.name}: ${pct(goal.progress)}`}>
-                      <span style={{ "--llena": pct(goal.progress) }} />
+                    <span className="s-bar is-thin" role="img" aria-label={`Progreso de ${goal.name}: ${goalPct(goal)}`}>
+                      <span style={{ "--llena": goalPct(goal) }} />
                     </span>
                   ) : null}
                 </span>
