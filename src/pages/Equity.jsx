@@ -1,3 +1,5 @@
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import KpiRows from "../simple/KpiRows.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useState, useRef, useId } from "react";
@@ -96,22 +98,22 @@ export default function Equity({ state, save }) {
       <PanelWorkspace page="capital" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Indicadores de capital" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores Capital">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="Dinero trabajando" summary={<>
           <div className="ops-label">Dinero trabajando</div>
           <div className="ops-value">{money(equity.productive)}</div>
           <div className="ops-meta">Inversiones más ahorros</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<KpiRows rows={[["Inversiones registradas",money(equity.investments)],["Ahorros registrados",money(equity.savings)]]} note="Composición del importe registrado, no una garantía de rendimiento."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Inversiones" summary={<>
           <div className="ops-label">Inversiones</div>
           <div className="ops-value">{money(equity.investments)}</div>
           <div className="ops-meta">{cuenta(inv.count, "posición", "posiciones")}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<KpiRows rows={(inv.rows||[]).map(r=>[r.name,r.currentValue==null?null:money(r.currentValue)])} note="Valor registrado por posición; una valoración ausente queda por confirmar."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Ahorros" summary={<>
           <div className="ops-label">Ahorros</div>
           <div className="ops-value">{money(equity.savings)}</div>
           <div className="ops-meta">{cuenta(savings.count, "fondo", "fondos")}</div>
-        </article>
-        <article className={`ops-cell ${equity.gain != null && equity.gain >= 0 ? "ops-good" : equity.gain != null ? "ops-warn" : ""}`}>
+        </>} details={<KpiRows rows={(savings.rows||[]).map(r=>[r.name,r.balance==null?null:money(r.balance)])} note="Saldo registrado por fondo."/>} />
+        <ExpandableCard as="article" className={`ops-cell ${equity.gain != null && equity.gain  label="Ganancia o pérdida" summary={<>= 0 ? "ops-good" : equity.gain != null ? "ops-warn" : ""}`}>
           <div className="ops-label">{equity.gain != null && equity.gain < 0 ? "Pérdida" : "Ganancia"}</div>
           <div className="ops-value">{equity.gain == null ? "—" : money(equity.gain)}</div>
           <div className="ops-meta">
@@ -122,17 +124,17 @@ export default function Equity({ state, save }) {
                 : "Frente a lo que pagaste"}
             {equity.gain != null && inv.withoutGain > 0 ? ` · sin contar ${cuenta(inv.withoutGain, "posición", "posiciones")} sin costo o valor válido` : null}
           </div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<KpiRows rows={(inv.rows||[]).map(r=>[r.name,r.gain==null?null:money(r.gain)])} note="Diferencia entre valor y costo válido por posición, sin inventar costo o valor."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Interés al año" summary={<>
           <div className="ops-label">Interés al año</div>
           <div className="ops-value">{equity.estimatedAnnualYield == null ? "—" : money(equity.estimatedAnnualYield)}</div>
           <div className="ops-meta">{equity.bestYield ? `Mejor: ${equity.bestYield.name} ${pct(equity.bestYield.apr, 1)}` : "Agrega el % de interés a tus ahorros"}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<KpiRows rows={(savings.rows||[]).map(r=>[r.name,r.annualYield==null?null:money(r.annualYield)])} note="Interés anual estimado de los fondos con saldo y tasa anotados, no cobrado."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Metas" summary={<>
           <div className="ops-label">Metas</div>
           <div className="ops-value">{equity.goalsOnTrack}/{equity.goalsCount}</div>
           <div className="ops-meta">{equity.goalsCount ? "cumplidas" : "Sin metas todavía"} · ahorraste {money(equity.monthAhorro)} este mes</div>
-        </article>
+        </>} details={<KpiRows rows={goals.map(r=>[r.name,r.targetAmount==null?"Objetivo sin monto":`Objetivo ${money(r.targetAmount)} · valoración registrada ${money(r.scopeValue)}`])} note="La valoración no equivale a aportes acumulados." href="#/metas/resumen" link="Ver metas"/>} />
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="savings" label="Ahorros" minSpan={6}>

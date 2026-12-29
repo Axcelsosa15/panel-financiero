@@ -1,3 +1,5 @@
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import KpiRows from "../simple/KpiRows.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
@@ -149,26 +151,26 @@ export default function PropFirms({ state, save }) {
       <PanelWorkspace page="fondeo" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Resumen de fondeo" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Resumen fondeo">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="Gastado" summary={<>
           <div className="ops-label">Gastado</div>
           <div className="ops-value">{money(cash.spentKnown ? cash.spent : null)}</div>
           <div className="ops-meta">En {cuenta(props.count, "evaluación", "evaluaciones")}{cash.missingCosts ? ` · ${cuenta(cash.missingCosts, "costo por confirmar", "costos por confirmar")}` : ""}{cash.costDates ? " · fechas por confirmar" : !cash.missingCosts && props.count ? ` · ${money(cash.spent / props.count)} cada una` : ""}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<KpiRows rows={rows.map(r=>{const e=propCashEvidence([r],state.today);return [r.firmName+(r.label?" · "+r.label:""),e.spentKnown?money(e.spent):"Costo o fecha por confirmar"];})} note="Costo de cada evaluación registrada, con fechas futuras o imposibles excluidas."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Aprobadas" summary={<>
           <div className="ops-label">Aprobadas</div>
           <div className="ops-value">{props.passed}</div>
           <div className="ops-meta">{rate === null ? "Ninguna terminada todavía" : `Apruebas ${pct(rate)} de ${cuenta(finished, "terminada", "terminadas")}`} · {cuenta(props.pagada, "marcada Pagada", "marcadas Pagada")}</div>
-        </article>
-        <article className={`ops-cell ${props.quemada ? "ops-warn" : ""}`}>
+        </>} details={<KpiRows rows={rows.filter(r=>r.status==="aprobada"||r.status==="pagada").map(r=>[r.firmName+(r.label?" · "+r.label:""),r.status==="pagada"?"Pagada":"Aprobada"])} note="Aprobadas y pagadas cuentan entre las terminadas."/>} />
+        <ExpandableCard as="article" className={`ops-cell ${props.quemada ? "ops-warn" : ""}`} label="Quemadas" summary={<>
           <div className="ops-label">Quemadas</div>
           <div className="ops-value">{props.quemada}</div>
           <div className="ops-meta">{props.activa ? `${cuenta(props.activa, "sigue activa", "siguen activas")}` : "Ninguna activa ahora"}</div>
-        </article>
-        <article className={`ops-cell ${cash.provisional ? "ops-warn" : cash.net >= 0 ? "ops-good" : "ops-warn"}`}>
+        </>} details={<KpiRows rows={rows.filter(r=>r.status==="quemada").map(r=>[r.firmName+(r.label?" · "+r.label:""),"Quemada"])} note="Evaluaciones marcadas Quemada."/>} />
+        <ExpandableCard as="article" className={`ops-cell ${cash.provisional ? "ops-warn" : cash.net  label="Pagos recibidos" summary={<>= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">Pagos recibidos</div>
           <div className="ops-value">{money(cash.payoutsKnown ? cash.payouts : null)}</div>
           <div className="ops-meta">{cash.provisional ? cash.netKnown ? `Neto parcial ${money(cash.net)} · ${propEvidenceReason(cash)}` : "Neto por confirmar" : cash.net >= 0 ? `Ganancia neta ${money(cash.net)}` : `Pérdida neta ${money(-cash.net)}`}</div>
-        </article>
+        </>} details={<KpiRows rows={rows.filter(r=>r.status==="pagada").map(r=>{const e=propCashEvidence([r],state.today);return [r.firmName+(r.label?" · "+r.label:""),e.payoutsKnown?money(e.payouts):"Pago o fecha por confirmar"];})} note="Solo pagos marcados Pagada y con importe y fecha válidos; los pendientes no se presentan como recibidos."/>} />
       </section>
 
       <section className="traffic-board pf-filter" role="group" aria-label="Filtrar evaluaciones por estado">
