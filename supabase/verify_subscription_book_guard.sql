@@ -56,6 +56,11 @@ begin
    pg_temp.household(jsonb_set(current_book,array['contracts',id,'terms'],'[{"effectiveFrom":"2027-01-31","amountMinor":999},{"effectiveFrom":"2027-02-01","amountMinor":1000},{"effectiveFrom":"2027-03-01","amountMinor":1001}]'::jsonb)),
    pg_temp.household(jsonb_set(current_book,array['contracts',id,'pauses'],'[{"from":"2027-03-01","until":"2027-04-01"},{"from":"2027-03-20","until":null}]'::jsonb)),
    pg_temp.household(jsonb_set(current_book,array['contracts',id,'accountCreationId'],'123'::jsonb)),
+   pg_temp.household(jsonb_set(current_book,array['contracts',id,'trialUntil'],'"2027-02-01"'::jsonb)),
+   pg_temp.household(jsonb_set(current_book,array['contracts',id,'name'],to_jsonb(chr(9)||'QA'))),
+   pg_temp.household(jsonb_set(current_book,array['contracts',id,'name'],to_jsonb('QA'||chr(160)))),
+   pg_temp.household(jsonb_set(current_book,array['contracts',id,'notes'],to_jsonb(chr(65279)||'QA'))),
+   pg_temp.household(jsonb_set(current_book,array['contracts',id,'name'],to_jsonb(repeat(chr(128512),101)))),
    pg_temp.household(jsonb_set(current_book,array['contracts',id,'archivedAt'],'"2027-03-01"'::jsonb))
  ] loop
    select s.rev into rev from public.panel_state s where user_id=owner;
@@ -70,6 +75,20 @@ begin
      raise exception 'failed write altered the book';
    end if;
  end loop;
+ -- Legitimate Unicode names and append-only pauses survive; inserting an
+ -- earlier historical pause cannot produce a book a client then rejects.
+ next_book:=jsonb_set(jsonb_set(current_book,array['contracts',id,'name'],to_jsonb(repeat(chr(128512),100))),
+  array['contracts',id,'pauses'],'[{"from":"2027-04-01","until":"2027-05-01"}]'::jsonb);
+ select s.rev into rev from public.panel_state s where user_id=owner;
+ if public.panel_commit(owner,rev,pg_temp.household(next_book),'new')->>'applied'<>'true' then raise exception 'valid Unicode or pause blocked';end if;
+ current_book:=next_book;
+ next_book:=jsonb_set(current_book,array['contracts',id,'pauses'],'[{"from":"2027-02-01","until":"2027-03-01"},{"from":"2027-04-01","until":"2027-05-01"}]'::jsonb);
+ select s.rev into rev from public.panel_state s where user_id=owner;
+ begin
+   perform public.panel_commit(owner,rev,pg_temp.household(next_book),'old');
+   raise exception 'retroactive pause inserted';
+ exception when check_violation then if sqlerrm<>'panel_subscription_book_update_required' then raise;end if;end;
+ if (select s.rev from public.panel_state s where user_id=owner)<>rev then raise exception 'invalid pause changed revision';end if;
  -- Valid metadata change and cancellation preserve the original term history.
  next_book:=jsonb_set(jsonb_set(current_book,array['contracts',id,'name'],'"QA renamed"'::jsonb),
    array['contracts',id,'cancelAt'],'"2027-05-01"'::jsonb);
@@ -80,6 +99,15 @@ begin
    perform public.panel_commit(owner,rev,pg_temp.household(current_book),'old');
    raise exception 'cancellation erased';
  exception when check_violation then if sqlerrm<>'panel_subscription_book_update_required' then raise; end if; end;
+ -- An explicitly archived cancellation cannot be removed from history.
+ next_book:=jsonb_set(next_book,array['contracts',id,'archivedAt'],'"2027-05-02"'::jsonb);
+ if public.panel_commit(owner,rev,pg_temp.household(next_book),'new')->>'applied'<>'true' then raise exception 'valid archive blocked';end if;
+ current_book:=next_book;
+ select s.rev into rev from public.panel_state s where user_id=owner;
+ begin
+   perform public.panel_commit(owner,rev,pg_temp.household(next_book #- array['contracts',id,'archivedAt']),'old');
+   raise exception 'archive history removed';
+ exception when check_violation then if sqlerrm<>'panel_subscription_book_update_required' then raise;end if;end;
  -- Same existing optimistic lock prevents a stale revision from writing.
  response:=public.panel_commit(owner,rev-1,pg_temp.household(current_book),'stale');
  if response->>'applied'<>'false' then raise exception 'stale revision accepted';end if;

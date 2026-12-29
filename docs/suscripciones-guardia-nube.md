@@ -31,3 +31,6 @@ No poner etiqueta de migración aprobada ni unir hasta el sí expreso de
 Axcel informado de que el trigger se aplicaría a su Supabase real.
 Rollback no elimina datos; cualquier ajuste futuro será otra migración
 hacia adelante. No habilitar interfaz/cargos/CRUD por este PR.
+
+### Paridad de evidencia (revisión)
+Los prefijos de precio y pausa conservan exactamente el orden histórico. La prueba inicial, incluida una ausencia explícita, y la fecha de archivo ya registrada no pueden reescribirse. La validación de texto usa los caracteres de borde de ECMAScript y longitud de valores escalares Unicode, igual que la versión local; nombres legítimos acentuados y emoji pasan. Se verifican intentos de insertar una pausa anterior, introducir una prueba retroactiva, borrar un archivo y nombres malformados sin alterar revisión del hogar. La migración sigue siendo aditiva y no está aplicada a la base real.

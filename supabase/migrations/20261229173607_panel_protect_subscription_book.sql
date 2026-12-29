@@ -22,6 +22,11 @@ declare
   item record;
   unit text;
   stride numeric;
+  -- ECMAScript String.trim whitespace, not just PostgreSQL's ASCII space.
+  -- char_length counts Unicode scalars; the client now uses Array.from.
+  trim_chars text := chr(9)||chr(10)||chr(11)||chr(12)||chr(13)||chr(32)||chr(160)||
+    chr(5760)||chr(8192)||chr(8193)||chr(8194)||chr(8195)||chr(8196)||chr(8197)||chr(8198)||
+    chr(8199)||chr(8200)||chr(8201)||chr(8202)||chr(8232)||chr(8233)||chr(8239)||chr(8287)||chr(12288)||chr(65279);
 begin
   new_book := new.model #> '{settings,subscriptionsV1}';
   if tg_op = 'UPDATE' then old_book := old.model #> '{settings,subscriptionsV1}'; end if;
@@ -64,8 +69,8 @@ begin
          or jsonb_typeof(contract->'terms') is distinct from 'array'
          or jsonb_typeof(contract->'pauses') is distinct from 'array'
          or jsonb_typeof(contract->'name') is distinct from 'string'
-         or char_length(btrim(contract->>'name')) not between 1 and 100
-         or btrim(contract->>'name') <> contract->>'name' then
+         or char_length(btrim(contract->>'name',trim_chars)) not between 1 and 100
+         or btrim(contract->>'name',trim_chars) <> contract->>'name' then
         raise exception 'panel_subscription_book_update_required' using errcode='23514';
       end if;
       stride := (contract->>'intervalCount')::numeric;
@@ -79,8 +84,8 @@ begin
       for item in select key,value from jsonb_each(contract) where key in ('provider','category','notes') loop
         if item.value <> 'null'::jsonb and (
            jsonb_typeof(item.value) is distinct from 'string'
-           or char_length(btrim(item.value#>>'{}')) not between 1 and (case when item.key='notes' then 500 else 100 end)
-           or btrim(item.value#>>'{}') <> item.value#>>'{}') then
+           or char_length(btrim(item.value#>>'{}',trim_chars)) not between 1 and (case when item.key='notes' then 500 else 100 end)
+           or btrim(item.value#>>'{}',trim_chars) <> item.value#>>'{}') then
           raise exception 'panel_subscription_book_update_required' using errcode='23514';
         end if;
       end loop;
@@ -178,7 +183,8 @@ begin
          or previous->'intervalUnit' is distinct from current_contract->'intervalUnit'
          or previous->'intervalCount' is distinct from current_contract->'intervalCount'
          or (previous->>'cancelAt' is not null and previous->'cancelAt' is distinct from current_contract->'cancelAt')
-         or (previous->>'trialUntil' is not null and previous->'trialUntil' is distinct from current_contract->'trialUntil') then
+         or previous->>'trialUntil' is distinct from current_contract->>'trialUntil'
+         or (previous->>'archivedAt' is not null and previous->'archivedAt' is distinct from current_contract->'archivedAt') then
         raise exception 'panel_subscription_book_update_required' using errcode='23514';
       end if;
       -- Old price and pause histories are exact prefixes. No retrospective
