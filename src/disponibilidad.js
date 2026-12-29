@@ -350,6 +350,7 @@ export function disponibilidad(state, input) {
       : text === "Deuda sin nombre" || text === "Gasto sin nombre" ? `${text}: no se reserva`
         : text);
   const motivos = (plan.warnings || []).filter((text) => !/^Hay previstos pendientes/.test(text)).map(claro);
+  if(state.plans?.transfers?.unavailable||state.plans?.transfers?.pending?.some(t=>(t.uncertain||t.liquidBoundary)&&(!fechaValida(t.dueDate)||t.dueDate<=horizonte)))motivos.push("Transferencias previstas con efecto posible en saldo líquido: revisa las cuentas origen y destino");
   const sinCuenta = state.accounts?.withoutAccount || 0;
   if (sinCuenta) motivos.push(sinCuenta === 1 ? "1 movimiento sin cuenta: no cambia el saldo hasta que indiques cuál es" : `${sinCuenta} movimientos sin cuenta: no cambian el saldo hasta que indiques cuál es la de cada uno`);
   const { sinMonto, sinFecha } = movimientosIncompletos(state, horizonte);

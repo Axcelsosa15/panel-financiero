@@ -311,6 +311,8 @@ function Proximos({ state, save }) {
       ) : null}
 
       <ObligacionesIncompletas state={state} inFrame />
+      {plans.transfers?.unavailable?<p className="s-note">Transferencias previstas por revisar; no se sumaron al gasto.</p>:null}
+      {plans.transfers?.pending?.length?<section className="s-card" aria-label="Transferencias previstas"><div className="s-card-head"><h3>Transferencias previstas</h3><span>{plans.transfers.pending.length}</span></div><p className="s-hint">No son gastos ni reservas; revisa origen y destino antes de registrarlas.</p><ul className="s-recurring-list">{plans.transfers.pending.map(t=><li className="s-recurring-row" key={t.id}><div><strong>{t.name}</strong><span className="s-muted"> · {shortDate(t.dueDate)} · {money(t.amount)}</span><small>{t.sourceName} → {t.destinationName}{t.uncertain?" · Por revisar":""}</small></div></li>)}</ul><a className="s-link" href="#/plan/mes#planificador">Abrir Planificar →</a></section>:null}
 
       {plans.dated.length || (plans.incoming || []).length ? (
       <div className="s-stats s-stats-main">

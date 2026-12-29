@@ -1,4 +1,5 @@
-import { applyPartialLink, revokePartialLink } from "../server/partialPlanLinks.js";
+import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "../server/assistedMetadata.js";
+import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "../server/partialPlanLinks.js";
 import { DEBT_STRATEGIES } from "../server/debtStrategy.js";
 import { applyAssistedBatch, linkAssistedExisting } from "../server/assistedPlanning.js";
 import { recordReservation, resetReservation } from "../server/planReservations.js";
@@ -439,6 +440,10 @@ function cerrarAlAbrir(model) {
   return model;
 }
 
+function invalidateAssistedLinks(model,ids){
+ model.plans=invalidatePartialTxnLinks(model.plans||[],ids);
+ if(model.settings.assistedPlanning!=null)model.settings.assistedPlanning=invalidateAssistedTransferLinks(model.settings.assistedPlanning,ids);
+}
 function mutate(fn, { destructive = false } = {}) {
   invalidateStaleUndo();
   // Antes del cambio: el mes anterior se cierra con lo que había.
@@ -965,7 +970,8 @@ export const clientApi = {
       if (deleted?.kind === "plan" && hoy === `${deleted.year}-${String(deleted.month).padStart(2, "0")}`) {
         model.settings.automaticPlanMonth = hoy; // respetar la baja explícita
       }
-      invalidateDeletedReviews(model, model.txns.filter(t => t.monthId === monthId).map(t => t.id));
+      const ids=model.txns.filter(t=>t.monthId===monthId).map(t=>t.id);
+      invalidateDeletedReviews(model,ids);invalidateAssistedLinks(model,ids);
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
       dropDraftsForMonth(model, monthId);
       model.months = model.months.filter((month) => month.id !== monthId);
@@ -1036,6 +1042,7 @@ export const clientApi = {
     return Promise.resolve(mutateDestructive("transfer", (model) => {
       const id = Number(groupId);
       const before = model.txns.length;
+      invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===id).map(t=>t.id));
       model.txns = model.txns.filter((txn) => txn.transferGroupId !== id);
       if (model.txns.length === before) fail("No encontré esa transferencia");
     }));
@@ -1167,9 +1174,10 @@ export const clientApi = {
       const txn = model.txns.find((row) => row.id === Number(id));
       if (!txn) fail("No encontré ese movimiento");
       if (txn.transferGroupId != null) {
+        invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===txn.transferGroupId).map(t=>t.id));
         model.txns = model.txns.filter((row) => row.transferGroupId !== txn.transferGroupId);
       } else {
-        invalidateDeletedReviews(model, [Number(id)]);
+        invalidateDeletedReviews(model, [Number(id)]);invalidateAssistedLinks(model,[Number(id)]);
         model.txns = model.txns.filter((row) => row.id !== Number(id));
         // La baja explícita no vuelve a proponer el mismo cargo ni deja ID reutilizable.
         for (const draft of model.recurringDrafts || []) {
@@ -1221,10 +1229,10 @@ export const clientApi = {
     }));
   },
 
-  createAssistedPlans(entries, generation = getHouseholdGeneration(), reviewedProof = "") {
+  createAssistedPlans(entries, generation = getHouseholdGeneration(), reviewedProof = "", templates = []) {
     exigirMismoHogar(generation);
     return Promise.resolve(mutate((model) => {
-      model.plans=applyAssistedBatch(model,entries,reviewedProof,message=>{fail(message);throw new Error(message);});
+      model.plans=applyAssistedBatch(model,entries,reviewedProof,message=>{fail(message);throw new Error(message);},templates);
     }));
   },
 
@@ -1245,6 +1253,7 @@ export const clientApi = {
     exigirMismoHogar(generation);
     return Promise.resolve(mutate(model=>{
       const now=new Date(),today=String(now.getFullYear()).padStart(4,"0")+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+      model.txns=ensureActualIdentity(model.txns,[request?.txnId],newCreationId,message=>{fail(message);throw new Error(message);});
       const reviewed=resolveExclusions(model);
       if(reviewed.excludedIds.has(request?.txnId))fail("El movimiento está excluido en Conciliación");
       model.plans=applyPartialLink({...model,txns:reviewed.effectiveTxns},request,today,newCreationId,message=>{fail(message);throw new Error(message);});
@@ -1254,6 +1263,23 @@ export const clientApi = {
   unlinkAssistedPartial(planId,operation,expectedTxnId,generation=getHouseholdGeneration()) {
     exigirMismoHogar(generation);
     return Promise.resolve(mutate(model=>{model.plans=revokePartialLink(livePlans(model),planId,operation,expectedTxnId,message=>{fail(message);throw new Error(message);});}));
+  },
+
+  retireAssistedRecord(kind,id,generation=getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate(model=>{model.settings.assistedPlanning=retireAssistedRecord(model.settings.assistedPlanning,kind,id,message=>{fail(message);throw new Error(message);});}));
+  },
+  linkAssistedTransfer(request,generation=getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate(model=>{
+      const now=new Date(),today=String(now.getFullYear()).padStart(4,"0")+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+      model.txns=ensureActualIdentity(model.txns,[request?.outId,request?.inId],newCreationId,message=>{fail(message);throw new Error(message);});
+      model.settings.assistedPlanning=linkAssistedTransfer({...model,txns:resolveExclusions(model).effectiveTxns},request,today,newCreationId,message=>{fail(message);throw new Error(message);});
+    }));
+  },
+  unlinkAssistedTransfer(id,operation,outId,inId,generation=getHouseholdGeneration()) {
+    exigirMismoHogar(generation);
+    return Promise.resolve(mutate(model=>{model.settings.assistedPlanning=unlinkAssistedTransfer(model.settings.assistedPlanning,id,operation,outId,inId,message=>{fail(message);throw new Error(message);});}));
   },
 
   patchPlan(id, body = {}) {

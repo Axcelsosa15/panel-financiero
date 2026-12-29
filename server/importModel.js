@@ -1,3 +1,4 @@
+import { normalizeAssistedMetadata } from "./assistedMetadata.js";
 import { normalizePartialLinks } from "./partialPlanLinks.js";
 import { readReservation } from "./planReservations.js";
 import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
@@ -89,7 +90,7 @@ function assertUniqueIds(rows, label) {
 const TXN_SECTIONS = new Set([...SECTIONS, "transferencia"]);
 const KNOWN_SETTINGS = new Set([
   "householdName", "monthChoice", "extraPayment", "strategy", "windowDays", "emergencyFund",
-  "paycheck", "retos", "topes", "reglas", "ledgerViews", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts",
+  "paycheck", "retos", "topes", "reglas", "ledgerViews", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts", "assistedPlanning",
 ]);
 const TRANSFER_LEGS = new Set(["out", "in"]);
 
@@ -146,6 +147,7 @@ export function normalizeImportModel(raw) {
   const extraSettings = Object.fromEntries(Object.entries(settingsIn).filter(([key]) => !KNOWN_SETTINGS.has(key)));
   const settings = {
     ...extraSettings,
+    ...(settingsIn.assistedPlanning!=null?{assistedPlanning:normalizeAssistedMetadata(settingsIn.assistedPlanning,fail)}:{}),
     monthChoice,
     extraPayment: settingsIn.extraPayment == null || settingsIn.extraPayment === "" ? null : Number(settingsIn.extraPayment),
     strategy,

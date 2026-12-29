@@ -1,7 +1,7 @@
 import { getConfig, getStatus, usuarioBorradorId } from "../sync/cloud.js";
 import { HOUSEHOLD_GENERATION_KEY } from "../clientStore.js";
 import { noticeRevision } from "../noticeStore.js";
-import { hasPlannerContent } from "../../server/assistedPlanning.js";
+import { hasPlannerContent, paycheckPeriods } from "../../server/assistedPlanning.js";
 
 const PREFIX="panel-financiero-assistant-plan-v1:";
 export const draftStorage=()=>{try{return globalThis.localStorage||null;}catch{return null;}};
@@ -18,13 +18,13 @@ export function plannerScope(state) {
     return noticeRevision(["local",state.household.id,state.household.name,generation]);
   }catch{return null;}
 }
-export const plannerDraftKey=(scope,monthId,week)=>scope&&Number.isSafeInteger(monthId)&&["all",1,2,3,4].includes(week)?PREFIX+scope+":"+monthId+":"+week:null;
+export const plannerDraftKey=(scope,monthId,week)=>scope&&Number.isSafeInteger(monthId)&&(["all",1,2,3,4].includes(week)||typeof week==="string"&&/^pay:\d{4}-\d{2}-\d{2}$/.test(week))?PREFIX+scope+":"+monthId+":"+week:null;
 const templateKey=scope=>scope?PREFIX+scope+":templates":null;
 const blank=()=>({version:1,rows:[],input:"",opening:""});
 const field=(v,max=300)=>typeof v==="string"?v.slice(0,max):"";
 function cleanRow(r) {
   if(!r||typeof r.id!=="string"||!/^[a-f0-9]{32}$/.test(r.id))return null;
-  return {id:r.id,section:field(r.section,10),name:field(r.name),amount:field(r.amount,30),date:field(r.date,10),cadence:field(r.cadence,10),future:r.future===true,category:field(r.category),accountId:Number.isSafeInteger(r.accountId)?r.accountId:null,source:field(r.source),sourceKey:field(r.sourceKey)};
+  return {id:r.id,section:field(r.section,10),name:field(r.name),amount:field(r.amount,30),date:field(r.date,10),cadence:field(r.cadence,10),future:r.future===true,category:field(r.category),accountId:Number.isSafeInteger(r.accountId)?r.accountId:null,toAccountId:Number.isSafeInteger(r.toAccountId)?r.toAccountId:null,source:field(r.source),sourceKey:field(r.sourceKey)};
 }
 export function readPlannerDraft(key,storage=draftStorage()){
   if(!key||!storage)return {document:blank(),raw:null,error:"No se pudo identificar el perfil para recuperar el borrador."};
@@ -69,7 +69,9 @@ export function hasAssistedDraft(state){
 }
 export function assistedDraftWeek(state,monthId=state?.activeMonth?.id){
   const scope=plannerScope(state);
-  return ["all",1,2,3,4].find(week=>{
+  const month=[...(state?.months?.plan||[]),...(state?.months?.history||[]),state?.activeMonth].find(item=>item?.id===monthId);
+  const periods=month?paycheckPeriods(month).map(row=>row.key):[];
+  return ["all",1,2,3,4,...periods].find(week=>{
     const doc=readPlannerDraft(plannerDraftKey(scope,monthId,week)).document;
     return doc.rows.some(hasPlannerContent)||Boolean(doc.input.trim()||doc.opening.trim());
   })??null;

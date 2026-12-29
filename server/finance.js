@@ -1,3 +1,4 @@
+import { projectAssistedTransfers } from "./assistedMetadata.js";
 import { resolveExclusions, activeReviewIndex, pairKey } from "./reconciliationReviews.js";
 import { observedPaymentsIntact, hasBalanceAnchor, leerAncla, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla } from "../src/debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "../src/transferEvidence.js";
@@ -1192,7 +1193,7 @@ export function compute(model, todayInput) {
       transferPayoffRisks: transferRisks,
     },
     // Modo simple: lo planeado nunca suma a los totales del mes (planeado no es pagado).
-    plans: buildPlans(unlinkDeletedTxns(model.plans || [], txns.map((txn) => txn.id)), today, txns),
+    plans: {...buildPlans(unlinkDeletedTxns(model.plans || [], txns.map((txn) => txn.id)), today, txns),...(model.settings.assistedPlanning!=null?{transfers:projectAssistedTransfers(model.settings.assistedPlanning,model.accounts,txns,isoDate(today))}:{})},
     journal: buildJournal(model.journal || [], today),
     budget,
     budgetTotal,

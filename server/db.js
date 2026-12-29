@@ -188,12 +188,14 @@ function migrateSchema(db) {
   if (!settingsCols.has("bank_directory_json")) db.exec("ALTER TABLE settings ADD COLUMN bank_directory_json TEXT");
   if (!settingsCols.has("reglas_json")) db.exec("ALTER TABLE settings ADD COLUMN reglas_json TEXT");
   if (!settingsCols.has("ledger_views_json")) db.exec("ALTER TABLE settings ADD COLUMN ledger_views_json TEXT");
+  if (!settingsCols.has("assisted_planning_json")) db.exec("ALTER TABLE settings ADD COLUMN assisted_planning_json TEXT");
   const txnCols = new Set(db.prepare("PRAGMA table_info(txn)").all().map((column) => column.name));
   if (!txnCols.has("txn_time")) db.exec("ALTER TABLE txn ADD COLUMN txn_time TEXT");
   if (!txnCols.has("mood")) db.exec("ALTER TABLE txn ADD COLUMN mood TEXT");
   if (!txnCols.has("account_id")) db.exec("ALTER TABLE txn ADD COLUMN account_id INTEGER");
   if (!txnCols.has("transfer_group_id")) db.exec("ALTER TABLE txn ADD COLUMN transfer_group_id INTEGER");
   if (!txnCols.has("transfer_leg")) db.exec("ALTER TABLE txn ADD COLUMN transfer_leg TEXT");
+  if (!txnCols.has("creation_id")) db.exec("ALTER TABLE txn ADD COLUMN creation_id TEXT");
   db.exec(`
     CREATE TABLE IF NOT EXISTS investment_account (
       id INTEGER PRIMARY KEY,
@@ -415,6 +417,7 @@ export function loadModel(db, householdId = 1) {
       ...(settingsRow.bank_directory_json ? {bankDirectory:normalizeBankDirectory(JSON.parse(settingsRow.bank_directory_json),db.prepare("SELECT id FROM account WHERE household_id=?").all(householdId))} : {}),
       ...(settingsRow.installment_history_json ? { installmentHistory: normalizeInstallmentHistory(parsePaycheck(settingsRow.installment_history_json)) } : {}),
       ...(settingsRow.reconciliation_json ? reconciliationSettings(parsePaycheck(settingsRow.reconciliation_json)) : {}),
+      ...(settingsRow.assisted_planning_json ? {assistedPlanning:JSON.parse(settingsRow.assisted_planning_json)}:{}),
     },
     categories: db.prepare("SELECT id, grp, name, sort_order AS sortOrder FROM category WHERE household_id = ? ORDER BY sort_order, id").all(householdId).map((row) => ({
       id: row.id, group: row.grp, name: row.name, sortOrder: row.sortOrder,
@@ -458,8 +461,8 @@ export function loadModel(db, householdId = 1) {
     savings: db.prepare(`SELECT id, name, balance, apr, notes, sort_order AS sortOrder
       FROM saving WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, txn_time AS time, mood, amount, notes, paid, method, sort_order AS sortOrder,
-      account_id AS accountId, transfer_group_id AS transferGroupId, transfer_leg AS transferLeg
-      FROM txn WHERE household_id = ?`).all(householdId).map((row) => ({ ...row, mood: leerMood(row.mood) })),
+      account_id AS accountId, transfer_group_id AS transferGroupId, transfer_leg AS transferLeg, creation_id AS creationId
+      FROM txn WHERE household_id = ?`).all(householdId).map(({creationId,...row}) => ({ ...row, ...(creationId!=null?{creationId}:{}), mood: leerMood(row.mood) })),
     manualPayments: db.prepare(`SELECT id, debt_name AS debtName, pay_date AS date, amount, notes, sort_order AS sortOrder
       FROM manual_payment WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
     plans: db.prepare(`SELECT id, name, amount, due_date AS dueDate, due_time AS dueTime, account_id AS accountId, saved, section, category, notes,
@@ -550,6 +553,7 @@ export function replaceModel(db, model, householdId = 1) {
     );
     if (model.settings.reglas) db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.reglas), hid);
     if (model.settings.ledgerViews) db.prepare("UPDATE settings SET ledger_views_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.ledgerViews), hid);
+    if (model.settings.assistedPlanning) db.prepare("UPDATE settings SET assisted_planning_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.assistedPlanning), hid);
 
     const insertCat = db.prepare("INSERT INTO category (id, household_id, grp, name, sort_order) VALUES (?, ?, ?, ?, ?)");
     for (const category of model.categories) {
@@ -639,13 +643,13 @@ export function replaceModel(db, model, householdId = 1) {
 
     const insertTxn = db.prepare(`INSERT INTO txn (
       id, household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order,
-      account_id, transfer_group_id, transfer_leg, txn_time, mood
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      account_id, transfer_group_id, transfer_leg, txn_time, mood, creation_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const txn of model.txns) {
       insertTxn.run(
         txn.id, hid, txn.monthId, txn.week, txn.section, txn.name, txn.date, txn.amount,
         txn.notes, txn.paid, txn.method, txn.sortOrder, txn.accountId, txn.transferGroupId, txn.transferLeg, txn.time ?? null,
-        leerMood(txn.mood),
+        leerMood(txn.mood),txn.creationId??null,
       );
     }
 

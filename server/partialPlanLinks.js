@@ -19,7 +19,7 @@ function validEvent(e){
    (e.txnCreationId==null||ID.test(e.txnCreationId))&&Number.isSafeInteger(e.cents)&&e.cents>0&&e.cents<=AMOUNT_MAX*100&&dateOk(e.date)&&
    sections.has(e.section)&&(e.accountId==null||integer(e.accountId))&&typeof e.name==="string"&&typeof e.notes==="string"&&
    (e.paid===0||e.paid===1||e.paid==null)&&Number.isSafeInteger(e.reviewedRemaining)&&e.reviewedRemaining>0&&e.reviewedRemaining<=AMOUNT_MAX*100&&
-   typeof e.acceptExcess==="boolean"&&(e.revoked==null||typeof e.revoked==="boolean"));
+   typeof e.acceptExcess==="boolean"&&(e.revoked==null||typeof e.revoked==="boolean")&&(e.invalidated==null||typeof e.invalidated==="boolean"));
 }
 export function normalizePartialLinks(value,fail=failDefault){
  if(value==null)return null;
@@ -33,12 +33,32 @@ function stamp(txn,remaining,acceptExcess){
 }
 function sameEvidence(event,txn){
  if(!validEvent(event)||!txn||!integer(txn.id)||txn.id!==event.txnId||isTransfer(txn)||txn.transferLeg!=null||moneyCents(txn.amount)!==event.cents||txn.date!==event.date||txn.section!==event.section||(txn.accountId??null)!==event.accountId||String(txn.name??"")!==event.name||String(txn.notes??"")!==event.notes)return false;
- if(event.txnCreationId!=null&&txn.creationId!==event.txnCreationId)return false;
+ if(event.invalidated===true||!ID.test(event.txnCreationId||"")||txn.creationId!==event.txnCreationId)return false;
  if(txn.section==="fijo"&&txn.paid!==1)return false;
  return txn.paid==null?event.paid===null:Number(Boolean(txn.paid))===event.paid;
 }
 function namesMatch(plan,txn){
  return [norm(txn.name),norm(txn.notes)].filter(Boolean).some(name=>name===norm(plan.name)||plan.category&&name===norm(plan.category));
+}
+/** Bind a previously identity-less actual only during explicit approval.
+ * The returned rows differ only in immutable creation ID, not finance data. */
+export function ensureActualIdentity(txns,ids,makeId,fail=failDefault){
+ const needed=new Set(ids),rows=[...txns];
+ for(const id of needed){
+   const found=rows.filter(t=>String(t.id)===String(id));
+   if(found.length!==1||found[0].id!==id||!integer(id))fail("Identidad del movimiento no confirmada");
+   const t=found[0];
+   if(t.creationId!=null&&(!ID.test(t.creationId)||rows.filter(row=>typeof row.creationId==="string"&&row.creationId.toLowerCase()===t.creationId.toLowerCase()).length!==1))fail("Identidad de origen del movimiento no confirmada");
+   if(t.creationId==null){let identity=makeId();if(!ID.test(identity)||rows.some(row=>row.creationId===identity))fail("No se pudo asignar identidad única");rows[rows.indexOf(t)]={...t,creationId:identity};}
+ }
+ return rows;
+}
+export function invalidatePartialTxnLinks(plans,ids){
+ const affected=new Set(ids.map(String));
+ return plans.map(plan=>{
+  if(!partialEntries(plan).some(([,e])=>affected.has(String(e.txnId))&&e.invalidated!==true))return plan;
+  return {...plan,partialLinks:Object.fromEntries(partialEntries(plan).map(([id,e])=>[id,affected.has(String(e.txnId))?{...e,invalidated:true}:e]))};
+ });
 }
 /** Projection keeps raw amount unchanged. A stale or competing linkage blocks
  * confirmed remaining rather than subtracting unproven money. */
@@ -91,7 +111,7 @@ export function applyPartialLink(model,request,today,makeId,fail=failDefault){
  if(remaining!==reviewedRemaining||actual!==reviewedActual||txn.date!==reviewedDate||(plan.dueDate??null)!==(reviewedDueDate??null))fail("La evidencia cambió; revisa los importes y fechas");
  if(actual>remaining&&acceptExcess!==true)fail("Confirma explícitamente la diferencia de importe");
  const event=stamp(txn,remaining,actual>remaining&&acceptExcess===true);
- if(!validEvent(event))fail("Evidencia de pago inválida");
+ if(!validEvent(event)||!ID.test(event.txnCreationId||""))fail("El movimiento real necesita una identidad persistente");
  const operation=makeId();
  if(!ID.test(operation)||Object.hasOwn(plan.partialLinks||{},operation))fail("Identidad de vínculo inválida");
  return plans.map(p=>p===plan?{...p,partialLinks:{...p.partialLinks,[operation]:event}}:p);

@@ -1,3 +1,4 @@
+import { readAssistedMetadata, remapAssistedMetadata } from "../../server/assistedMetadata.js";
 import { partialTxnIds, remapPartialLinks } from "../../server/partialPlanLinks.js";
 import { assertGoalContributionIdentities, mergeGoalContributions } from "../../server/goalProgress.js";
 import { mergeReservation } from "../../server/planReservations.js";
@@ -208,10 +209,10 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
         out.push(mergeDebtSnapshot(b, l, r, rowCtx));
       } else out.push(mergeValue(b, l, r, rowCtx));
     } else if (l) {
-      if (b && sameValue(l, b)) continue; // la nube lo borró
+      if (b && (sameValue(l,b)||collection==="txns"&&b.creationId==null&&l.creationId!=null&&sameValue(Object.fromEntries(Object.entries(l).filter(([key])=>key!=="creationId")),Object.fromEntries(Object.entries(b).filter(([key])=>key!=="creationId"))))) continue; // la nube lo borró (anotar identidad no resucita)
       out.push(l);
     } else if (r) {
-      if (b && sameValue(r, b)) continue; // este aparato lo borró
+      if (b && (sameValue(r,b)||collection==="txns"&&b.creationId==null&&r.creationId!=null&&sameValue(Object.fromEntries(Object.entries(r).filter(([key])=>key!=="creationId")),Object.fromEntries(Object.entries(b).filter(([key])=>key!=="creationId"))))) continue; // este aparato lo borró
       out.push(r);
     }
   }
@@ -261,6 +262,7 @@ function remapRows(model, key, moves, foreignKey, collections) {
     result={...result,settings:{...result.settings,ledgerViews:remapLedgerViews(result.settings.ledgerViews,{[key]:moves})}};
   }
   if ((key === "accounts" || key === "months") && result.settings?.syncConflicts) result={...result,settings:{...result.settings,syncConflicts:remapLedgerViewConflicts(result.settings.syncConflicts,{[key]:moves})}};
+  if ((key==="txns"||key==="accounts")&&result.settings?.assistedPlanning)result={...result,settings:{...result.settings,assistedPlanning:remapAssistedMetadata(result.settings.assistedPlanning,key,moves)}};
   if ((key==="txns"||key==="accounts")&&Array.isArray(result.plans))result={...result,plans:result.plans.map(row=>remapPartialLinks(row,moves,key==="txns"?"txnId":"accountId"))};
   if (key === "txns" && Array.isArray(result.recurringDrafts)) {
     result = {...result, recurringDrafts: result.recurringDrafts.map(row =>
@@ -707,10 +709,11 @@ export function dedupeBankRows(base, model) {
     ...Object.values(normalizeReviewEvents(model.settings?.reconciliationReviews)).flatMap(e=>e.ids||[]),
     ...Object.values(normalizePlanConfirmationConflicts(model.settings?.planConfirmationConflicts)).flatMap(e=>e.ids),
   ]);
-  const partialIds=new Set((model.plans||[]).flatMap(partialTxnIds));
+  const transferLinks=Object.values(readAssistedMetadata(model.settings?.assistedPlanning)?.transfers||{}).filter(r=>!r.deleted).flatMap(r=>Object.values(r.links||{}).filter(e=>!e.revoked).flatMap(e=>[e.outId,e.inId]));
+  const partialIds=new Set([...(model.plans||[]).flatMap(partialTxnIds),...transferLinks]);
   const paidIds = new Set((model.plans||[]).flatMap(plan=>[plan?.paidTxnId,...partialTxnIds(plan)]).filter(id=>id!=null));
   const protectedGroups = new Set(model.txns.filter(row=>row?.transferGroupId!=null &&
-    (reviewedIds.has(row.id)||(!row.bank?.ref&&paidIds.has(row.id)))).map(row=>row.transferGroupId));
+    (reviewedIds.has(row.id)||((!row.bank?.ref&&paidIds.has(row.id))||partialIds.has(row.id)))).map(row=>row.transferGroupId));
   for (const row of rows) {
     const kept = keep.get(keyOf(row));
     if (kept === row || reviewedIds.has(row.id) || partialIds.has(row.id)) continue;

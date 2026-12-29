@@ -109,6 +109,7 @@ export function updatePlan(plans, id, body = {}, fail) {
   const index = plans.findIndex((row) => row.id === Number(id));
   if (index < 0) fail("No encontré ese gasto planeado");
   const current = plans[index];
+  if(Object.hasOwn(body,"expectedInvestmentGoalId")&&(current.investmentGoalId??null)!==(body.expectedInvestmentGoalId??null))fail("Cambió el vínculo de meta; vuelve a revisar.");
   if(activePartialEntries(current).length&&["amount","section","accountId","name","category"].some(key=>Object.hasOwn(body,key)&&body[key]!==current[key]))fail("Este previsto tiene vínculos de pago. Corrige primero el vínculo antes de modificar el importe, cuenta o concepto original.");
   // Calendar moves carry the displayed due date as a precondition. An already
   // confirmed or newly rescheduled plan cannot be moved by a stale drag.
