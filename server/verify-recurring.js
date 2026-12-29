@@ -446,8 +446,40 @@ function fixture() {
   assert.equal(merged.txns[0].amount,42.01);
   assert.equal(normalizeImportModel(merged).recurringDrafts[0].txnId,merged.txns[0].id);
   assert.equal(proposeDrafts(merged,jan.id),0);
+  // A third device was offline and confirmed the same occurrence without CSV.
+  const third=structuredClone(model),thirdTxn=confirmDraft(third,third.recurringDrafts[0].id);
+  thirdTxn.paid=1;
+  assert.equal(thirdTxn.creationId,actual.creationId);
+  // Backups must also preserve the adopted operation identity.
+  const reloaded=normalizeImportModel(merged);
+  for(const [a,b] of [[reloaded,third],[third,reloaded]]){
+   const joined=mergeModels(model,a,b,[]);
+   assert.equal(joined.txns.length,1,"third device confirmation must not duplicate exact occurrence");
+   assert.equal(joined.txns[0].creationId,actual.creationId);
+   assert.equal(joined.txns[0].bank.ref,row.ref);
+   assert.equal(joined.recurringDrafts[0].txnId,joined.txns[0].id);
+   assert.equal(joined.txns[0].amount,42.01);
+   assert.equal(compute(joined,today).accounts.rows.find(a=>a.id===1).balanceToday,57.99);
+   assert.equal(proposeDrafts(joined,jan.id),0);
+   assert.equal(mergeModels(model,joined,third,[]).txns.length,1,"retry remains idempotent");
+  }
  }
- console.log("PASS bank deduplication preserves confirmed recurring links");
+ // If the same bank entry already has another non-empty operation identity,
+ // neither direction may erase it or silently confirm two independent rules.
+ const alternate=structuredClone(imported);alternate.txns[0].creationId="a".repeat(32);
+ for(const [l,r] of [[alternate,confirmed],[confirmed,alternate]]){
+  const before=JSON.stringify([l,r]);
+  assert.throws(()=>mergeModels(model,l,r,[]),e=>e.code==="BANK_IMPORT_CONFLICT"&&e.bankReview?.reason==="recurring");
+  assert.equal(JSON.stringify([l,r]),before);
+ }
+ const other=structuredClone(model);other.recurring=addRecurring(other.recurring,{kind:"recurring",cadence:"monthly",name:"QA Banco cargo",amount:42.01,section:"fijo",category:"QA Banco cargo",notes:"QA Banco cargo",startDate:date,accountId:1});
+ proposeDrafts(other,jan.id);
+ const second=confirmDraft(other,other.recurringDrafts.at(-1).id);second.paid=1;
+ aplicarImportacion(other,{accountId:1,rows:[{...row,accion:`enlazar:${second.id}`}]},{today:date,fail});
+ for(const [l,r] of [[other,confirmed],[confirmed,other]]){
+  assert.throws(()=>mergeModels(model,l,r,[]),e=>e.code==="BANK_IMPORT_CONFLICT"&&e.bankReview?.reason==="recurring","one bank ref must not confirm two independent occurrences");
+ }
+ console.log("PASS bank deduplication preserves confirmed recurring links and identity across third offline device; distinct identities block atomically");
 }
 
 replaceModel(db, seed);

@@ -6,6 +6,8 @@ import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts 
 import { remapLedgerViewConflicts, remapLedgerViews } from "../../server/ledgerViewsSettings.js";
 import { mergeSavedLedgerViews } from "./ledgerViewsMerge.js";
 import { reconcileRecurringDraftRenames, reconcileRecurringDraftResolutions } from "./recurringRenames.js";
+import { occurrenceIdentity } from "../../server/recurring.js";
+import { isTransfer } from "../../server/ledgerRules.js";
 import { guardarChoques } from "./choques.js";
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts,normalizePlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
 import {remapReconciliationReviews,normalizeReviewEvents} from "../../server/reconciliationReviews.js";
@@ -691,9 +693,37 @@ export function dedupeBankRows(base, model) {
     survivingTransferRefs.set(key, row);
   }
   if (!moved.size) return model;
+  // Bank dedup is not merely a numeric rekey: a confirmed occurrence has an
+  // immutable operation identity that a third offline device may still use.
+  // Adopt it on a previously identity-less equivalent bank row, preserving
+  // all its bank data and numeric references. Distinct existing identities or
+  // two different confirmed drafts cannot safely be combined by a bank ref.
+  const txnsById=byId(model.txns),rulesById=byId(model.recurring||[]);
+  const targets=new Map(),confirmedByTarget=new Map(),adopted=new Map(),retainedIdentities=new Map();
+  for(const row of retained)if(row.creationId){
+    const ids=retainedIdentities.get(row.creationId)||[];ids.push(row.id);retainedIdentities.set(row.creationId,ids);
+  }
+  for(const [from,to] of moved){
+    const list=targets.get(to)||[];list.push(txnsById.get(String(from)));targets.set(to,list);
+  }
+  for(const draft of model.recurringDrafts||[]){
+    if(draft.status!=="confirmed"||draft.txnId==null)continue;
+    const target=moved.get(draft.txnId)??draft.txnId;
+    if(!targets.has(target))continue;
+    const source=txnsById.get(String(draft.txnId)),survivor=txnsById.get(String(target));
+    const previous=confirmedByTarget.get(target);
+    if(previous&&previous.id!==draft.id)conflict(txnsById.get(String(previous.txnId)),source,"recurring");
+    confirmedByTarget.set(target,draft);
+    if(!source||!survivor||isTransfer(source)||isTransfer(survivor))continue;
+    const rule=rulesById.get(String(draft.recurringId)),identity=occurrenceIdentity(rule,draft.date,"txn");
+    if(!identity||source.creationId!==identity||draft.creationId!==occurrenceIdentity(rule,draft.date,"draft"))continue;
+    const incompatible=[survivor,...targets.get(target)].find(row=>row?.creationId&&row.creationId!==identity);
+    if(incompatible||(retainedIdentities.get(identity)||[]).some(id=>id!==survivor.id))conflict(incompatible||survivor,source,"recurring");
+    if(moved.has(draft.txnId))adopted.set(target,identity);
+  }
   return {
     ...model,
-    txns: retained,
+    txns: adopted.size?retained.map(row=>adopted.has(row.id)?{...row,creationId:adopted.get(row.id)}:row):retained,
     ...(Array.isArray(model.plans) ? { plans: model.plans.map((plan) => (moved.has(plan?.paidTxnId) ? { ...plan, paidTxnId: moved.get(plan.paidTxnId) } : plan)) } : {}),
     ...(Array.isArray(model.recurringDrafts) ? { recurringDrafts: model.recurringDrafts.map(draft =>
       moved.has(draft?.txnId) ? {...draft,txnId:moved.get(draft.txnId)} : draft) } : {}),

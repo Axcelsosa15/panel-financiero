@@ -167,7 +167,7 @@ function BankCollisionReview({review}) {
         <small className="s-muted">{row.sourceConfirmed?"Origen bancario registrado":"Sin origen bancario en esta parte"}</small>
       </div>)}
     </div>)}
-    <p>{review.reason==="protected"?"Hay una transferencia o una revisión vinculada que debe conservarse completa.":"Puede haber diferencias de categoría, destino, importe, fecha u otros datos vinculados."}</p>
+    <p>{review.reason==="protected"?"Hay una transferencia o una revisión vinculada que debe conservarse completa.":review.reason==="recurring"?"El mismo registro bancario está vinculado a operaciones con identidades distintas, incluida una recurrente. Revisa ambos vínculos antes de sincronizar.":"Puede haber diferencias de categoría, destino, importe, fecha u otros datos vinculados."}</p>
     <a className="s-link" href="#/plan/movimientos">Revisar Movimientos en este aparato →</a>
     <p className="s-muted">Compara fecha, importe y cuenta con el otro aparato. Antes de editar, guarda una copia en Guía. Si una transferencia o un vínculo bancario sigue distinto, conserva ambos registros y consulta las versiones; no borres una mitad ni reemplaces todo el hogar. Después de corregir un dato verificable, vuelve aquí y sincroniza.</p>
   </section>;
