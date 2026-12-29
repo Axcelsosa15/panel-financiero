@@ -190,6 +190,11 @@ export default function Retos({ state, save, onQuickAdd }) {
         </section>
       ) : null}
 
+      {!sugerencia && activos.length===0?<section className="s-card s-soft" aria-labelledby="s-reto-template">
+        <h2 id="s-reto-template">Plantilla para empezar</h2>
+        <p>Prueba 7 días sin gastos impulsivos. Se mide con tus cierres diarios; no presupone cuánto gastaste.</p>
+        <button type="button" className="s-ghost" disabled={busy} onClick={()=>guardar(()=>crearReto(state,{tipo:"sin-impulsos",dias:7}))}>Empezar 7 días</button>
+      </section>:null}
       <section className="s-card" aria-labelledby="s-retos-activos">
         <header className="s-card-head">
           <h2 id="s-retos-activos">Tus retos</h2>
