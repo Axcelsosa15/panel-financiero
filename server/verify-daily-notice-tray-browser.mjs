@@ -12,10 +12,10 @@ fixture.budgetLines=[...(fixture.budgetLines||[]),{id:9001,name:"Renta QA",group
 const out=process.env.EVIDENCE_DIR;
 if(out)await mkdir(out,{recursive:true});
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
-try{for(const [daily,width,height,glass=false,wideClock=false] of [["actual",320,650],["v3",320,650],["v3",320,650,false,true],["v3",390,844],["v3",390,844,true],["v3",430,900],["v3",1280,900]]){
+try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false] of [["actual",320,650],["v3",320,650],["v3",320,650,false,true],["v3",390,844],["v3",390,844,true],["v3",430,900],["v3",1280,900],["v3",1280,900,false,false,true]]){
   const cx=await b.newContext({viewport:{width,height},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce",hasTouch:width<760});await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
-  if(glass)await cx.route("**/*.css",async route=>{if(!route.request().url().startsWith(root))return route.abort();const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g,'"DejaVu Sans", $&')});});
-  const suffix=glass?"-glass":wideClock?"-wide-clock":"";
+  if(glass||wideDesktop)await cx.route("**/*.css",async route=>{if(!route.request().url().startsWith(root))return route.abort();const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g,'"DejaVu Sans", $&')});});
+  const suffix=glass?"-glass":wideClock?"-wide-clock":wideDesktop?"-wide-desktop":"";
   const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(date);const errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.addInitScript(({fixture,key,daily,glass})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));if(glass)localStorage.setItem("panel-financiero-vidrio","on");window.qaWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return set.call(this,k,v);};},{fixture,key,daily,glass});
   await p.goto(root+"#/hoy");const tray=p.getByRole("region",{name:"Avisos de Hoy"});const trigger=tray.locator(".pf-hoy-notice-trigger"),island=p.locator(".pf-island-trigger");
@@ -104,7 +104,19 @@ try{for(const [daily,width,height,glass=false,wideClock=false] of [["actual",320
     if(out)await p.screenshot({path:`${out}/after-arrival-${width}${suffix}.png`});
     await other.close();await p.locator(".pf-island-trigger.is-pulse").waitFor({state:"detached",timeout:6000});
   }
-  await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await p.evaluate(()=>document.documentElement.style.fontSize="200%");
+  await p.evaluate(()=>document.fonts.ready);
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  const zoomGeometry=await p.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth}));
+  assert.ok(zoomGeometry.documentWidth<=zoomGeometry.width+2,JSON.stringify({width,wideDesktop,...zoomGeometry}));
+  if(wideDesktop){
+    const backup=p.getByRole("status",{name:"Recordatorio de respaldo"});
+    await backup.waitFor();
+    const actions=await backup.locator(".s-actions-inline > :is(button,a)").evaluateAll(items=>items.map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height,width:r.width,scroll:e.scrollWidth-e.clientWidth};}));
+    assert.equal(actions.length,3);
+    assert.ok(actions.every(r=>r.left>=0&&r.right<=width+1&&r.width>=44&&r.height>=44&&r.scroll<=1),JSON.stringify(actions));
+    if(out)await backup.screenshot({path:`${out}/desktop-zoom-backup.png`});
+  }
   await island.click();await popup.waitFor();assert.ok(await popup.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+2;}));
   await cx.close();console.log("PASS daily tray, shared capsule and preferences",daily,width,suffix);
 }}finally{await b.close();}

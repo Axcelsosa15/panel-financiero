@@ -277,8 +277,12 @@
   .simple.s-v3-layout .s-v3-extra-grid :is(.s-widget,.s-topes-vacios) > .s-link:last-child { align-self:flex-start; margin-top:auto; }
   .simple.s-v3-layout .s-v3-extra-grid .s-hoy-duo { display:contents; }
   .simple.s-v3-layout .s-v3-extra-grid .s-hoy-hero .s-hero-number { font-size:clamp(1.6rem,2.8vw,2.1rem); overflow-wrap:anywhere; }
-  .simple.s-v3-layout .s-hoy-resumen > .s-note { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .simple.s-v3-layout .s-hoy-resumen > .s-note .s-actions-inline { flex:0 0 auto; margin-top:0; }
+  /* The action strip may become wider than the card at 200% text with
+     a fallback font. Reflow the whole strip instead of clipping a link. */
+  .simple.s-v3-layout .s-hoy-resumen > .s-note { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; min-width:0; }
+  .simple.s-v3-layout .s-hoy-resumen > .s-note > p { flex:1 1 16rem; min-width:0; overflow-wrap:anywhere; }
+  .simple.s-v3-layout .s-hoy-resumen > .s-note .s-actions-inline { flex:0 1 auto; min-width:0; max-width:100%; margin-top:0; }
+  .simple.s-v3-layout .s-hoy-resumen > .s-note .s-actions-inline > :is(button,a) { max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere; }
 }
 
 .simple .s-layout-picker { margin-bottom: 16px; }
