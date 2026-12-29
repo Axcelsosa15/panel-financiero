@@ -60,7 +60,9 @@
  .pf-hoy-notice-copy{grid-area:2/1/3/3}
  .pf-hoy-notice-count{justify-self:start}
 }
-@media(max-width:375px){
+/* Five header controls must fit even with browser-dependent clock/font widths.
+   Preserve the 44px density action and accessible name at phone widths. */
+@media(max-width:420px){
  .simple.s-v3-layout .s-top-inner>.s-v3-density{min-width:44px;max-width:44px;min-height:44px;font-size:0;display:flex;justify-content:center;gap:0}
  .simple.s-v3-layout .s-top-inner>.s-v3-density span{font-size:1rem}
 }
