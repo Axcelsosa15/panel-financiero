@@ -23,3 +23,6 @@ const sql = fs.readFileSync(new URL("../supabase/migrations/20261224180000_panel
 assert.ok(sql.includes("'panel_txn_invalid:%:%'"), "la migración y la app usan el mismo código");
 console.log("verify-rechazo-nube: ok");
 process.exit(0);
+
+const evidenceMessage=syncErrorMessage({code:"23514",message:"panel_plan_evidence_update_required"});
+assert.match(evidenceMessage,/pagos vinculados/);assert.match(evidenceMessage,/Actualiza P. Finance/);assert.match(evidenceMessage,/cambios locales se conservan/);
