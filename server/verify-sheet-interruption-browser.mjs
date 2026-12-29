@@ -201,4 +201,39 @@ for(const [width,kind] of [[320,"date"],[390,"account"],[430,"direction"],[430,"
    console.log("PASS challenge/waiting amounts preserve literal, no invalid writes, known/unknown and no real expense",width);
   }finally{await cx.close();}
  }
+
+// Historical transfer aliases and damaged ledger evidence must not falsely
+// award/break a spending challenge or publish an available remainder.
+for(const width of [320,390,430]){
+ const fixture=structuredClone(model);
+ const month=fixture.months.find(m=>m.year===2026&&m.month===12);
+ const account={id:9700,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1};fixture.accounts=[account];
+ const rows=[
+  ["Reto exacto QA",49.99,"2026-12-12",{}],["Reto exacto QA",100,"2026-12-12",{transfer_group_id:8}],
+  ["Reto incompleto QA",49.99,"2026-12-12",{}],["Reto incompleto QA",10,"2026-12-32",{}],
+  ["Reto activo QA",12.34,"2026-12-22",{}],["Reto activo QA",7,"2026-12-32",{}],
+  ["Reto excedido QA",50.01,"2026-12-12",{}],["Reto excedido QA",10,"2026-12-32",{}]];
+ fixture.txns=rows.map(([name,amount,date,extra],i)=>({id:i+1,monthId:month.id,week:2,section:"variable",name,amount,date,accountId:account.id,sortOrder:i+1,...extra}));
+ fixture.settings.retos={retos:["Reto exacto QA","Reto incompleto QA","Reto activo QA","Reto excedido QA"].map((categoria,i)=>({id:i+1,tipo:"categoria",dias:7,categoria,seccion:"variable",limite:50,inicio:i===2?"2026-12-21":"2026-12-11",dejado:false})),espera:[]};
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({fixture,key,width})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"v3":"actual",full:"patrimonial"}));},{fixture,key,width});
+ try {
+  await p.goto(root+"#/hoy/retos");
+  const row=name=>p.locator(".s-retos li").filter({has:p.getByText(new RegExp("Tope de .* en "+name))});
+  await row("Reto exacto QA").waitFor();
+  const snapshot=await p.evaluate(k=>localStorage.getItem(k),key);
+  assert.match(await row("Reto exacto QA").innerText(),/Logrado/);assert.match(await row("Reto exacto QA").innerText(),/49.99/);
+  assert.match(await row("Reto incompleto QA").innerText(),/faltan datos de gasto para confirmar el resultado/);
+  assert.doesNotMatch(await row("Reto incompleto QA").innerText(),/Logrado/);
+  assert.match(await row("Reto activo QA").innerText(),/restante por confirmar/);
+  assert.match(await row("Reto excedido QA").innerText(),/Se rompió/);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),snapshot);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+  if(process.env.CHALLENGE_SCREENSHOT&&width===390)await p.screenshot({path:process.env.CHALLENGE_SCREENSHOT,fullPage:true});
+  console.log("PASS retos evidencia incompleta, transferencia histórica y centavos",width);
+ }finally{await cx.close();}
+}
 }finally{await b.close();}
