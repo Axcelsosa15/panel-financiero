@@ -17,6 +17,7 @@ import { mesLegible, money } from "./simpleModel.js";
 import { num } from "../../server/financePrimitives.js";
 import { exactTransferCents } from "../transferEvidence.js";
 import { importesPendientesHoy, importesProvisionalesHoy } from "./hoyResumen.js";
+import AssistedPlanner from "./AssistedPlanner.jsx";
 import { pendingDraftsForMonth } from "../../server/recurring.js";
 
 /**
@@ -603,6 +604,7 @@ export default function MesPlan({ state, save, route }) {
           ))}
         </nav>
 
+        <AssistedPlanner state={state} save={save} month={current} week={week} setWeek={setWeekPick} />
         <div className="s-mes-tools">
           <input type="search" aria-label="Buscar movimientos" placeholder="Buscar nombre, nota, monto…" value={query} onChange={(event) => setQuery(event.target.value)} />
           <SectionFilterChips filters={FILTERS} sectionId={sectionId} setSectionId={setSectionId} />
