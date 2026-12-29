@@ -2764,3 +2764,14 @@ a.s-tag { min-height: 44px; }
 .s-recurring-row > div { min-width: 0; overflow-wrap: anywhere; }
 .s-recurring-actions .s-primary,
 .s-recurring-actions .s-ghost { min-height: 44px; min-width: 44px; }
+
+/* Mobile daily shell: native inertia remains, but programmatic focus/scroll
+   must settle before the next tap. The fixed nav and sticky header are not
+   part of the usable viewport; scrollIntoView must respect that space. */
+@media (max-width: 760px) {
+  html:has(.simple .s-flows-bottom) {
+    scroll-behavior: auto;
+    scroll-padding-block-start: max(104px, calc(var(--shell-offset, 72px) + 12px));
+    scroll-padding-block-end: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
