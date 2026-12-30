@@ -2,8 +2,9 @@
 # First time: Settings → Pages → Source = GitHub Actions (approve the environment if prompted).
 #
 # No publica en el push. Espera a que «PR quality check» (`verify`) termine
-# en success sobre ese mismo commit. Si verify falla, se cancela o no es un
-# push a main, este workflow queda en rojo y el sitio anterior sigue publicado.
+# en success sobre ese mismo commit. Si verify falla, no es un push a main o se
+# cancela siendo el último commit, este workflow queda en rojo y el sitio
+# anterior sigue publicado. Si se canceló porque entró otra fusión, se omite.
 # Una publicación manual desde main corre la misma suite antes de subir.
 # Un SHA superado se omite antes de instalar/build y se comprueba otra vez al desplegar.
 name: Deploy GitHub Pages panel
