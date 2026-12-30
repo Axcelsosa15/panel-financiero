@@ -2994,9 +2994,16 @@ kbd.kbd {
   z-index: 85;
   align-items: flex-end;
   padding: 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
 }
 .fab-sheet {
   width: min(480px, 100%);
+  box-sizing: border-box;
+  min-height: 0;
+  max-height: calc(100% - 72px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 4.5rem 12px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -3006,11 +3013,20 @@ kbd.kbd {
   animation: cmd-in 140ms ease-out;
 }
 .fab-sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 4px;
+}
+/* Cover the inner top padding while the sticky header is scrolled;
+   otherwise the edge of the focused field peeks above it. */
+.fab-sheet:not(.pat-capture-editor,.pat-payment-editor) .fab-sheet-head {
+  box-shadow: 0 -16px 0 5px var(--surface), 0 4px 0 5px var(--surface);
 }
 .fab-sheet-head h2 {
   margin: 0;
@@ -3018,6 +3034,13 @@ kbd.kbd {
 }
 .fab-form {
   margin-top: 8px;
+}
+.fab-sheet > .fab-planned-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
 }
 
 .empty-state {

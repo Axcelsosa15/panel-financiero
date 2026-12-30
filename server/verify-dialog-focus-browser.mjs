@@ -149,4 +149,42 @@ for(const [width,full] of [[320,"actual"],[390,"patrimonial"],[430,"actual"],[43
  assert.equal(await dialog.getByLabel("Monto",{exact:true}).inputValue(),"");
  await cx.close();console.log("PASS complete capture midnight draft",width,full,pristine?"pristine follows today":"dirty retained");
 }
+// Short classic viewports and enlarged text must keep the capture surface
+// inside the viewport; otherwise the top actions and date are unreachable.
+for(const [width,height,full,zoom] of [[320,568,"actual",100],[390,844,"actual",200],[430,400,"actual",100],[320,568,"patrimonial",100]]){
+ const cx=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,timezoneId:"America/New_York",reducedMotion:"reduce",serviceWorkers:"block"});
+ await cx.route("**/*",r=>r.request().url().startsWith(base.split("#")[0])?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);
+ await p.addInitScript(({key,model,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full}));}},{key,model,full});
+ await p.goto(base+"/panorama");await p.evaluate(zoom=>document.documentElement.style.fontSize=zoom+"%",zoom);
+ const opener=p.getByRole("button",{name:"Agregar movimiento",exact:true});await opener.tap();
+ const dialog=p.getByRole("dialog",{name:"Captura rápida"});await dialog.waitFor();
+ await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(150);
+ const bounds=await dialog.evaluate(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {top:r.top,bottom:r.bottom,height:r.height,viewport:innerHeight,overflow:s.overflowY,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight};});
+ assert.ok(bounds.top>=-1&&bounds.bottom<=bounds.viewport+1,`${width}×${height} ${full} ${zoom}% surface clipped: ${JSON.stringify(bounds)}`);
+ const link=dialog.getByRole("link",{name:/Registrar entrada o salida prevista/});await link.scrollIntoViewIfNeeded();
+ assert.ok(await link.evaluate(e=>e.getBoundingClientRect().height>=43.5),"planned capture link has a full touch target");
+ const amount=dialog.getByLabel("Monto",{exact:true});await amount.fill("7.25");
+ const save=dialog.getByRole("button",{name:"Guardar",exact:true});await save.scrollIntoViewIfNeeded();
+ const target=()=>save.evaluate(e=>{const r=e.getBoundingClientRect(),x=Math.max(0,r.left)+Math.min(r.width,innerWidth)/2,y=(r.top+r.bottom)/2;const hit=document.elementFromPoint(x,y);return {y,hit:hit===e||e.contains(hit),top:r.top,bottom:r.bottom};});
+ const action=await target();assert.ok(action.hit&&action.top>=0&&action.bottom<=height+1,`save not reachable: ${JSON.stringify(action)}`);
+ const close=dialog.getByRole("button",{name:"Cerrar",exact:true});
+ const closeRect=await close.evaluate(e=>{const r=e.getBoundingClientRect(),hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return {top:r.top,bottom:r.bottom,hit:hit===e||e.contains(hit)};});
+ assert.ok(closeRect.hit&&closeRect.top>=0&&closeRect.bottom<=height+1,`close must stay reachable after scroll: ${JSON.stringify(closeRect)}`);
+ const before=await p.evaluate(k=>localStorage.getItem(k),key);
+ p.on("dialog",d=>d.accept());await close.tap();await dialog.waitFor({state:"detached"});
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"discarding a synthetic draft doesn't write anything");
+ // The second existing sheet shares .fab-sheet. Its scroll geometry must
+ // stay valid without changing the debt/payment model.
+ await p.goto(base+"/deudas");
+ await p.evaluate(zoom=>document.documentElement.style.fontSize=zoom+"%",zoom);
+ const debtToggle=p.locator(".credit-toggle").first();await debtToggle.waitFor();
+ if(!await p.getByRole("button",{name:"Registrar un pago de Deuda QA"}).isVisible())await debtToggle.tap();
+ await p.getByRole("button",{name:"Registrar un pago de Deuda QA"}).tap();
+ const payment=p.getByRole("dialog",{name:"Pago de Deuda QA"});await payment.waitFor();
+ const payBounds=await payment.evaluate(e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,viewport:innerHeight};});
+ assert.ok(payBounds.top>=-1&&payBounds.bottom<=payBounds.viewport+1,`payment surface clipped: ${JSON.stringify(payBounds)}`);
+ await payment.getByRole("button",{name:"Cerrar",exact:true}).tap();await payment.waitFor({state:"detached"});
+ await cx.close();console.log("PASS bounded capture and debt payment surfaces",width,height,full,zoom,bounds,payBounds);
+}
 }finally{await browser.close();}
