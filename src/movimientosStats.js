@@ -25,6 +25,27 @@ export function trendTotals(rows) {
   return { total, average, months, negative: withData.filter(r => num(r.flow) < 0).length };
 }
 
+/**
+ * Promedio de Movimientos con el mismo criterio que Anual (AUD-018): solo
+ * meses cerrados y sin movimientos por confirmar, sin el mes en curso. Los
+ * meses «con flujo negativo» se cuentan también solo entre los cerrados.
+ * @param {any} annual `state.annual`
+ * @param {string} today AAAA-MM-DD
+ */
+export function promedioCerrado(annual, today) {
+  const avg = annual?.average || {};
+  const [y, m] = String(today || "").split("-").map(Number);
+  const current = Number.isInteger(y) && Number.isInteger(m) ? y * 12 + m : null;
+  const closed = (annual?.rows || []).filter((row) => current != null && row?.month && row.month.year * 12 + row.month.month < current
+    && row.hasData && !(row.evidencePending > 0));
+  return {
+    months: Number(avg.closed) === Number(avg.months) ? num(avg.months) : 0,
+    provisional: Boolean(avg.provisional),
+    average: Object.fromEntries(KEYS.map((k) => [k, round(num(avg[k]))])),
+    negative: closed.filter((row) => num(row.flow) < 0).length,
+  };
+}
+
 // Tendencia compacta: los meses sin datos se pliegan tras un botón. En el
 // teléfono cada mes vacío era una tarjeta completa de $0 (~340px) y 11 meses
 // futuros enterraban el resto de Movimientos (Conciliación a ~5.700px).

@@ -248,6 +248,31 @@ export function updateRecurring(list, id, body = {}, fail) {
   return copy;
 }
 
+/**
+ * Tras editar un recurrente (AUD-029): los borradores pendientes de esa regla
+ * que ya no le corresponden (otra cadencia, regla pausada) se quitan, y los
+ * que siguen valiendo toman el monto, la nota y el método nuevos. Nunca toca
+ * los confirmados ni los saltados. Devuelve cuántos cambió.
+ */
+export function reconcilePendingDrafts(model, id) {
+  const rule = (model.recurring || []).find((row) => row.id === Number(id));
+  if (!rule || rule.kind !== "recurring" || !Array.isArray(model.recurringDrafts)) return 0;
+  const months = new Map((model.months || []).map((month) => [month.id, month]));
+  let changed = 0;
+  const kept = [];
+  for (const draft of model.recurringDrafts) {
+    if (Number(draft.recurringId) !== rule.id || draft.status !== "pending") { kept.push(draft); continue; }
+    const month = months.get(Number(draft.monthId));
+    if (!month) { kept.push(draft); continue; }
+    if (!occurrencesInMonth(rule, month.year, month.month).includes(draft.date)) { changed += 1; continue; }
+    const next = { ...draft, amount: rule.amount, notes: rule.notes ?? null, method: rule.method ?? null };
+    if (next.amount !== draft.amount || next.notes !== (draft.notes ?? null) || next.method !== (draft.method ?? null)) changed += 1;
+    kept.push(next);
+  }
+  if (changed) model.recurringDrafts = kept;
+  return changed;
+}
+
 export function removeRecurring(list, id, fail) {
   if (typeof fail !== "function") fail = defaultFail;
   const next = (list || []).filter((row) => row.id !== Number(id));
