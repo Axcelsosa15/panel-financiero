@@ -86,12 +86,15 @@ function vigilarSaltos() {
   let primero = 0;
   let anterior = 0;
   let avisado = false;
-  // Atrás y Adelante cambian la página sin que Chrome vea un toque.
+  // Atrás, el selector del teléfono o el dictado los usa la persona, pero Chrome no ve un toque.
   let cambio = -Infinity;
-  window.addEventListener("hashchange", () => { cambio = performance.now(); });
+  for (const evento of ["hashchange", "input", "change"]) {
+    window.addEventListener(evento, () => { cambio = performance.now(); }, true);
+  }
   observar("layout-shift", (e) => {
     if (e.hadRecentInput || e.startTime < ARRANQUE_MS) return;
-    if (e.startTime >= cambio && e.startTime - cambio < CAMBIO_MS) return;
+    // Sale negativo si hubo otro cambio (Enter, otra letra) antes de llegar este aviso.
+    if (e.startTime - cambio < CAMBIO_MS) return;
     if (e.startTime - anterior > 1000 || e.startTime - primero > 5000) { suma = 0; primero = e.startTime; avisado = false; }
     anterior = e.startTime;
     suma += e.value;
