@@ -230,7 +230,7 @@ function fixture() {
   assert.ok(month);assert.equal(proposeDrafts(original,month.id),1);
   for(const variant of ["normal","amount","independent-name"]){
     const base=structuredClone(original),rename=structuredClone(base),confirm=structuredClone(base);
-    rename.debts[0].name="New QA card";renameUses(rename,"Old QA card","New QA card","deuda");
+    rename.debts[0].name="New QA card";renameUses(rename,"Old QA card","New QA card",{section:"deuda"});
     const captured=confirmDraft(confirm,confirm.recurringDrafts[0].id);
     if(variant==="amount")captured.amount=45.67;
     if(variant==="independent-name")captured.name="Other QA card";

@@ -14,6 +14,23 @@ import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
 import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
 
+/**
+ * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
+ * mismo grupo (como renombrar la categoría), solo cuando el cambio no es
+ * ambiguo: es el único renglón con ese nombre en su grupo, el nombre nuevo no
+ * existe ya en el grupo, y en «deuda» no es el nombre de una deuda (sus pagos
+ * son de la deuda). Si no, solo cambia el renglón, como antes.
+ */
+export function budgetRenameCascades(model, line, name, allowDuplicate) {
+  if (!line?.name || name === line.name || allowDuplicate) return false;
+  const group = line.group;
+  if (model.budgetLines.some((row) => row.id !== line.id && row.group === group && row.name === line.name)) return false;
+  if (model.budgetLines.some((row) => row.id !== line.id && row.group === group && row.name === name)) return false;
+  if ((model.categories || []).some((row) => row.group === group && row.name === name)) return false;
+  if (group === "deuda" && (model.debts || []).some((debt) => debt.name === line.name || debt.name === name)) return false;
+  return true;
+}
+
 export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId }) {
   const optionalNumber = value => parseOptionalNumber(value, fail);
   const optionalAmount = (value, options = undefined) => parseOptionalAmount(value, fail, options);
@@ -77,7 +94,9 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
             const name = String(body.name || "").trim();
             if (!name) fail("El nombre no puede quedar vacío");
             if (model.debts.some((row) => row.name === name && row.id !== debt.id)) fail("Ya existe una deuda con ese nombre");
-            if (name !== debt.name) renameUses(model, debt.name, name);
+            // Solo la sección de deudas: una categoría, renglón o gasto de otra
+            // sección con el mismo nombre no es esta deuda.
+            if (name !== debt.name) renameUses(model, debt.name, name, { section: "deuda" });
             debt.name = name;
           }
           if ("debtType" in body) debt.debtType = optionalText(body.debtType);
@@ -141,15 +160,18 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
                 if (txn.method === category.name) txn.method = name;
               }
             } else {
-              renameUses(model, category.name, name, { section: category.group });
+              const oldName = category.name;
+              renameUses(model, oldName, name, { section: category.group });
               // Un movimiento de otra sección anotado con esta categoría (por
               // ejemplo un fijo con una categoría de variables) también se renombra,
               // salvo que esa sección tenga su propia categoría o renglón de
               // presupuesto con el nombre viejo: ahí el nombre es de ella.
-              const ownName = (section) => model.categories.some((row) => row.group === section && row.name === category.name && row.id !== category.id)
-                || model.budgetLines.some((line) => line.group === section && line.name === category.name);
+              // Un pago de deuda con el nombre de una deuda es de esa deuda, no de esta categoría.
+              const ownName = (section) => model.categories.some((row) => row.group === section && row.name === oldName && row.id !== category.id)
+                || model.budgetLines.some((line) => line.group === section && line.name === oldName)
+                || (section === "deuda" && model.debts.some((debt) => debt.name === oldName));
               for (const txn of model.txns) {
-                if (txn.name === category.name && txn.section !== category.group && txn.section !== "transferencia" && !ownName(txn.section)) txn.name = name;
+                if (txn.name === oldName && txn.section !== category.group && txn.section !== "transferencia" && !ownName(txn.section)) txn.name = name;
               }
             }
           }
@@ -206,6 +228,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
               fail(budgetDuplicateMessage());
             }
           }
+          if (budgetRenameCascades(model, line, name, body.allowDuplicate)) renameUses(model, line.name, name, { section: line.group });
           line.name = name;
           if ("monthlyAmount" in body) line.monthlyAmount = optionalAmount(body.monthlyAmount);
           if (line.group === "fijo") line.plan = validatePlan("plan" in body ? body.plan : line.plan, line.monthlyAmount, fail);
