@@ -11,6 +11,7 @@ const FORMULA_START = /^[=+\-@\t\r]/;
  * texto y no lo ejecute al abrir el archivo (inyección de fórmulas, CWE-1236).
  */
 import { balanceHoy } from "./cuentasStats.js";
+import { BOM, descargar } from "./descargar.js";
 
 export function escapeCsvCell(value) {
   if (value == null) return "";
@@ -28,17 +29,14 @@ export function rowsToCsv(headers, rows) {
   return `${lines.join("\n")}\n`;
 }
 
+/** El archivo lleva BOM para que Excel lea bien tildes y ñ; Sheets y Numbers lo ignoran. */
+export function csvParaDescargar(csvText) {
+  const text = String(csvText ?? "");
+  return text.startsWith(BOM) ? text : BOM + text;
+}
+
 export function downloadCsv(filename, csvText) {
-  const blob = new Blob([csvText], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.rel = "noopener";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  descargar(csvParaDescargar(csvText), filename, "text/csv;charset=utf-8");
 }
 
 export function monthTxnsToRows(ledger) {
