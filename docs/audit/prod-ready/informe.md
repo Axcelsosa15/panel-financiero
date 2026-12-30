@@ -3,7 +3,7 @@
 **Veredicto: NO-GO.** El candidato integrado compila y pasa todos los controles, y el caso de $800 da $500 libres en cada paso. Pero queda abierto un fallo grave (P1) en la misma pregunta central: pagar parte de una deuda atrasada desde la hoja «Pagar» borra el atraso que sigue vencido, y «Para gastar» muestra $300 de más en el ejemplo. GO es una recomendación, no autoriza desplegar; NO-GO tampoco cambia nada en producción.
 
 - **Tarea:** 30 dic 2026. Inicio 20:46 UTC, hora límite 01:46 UTC. Sin merge a main, sin deploy, sin migraciones, sin datos reales, sin gastos.
-- **Tiempo realmente trabajado:** ver el último checkpoint en [`checkpoints.md`](checkpoints.md).
+- **Tiempo realmente trabajado:** 1 h 15 min (20:46–22:01 UTC). Terminé antes de la hora límite; lo que queda depende de decisiones que no me tocan (abajo).
 - **Base:** `main` `65d7510` al empezar; `9e44ded` al integrar (entraron #768, #769 y #770 de otras sesiones).
 - **Candidato integrado:** rama `claude/prod-candidato-integrado`, PR #778 en borrador (**no unir**). Primer SHA `21ef717`: CI `verify` SUCCESS (lógica, 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS. SHA final `dcf0ccc` (añade la prueba ampliada del caso de $800): CI `verify` SUCCESS (lógica y 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS.
 - **Preview:** no hay preview desplegada: la tarea prohíbe desplegar y el check «Supabase Preview» sale omitido. Todo se probó sobre `npm run build:pages` servido con `vite preview` en local y en la CI.
