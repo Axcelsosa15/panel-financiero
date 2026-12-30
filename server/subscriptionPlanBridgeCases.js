@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { openDb,replaceModel } from "./db.js";
 import { isoDate,compute } from "./finance.js";
 import { shiftDay } from "../src/financialMap.js";
+import { paycheckDefaults,planPaycheck } from "../src/paycheck.js";
 import { subscriptionPlanId, previewSubscriptionPlan, applySubscriptionPlan } from "./subscriptionPlanBridge.js";
 import { appendSubscriptionPrice } from "./subscriptionBook.js";
 import { applyPartialLink } from "./partialPlanLinks.js";
@@ -63,6 +64,89 @@ export async function verifySubscriptionPlanBridge(){
    assert.throws(()=>applySubscriptionPlan(changed,approved,today,derived),/cobertura o el contrato cambiaron/);
    assert.throws(()=>applySubscriptionPlan(changed,{...approved,proof:p.proof},today,derived),/cobertura o el contrato cambiaron/);
  }
+ // A retry with a known manual/imported forecast is not another expense.
+ // Ambiguous same-price references remain separate review candidates, not
+ // inferred matches. Cheque's exposure is conditional, never settled cash.
+ const retryModel=fixture({terms:[{effectiveFrom:today,amountMinor:2999}]});
+ const retryQuote=draft(previewSubscriptionPlan(retryModel,request,today,derived));
+ const retryApproved={...request,reviewed:true,proof:retryQuote.proof};
+ const manual={...planFixture(due),amount:29.99};
+ const manualModel={...retryModel,plans:[manual]};
+ const beforeManual=structuredClone(manualModel);
+ const manualReview=draft(previewSubscriptionPlan(manualModel,request,today,derived));
+ assert.equal(manualReview.status,"posible-cobertura");
+ assert.equal(manualReview.overlapCounts.plans,1);
+ for(const r of [retryApproved,{...retryApproved,proof:manualReview.proof}]){
+   assert.throws(()=>applySubscriptionPlan(manualModel,r,today,derived),/cobertura o el contrato cambiaron/);
+ }
+ assert.deepEqual(manualModel,beforeManual);
+ const start=compute(retryModel,new Date(today+"T12:00:00"));
+ const untilPayday=state=>planPaycheck(state,{...paycheckDefaults(state),cash:"500",payday:"2027-01-08",net:"500",essentials:"0",weekly:"0",floor:"0",extra:"0"});
+ const manualState=compute(manualModel,new Date(today+"T12:00:00"));
+ assert.equal(manualState.plans.totalPlanned,29.99);
+ assert.equal(manualState.plans.paid.length,0);
+ assert.equal(untilPayday(manualState).pendingPlans.knownAmount,29.99);
+ assert.equal(untilPayday(manualState).available,untilPayday(start).available);
+ const second={...manual,id:52,creationId:"e".repeat(32)};
+ const ambiguous={...retryModel,plans:[manual,second]};
+ const ambiguousBefore=structuredClone(ambiguous);
+ const ambiguousReview=draft(previewSubscriptionPlan(ambiguous,request,today,derived));
+ assert.equal(ambiguousReview.status,"posible-cobertura");
+ assert.equal(ambiguousReview.overlapCounts.plans,2);
+ assert.deepEqual(ambiguousReview.overlap.plans.map(row=>row.id),[50,52]);
+ assert.throws(()=>applySubscriptionPlan(ambiguous,{...retryApproved,proof:ambiguousReview.proof},today,derived),/cobertura o el contrato cambiaron/);
+ assert.deepEqual(ambiguous,ambiguousBefore);
+ const ambiguousState=compute(ambiguous,new Date(today+"T12:00:00"));
+ const ambiguousCheque=untilPayday(ambiguousState);
+ assert.equal(ambiguousState.plans.paid.length,0);
+ assert.equal(ambiguousCheque.pendingPlans.knownAmount,59.98); // exposure if both are real, not certified unique
+ assert.equal(ambiguousCheque.available,untilPayday(start).available);
+ assert.ok(ambiguousCheque.warnings.some(w=>w.includes("previstos pendientes")));
+ const retryApplied=applySubscriptionPlan(retryModel,retryApproved,today,derived);
+ const oneLinked={...retryModel,plans:retryApplied.plans};
+ assert.equal(applySubscriptionPlan(oneLinked,retryApproved,today,derived).changed,false);
+ assert.equal(compute(oneLinked,new Date(today+"T12:00:00")).plans.totalPlanned,29.99);
+ assert.equal(linked(previewSubscriptionPlan(oneLinked,request,today,derived)).paymentState,"pendiente");
+ // A manual/imported peer may appear after a known cycle is associated.
+ // Keep the authoritative link and the two independent rows, but expose
+ // the potential coverage rather than calling the entire scope resolved.
+ const late={...oneLinked,plans:[...oneLinked.plans,manual]};
+ const lateSnapshot=structuredClone(late);
+ const lateReview=linked(previewSubscriptionPlan(late,request,today,derived));
+ assert.equal(lateReview.overlapCounts?.plans,1);
+ assert.deepEqual(lateReview.overlap?.plans?.map(row=>row.id),[50]);
+ assert.equal(lateReview.paymentState,"pendiente");
+ assert.equal(applySubscriptionPlan(late,retryApproved,today,derived).changed,false);
+ assert.deepEqual(late,lateSnapshot);
+ assert.equal(untilPayday(compute(late,new Date(today+"T12:00:00"))).pendingPlans.knownAmount,59.98);
+ // Distinct dated income and unrelated expenses are not peer obligations.
+ const unrelated={...oneLinked,plans:[...oneLinked.plans,{...manual,section:"ingreso"}, {...manual,id:53,creationId:"8".repeat(32),name:"Otro QA",dueDate:"2027-01-22"}]};
+ assert.equal(linked(previewSubscriptionPlan(unrelated,request,today,derived)).overlapCounts?.plans??0,0);
+ const categorized=fixture({terms:[{effectiveFrom:today,amountMinor:2999}],category:"Suscripciones"});
+ const categoryQuote=draft(previewSubscriptionPlan(categorized,request,today,derived));
+ const categoryLinked=applySubscriptionPlan(categorized,{...request,reviewed:true,proof:categoryQuote.proof},today,derived);
+ const sameCategory={...categorized,plans:[...categoryLinked.plans,{...manual,name:"QA Otra",category:"Suscripciones",amount:11.25}]};
+ assert.equal(linked(previewSubscriptionPlan(sameCategory,request,today,derived)).overlapCounts?.plans??0,0,"generic category alone is not evidence");
+
+
+ const settledPlan={...oneLinked.plans[0],paidTxnId:51,paidDate:due};
+ const settled={...retryModel,plans:[settledPlan],txns:[txnFixture(29.99)]};
+ const settledEvidence=linked(previewSubscriptionPlan(settled,request,due,derived));
+ assert.equal(settledEvidence.paymentState,"registrado");
+ assert.equal(settledEvidence.paidMinor,2999);
+ assert.equal(settledEvidence.remainingMinor,0);
+ const settledWithPeer={...settled,plans:[settledPlan,manual]};
+ const paidPeer=linked(previewSubscriptionPlan(settledWithPeer,request,due,derived));
+ assert.equal(paidPeer.paymentState,"registrado");
+ assert.equal(paidPeer.paidMinor,2999);
+ assert.equal(paidPeer.overlapCounts?.plans,1);
+ assert.equal(compute(settledWithPeer,new Date(due+"T12:00:00")).plans.paid.length,1);
+
+ const settledState=compute(settled,new Date(due+"T12:00:00"));
+ assert.equal(settledState.plans.paid.length,1);
+ assert.equal(settledState.plans.totalPlanned,0);
+ assert.equal(untilPayday(settledState).pendingPlans.knownAmount,0);
+ console.log("PASS retry $29.99: manual forecast blocks, distinct references review only, one settled payment and conditional Cheque exposure");
  const limit={...m,budgetLines:[{id:1,group:"fijo",name:"QA internet",monthlyAmount:12.34}]};
  const pLimit=draft(previewSubscriptionPlan(limit,request,today,derived));
  assert.equal(pLimit.status,"borrador");assert.equal(pLimit.overlapCounts.budget,1);
