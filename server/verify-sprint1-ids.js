@@ -1,6 +1,6 @@
 /**
  * Sprint I (30 dic 2026): un id que se reutiliza no hereda vínculos viejos.
- * AUD-035: borrar el pago de un previsto lo deja pendiente aunque el siguiente
+ * AUD-037: borrar el pago de un previsto lo deja pendiente aunque el siguiente
  * movimiento reciba el mismo id. AUD-064: no se borra una cuenta que usa una
  * transferencia prevista. Navegador y servidor Node.
  */
