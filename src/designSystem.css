@@ -1,7 +1,7 @@
 /* Panel Financiero — shared visual primitives. Geometry and user layout live in the
    workspace stylesheets; this layer owns presentation, not finance or grid state. */
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "DejaVu Sans", sans-serif;
+  --font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "DejaVu Sans", sans-serif;
   --font-display: var(--font-sans);
   --radius: 12px;
   --radius-sm: 8px;

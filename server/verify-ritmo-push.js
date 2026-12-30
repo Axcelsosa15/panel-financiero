@@ -278,7 +278,7 @@ check("PWA: manifest standalone relativo, precache versionado y push", () => {
   assert.match(sw, /openWindow\(url\)/);
   const fonts = readFileSync(new URL("../src/fonts.css", import.meta.url), "utf8");
   assert.match(fonts, /font-family:\s*"Source Sans 3"/);
-  assert.match(fonts, /font-family:\s*"Source Serif 4"/);
+  assert.match(fonts, /font-family:\s*"Instrument Sans"/);
   assert.match(fonts, /\.woff2/);
   assert.doesNotMatch(fonts, /fonts\.google/);
 });

@@ -1,0 +1,114 @@
+/*
+ * Acabado del diseño nuevo (30 dic 2026): la cifra manda y lo demás se calla.
+ *   1. Letra propia (Instrument Sans, en designSystem.css) y una escala corta: 14, 16, 18, 28 y 40+.
+ *   2. Tarjetas sin borde ni raya de color; el fondo las separa.
+ *   3. Títulos en minúscula y tinta, no en mayúsculas grises.
+ *   4. Un solo botón oscuro por barra. «Ver detalle» y «Editar orden» son texto.
+ *   5. En el teléfono, iconos en la barra de abajo.
+ *
+ * Va el último y no toca «V3 compacta» (.s-v3-layout).
+ */
+.simple:not(.s-v3-layout) {
+  --s-bg: #eef0e8;
+  --s-line: #e2e5dc;
+  --s-muted: #58615b;
+  --s-radius: 18px;
+  font-variant-numeric: tabular-nums;
+  word-spacing: 0.06em;
+}
+
+/* ---------- Escala ---------- */
+.simple:not(.s-v3-layout) h1:not(.s-legacy *) { font-size: clamp(1.75rem, 4vw, 2.25rem); font-weight: 600; letter-spacing: -0.03em; }
+.simple:not(.s-v3-layout) .s-page-head .s-eyebrow { font-size: 0.875rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.simple:not(.s-v3-layout) .s-page-head .s-eyebrow::first-letter { text-transform: uppercase; }
+.simple:not(.s-v3-layout) .s-hero-number { font-size: clamp(2.5rem, 8vw, 3.25rem); font-weight: 600; letter-spacing: -0.04em; }
+.simple:not(.s-v3-layout) .s-big { font-weight: 600; letter-spacing: -0.03em; }
+
+/* ---------- Tarjetas ---------- */
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet):not(.s-legacy *),
+.simple:not(.s-v3-layout) .s-stat,
+.simple:not(.s-v3-layout) .s-hero:not(.is-over) { border-color: transparent; border-top: 1px solid transparent; }
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > .s-card-head:first-child,
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > header:first-child { padding-bottom: 0; border-bottom: 0; }
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > .s-card-head:first-child > h2,
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > header:first-child > h2,
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > header:first-child > div > h2,
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > h2:first-child {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-transform: none;
+  color: var(--s-ink);
+}
+.simple:not(.s-v3-layout) :is(.s-card, .s-hero, .s-stat) .s-eyebrow,
+.simple:not(.s-v3-layout) :is(.s-card, .s-hero) dt:not(.s-legacy *) {
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.simple:not(.s-v3-layout) :is(.s-th, .s-conexiones-label, .s-mes-week-flow span, .s-mes-block-head h5, .s-search-group, .s-hero-ritmo-cifra span, .pf-daily-notice-group h3),
+.simple:not(.s-v3-layout) :is(.s-budget-table, .s-flujo-tabla, .s-legacy) th,
+.simple:not(.s-v3-layout) .s-budget-table td[data-label]::before {
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 600;
+}
+/* Al lado de «Presupuesto que te queda», Para gastar va como en el teléfono:
+   la cifra de hoy grande y las otras dos debajo. En tres columnas apretadas
+   ninguna mandaba y media tarjeta quedaba vacía. */
+@media (min-width: 1100px) {
+  .simple:not(.s-v3-layout) .s-hoy-resumen > .disp.s-card:has(+ [aria-labelledby="s-left-title"]) { grid-template-columns: minmax(0, 1fr); }
+  .simple:not(.s-v3-layout) .s-hoy-resumen > .disp:has(+ [aria-labelledby="s-left-title"]) .disp-hoy { border: 0; }
+  .simple:not(.s-v3-layout) .s-hoy-resumen > .disp:has(+ [aria-labelledby="s-left-title"]) .disp-hoy .disp-cifra { --cabe: calc(100cqi / (var(--n, 8) * 0.7)); font-size: min(3.25rem, var(--cabe)); }
+  .simple:not(.s-v3-layout) .s-hoy-resumen > .disp:has(+ [aria-labelledby="s-left-title"]) .disp-periodos { padding-top: 12px; border-top: 1px solid var(--s-line); }
+}
+.simple:not(.s-v3-layout) .disp .disp-cifra { font-weight: 600; letter-spacing: -0.03em; }
+.simple:not(.s-v3-layout) .s-hero-ritmo-cifra strong { font-weight: 600; }
+
+/* ---------- Cabecera ---------- */
+.simple:not(.s-v3-layout) .s-top { border-bottom-color: transparent; }
+html:not([data-vidrio]) .simple:not(.s-v3-layout) .s-flows-top { background: transparent; border-color: transparent; box-shadow: none; }
+html:not([data-vidrio]) .simple:not(.s-v3-layout) .s-flows-top a { padding-inline: 16px; font-weight: 500; }
+html:not([data-vidrio]) .simple:not(.s-v3-layout) .s-flows-top a[aria-current="page"] {
+  background: #fff;
+  color: var(--s-ink);
+  box-shadow: none;
+}
+.simple:not(.s-v3-layout) .s-top .pf-island-trigger:not(.is-pulse) { background: transparent; border-color: transparent; box-shadow: none; color: var(--s-ink) !important; }
+.simple:not(.s-v3-layout) .s-top .pf-island-trigger:not(.is-pulse):hover { background: #fff; }
+
+/* Las pestañas de la página: texto con raya, para que no compitan con el menú. */
+.simple:not(.s-v3-layout) .s-page-head > .s-subtabs { background: none; box-shadow: none; border-radius: 0; padding: 0; gap: 4px; }
+.simple:not(.s-v3-layout) .s-page-head > .s-subtabs a { background: none; border-radius: 0; font-weight: 500; padding-inline: 10px; box-shadow: none; }
+.simple:not(.s-v3-layout) .s-page-head > .s-subtabs a.is-on { color: var(--s-ink); box-shadow: inset 0 -2px 0 var(--s-green); }
+
+/* ---------- Botones de segundo plano ---------- */
+.simple:not(.s-v3-layout) .s-primary { font-weight: 600; }
+.simple:not(.s-v3-layout) .s-ghost:not(.cifra-traza):not(.s-legacy *) { font-weight: 500; }
+.simple:not(.s-v3-layout) .pf-pressable-card .pf-card-detail-toggle { margin-bottom: -10px; font-size: 0.875rem; font-weight: 600; color: var(--s-green-2); }
+/* Las tarjetas de una fila miden lo mismo; al abrir un detalle, solo crece esa. */
+.simple:not(.s-v3-layout) :is(.pat-summary, .s-stats):not(:has(> .pf-pressable-card > .pf-card-detail:not([hidden]))) { align-items: stretch; }
+.simple:not(.s-v3-layout) .pf-flow-order { justify-content: center; margin: 24px 0 0; }
+.simple:not(.s-v3-layout) .pf-tab-order-trigger { background: none; border-color: transparent; color: var(--s-muted); font-size: 0.875rem; font-weight: 500; }
+.simple:not(.s-v3-layout) .pf-tab-order-trigger:hover { color: var(--s-ink); text-decoration: underline; }
+/* La raya dice que la cifra se abre; no tiene que tacharla. */
+.simple:not(.s-v3-layout) .cifra-traza.cifra-traza.cifra-traza.ghost { text-decoration-color: color-mix(in srgb, currentColor 28%, transparent); text-decoration-thickness: 1px; }
+
+/* ---------- Páginas del panel completo dentro del marco ---------- */
+/* Una caja, no caja dentro de caja: el panel es la tarjeta y sus cifras van
+   sueltas, separadas por aire. */
+.simple:not(.s-v3-layout) .s-legacy :is(.pw-panel, main > .pay-box, main > .disp) { border-color: transparent; box-shadow: none; }
+.simple:not(.s-v3-layout) .s-legacy .ops-strip { gap: 20px 24px; }
+.simple:not(.s-v3-layout) .s-legacy :is(.ops-cell, .kpi) { padding: 0; border-color: transparent; border-radius: 0; background: transparent; }
+.simple:not(.s-v3-layout) .s-legacy :is(.ops-value, .kpi .value) { font-weight: 600; letter-spacing: -0.02em; }
+
+/* ---------- Teléfono ---------- */
+.simple:not(.s-v3-layout) .s-flows-bottom .s-flow-glyph { display: grid; place-items: center; width: 24px; height: 24px; }
+.simple:not(.s-v3-layout) .s-flows-bottom .s-flow-glyph .nav-icon { width: 22px; height: 22px; margin: 0; color: inherit; }
+@media (max-width: 760px) {
+  .simple:not(.s-v3-layout) .s-flows-bottom a { gap: 2px; font-weight: 500; }
+  .simple:not(.s-v3-layout) .s-flow-dot { height: 3px; }
+  .simple:not(.s-v3-layout) .s-flows-bottom a:not([aria-current="page"]) .s-flow-dot { background: transparent; }
+}

@@ -52,6 +52,7 @@ import "./pfinance-v3.css";
 import "./aspecto.css";
 import "./quickSheet.css";
 import "./mode-navigation.css";
+import "./acabado.css";
 
 /** Deudas solo tiene una pestaña nativa: las otras dos envuelven páginas viejas. */
 function DeudasPage({ state, save }) {
@@ -439,8 +440,6 @@ export default function SimpleApp({
             </nav>
           ) : null}
         </div>
-        {flow ? <div className="pf-flow-order"><TabOrderEditor preference={tabsPreference} activeId={current.tab?.id} label={flow.label} /></div> : null}
-
         <DayNotice day={day?.notice} onDismiss={day?.dismiss} variant="simple" waiting={Boolean(day?.waiting)} />
 
         {onMas ? null : <AvisoEleccion />}
@@ -497,6 +496,8 @@ export default function SimpleApp({
           </p>
         ) : null}
 
+        {flow ? <div className="pf-flow-order"><TabOrderEditor preference={tabsPreference} activeId={current.tab?.id} label={flow.label} /></div> : null}
+
         <footer className="s-foot">
           <a href={hrefOf("/rutina")} aria-current={current?.tab?.id === "rutina" ? "page" : undefined}>Tu rutina</a>
           <span aria-hidden="true">·</span>
@@ -518,13 +519,13 @@ export default function SimpleApp({
             aria-current={flow?.id === item.id ? "page" : undefined}
           >
             <span className="s-flow-dot" aria-hidden="true" />
-            {layoutV3 ? <FlowGlyph id={item.id} /> : null}
+            <FlowGlyph id={item.id} />
             <span className="s-flow-label">{item.label}</span>
           </a>
         ))}
         <a href={hrefOf("/mas")} aria-current={onMas || IN_MAS.includes(flow?.id) ? "page" : undefined}>
           <span className="s-flow-dot" aria-hidden="true" />
-          {layoutV3 ? <FlowGlyph id="mas" /> : null}
+          <FlowGlyph id="mas" />
           <span className="s-flow-label">Más</span>
         </a>
         <button type="button" className="s-bottom-add" onClick={() => openQuick()} disabled={!state} aria-label="Gasto rápido">
