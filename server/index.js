@@ -1,5 +1,5 @@
 import { localApiGuard } from "./localApiGuard.js";
-import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "./assistedMetadata.js";
+import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks, assistedRecordsUsingAccount } from "./assistedMetadata.js";
 import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "./partialPlanLinks.js";
 import { applyAssistedBatch, linkAssistedExisting, plannerId } from "./assistedPlanning.js";
 import { DEBT_STRATEGIES } from "./debtStrategy.js";
@@ -10,6 +10,7 @@ import { parseDebtAccountLink } from "./debtAccountLink.js";
 import { stampBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { assertSuggestedBalance } from "../src/deudasStats.js";
 import { applyBatchMethod } from "../src/batchMethod.js";
+import { budgetRenameCascades } from "../src/clientEntityApi.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
 import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage, resolveExclusions } from "./reconciliationReviews.js";
@@ -235,6 +236,9 @@ function renameUses(oldName, newName, { section = null } = {}) {
   if (section) {
     db.prepare("UPDATE txn SET name = ? WHERE household_id = ? AND section = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
     db.prepare("UPDATE budget_line SET name = ? WHERE household_id = ? AND grp = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
+    db.prepare("UPDATE category SET name = ? WHERE household_id = ? AND grp = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
+    // Los pagos sueltos solo existen para deudas: se ligan por su nombre.
+    if (section === "deuda") db.prepare("UPDATE manual_payment SET debt_name = ? WHERE household_id = ? AND debt_name = ?").run(newName, HOUSEHOLD_ID, oldName);
     return;
   }
   db.prepare("UPDATE txn SET name = ? WHERE household_id = ? AND name = ?").run(newName, HOUSEHOLD_ID, oldName);
@@ -475,7 +479,8 @@ app.patch("/api/debts/:id", (req, res) => {
   // Renombrar toca deuda + movimientos + pagos sueltos + presupuesto + categorías:
   // a medias dejaría pagos huérfanos que ya no suman al total pagado.
   tx(db, () => {
-    if (renameFrom) renameUses(renameFrom, next.name);
+    // Solo la sección de deudas (igual que el almacén del navegador).
+    if (renameFrom) renameUses(renameFrom, next.name, { section: "deuda" });
     db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
       status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
       overdue_override=?, overdue_months=?, account_id=?, plan=?,
@@ -535,8 +540,9 @@ app.patch("/api/categories/:id", (req, res) => {
         // esa sección tenga su propia categoría o renglón con el nombre viejo.
         db.prepare(`UPDATE txn SET name = ? WHERE household_id = ? AND name = ? AND section <> ? AND section <> 'transferencia'
           AND NOT EXISTS (SELECT 1 FROM category c WHERE c.household_id = txn.household_id AND c.grp = txn.section AND c.name = ? AND c.id <> ?)
-          AND NOT EXISTS (SELECT 1 FROM budget_line b WHERE b.household_id = txn.household_id AND b.grp = txn.section AND b.name = ?)`)
-          .run(name, HOUSEHOLD_ID, category.name, category.grp, category.name, id, category.name);
+          AND NOT EXISTS (SELECT 1 FROM budget_line b WHERE b.household_id = txn.household_id AND b.grp = txn.section AND b.name = ?)
+          AND NOT (txn.section = 'deuda' AND EXISTS (SELECT 1 FROM debt d WHERE d.household_id = txn.household_id AND d.name = ?))`)
+          .run(name, HOUSEHOLD_ID, category.name, category.grp, category.name, id, category.name, category.name);
       }
     }
     db.prepare("UPDATE category SET name = ? WHERE id = ?").run(name, id);
@@ -599,8 +605,12 @@ app.patch("/api/budget/:id", (req, res) => {
       fail(budgetDuplicateMessage());
     }
   }
-  db.prepare("UPDATE budget_line SET name = ?, monthly_amount = ?, due_day = ?, week = ?, plan = ? WHERE id = ?").run(name, amount, due, week,
-    JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(line.plan), amount, fail)), id);
+  const plan = JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(line.plan), amount, fail));
+  const cascade = budgetRenameCascades(loadModel(db), { id, group: line.grp, name: line.name }, name, body.allowDuplicate);
+  tx(db, () => {
+    if (cascade) renameUses(line.name, name, { section: line.grp });
+    db.prepare("UPDATE budget_line SET name = ?, monthly_amount = ?, due_day = ?, week = ?, plan = ? WHERE id = ?").run(name, amount, due, week, plan, id);
+  });
   sendState(req, res);
 });
 
@@ -645,6 +655,7 @@ app.delete("/api/months/:id", (req, res) => {
     invalidateDeletedReviews(model,ids);invalidateAssistedLinks(model,ids);
     saveReviewEvents(model);
     db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+    persistUnlinkedPlans();
     db.prepare("DELETE FROM recurring_draft WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     db.prepare("DELETE FROM month WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     // El mes elegido que se borra vuelve a AUTO (igual que en el navegador).
@@ -725,7 +736,9 @@ app.delete("/api/accounts/:id", (req, res) => {
   if (topesLinkedToAccount(mappedTopes, id).length) fail("Desvincula la cuenta de las categorías en Presupuesto antes de borrarla");
   const used = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n;
   if (used || db.prepare("SELECT COUNT(*) AS n FROM plan WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n) fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
-  const directory=loadModel(db).settings.bankDirectory;
+  const accountModel=loadModel(db);
+  if (assistedRecordsUsingAccount(accountModel.settings.assistedPlanning, id)) fail("Quita o cambia las transferencias previstas de esa cuenta antes de borrarla");
+  const directory=accountModel.settings.bankDirectory;
   const unlinked=directory==null?null:unlinkBankDirectoryAccount(directory,id);
   recordUndo("account");
   tx(db,()=>{
@@ -1049,7 +1062,7 @@ app.delete("/api/transfers/:groupId", (req, res) => {
   if (!count) fail("No encontré esa transferencia", 404);
   recordUndo("transfer");
   tx(db,()=>{const model=loadModel(db);invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===groupId).map(t=>t.id));
-  db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, groupId);});
+  db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, groupId);persistUnlinkedPlans();});
   sendState(req, res);
 });
 
@@ -1160,6 +1173,13 @@ app.patch("/api/txns/:id", (req, res) => {
   sendState(req, res);
 });
 
+/** Persiste la baja del vínculo previsto→movimiento borrado: el id puede
+ * reutilizarse y el previsto no debe quedar «pagado» por otro movimiento. */
+function persistUnlinkedPlans() {
+  db.prepare(`UPDATE plan SET paid_txn_id = NULL, paid_date = NULL WHERE household_id = ? AND paid_txn_id IS NOT NULL
+    AND paid_txn_id NOT IN (SELECT id FROM txn WHERE household_id = ?)`).run(HOUSEHOLD_ID, HOUSEHOLD_ID);
+}
+
 app.delete("/api/txns/:id", (req, res) => {
   const id = Number(req.params.id);
   const txn = db.prepare("SELECT * FROM txn WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
@@ -1169,7 +1189,7 @@ app.delete("/api/txns/:id", (req, res) => {
   recordUndo(txn.transfer_group_id != null ? "transfer" : "txn");
   if (txn.transfer_group_id != null) {
     tx(db,()=>{const model=loadModel(db);invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===txn.transfer_group_id).map(t=>t.id));
-    db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, txn.transfer_group_id);});
+    db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, txn.transfer_group_id);persistUnlinkedPlans();});
   } else {
     tx(db, () => {
       const model = loadModel(db);
@@ -1177,6 +1197,7 @@ app.delete("/api/txns/:id", (req, res) => {
       saveReviewEvents(model);
       db.prepare("UPDATE recurring_draft SET txn_id=NULL,status='skipped' WHERE household_id=? AND txn_id=?").run(HOUSEHOLD_ID,id);
       db.prepare("DELETE FROM txn WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+      persistUnlinkedPlans();
     });
   }
   sendState(req, res);
