@@ -45,6 +45,7 @@ import { asDate, compute, isoDate, monthLabel, optionalBudgetWeek, weekOf } from
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
 import { applySubscriptionAction } from "./subscriptionActions.js";
+import { subscriptionPlanId, previewSubscriptionPlan, applySubscriptionPlan } from "./subscriptionPlanBridge.js";
 import { createUndoHistory } from "./undoHistory.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
@@ -1360,6 +1361,36 @@ app.post("/api/subscriptions/action", (req, res) => {
   recordedThisRequest.add(req);
   if (changed) undoHistory.noteWrite();
   sendState(req, res);
+});
+
+// Read-only even though POST carries the explicit reviewed cycle in JSON.
+app.post("/api/subscriptions/plan-preview", async (req,res,next) => {
+  try {
+    const body=req.body||{};
+    const derived=await subscriptionPlanId(body.contractId,body.cycle);
+    const result=previewSubscriptionPlan(loadModel(db),body,isoDate(new Date()),derived);
+    recordedThisRequest.add(req);
+    res.json(result);
+  } catch(error) { next(Object.assign(error,{status:400})); }
+});
+
+app.post("/api/subscriptions/plan", async (req,res,next) => {
+  try {
+    const body=req.body||{};
+    const derived=await subscriptionPlanId(body.contractId,body.cycle);
+    let changed=false;
+    tx(db,()=>{
+      const model=loadModel(db);
+      const result=applySubscriptionPlan(model,body,isoDate(new Date()),derived);
+      changed=result.changed;
+      // Insert only the new ordinary plan. All old plans and the entire
+      // ledger stay byte-for-byte intact; replay is no-op.
+      if(changed)writePlans(db,[result.plans.at(-1)],HOUSEHOLD_ID);
+    });
+    recordedThisRequest.add(req);
+    if(changed)undoHistory.noteWrite();
+    sendState(req,res);
+  }catch(error){next(Object.assign(error,{status:400}));}
 });
 
 app.post("/api/recurring", (req, res) => {
