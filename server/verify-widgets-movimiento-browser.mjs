@@ -109,11 +109,14 @@ try {
         return { nombre: nodo.className, acento, borde: getComputedStyle(nodo).borderTopColor };
       }));
       assert.ok(bordes.length >= 3, `${tag}: hay tarjetas agregadas`);
-      for (const { nombre, acento, borde } of bordes) assert.equal(borde, acento, `${tag}: ${nombre} enseña su acento`);
+      // En V3 cada tarjeta lleva su raya de color. En el diseño de siempre (30 dic) no
+      // hay raya: el nombre identifica la tarjeta y el color queda para los avisos.
+      for (const { nombre, acento, borde } of bordes) assert.equal(borde, daily === "v3" ? acento : "rgba(0, 0, 0, 0)", `${tag}: ${nombre} ${daily === "v3" ? "enseña su acento" : "va sin raya"}`);
       const gris = await page.locator(".s-hoy-resumen .s-card:not(.s-widget)").first().evaluate((n) => getComputedStyle(n).borderTopColor);
       for (const id of ["movimientos", "proximo", "cierre"]) {
         const borde = await page.locator(`.s-widget-${id}`).evaluate((n) => getComputedStyle(n).borderTopColor);
-        assert.notEqual(borde, gris, `${tag}: ${id} (${acentos[id]}) no se queda en gris`);
+        if (daily === "v3") assert.notEqual(borde, gris, `${tag}: ${id} (${acentos[id]}) no se queda en gris`);
+        else assert.equal(borde, "rgba(0, 0, 0, 0)", `${tag}: ${id} va sin raya`);
       }
       const punto = await page.locator(".s-widget-liquidez svg[role=img]").evaluate((svg) => {
         const aro = svg.querySelector(".s-spark-min-aro");

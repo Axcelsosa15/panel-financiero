@@ -13,7 +13,7 @@
   pointer-events: none;
   opacity: 0;
 }
-html[data-relieve] body { background: #f3f4ef; }
+html[data-relieve] body { background: #eef0e8; }
 html[data-relieve] .s-relieve { opacity: 1; transition: opacity 500ms ease-out; }
 html[data-relieve][data-relieve] .simple:not(.im-native):not(.s-login-page) { background: transparent; }
 
@@ -40,12 +40,12 @@ html[data-relieve] .simple:not(.im-native) .s-card:not(.s-card .s-card) {
  * el gris pequeño conserva 4.5:1. Lo mide verify-relieve-browser.mjs; si sale
  * texto nuevo directo sobre el fondo, se agrega a esta lista. */
 html[data-relieve] .simple:not(.im-native) :is(
-  .s-page-head > div:first-child > *,
+  .s-page-head > div:first-child > *, .s-page-head > .s-subtabs:not(.s-v3-layout *), .pf-flow-order .pf-tab-order-trigger,
   .s-trail-back, .s-legacy-back, .s-budget-weeks > .s-link, .s-full-link > *, .s-conexiones-label, .s-foot > *,
   .s-page-actions > p, .s-proximos-capture, .s-stack > :is(.s-hint, .s-muted, .s-link), .s-widgets .s-link-btn,
   .s-mes-title, .s-cheque-head, .tower-head, .tower > :is(.empty-state, .month-row, .sim-draft)
 ):not(.s-card *) {
-  --velo: rgba(243, 244, 239, 0.82);
+  --velo: rgba(238, 240, 232, 0.82);
   background-color: var(--velo);
   box-shadow: 0 0 8px 6px var(--velo);
 }

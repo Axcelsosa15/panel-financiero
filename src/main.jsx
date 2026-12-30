@@ -18,6 +18,7 @@ import "./master/master.css";
 import "./master/patrimonial.css";
 import "./interaccion.css";
 import "./motionPolish.css";
+import "./shell.css";
 
 /* Antes que nada: un fallo al arrancar también queda anotado. */
 vigilarErrores();

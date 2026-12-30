@@ -1553,28 +1553,30 @@ a.s-tag { min-height: 44px; }
 .simple .s-legacy td a { color: var(--s-green-2); font-weight: 600; text-decoration: none; }
 .simple .s-legacy td a:hover { text-decoration: underline; }
 
-/* Botones y campos con la forma del diseño nuevo. */
-.simple .s-legacy button:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger),
+/* Botones y campos con la forma del diseño nuevo. Las cifras que se tocan
+   («De dónde sale»), el ojo y «Ver detalle» no son botones de acción: pintados
+   de verde tapaban el monto. Van en :where() para no subir la especificidad. */
+.simple .s-legacy button:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger):not(:where(.disp-cifra-boton, .disp-ojo, .pf-card-detail-toggle)),
 .simple .s-legacy .button:not(.ghost) {
   background: var(--s-green);
   border-color: var(--s-green);
   color: #fff;
-  border-radius: 999px;
+  border-radius: 12px;
   font-weight: 650;
 }
-.simple .s-legacy button:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger):hover,
+.simple .s-legacy button:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger):not(:where(.disp-cifra-boton, .disp-ojo, .pf-card-detail-toggle)):hover,
 .simple .s-legacy .button:not(.ghost):hover { background: var(--s-green-2); }
 .simple .s-legacy button.ghost,
 .simple .s-legacy .button.ghost {
   background: #fff;
   border: 1px solid var(--s-line);
   color: var(--s-ink);
-  border-radius: 999px;
+  border-radius: 12px;
   font-weight: 600;
 }
 .simple .s-legacy button.ghost:hover,
 .simple .s-legacy .button.ghost:hover { border-color: var(--s-green-2); }
-.simple .s-legacy button.danger { border-radius: 999px; }
+.simple .s-legacy button.danger { border-radius: 12px; }
 .simple .s-legacy .edit,
 .simple .s-legacy input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 .simple .s-legacy select,

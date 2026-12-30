@@ -189,16 +189,16 @@ async function offlineShell() {
 
   const fonts = await page.evaluate(async () => {
     await document.fonts.load('16px "Source Sans 3"');
-    await document.fonts.load('600 20px "Source Serif 4"');
+    await document.fonts.load('600 20px "Instrument Sans"');
     await document.fonts.ready;
     return {
       sans: document.fonts.check('16px "Source Sans 3"'),
-      serif: document.fonts.check('600 20px "Source Serif 4"'),
+      nueva: document.fonts.check('600 20px "Instrument Sans"'),
       google: [...document.querySelectorAll("link[href], style")].some((el) => /fonts\.google/.test(el.getAttribute?.("href") || el.textContent || "")),
     };
   });
   assert.equal(fonts.sans, true, "Source Sans 3 carga desde el panel");
-  assert.equal(fonts.serif, true, "Source Serif 4 carga desde el panel");
+  assert.equal(fonts.nueva, true, "Instrument Sans carga desde el panel");
   assert.equal(fonts.google, false);
   assert.deepEqual(google, [], `no pide Google Fonts: ${google.join(" ")}`);
 
@@ -231,8 +231,8 @@ async function offlineShell() {
   await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor({ timeout: 15000 });
   const offlineFonts = await page.evaluate(async () => {
     await document.fonts.load('16px "Source Sans 3"');
-    await document.fonts.load('600 20px "Source Serif 4"');
-    return document.fonts.check('16px "Source Sans 3"') && document.fonts.check('600 20px "Source Serif 4"');
+    await document.fonts.load('600 20px "Instrument Sans"');
+    return document.fonts.check('16px "Source Sans 3"') && document.fonts.check('600 20px "Instrument Sans"');
   });
   assert.equal(offlineFonts, true, "las fuentes siguen sin red");
 

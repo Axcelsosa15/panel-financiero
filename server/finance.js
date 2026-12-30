@@ -1128,7 +1128,10 @@ export function compute(model, todayInput) {
     averageProvisional,
     emergencyFund: isBlank(emergency) ? null : Number(emergency),
     averageSpend: baseRows.length ? avgSpend : 0,
-    emergencyMonths: isBlank(emergency)||averageProvisional ? null : avgSpend ? Number(emergency) / avgSpend : null,
+    // Sin un mes cerrado, el gasto medio sale de los días que van del mes en
+    // curso: dividir el fondo entre ese gasto parcial lo infla (PF-AUDIT-030).
+    averageFromCurrentMonth: !hasClosedEvidence && baseRows.length > 0,
+    emergencyMonths: isBlank(emergency)||averageProvisional||!hasClosedEvidence ? null : avgSpend ? Number(emergency) / avgSpend : null,
     elapsed,
     remaining,
     daysInMonth,

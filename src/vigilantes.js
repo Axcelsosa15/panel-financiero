@@ -21,6 +21,9 @@ const SALTO = 0.25;
 const RECARGAS = 4;
 const RECARGAS_MS = 60000;
 const CARGAS_KEY = "panel.cargas";
+/** Quién cerró la página anterior. Si falta, murió sin despedirse (el navegador la tumbó). */
+const SALIDA_KEY = "panel.salida";
+const SALIDAS = { app: "la pidió la app", duda: "no se sabe quién recargó" };
 /** Las pruebas de navegador lo ponen en sessionStorage para encender esto. */
 const FORZAR_KEY = "panel.vigilar";
 
@@ -92,10 +95,26 @@ function vigilarSaltos() {
   });
 }
 
+/**
+ * F5 y el botón del navegador no lanzan «navigate»; location.reload() sí. Eso
+ * separa a la persona de la app. Donde no exista esa API queda en duda.
+ */
+function vigilarSalida() {
+  const { navigation } = /** @type {any} */ (window);
+  let salida = navigation ? "persona" : "duda";
+  navigation?.addEventListener("navigate", (e) => { if (e.navigationType === "reload") salida = "app"; });
+  window.addEventListener("pagehide", () => {
+    try { sessionStorage.setItem(SALIDA_KEY, salida); } catch { /* Sin sessionStorage no se cuenta. */ }
+  });
+}
+
 function vigilarRecargas() {
   try {
     const ahora = Date.now();
-    const previas = JSON.parse(sessionStorage.getItem(CARGAS_KEY) || "[]");
+    const salida = sessionStorage.getItem(SALIDA_KEY);
+    sessionStorage.removeItem(SALIDA_KEY);
+    // Recargar a mano no es un fallo: la cuenta empieza de nuevo.
+    const previas = salida === "persona" ? [] : JSON.parse(sessionStorage.getItem(CARGAS_KEY) || "[]");
     const cargas = [...(Array.isArray(previas) ? previas : []), ahora].filter((t) => ahora - t < RECARGAS_MS);
     if (cargas.length < RECARGAS) {
       sessionStorage.setItem(CARGAS_KEY, JSON.stringify(cargas));
@@ -107,6 +126,7 @@ function vigilarRecargas() {
     anotarSenal("recargas", "La app se recargó varias veces en un minuto", [
       `${cargas.length} veces en ${Math.round((ahora - cargas[0]) / 1000)} s`,
       navegacion?.type || "",
+      SALIDAS[salida] || "la página se cerró de golpe",
       ahora - actualizo < RECARGAS_MS ? "con actualización automática" : "sin actualización automática",
     ].filter(Boolean).join(" · "));
   } catch { /* Sin sessionStorage no se puede contar. */ }
@@ -144,6 +164,7 @@ export function vigilarExperiencia() {
     vigilarBloqueos();
     vigilarSaltos();
     vigilarRecargas();
+    vigilarSalida();
     vigilarBlanco();
   } catch { /* Vigilar nunca impide abrir la app. */ }
 }

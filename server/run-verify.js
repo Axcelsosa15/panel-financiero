@@ -129,6 +129,7 @@ const SUITES = [
   "server/verify-cierre-pendientes-ui.js",
   "server/verify-pendientes-sin-categoria.js",
   "server/verify-senales.js",
+  "server/verify-fase2-fondo-primer-mes.js",
   "server/verify-upcoming-horizon.js",
   "server/verify-sprint1-ventana-proximos.js",
   "server/verify-obligaciones-incompletas.js",

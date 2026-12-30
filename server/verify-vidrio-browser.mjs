@@ -38,7 +38,7 @@ async function open(width, layout, vidrio, completo = "actual") {
   // La letra más ancha de la lista (la de CI), para medir lo mismo en cualquier máquina.
   await context.route("**/*.css", async (route) => {
     const response = await route.fetch();
-    const css = (await response.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g, '"DejaVu Sans", $&');
+    const css = (await response.text()).replace(/"?Instrument Sans"?,\s*-apple-system,\s*BlinkMacSystemFont/g, '"DejaVu Sans", $&');
     await route.fulfill({ response, body: css });
   });
   const page = await context.newPage();

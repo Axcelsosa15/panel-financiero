@@ -1,0 +1,66 @@
+/* Marco del panel completo: cabecera y menú lateral.
+   Va al final de main.jsx. El tema Patrimonial (.powerhouse-preview) tiene su
+   propio marco en master/ y queda fuera a propósito. */
+
+/* La «P.» salía cortada: .brand-mark hereda justify-content:flex-end y, en
+   rejilla, eso empuja la columna contra el borde derecho. */
+.brand-mark.is-p { justify-content: center; align-content: center; }
+
+.wrap:not(.powerhouse-preview) {
+  /* Cabecera: una superficie con un solo borde, sin sombra encima. */
+  .shell-top { box-shadow: none; }
+  .shell-page { font-weight: 600; }
+  /* El enlace mide 44px para el dedo; la raya va pegada al texto, no a la caja. */
+  .shell-month {
+    border-bottom: 0;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--primary) 40%, transparent);
+    text-underline-offset: 4px;
+  }
+  .shell-month:hover { text-decoration-color: currentColor; }
+  /* La hora acompaña a la fecha; no compite con las cifras. */
+  .day-clock-time { font-weight: 500; color: var(--text-secondary); }
+
+  .shell-strip { gap: 8px 32px; }
+  .shell-stat + .shell-stat { border-inline-start: 0; padding-inline-start: 0; }
+  .shell-stat-label { font-weight: 500; }
+  .shell-stat-value { font-weight: 650; }
+
+  /* Menú: secciones separadas por aire, no por rayas. */
+  .side-panel-toolbar { padding: 0; border-bottom: 0; }
+  .side-collapse-toggle {
+    justify-content: flex-start;
+    padding-inline: 10px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+  .side-collapse-toggle:hover {
+    border-color: transparent;
+    background: var(--primary-subtle);
+    color: var(--primary-hover);
+  }
+  .side-collapse-toggle.is-rail { justify-content: center; padding-inline: 0; }
+  .nav-group { border-bottom: 0; padding: 0 0 10px; }
+  .nav-group-title { letter-spacing: 0; font-weight: 500; color: var(--text-secondary); }
+  .nav.side-nav .nav-group a { border-left-width: 0; padding-inline: 10px; border-radius: 10px; }
+  .side-panel.is-rail .nav.side-nav .nav-group a { padding-inline: 2px; }
+  .side-conexiones-tab { background: var(--surface); box-shadow: none; font-weight: 600; }
+  .side-conexiones-tab:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
+}
+
+/* El amarillo de .edit significa «dato que puedes cambiar». Elegir mes o saltar
+   a un panel solo navega: va como control neutro. */
+.wrap:not(.powerhouse-preview) select.edit.is-nav:not(:focus-visible) {
+  border-color: var(--ds-control-border);
+}
+.wrap:not(.powerhouse-preview) select.edit.is-nav {
+  background-color: var(--surface);
+  color: var(--text-primary);
+}
+
+@media (max-width: 860px) {
+  .wrap:not(.powerhouse-preview) .shell-strip { gap: 4px 18px; }
+}

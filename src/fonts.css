@@ -1,6 +1,6 @@
 /*
- * Source Sans 3 y Source Serif 4, servidas desde el propio panel.
- * Misma familia que ya usa styles.css, para que la tipografía no dependa
+ * Instrument Sans (diseño nuevo) y Source Sans 3 (Patrimonial), servidas
+ * desde el propio panel para que la tipografía no dependa
  * de Google Fonts cuando no hay red y no salte a la fuente del sistema.
  * Solo el subconjunto latino: alcanza para el español (ñ, tildes).
  */
@@ -38,9 +38,9 @@
 
 /* Variable (peso 200–900 y tamaño óptico): cubre 600 y 650 sin un archivo por peso. */
 @font-face {
-  font-family: "Source Serif 4";
+  font-family: "Instrument Sans";
   font-style: normal;
-  font-weight: 200 900;
   font-display: swap;
-  src: url("@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  src: url("@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2") format("woff2");
 }
