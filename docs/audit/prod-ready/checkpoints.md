@@ -3,7 +3,7 @@
 Tarea del 30 dic 2026. Inicio 20:46 UTC, hora límite 01:46 UTC (31 dic).
 Sin merge a main, sin deploy, sin migraciones, sin datos reales.
 
-## Checkpoint 1 · ~21:10 UTC (≈25 min trabajados)
+## Checkpoint 1 · ~21:05 UTC (≈20 min trabajados)
 
 > Corrección: la primera versión de este checkpoint decía «22:08 UTC, 1 h 22 min». Era un error de reloj mío; la hora real era ~21:10.
 
@@ -18,7 +18,7 @@ Sin merge a main, sin deploy, sin migraciones, sin datos reales.
 - **Caso de $800:** PASS. Libre $500 al empezar, tras pagar $120 (saldo $680, faltan $180) y tras pagar $180 (saldo $500, faltan $0); recargar y doble toque en Confirmar no duplican.
 - **Siguiente acción:** exactitud en cambio de mes/año, meses con cinco cheques y vencidos; luego persistencia (dos pestañas, red caída).
 
-## Checkpoint 2 · 21:55 UTC (1 h 09 min trabajadas)
+## Checkpoint 2 · 21:29 UTC (43 min trabajados)
 
 - **main:** `7ab2cb0` (incluye #768 de la fase 2, que cambia `src/paycheck.js`). El caso de $800 vuelve a pasar sobre esa main.
 - **PR nuevos:** #774 (Gasto rápido: pagar un fijo ya no dice «Hoy no cabe sin pasarte · Mes 140 %»; prueba falla sin el cambio) y #775 (fallo intermitente de CI en `navModeBrowserCases.mjs:83`, visto en el PR #772; pasa 3/3 en local).
