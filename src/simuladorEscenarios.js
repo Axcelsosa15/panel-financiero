@@ -11,7 +11,7 @@
  */
 import { asDate, isoDate, simulate } from "../server/finance.js";
 import { planPaycheck } from "./paycheck.js";
-import { parseExtra } from "./simuladorScenarios.js";
+import { parseExtra, simulationDataQuality } from "./simuladorScenarios.js";
 import { centsOf, cerrar, conDiferencia, fila, parte, saldo, salidas } from "./trazabilidad.js";
 
 export const ESCENARIOS_KEY = "panel-financiero-simulador-escenarios-v2";
@@ -24,7 +24,7 @@ export const MAX_CAMBIOS = 6;
 const ULTIMO_DIA = 364;
 const MAX_MONTO = 1e6;
 export const MAX_SEMANAS = 52;
-const ESTRATEGIAS = ["Avalancha", "Bola de nieve"];
+import { normalizeDebtStrategy } from "../server/debtStrategy.js";
 export const TIPOS = ["deuda", "compra", "sinCobro", "gasto", "entra"];
 
 const cents = (n) => Math.round(Number(n) * 100);
@@ -39,7 +39,7 @@ const esFecha = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.te
 /** Lo que se puede elegir en un cambio con fecha. */
 export const limitesFecha = (state) => ({ min: state.today, max: masDias(state.today, ULTIMO_DIA) });
 
-export const estrategiaDelPlan = (state) => (ESTRATEGIAS.includes(state?.settings?.strategy) ? state.settings.strategy : "Avalancha");
+export const estrategiaDelPlan = (state) => normalizeDebtStrategy(state?.settings?.strategy);
 export const extraDelPlan = (state) => (known(state?.settings?.extraPayment) ? Math.max(0, Number(state.settings.extraPayment)) : 0);
 
 /** Un cambio nuevo, con valores para ver una respuesta desde el primer toque. */
@@ -56,7 +56,7 @@ function limpiarCambio(raw) {
   if (!raw || !TIPOS.includes(raw.tipo)) return null;
   const monto = String(raw.monto ?? "").slice(0, 20);
   const fecha = esFecha(raw.fecha) ? raw.fecha : "";
-  if (raw.tipo === "deuda") return { tipo: "deuda", monto, estrategia: ESTRATEGIAS.includes(raw.estrategia) ? raw.estrategia : "Avalancha" };
+  if (raw.tipo === "deuda") return { tipo: "deuda", monto, estrategia: normalizeDebtStrategy(raw.estrategia) };
   if (raw.tipo === "sinCobro") return { tipo: "sinCobro", semanas: Math.min(MAX_SEMANAS, Math.max(1, Math.round(Number(raw.semanas)) || 1)), fecha };
   if (raw.tipo === "gasto") return { tipo: "gasto", monto, sentido: raw.sentido === "baja" ? "baja" : "sube", fecha };
   return { tipo: raw.tipo, monto, fecha };
@@ -101,7 +101,7 @@ export function montoDe(value) {
 }
 /** Qué le falta a un cambio para poder calcularse, en palabras; null si está bien. */
 export function problemaDe(state, cambio) {
-  if (cambio.tipo !== "sinCobro" && montoDe(cambio.monto) == null) return "Escribe un número positivo, hasta $1,000,000.";
+  if (cambio.tipo !== "sinCobro" && montoDe(cambio.monto) == null) return "Escribe un importe válido, con hasta 2 decimales y máximo $1,000,000.";
   if (cambio.tipo === "deuda") return null;
   const { min, max } = limitesFecha(state);
   if (!esFecha(cambio.fecha)) return "Elige una fecha.";
@@ -168,7 +168,7 @@ function calcular(state, cheque, cambios) {
   const estrategia = pago ? pago.estrategia : estrategiaDelPlan(state);
   const debts = state?.debts?.rows || [];
   const run = debts.some((debt) => Number(debt.currentBalance) > 0) ? simulate({ debts, strategy: estrategia, extra, start: inicioDeuda(state) }) : null;
-  const deuda = run && { meses: run.months, libre: run.freeLabel, interes: run.months == null ? null : run.interest, extra, estrategia };
+  const deuda = run && { meses: run.months, libre: run.freeLabel, interes: run.months == null ? null : run.interest, centPrecisionLimited: run.centPrecisionLimited, calidad: simulationDataQuality(state), extra, estrategia };
 
   const salen = run ? salidasDelExtra(state, extra, run.months) : [], entran = [], sinCobro = [];
   for (const cambio of cambios) {
@@ -182,13 +182,13 @@ function calcular(state, cheque, cambios) {
   const faltan = queFaltaEnCheque(cheque);
   if (faltan.length) return { deuda, faltan };
   const plan = planPaycheck(state, { ...cheque, extraOutflows: salen, extraInflows: entran, sinCobro });
-  if (plan.error) return { deuda, faltan, error: plan.error };
+  if (plan.error) return { deuda, faltan, error: plan.error, warnings: plan.warnings };
   const curva = puntos(state, cheque, plan);
   const anio = plan.horizons.at(-1);
   const bajo = curva.reduce((menor, punto) => (punto.low < menor.low ? punto : menor));
   const piso = cents(cheque.floor || 0);
   return {
-    deuda, faltan, curva, piso,
+    deuda, faltan, curva, piso, warnings: plan.warnings,
     falta: anio.gap || null,
     bajo: anio.low, fechaBajo: bajo.date,
     cuanto: Math.max(0, piso - cents(anio.low)) / 100,
@@ -238,8 +238,8 @@ export function salidasPosibles(state, cheque, cambios) {
       const semanas = mayor(cambio.semanas - 1, (n) => aguanta(n ? con({ semanas: n }) : cambios.filter((_, i) => i !== index)));
       if (semanas > 0) agregar("semanas", { semanas });
     } else if (cambio.tipo !== "entra" && !(cambio.tipo === "gasto" && cambio.sentido === "baja")) {
-      const monto = mayor(Math.floor(montoDe(cambio.monto) / 100), (n) => aguanta(con({ monto: String(n) })));
-      if (monto > 0) agregar("monto", { monto: String(monto) });
+      const monto = mayor(montoDe(cambio.monto), (n) => aguanta(con({ monto: texto(n) })));
+      if (monto > 0) agregar("monto", { monto: texto(monto) });
     }
   });
   return lista;

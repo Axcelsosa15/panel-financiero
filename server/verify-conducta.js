@@ -32,7 +32,7 @@ import { MAX_ESPERA, MAX_RETOS, leerRetos, normalizeRetos } from "./retosSetting
 import {
   MIN_DIAS_PATRONES,
   agregarEspera,
-  crearReto,
+  crearReto, editarReto, eliminarReto, marcarReto, detalleDiasReto,
   decidirEspera,
   dejarReto,
   estadoEspera,
@@ -54,7 +54,8 @@ const fail = (message) => {
 const noNaN = (value, label) => assert.ok(!JSON.stringify(value ?? null).includes("NaN"), `NaN en ${label}`);
 
 const month = (txns) => ({ month: { id: 1, year: 2026, month: 12 }, transactions: txns });
-const txn = (date, section, name, amount, time = null, extra = {}) => ({ date, section, name, amount, time, ...extra });
+let txnId=0;
+const txn = (date, section, name, amount, time = null, extra = {}) => ({ id:++txnId, date, section, name, amount, time, ...extra });
 
 // --- 1. Patrones ------------------------------------------------------------------
 
@@ -135,6 +136,25 @@ assert.deepEqual(franja, { madrugada: [25, 1], manana: [0, 0], tarde: [60, 1], n
 assert.deepEqual(p.promedio, { impulsivo: 75, planeado: 2.73 });
 ok("la hora del gasto impulsivo y el promedio por día impulsivo contra planeado");
 
+// Corrupt rows cannot produce a spending pattern, a mood day or a false spike.
+const malformedPatterns={...state,ledger:[month([
+  txn("2026-12-11","variable","Delivery QA",10.01,"22:15:30"),
+  txn("2026-12-11","variable","Delivery QA","1e2","22:15"),
+  txn("2026-12-11-extra","variable","Delivery QA",30,"22:15"),
+  txn("2026-12-11","variable","Delivery QA",.005,"22:15"),
+  txn("2026-12-11","variable","Transfer QA",500,"22:15",{transfer_group_id:8}),
+  txn("2026-12-11","variable","Duplicado QA",40,"22:15",{id:900}),
+  txn("2026-12-11","variable","Duplicado QA",40,"22:15",{id:"900"}),
+  txn("2026-12-11","variable","Hora QA",4.01,"23:99"),
+  txn("2026-12-20","variable","Futuro QA",900,"22:15")
+])]};
+const knownPatterns=patrones(malformedPatterns);
+assert.deepEqual(knownPatterns.categorias.map(x=>[x.name,x.total]),[["Delivery QA",10.01],["Hora QA",4.01]]);
+assert.equal(knownPatterns.gastosIncompletos,5);
+assert.equal(knownPatterns.franjas.find(x=>x.id==="noche").total,10.01,"hora inválida no inventa franja");
+assert.equal(patrones({...malformedPatterns,journal:{history:[]}}).gastosIncompletos,5,"la advertencia no depende de tener 14 días");
+
+
 const h = habito(state);
 assert.deepEqual(h, { registrados: 14, impulsivos: 3, planeados: 11, racha: 14 });
 assert.deepEqual(habito({ today: TODAY, journal: { streak: "x", history: [] } }), { registrados: 0, impulsivos: 0, planeados: 0, racha: 0 });
@@ -197,6 +217,37 @@ assert.deepEqual([rotoCat.estado, rotoCat.gastado, rotoCat.restante], ["roto", 4
 assert.equal(progresoReto({ ...cat(100), dias: 14 }, state).gastado, 65, "en curso cuenta hasta hoy");
 assert.equal(progresoReto({ ...cat(100), dias: 14 }, state).estado, "en-curso");
 ok("reto de categoría: logrado, roto y en curso, por sección y nombre");
+// Una transferencia histórica no es gasto; un monto corrupto no prueba éxito.
+const challengeEvidence = (rows, today = TODAY) => ({
+  ...state, today, ledger: [month(rows)],
+});
+const validSpend = txn("2026-12-12", "variable", "Comida fuera", 49.99);
+const legacyTransfer = txn("2026-12-12", "variable", "Comida fuera", 100, null, { transfer_group_id: 8 });
+const uncertainSpend = txn("2026-12-13", "variable", "Comida fuera", "1e2");
+const wrongDateSpend = txn("2026-12-32", "variable", "Comida fuera", 100);
+const unrelated = txn("2026-12-13", "variable", "Ropa", "1e2");
+const future = txn("2026-12-19", "variable", "Comida fuera", 100);
+const exact = progresoReto(cat(50), challengeEvidence([validSpend, legacyTransfer, unrelated, future]));
+assert.deepEqual([exact.estado, exact.gastado, exact.restante], ["logrado", 49.99, 0.01], "transferencia y futuro no rompen un reto");
+for (const bad of [uncertainSpend, wrongDateSpend, {...uncertainSpend, amount: 0.001}, {...uncertainSpend, amount: null}, {...uncertainSpend, amount: -1}]) {
+  const result = progresoReto(cat(50), challengeEvidence([validSpend, bad]));
+  assert.deepEqual([result.estado, result.motivo, result.gastado, result.restante, result.incompletos], ["sin-datos", "gastos-incompletos", 49.99, null, 1]);
+}
+const activeUncertain = progresoReto({...cat(50), dias: 14}, challengeEvidence([validSpend, uncertainSpend]));
+assert.deepEqual([activeUncertain.estado, activeUncertain.restante, activeUncertain.incompletos], ["en-curso", null, 1]);
+const knownBreach = progresoReto(cat(49.98), challengeEvidence([validSpend, uncertainSpend]));
+assert.deepEqual([knownBreach.estado, knownBreach.gastado, knownBreach.restante], ["roto", 49.99, 0]);
+const oldUndated = {month: {id: 2, year: 2026, month: 10}, transactions: [wrongDateSpend]};
+const scope = progresoReto(cat(50), {...challengeEvidence([validSpend]), ledger:[month([validSpend]), oldUndated]});
+assert.equal(scope.estado, "logrado", "una fecha inválida en otro mes no bloquea este reto");
+const duplicate = {...validSpend, id:String(validSpend.id)};
+const identityUncertain = progresoReto(cat(50), challengeEvidence([validSpend, duplicate]));
+assert.deepEqual([identityUncertain.estado, identityUncertain.incompletos, identityUncertain.gastado], ["sin-datos", 2, 0], "las dos identidades alias no prueban gasto ni cumplimiento");
+const creation = "000000000000000000000000000000aa";
+const sameCreation = progresoReto(cat(50), challengeEvidence([{...validSpend,creationId:creation},{...validSpend,id:999,creationId:creation}]));
+assert.deepEqual([sameCreation.estado, sameCreation.incompletos, sameCreation.gastado], ["sin-datos", 2, 0]);
+ok("reto de categoría: evidencia exacta, transferencias antiguas, fecha/monto desconocidos y límite probado");
+
 
 const conRetos = { ...state, settings: { retos: { retos: [reto({ id: 1, dejado: true }), { ...cat(100), dias: 14 }], espera: [] } } };
 assert.deepEqual(listaRetos(conRetos).map(({ progreso }) => progreso.estado), ["en-curso", "dejado"]);
@@ -262,6 +313,7 @@ const subida = {
     txn("2026-12-15", "variable", "Super", 30),
     txn("2026-11-25", "variable", "Super", 90),
     txn("2026-12-17", "fijo", "Renta", 900),
+    txn("2026-12-18","variable","Ropa",200.01),
   ])],
   budget: { variable: { lines: [{ name: "Ropa", status: "⚠ Te pasaste", monthlyAmount: 200 }] } },
 };
@@ -271,6 +323,29 @@ assert.deepEqual(sugerenciaReto(yaActivo), { motivo: "pasado", categoria: "Ropa"
 assert.equal(sugerenciaReto({ ...yaActivo, budget: {} }), null);
 assert.equal(sugerenciaReto({ today: TODAY, ledger: [month([txn("2026-12-17", "variable", "Café", 15)])] }), null, "una subida de menos de $20 no es patrón");
 ok("de patrón a reto: la categoría que subió, si no la que ya se pasó, y nada si ya hay reto");
+
+const falseSpike={today:TODAY,ledger:[month([
+ txn("2026-12-14","variable","Delivery QA","1e2"),txn("2026-12-01","variable","Delivery QA",30)
+])]};
+assert.equal(sugerenciaReto(falseSpike),null,"el monto inválido no prueba una subida");
+const uncertainSpike={today:TODAY,ledger:[month([
+ txn("2026-12-14","variable","Delivery QA",90),txn("2026-12-01","variable","Delivery QA",30),
+ txn("2026-12-32","variable","Delivery QA",50)
+])]};
+assert.equal(sugerenciaReto(uncertainSpike),null,"un dato relevante no verificable impide recomendar un tope");
+assert.equal(sugerenciaReto({today:TODAY,ledger:[month([txn("2026-12-14","variable","Sin historial QA",90)])]}),null,"sin base previa no se inventa una semana normal de $0");
+assert.equal(sugerenciaReto({...falseSpike,budget:{variable:{lines:[{name:"Delivery QA",status:"⚠ Te pasaste",monthlyAmount:50}]}}}),null,"no recicla la misma categoría provisional por fallback");
+assert.equal(sugerenciaReto({today:TODAY,budget:{variable:{lines:[{name:"Ropa",status:"⚠ Te pasaste",monthlyAmount:"1e2"}]}}}),null,"límite legado inválido no da sugerencia");
+const fallbackBase={today:TODAY,activeMonth:{kind:"plan",year:2026,month:12},budget:{variable:{lines:[{name:"Ropa",status:"⚠ Te pasaste",monthlyAmount:100}]}}};
+const plannedOnly={...fallbackBase,ledger:[month([txn("2026-12-20","variable","Ropa",110)])]};
+assert.equal(sugerenciaReto(plannedOnly),null,"un gasto previsto no prueba que ya te pasaste");
+const actualOver={...fallbackBase,ledger:[month([txn("2026-12-15","variable","Ropa",100.01)])]};
+assert.equal(sugerenciaReto(actualOver)?.limite,25,"un centavo observado por encima del límite sí prueba el exceso");
+assert.equal(sugerenciaReto({...actualOver,activeMonth:{kind:"plan",year:2026,month:11}}),null,"el estado de otro mes no da consejo de este");
+const split={...actualOver,budget:{variable:{lines:[{name:"Ropa",status:"⚠ Te pasaste",monthlyAmount:100,week:1},{name:"Ropa",status:"",monthlyAmount:20,week:2}]}}};
+assert.equal(sugerenciaReto(split),null,"una línea semanal sobrepasada no significa exceder el límite entero");
+
+
 
 // --- 5. Validación ------------------------------------------------------------------------
 
@@ -398,3 +473,39 @@ for (const value of [patrones(real), habito(real), sugerenciaReto(real), listaRe
 ok("con el estado real de los datos de ejemplo no hay NaN");
 
 console.log("PASS conducta");
+
+// A personal challenge lives in settings and leaves every transaction untouched.
+{
+  const state={today:"2026-12-18",settings:{retos:null},ledger:[month([txn(TODAY,"variable","Comida",12.34)])]};
+  const before=structuredClone(state);
+  state.settings.retos=crearReto(state,{tipo:"manual",nombre:"Cocinar",regla:"Preparar comida",inicio:"2026-12-16",dias:5});
+  const id=state.settings.retos.retos[0].id;
+  assert.equal(listaRetos(state)[0].progreso.sinMarca,3);
+  state.settings.retos=marcarReto(state,id,"2026-12-16",true);
+  state.settings.retos=marcarReto(state,id,"2026-12-17",false);
+  state.settings.retos=marcarReto(state,id,"2026-12-16",true);
+  assert.equal(state.settings.retos.retos[0].marcas.length,2);
+  assert.deepEqual(detalleDiasReto(state.settings.retos.retos[0],state).map(row=>row.status),["cumplido","no-cumplido","sin-marca","futuro","futuro"]);
+  assert.throws(()=>marcarReto(state,id,"2026-12-19",true),/actual o anterior/);
+  const fields={...state.settings.retos.retos[0],nombre:"Cocinar en casa"};
+  state.settings.retos=editarReto(state,id,fields);
+  assert.equal(state.settings.retos.retos[0].marcas.length,2,"renaming does not delete marks");
+  state.settings.retos=editarReto(state,id,{...fields,regla:"Otra regla"});
+  assert.deepEqual(state.settings.retos.retos[0].marcas,[],"rule changes reset marks explicitly");
+  assert.equal(eliminarReto(state,id),null);
+  assert.deepEqual(state.ledger,before.ledger);
+  assert.throws(()=>normalizeRetos({retos:[{...fields,marcas:[{date:"2026-12-15",cumplido:true}]}]},fail),/fuera/);
+  const duplicate={...fields,marcas:[{date:"2026-12-16",cumplido:true},{date:"2026-12-16",cumplido:false}]};
+  assert.throws(()=>normalizeRetos({retos:[duplicate]},fail),/Marca/);
+  ok("personal challenge lifecycle, date/identity bounds, marks and history without financial writes");
+}
+
+{
+ const state={today:"2026-12-18"};
+ const reto={id:1,tipo:"manual",nombre:"Tres veces",regla:"Hacer ejercicio",inicio:"2026-12-12",dias:5,objetivoDias:2,dejado:false,marcas:[{date:"2026-12-12",cumplido:true},{date:"2026-12-13",cumplido:false},{date:"2026-12-14",cumplido:true}]};
+ assert.equal(progresoReto(reto,state).estado,"logrado","count criteria are not daily streaks");
+ assert.equal(progresoReto({...reto,objetivoDias:5},state).estado,"roto","failed day makes the daily goal impossible");
+ assert.equal(progresoReto({...reto,objetivoDias:4},state).estado,"sin-datos","missing marks don't invent failure or success");
+ assert.throws(()=>normalizeRetos({retos:[{...reto,objetivoDias:6}]},fail),/criterio/);
+ ok("personal challenge frequency threshold and uncertain outcome");
+}

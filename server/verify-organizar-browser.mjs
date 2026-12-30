@@ -12,7 +12,7 @@ import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const root = "http://127.0.0.1:4173/panel-financiero/";
+const root = process.env.BASE_URL||"http://127.0.0.1:4173/panel-financiero/";
 const key = "panel-financiero-model-v1";
 const raw = initialData();
 const month = raw.months[0];
@@ -32,7 +32,7 @@ model.budgetLines = [
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open(hash, daily, width) {
+async function open(hash, daily, width, fixture = model) {
   const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   const page = await context.newPage();
   const errores = [];
@@ -48,7 +48,7 @@ async function open(hash, daily, width) {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
     localStorage.setItem("panel-financiero-layout-version", daily);
     localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
-  }, { key, model, daily });
+  }, { key, model: fixture, daily });
   await page.goto(root + hash);
   const leer = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
   const cabe = async (label) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label}: no se sale`);
@@ -57,6 +57,25 @@ async function open(hash, daily, width) {
 const nombres = (m) => Object.fromEntries(m.txns.map((t) => [t.notes, t.name]));
 
 try {
+ // The native category control must show its prompt and selected option,
+ // even when all fields fit inside the document but share a narrow row.
+ for(const [daily,width] of [["actual",390],["v3",320],["v3",430],["actual",550]]){
+   const {context,page,errores,cabe}=await open("#/plan/presupuesto",daily,width);
+   const budget=page.getByRole("region",{name:"Presupuesto por categoría",exact:true});
+   const category=budget.getByRole("combobox",{name:"Categoría para el presupuesto",exact:true});await category.waitFor();
+   const before=await page.evaluate(k=>localStorage.getItem(k),key);
+   for(const zoom of width===320?[100,200]:[100]){
+    await page.evaluate(z=>document.documentElement.style.fontSize=z+"%",zoom);
+    const dimensions=await category.evaluate(s=>{const c=document.createElement("canvas").getContext("2d"),st=getComputedStyle(s);c.font=st.fontWeight+" "+st.fontSize+" "+st.fontFamily;return {width:s.clientWidth,need:Math.ceil(Math.max(...Array.from(s.options,o=>c.measureText(o.text).width))+40)};});
+    assert.ok(dimensions.width>=dimensions.need,`${daily} ${width} texto ${zoom}: categoría legible ${JSON.stringify(dimensions)}`);
+    await category.selectOption("variable:Transporte QA");assert.equal(await category.inputValue(),"variable:Transporte QA");await category.selectOption("");
+    await cabe("category selector");
+    await category.locator("xpath=..").screenshot({path:`qa-screenshots/budget-add-category-${daily}-${width}-${zoom}.png`});
+   }
+   assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errores,[]);await context.close();
+   console.log("PASS readable budget category selector",daily,width);
+ }
+
   for (const daily of ["actual", "v3"]) for (const width of [320, 390]) {
     // --- Pendientes ---------------------------------------------------------
     {
@@ -188,7 +207,10 @@ try {
       ["variable", "Colchón QA", 9], // lo cubre la línea de ahorro
       ["variable", null, 7],
     ];
-    const meses = otro ? [activo, otro] : [activo];
+    const prev = new Date(activo.year, activo.month - 2, 15);
+    const historico = {id:9999,year:prev.getFullYear(),month:prev.getMonth()+1,kind:"history",label:"Hist QA",sortOrder:9999};
+    conPlan.months.push(historico);
+    const meses = [...(otro ? [activo, otro] : [activo]), historico];
     conPlan.txns = meses.flatMap((mes, m) => gastos.map(([section, name, amount], i) => ({
       id: m * 100 + i + 1, monthId: mes.id, week: 3, section, name, amount, sortOrder: i + 1, paid: 1,
       date: `${mes.year}-${String(mes.month).padStart(2, "0")}-15`,
@@ -217,6 +239,11 @@ try {
       await page.goto(`${root}#/plan/mes/${mes.id}`);
       const tarjeta = page.locator(".s-card").filter({ has: page.getByRole("heading", { name: "Plan por categoría" }) });
       await tarjeta.waitFor();
+      const contexto = tarjeta.getByText(mes.kind === "history" ? "Comparación con los límites vigentes, no es el presupuesto histórico." : "Los límites vigentes se comparten entre meses.", {exact:true});
+      await contexto.waitFor({timeout:4000});
+      const editar = tarjeta.getByRole("link",{name:"Editar límites vigentes →",exact:true});
+      assert.equal(await editar.getAttribute("href"),"#/plan/presupuesto");
+      assert.ok((await editar.boundingBox()).height>=44,`${label}: enlace táctil`);
       const filas = await tarjeta.locator(".s-mes-plan li").evaluateAll((all) => all.map((li) => [li.querySelector("span").innerText.trim(), li.querySelector("strong").innerText, li.className.includes("is-over")]));
       const conLimite = filas.filter(([, texto]) => !/sin límite/.test(texto)).map(([nombre, texto, over]) => [nombre, dinero(texto), over]).sort();
       assert.deepEqual(conLimite, limites, `${label}: ${mes === activo ? "mes activo" : "otro mes"}`);
@@ -233,7 +260,93 @@ try {
     await context.close();
     console.log(`ok  ${label} (${meses.length} meses)`);
   }
+  // Categorization suggestions use only an explicit current matching rule.
+  // Dismissal affects the merchant during this review without a model write.
+  for (const [daily, width] of [["v3",320],["actual",390],["v3",430]]) {
+    const fixture=structuredClone(model);
+    fixture.txns[0].notes="Taxi 123";
+    fixture.txns[1].notes="Taxi 456";
+    fixture.txns[2].notes="Farmacia";
+    fixture.txns[3].notes="Cine";
+    fixture.settings.reglas=[
+      {texto:"Taxi",seccion:"variable",categoria:"Transporte QA"},
+      {texto:"Farmacia",seccion:"variable",categoria:"Salud QA"},
+      {texto:"Cine",seccion:"fijo",categoria:"Comida QA"},
+    ];
+    const {context,page,leer,cabe,errores}=await open("#/plan/pendientes",daily,width,fixture);
+    const suggestion=page.getByRole("button",{name:"Usar Transporte QA",exact:true});
+    const farmacia=page.getByRole("button",{name:"Usar Salud QA",exact:true});
+    await suggestion.first().waitFor();
+    const before=await leer();
+    assert.equal(await suggestion.count(),2);
+    assert.equal(await farmacia.count(),1);
+    assert.equal(await page.getByRole("button",{name:"Usar Comida QA",exact:true}).count(),0);
+    assert.ok((await suggestion.first().boundingBox()).height>=44);
+    assert.ok((await page.getByRole("button",{name:/No sugerir categoría para Taxi/}).first().boundingBox()).height>=44);
+    await cabe("sugerencias de reglas");
+    await page.getByRole("button",{name:/No sugerir categoría para Taxi 123/}).click();
+    assert.equal(await suggestion.count(),0,"misma identidad comercial queda omitida durante revisión");
+    assert.deepEqual(await leer(),before,"ver u omitir sugerencia no modifica datos");
+    await farmacia.click();
+    await page.getByText(/^Asignado a Salud QA · quedan 3$/).waitFor();
+    const after=await leer();
+    const saved=after.txns.find(t=>t.notes==="Farmacia");
+    const original=before.txns.find(t=>t.notes==="Farmacia");
+    assert.deepEqual(saved,{...original,name:"Salud QA"},"sólo cambia categoría, no importe ni cuenta");
+    assert.deepEqual(after.settings.reglas,before.settings.reglas);
+    await page.evaluate(()=>document.documentElement.style.fontSize="200%");
+    await cabe("sugerencias a 200%");
+    assert.deepEqual(errores,[]);
+    await context.close();
+    console.log("ok  Pendientes: reglas explícitas, omisión sin escribir y guardar exactamente una categoría",daily,width);
+  }
   console.log("\nPASS Pendientes y Límites");
+
+  // The raw input must remain literal; one invalid field must not commit
+  // another valid edit in the same budget transaction.
+  for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]){
+    const {context,page,errores,dialogos,leer,cabe}=await open("#/plan/presupuesto",daily,width);
+    const budget=page.getByRole("region",{name:"Presupuesto por categoría",exact:true});
+    await budget.getByRole("button",{name:"Editar límites",exact:true}).click();
+    const monthly=budget.getByRole("textbox",{name:"Límite de Comida QA"});
+    const day=budget.getByRole("textbox",{name:"Tope de día de Comida QA",exact:true});
+    const week=budget.getByRole("textbox",{name:"Tope de semana de Salud QA",exact:true});
+    const save=budget.getByRole("button",{name:"Guardar límites",exact:true});
+    const before=await page.evaluate(k=>localStorage.getItem(k),key);
+    await monthly.fill("250.01");await day.fill("12,34");
+    for(const raw of ["-15","1e3","abc13","$15","1.234"]){
+      await week.fill(raw);assert.equal(await week.inputValue(),raw,"raw week cap must not be coerced");
+      await save.click();const alert=budget.getByRole("alert");await alert.waitFor();
+      assert.equal(await week.getAttribute("aria-invalid"),"true");
+      assert.equal(await week.getAttribute("aria-describedby"),await alert.getAttribute("id"));
+      assert.equal(await week.evaluate(el=>document.activeElement===el),true);
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.equal(await monthly.inputValue(),"250.01");assert.equal(await day.inputValue(),"12,34");
+    }
+    await week.fill("20.01");await day.fill("-9");assert.equal(await day.inputValue(),"-9");
+    await save.click();await budget.getByRole("alert").waitFor();
+    assert.equal(await day.getAttribute("aria-invalid"),"true");assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),before);
+    await day.fill("12,34");await monthly.fill("1e3");assert.equal(await monthly.inputValue(),"1e3");
+    await save.click();await budget.getByRole("alert").waitFor();
+    assert.equal(await monthly.getAttribute("aria-invalid"),"true");assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),before);
+    await monthly.fill("250.01");
+    await save.click();await budget.getByText("Guardaste 2 límites.",{exact:true}).waitFor();
+    const m=await leer();assert.equal(m.budgetLines.find(b=>b.id===801).monthlyAmount,250.01);
+    assert.equal(m.settings.topes.find(t=>t.categoria==="Comida QA").dia,12.34);
+    assert.equal(m.settings.topes.find(t=>t.categoria==="Salud QA").semana,20.01);
+    const category=budget.getByRole("combobox",{name:"Categoría para el presupuesto",exact:true});
+    await category.selectOption("variable:Transporte QA");
+    const add=budget.getByRole("textbox",{name:"Límite al mes",exact:true});
+    await add.fill("-50");assert.equal(await add.inputValue(),"-50");
+    const addBefore=await page.evaluate(k=>localStorage.getItem(k),key);
+    await budget.getByRole("button",{name:"Añadir",exact:true}).click();await budget.getByRole("alert").waitFor();
+    assert.equal(await add.getAttribute("aria-invalid"),"true");assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),addBefore);
+    await add.fill("123,45");await budget.getByRole("button",{name:"Añadir",exact:true}).click();
+    await budget.getByText("Transporte QA",{exact:true}).waitFor();
+    assert.equal((await leer()).budgetLines.find(b=>b.name==="Transporte QA").monthlyAmount,123.45);
+    await cabe("raw budget");assert.deepEqual(errores,[]);assert.deepEqual(dialogos,[]);await context.close();
+    console.log("PASS literal budget caps and no partial write",daily,width);
+  }
 } finally {
   await browser.close();
 }

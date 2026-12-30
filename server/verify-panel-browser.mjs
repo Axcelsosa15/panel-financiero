@@ -7,7 +7,10 @@ import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { PANEL_LAYOUT_PREFIX } from "../src/panelLayout.js";
 const base = process.env.BASE_URL ? process.env.BASE_URL.replace(/#?$/, "#") : "http://127.0.0.1:4173/panel-financiero/#";
-const raw = initialData();
+// Layout geometry is independent of the live clock. The dedicated day
+// rollover suite exercises the intentional page remount at midnight.
+const fixedToday = new Date(2026, 11, 26, 12);
+const raw = initialData(fixedToday);
 const first = raw.months[0];
 const date = `${first.year}-${String(first.month).padStart(2,"0")}-01`;
 raw.debts.push({name:"Deuda QA",currentBalance:1500,originalBalance:2000,apr:.16,minPayment:80,dueDay:16,sortOrder:1});
@@ -29,6 +32,7 @@ await mkdir("qa-screenshots",{recursive:true});
 async function open(width,height,legacy=false){
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,reducedMotion:"reduce"});
   const page=await context.newPage();
+  await page.clock.setFixedTime(fixedToday);
   page.setDefaultTimeout(12000);
   const errors=[];
   page.on("pageerror", error=>errors.push(String(error)));
@@ -244,4 +248,66 @@ try{
   assert.deepEqual(mobile.errors,[]);
   await mobile.context.close();
   console.log("PASS 17 page workspaces: placement, resizing, legacy migration, persistent isolated prefs, draft state, no collisions, desktop/mobile geometry");
+  // Annual plan: selected month and civil month are different concepts, and
+  // recorded future deficits are not closed results. Nothing recorded is not green.
+  for(const width of [320,390,430]){
+    const context=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,reducedMotion:"reduce"});
+    const page=await context.newPage();await page.clock.setFixedTime(fixedToday);
+    const annualModel=seedToModel(initialData(fixedToday));
+    const current=annualModel.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
+    const future=annualModel.months.find(m=>m.kind==="plan"&&m.year===2027&&m.month===1);
+    assert.ok(current&&future);
+    annualModel.settings.monthChoice=future.label;annualModel.txns=[{id:50001,monthId:future.id,week:1,section:"fijo",name:"Previsto QA",date:"2027-01-02",amount:80,sortOrder:0},{id:50002,monthId:current.id,week:1,section:"ingreso",name:"Ingreso diciembre QA",date:"2026-12-01",amount:100.01,sortOrder:1}];
+    await page.addInitScript(({dataKey,annualModel})=>{if(!localStorage.getItem(dataKey))localStorage.setItem(dataKey,JSON.stringify(annualModel));},{dataKey,annualModel});
+    const root=await go(page,"/anual","anual");
+    const currentRow=root.locator('a[href="#/mes/'+current.id+'"]').first().locator('../..');
+    const futureRow=root.locator('a[href="#/mes/'+future.id+'"]').first().locator('../..');
+    await currentRow.getByText("Este mes",{exact:true}).waitFor();
+    await futureRow.getByText("Seleccionado",{exact:true}).waitFor();
+    await futureRow.getByText("Previsto",{exact:true}).waitFor();
+    assert.ok(await futureRow.getByText("-$80",{exact:true}).count());
+    const ytdIncome=root.locator(".ops-cell").filter({hasText:"Ingreso acumulado del año"});
+    assert.equal(await ytdIncome.locator(".ops-value").textContent(),"$0","December income excluded from January YTD");
+    const ytdFlow=root.locator(".ops-cell").filter({hasText:"Faltante del plan hasta el mes"});
+    assert.equal(await ytdFlow.locator(".ops-value").textContent(),"-$80");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    const before=await page.evaluate(k=>localStorage.getItem(k),dataKey);
+    assert.equal(JSON.parse(before).txns.length,2);
+    await page.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.txns=[];localStorage.setItem(k,JSON.stringify(m));},dataKey);
+    await page.reload();
+    await page.getByText("Sin registros para evaluar faltantes",{exact:true}).waitFor();
+    const income=page.locator(".ops-cell").filter({hasText:"Ingreso acumulado del año"});
+    assert.equal(await income.locator(".ops-value").textContent(),"—");
+    const flow=page.locator(".ops-cell").filter({hasText:"Sobrante del plan hasta el mes"});
+    assert.equal(await flow.locator(".ops-value").textContent(),"—");
+    assert.equal(await flow.evaluate(e=>e.classList.contains("ops-good")),false);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns.length,dataKey),0);
+    await context.close();
+  }
+  console.log("PASS annual current/selected/anticipated and no-data evidence, 320/390/430");
+  // Día clásico y diseño diario: el mismo motor de centavos y transferencias.
+  for(const width of [320,390,430,1280]){
+    const model=seedToModel(initialData(fixedToday));const month=model.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12),day="2026-12-03";
+    const txn=(id,section,name,amount,extra={})=>({id,monthId:month.id,week:1,section,name,amount,date:day,sortOrder:id,...extra});
+    model.txns=[txn(801,"ingreso","Sueldo QA",100.01),txn(802,"variable","Gasto QA",5.03),txn(803,"variable","Importe texto QA","80.01"),txn(804,"ingreso","Transferencia legado QA",25.02,{transfer_group_id:123}),txn(805,"variable","Subcentavo A QA",.005),txn(806,"variable","Subcentavo B QA",.005),txn(807,"ahorro","Ahorro QA",.01),txn(808,"fijo","Antes QA",3.02,{date:"2026-12-01"}),txn(809,"fijo","Fecha imposible QA",33.33,{date:"2026-12-00"}),txn(810,"variable","Transferencia legado salida QA",15.02,{transfer_group_id:123}),txn(811,"variable","Futuro QA",12.04,{date:"2026-12-04"})];
+    const cx=await browser.newContext({viewport:{width,height:844},hasTouch:width<760,isMobile:width<760,reducedMotion:"reduce",serviceWorkers:"block"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith(base.split("#")[0])?r.continue():r.abort());
+      const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(fixedToday);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({model,dataKey})=>{if(!localStorage.getItem(dataKey)){localStorage.setItem(dataKey,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));}},{model,dataKey});
+      await p.goto(base+`/mes/${month.id}/dia/${day}`);const totals=p.locator('.ops-strip[aria-label="Totales del día"]');await totals.waitFor();
+      const got=await totals.locator(".ops-value").allTextContents();assert.deepEqual(got,["$100.01","$5.05","$0.01","$8.07"],`Día clásico ${width}`);
+      assert.match(await p.locator('.traffic-board[aria-label="Estado del día"]').innerText(),/provisional/i);
+      assert.match(await p.locator('[data-panel="metrics"]').innerText(),/1 importe no numérico o sin monto no incluido/);
+      assert.match(await p.locator('[data-panel="metrics"]').innerText(),/2 importes legados requieren revisión/);
+      assert.match(await p.locator('[data-panel="metrics"]').innerText(),/1 movimiento sin fecha válida/);
+      assert.equal(await p.getByRole('checkbox',{name:/Seleccionar Transferencia legado/}).count(),0);
+      const before=await p.evaluate(k=>localStorage.getItem(k),dataKey);
+      await p.goto(base+`/plan/mes/${month.id}/dia/${day}`);const simple=p.getByRole("region",{name:"Totales del día"});await simple.waitFor();assert.equal(await simple.locator(".s-hero-number").innerText(),"$94.95");
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),dataKey),before);
+      assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      console.log("PASS Día clásico/daily centavos, fechas, transferencias",width);
+    }finally{await cx.close();}
+  }
 }finally{await browser.close()}

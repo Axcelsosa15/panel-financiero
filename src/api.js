@@ -1,4 +1,5 @@
 import { clientApi } from "./clientStore";
+import { readStorageStatus, requestPersistentStorage } from "./persistentStorage.js";
 
 const useClientStore = import.meta.env.VITE_CLIENT_STORE === "1";
 
@@ -39,6 +40,7 @@ const serverApi = {
   clearUndo: () => request("/api/undo/clear", { method: "POST" }),
   state: () => request("/api/state"),
   abrir: () => request("/api/state"),
+  ensureCurrentPlanMonth: () => null,
   importModel: (model, options = {}) => request("/api/import", { method: "POST", body: { model, ...options } }),
   reviewDuplicate: (body) => request("/api/reconciliation/reviews", { method: "POST", body }),
   patchSettings: (body) => request("/api/settings", { method: "PATCH", body }),
@@ -83,14 +85,31 @@ const serverApi = {
   patchPayment: (id, body) => request(`/api/payments/${id}`, { method: "PATCH", body }),
   deletePayment: (id) => request(`/api/payments/${id}`, { method: "DELETE" }),
   createPlan: (body) => request("/api/plans", { method: "POST", body }),
+  createAssistedPlans: (entries, _generation, reviewedProof,templates=[]) => request("/api/plans/assisted", { method:"POST", body:{entries,reviewedProof,templates} }),
+  unlinkAssistedPartial: (planId,operation,expectedTxnId) => request("/api/plans/unlink-partial",{method:"POST",body:{planId,operation,expectedTxnId}}),
+  retireAssistedRecord: (kind,id) => request("/api/plans/retire-assisted",{method:"POST",body:{kind,id}}),
+  linkAssistedTransfer: (body) => request("/api/plans/link-transfer",{method:"POST",body}),
+  unlinkAssistedTransfer: (id,operation,outId,inId) => request("/api/plans/unlink-transfer",{method:"POST",body:{id,operation,outId,inId}}),
+  linkAssistedPartial: (body) => request("/api/plans/link-partial",{method:"POST",body}),
+  linkAssistedExisting: (id, txnId) => request(`/api/plans/${id}/link-existing`,{method:"POST",body:{txnId}}),
   patchPlan: (id, body) => request(`/api/plans/${id}`, { method: "PATCH", body }),
   setAsidePlan: (id, amount) => request(`/api/plans/${id}/aside`, { method: "POST", body: { amount } }),
   payPlan: (id, body) => request(`/api/plans/${id}/pay`, { method: "POST", body }),
   deletePlan: (id) => request(`/api/plans/${id}`, { method: "DELETE" }),
   saveJournal: (body) => request("/api/journal", { method: "PUT", body }),
   deleteJournal: (date) => request(`/api/journal/${date}`, { method: "DELETE" }),
+  createRecurring: (body) => request("/api/recurring", { method: "POST", body }),
+  patchRecurring: (id, body) => request(`/api/recurring/${id}`, { method: "PATCH", body }),
+  deleteRecurring: (id) => request(`/api/recurring/${id}`, { method: "DELETE" }),
+  proposeRecurringDrafts: (body) => request("/api/recurring/propose", { method: "POST", body }),
+  confirmRecurringDraft: (id) => request(`/api/recurring/drafts/${id}/confirm`, { method: "POST" }),
+  skipRecurringDraft: (id) => request(`/api/recurring/drafts/${id}/skip`, { method: "POST" }),
   listBackupCopies: () => request("/api/backups").then((data) => data?.copies || []),
   restoreBackupCopy: (id) => request(`/api/backups/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  // Storage API del navegador: el hogar local vive en SQLite, pero la UI
+  // sigue en el navegador. Mismos métodos que Pages, sin pasar por Express.
+  storageStatus: () => readStorageStatus(),
+  requestPersistentStorage: () => requestPersistentStorage(),
 };
 
 export const api = useClientStore ? clientApi : serverApi;

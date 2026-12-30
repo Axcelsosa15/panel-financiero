@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
@@ -20,7 +21,7 @@ try {
    await p.goto(base+"#"+start);
    const nav=p.locator(navigation);await nav.locator('a[aria-current="page"]').waitFor();
    const original=await nav.locator('a[aria-current="page"]').getAttribute("href");
-   const next=nav.locator('a[href]:not([aria-current="page"])').first();const target=await next.getAttribute("href");
+   const next=nav.locator('a[href]:not([aria-current="page"]):not([data-salir-del-marco])').first();const target=await next.getAttribute("href");
    await next.evaluate(e=>e.click());
    await nav.locator(`a[href="${target}"][aria-current="page"]`).waitFor();
    if(reducedMotion==="reduce") {
@@ -45,6 +46,35 @@ try {
     for(const [i,v] of before.entries())assert.ok(Math.abs(v-after[i])<=1,`Interrupted marker continuity ${i}: ${v} vs ${after[i]}`);
     await p.evaluate(()=>window.__gotas.at(-1).finish());
     await nav.locator(".gota").waitFor({state:"hidden"});
+    await nav.locator(`a[href="${target}"]`).evaluate(e=>e.click());
+    await nav.locator(`a[href="${target}"][aria-current="page"]`).waitFor();
+    await p.evaluate(()=>{window.__gotas.at(-1).currentTime=90;});
+    // The target rect was captured at the previous viewport. Resizing must
+    // release the old pixel marker instead of covering the active tab.
+    await p.evaluate(()=>{window.__resizeAnimationState=null;window.addEventListener("resize",()=>{window.__resizeAnimationState=window.__gotas.at(-1).playState;},{once:true});});
+    await p.setViewportSize({width:width<760?430:1120,height});
+    await waitForPageState(p,()=>window.__resizeAnimationState!==null);
+    assert.equal(await p.evaluate(()=>window.__resizeAnimationState),"idle","Resize immediately cancels stale marker geometry");
+    await nav.locator(".gota").waitFor({state:"hidden"});
+    assert.equal(await nav.locator('a[aria-current="page"]').getAttribute("href"),target,"Resize keeps the selected route");
+    await p.setViewportSize({width,height});
+    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    await nav.locator(`a[href="${original}"]`).evaluate(e=>e.click());
+    await nav.locator(`a[href="${original}"][aria-current="page"]`).waitFor();
+    await p.evaluate(()=>window.__gotas.at(-1).finish());
+    await nav.locator(".gota").waitFor({state:"hidden"});
+    // A quick reversal can end on the already-selected tab before React
+    // commits the intermediate route. No active-prop change is guaranteed.
+    const reversal=await nav.evaluate((nav,{original,target})=>{
+      const count=window.__gotas.length;
+      nav.querySelector(`a[href="${target}"]`).click();
+      nav.querySelector(`a[href="${original}"]`).click();
+      return {started:window.__gotas.length-count,selected:nav.querySelector('[aria-current="page"]')?.getAttribute("href")};
+    },{original,target});
+    assert.ok(reversal.started>=1,"A same-frame reversal was exercised");
+    await nav.locator(`a[href="${original}"][aria-current="page"]`).waitFor();
+    await p.evaluate(async()=>{window.__gotas.at(-1).finish();await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done))));});
+    assert.equal(await nav.getAttribute("data-gota"),null,"When selection never changed, finish must release the marker without waiting for the 1500ms safety timeout");
     await nav.locator(`a[href="${target}"]`).evaluate(e=>e.click());
     await nav.locator(`a[href="${target}"][aria-current="page"]`).waitFor();
     await p.emulateMedia({reducedMotion:"reduce"});

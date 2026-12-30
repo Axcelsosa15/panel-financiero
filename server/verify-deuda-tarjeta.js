@@ -185,3 +185,39 @@ await clientApi.importModel(fixture(), { replace: true });
 }
 
 console.log("verify-deuda-tarjeta: OK");
+
+// Legacy typed/numeric aliases cannot select an arbitrary card or debt.
+{
+ const m=fixture();m.accounts.push({...m.accounts[1],id:"2",name:"Alias Visa QA"});
+ store.set(key,JSON.stringify(m));const before=store.get(key);
+ await assert.rejects(async()=>clientApi.patchDebt(1,{accountId:2}),/identidad.*tarjeta/i);
+ assert.equal(store.get(key),before);
+ const tree=buildAccountTree(stateOf(m));assert.equal(tree.freeCards.some(c=>String(c.id)==="2"),false);
+ m.debts[0].accountId=2;const linkedTree=buildAccountTree(stateOf(m));
+ assert.ok(linkedTree.groups.find(g=>g.id==="tarjetas").items.some(d=>d.name==="Visa QA deuda"));
+ assert.ok(linkedTree.groups.find(g=>g.id==="tarjetas").banks.flatMap(b=>b.accounts).filter(c=>String(c.id)==="2").every(c=>!c.debt));
+ store.set(key,JSON.stringify(m));const linkedBefore=store.get(key);
+ await assert.rejects(async()=>clientApi.patchDebt(1,{accountId:null}),/identidad.*tarjeta/i);assert.equal(store.get(key),linkedBefore);
+ const debtAlias=fixture();debtAlias.debts.push({...debtAlias.debts[0],id:"1",name:"Alias deuda QA"});
+ store.set(key,JSON.stringify(debtAlias));const debtBefore=store.get(key);
+ for(const accountId of [2,null])await assert.rejects(async()=>clientApi.patchDebt(1,{accountId}),/identidad.*deuda/i);
+ assert.equal(store.get(key),debtBefore);
+ await clientApi.patchDebt(2,{accountId:3});assert.equal(saved().debts.find(d=>d.id===2).accountId,3);
+}
+
+// The destination group must not certify a sum made from ambiguous debt IDs.
+{
+ const m=fixture();
+ m.debts=[debt(1,"Préstamo vinculado QA","Personal",300,{accountId:2}),debt("1","Alias préstamo QA","Personal",300),debt(3,"Préstamo independiente QA","Personal",100.01)];
+ const before=JSON.stringify(m),tree=buildAccountTree(stateOf(m)),other=tree.groups.find(g=>g.id==="deudas"),cards=tree.groups.find(g=>g.id==="tarjetas");
+ assert.equal(other.total.cents,null,"ambiguous loans are retained but not certified");
+ assert.match(other.note,/Identidad.*confirmar/);
+ assert.deepEqual(other.items.map(d=>d.name),["Préstamo vinculado QA","Alias préstamo QA","Préstamo independiente QA"]);
+ assert.equal(cards.total.cents,null,"linked card remains provisional");
+ assert.equal(JSON.stringify(m),before);
+ const standalone=fixture();standalone.accounts=standalone.accounts.filter(a=>a.kind!=="tarjeta");
+ standalone.debts=[debt(1,"Tarjeta sin liga QA","Tarjeta",300),debt("01","Alias tarjeta deuda QA","Tarjeta",300),debt(3,"Préstamo sano QA","Personal",100.01)];
+ const separate=buildAccountTree(stateOf(standalone));
+ assert.equal(separate.groups.find(g=>g.id==="tarjetas").total.cents,null);
+ assert.equal(separate.groups.find(g=>g.id==="deudas").total.cents,10001,"unrelated loans retain their exact total");
+}

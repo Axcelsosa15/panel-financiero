@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { accountActivityDetails } from "../accountActivityDetails.js";
+import { transferEvidenceLookups } from "../transferEvidence.js";
 import { money, cuenta } from "../format";
 import "./account-activity-details.css";
 
@@ -29,7 +30,7 @@ function ActivityRow({ row }) {
     <>
       <span className="aw-detail-date">{dateLabel(row.date)}{row.time?<small>{row.time.slice(0,5)}</small>:null}</span>
       <span className="aw-detail-name"><strong>{row.name||"Sin nombre"}</strong><small>{row.accountName||"Sin cuenta válida"} · {tag} · {type}</small>{row.possibleOverlap||row.possibleDuplicate?<small className="aw-detail-overlap">Posible coincidencia · revisar</small>:null}</span>
-      <span className="aw-detail-amount">{row.amount == null?"Sin importe":fmt(row.amount)}{row.href?<span className="aw-detail-chevron" aria-hidden="true">›</span>:null}</span>
+      <span className="aw-detail-amount">{row.amount == null?(row.source==="transfer"||row.possibleDuplicate?"Por confirmar":"Importe por confirmar"):fmt(row.amount)}{row.href?<span className="aw-detail-chevron" aria-hidden="true">›</span>:null}</span>
     </>
   );
   return (
@@ -40,26 +41,28 @@ function ActivityRow({ row }) {
 export default function AccountActivityDetails({state,accounts}) {
   const [selected,setSelected]=useState("all");
   const [period,setPeriod]=useState("recent");
-  const [expanded,setExpanded]=useState(false);
+  const [shown,setShown]=useState(3);
   const active=selected;
-  const missingSelection=active!=="all"&&active!=="unassigned"&&!accounts.some(a=>String(a.id)===active);
-  const accountId=active==="all"?null:active==="unassigned"?"unassigned":accounts.find(a=>String(a.id)===active)?.id??active;
+  const evidence=transferEvidenceLookups(accounts,[]);
+  const validAccounts=accounts.filter(a=>evidence.accountFor({accountId:a.id})===a);
+  const missingSelection=active!=="all"&&active!=="unassigned"&&!validAccounts.some(a=>String(a.id)===active);
+  const accountId=active==="all"?null:active==="unassigned"?"unassigned":validAccounts.find(a=>String(a.id)===active)?.id??active;
   const detail=useMemo(()=>accountActivityDetails(state,{accountId,period}),[state,accountId,period]);
   const future=period==="future";
-  const selectedCard=accounts.some(a=>String(a.id)===active&&a.kind==="tarjeta");
-  const issueCount=[detail.invalidAccount,detail.unassignedCount,detail.unknownCount,detail.undatedCount,detail.duplicateCount,detail.overlapCount].filter(Boolean).length;
-  const visibleRows=detail.rows.slice(0,expanded?6:3);
+  const selectedCard=validAccounts.some(a=>String(a.id)===active&&a.kind==="tarjeta");
+  const issueCount=[detail.invalidAccount,detail.ambiguousAccountCount,detail.unassignedCount,detail.unknownCount,detail.undatedCount,detail.duplicateCount,detail.overlapCount].filter(Boolean).length;
+  const visibleRows=detail.rows.slice(0,shown);
   return (
     <div className="account-widget aw-detail">
       <div className="aw-heading"><h2>Actividad por cuenta</h2><span className={`aw-badge ${detail.provisional?"is-caution":""}`}>{`${dateLabel(detail.from)} – ${dateLabel(detail.to)}`}</span></div>
       <div className="aw-detail-controls">
         <div className="aw-detail-period" role="group" aria-label="Período de actividad por cuenta">
-          <button type="button" className="ghost" aria-pressed={!future} onClick={()=>{setPeriod("recent");setExpanded(false);}}>Últimos 7 días</button>
-          <button type="button" className="ghost" aria-pressed={future} onClick={()=>{setPeriod("future");setExpanded(false);}}>Próximos 14 días</button>
+          <button type="button" className="ghost" aria-pressed={!future} onClick={()=>{setPeriod("recent");setShown(3);}}>Últimos 7 días</button>
+          <button type="button" className="ghost" aria-pressed={future} onClick={()=>{setPeriod("future");setShown(3);}}>Próximos 14 días</button>
         </div>
-        <label className="aw-detail-filter"><span>Cuenta</span><select className="edit" aria-label="Filtrar actividad por cuenta" value={active} onChange={e=>{setSelected(e.target.value);setExpanded(false);}}>
+        <label className="aw-detail-filter"><span>Cuenta</span><select className="edit" aria-label="Filtrar actividad por cuenta" value={active} onChange={e=>{setSelected(e.target.value);setShown(3);}}>
           <option value="all">Todas las cuentas</option>
-          {accounts.map(a=><option key={a.id} value={String(a.id)}>{a.name}{a.kind==="tarjeta"?" · tarjeta":""}</option>)}
+          {validAccounts.map(a=><option key={a.id} value={String(a.id)}>{a.name}{a.kind==="tarjeta"?" · tarjeta":""}</option>)}
           <option value="unassigned">Sin cuenta válida</option>
           {missingSelection?<option value={active}>Cuenta no disponible · elige otra</option>:null}
         </select></label>
@@ -73,7 +76,8 @@ export default function AccountActivityDetails({state,accounts}) {
       {detail.provisional?<details className="aw-notice aw-detail-notice">
         <summary><strong>Lectura provisional</strong><span>{issueCount?cuenta(issueCount,"aviso","avisos"):"Datos por revisar"} <span aria-hidden="true">›</span></span></summary>
         <div className="aw-detail-notice-body">
-        {detail.invalidAccount?<small>La cuenta seleccionada ya no está disponible. Elige otra.</small>:null}
+        {detail.invalidAccount?<small>La cuenta seleccionada ya no está disponible o tiene identidad ambigua. Elige otra.</small>:null}
+        {detail.ambiguousAccountCount>0?<small>{cuenta(detail.ambiguousAccountCount,"identidad de cuenta por confirmar","identidades de cuenta por confirmar")}. No se asignan movimientos por coincidencia.</small>:null}
         {detail.unassignedCount>0?<small>{cuenta(detail.unassignedCount,"registro sin cuenta válida","registros sin cuenta válida")}</small>:null}
         {detail.unknownCount>0?<small>{cuenta(detail.unknownCount,"importe pendiente de confirmar","importes pendientes de confirmar")}</small>:null}
         {detail.undatedCount>0?<small>{cuenta(detail.undatedCount,"registro sin fecha","registros sin fecha")} fuera del período.</small>:null}
@@ -85,7 +89,7 @@ export default function AccountActivityDetails({state,accounts}) {
       </ul>:<p className="aw-empty">No hay registros de esta cuenta en el período seleccionado.</p>}
       <div className="aw-detail-foot">
         <small aria-live="polite">{detail.count? `Mostrando ${visibleRows.length} de ${detail.count} registros`:"0 registros"}</small>
-        {detail.rows.length>3?<button type="button" className="ghost aw-detail-more" aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?"Mostrar menos":`Ver ${detail.rows.length-3} más`}</button>:null}
+        {detail.rows.length>3?(shown<detail.rows.length?<button type="button" className="ghost aw-detail-more" aria-expanded={false} onClick={()=>setShown(value=>value+6)}>{`Ver ${Math.min(6,detail.rows.length-shown)} más`}</button>:<button type="button" className="ghost aw-detail-more" aria-expanded={true} onClick={()=>setShown(3)}>Mostrar menos</button>):null}
         <a className="aw-link" href={future?"#/metas":"#/detalle"}>{future?"Ver Próximos →":"Ver Movimientos →"}</a>
       </div>
     </div>

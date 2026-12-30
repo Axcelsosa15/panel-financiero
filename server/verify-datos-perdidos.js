@@ -17,16 +17,43 @@ const store = new Map();
 let topeLocal = Infinity;
 let failSyncStamp = false;
 let failSyncBase = false;
+let failBackup = false;
+let failBackupRead = false;
+let failStash = false;
+let failModelClear = false;
+let failBackupClear = false;
+let failHistoryMarkerRead = false;
+let failHistoryMarkerClear = false;
+let failHistoryMarkerWrite = false;
+let failHistoryClear = false;
 globalThis.localStorage = {
-  getItem: (key) => (store.has(key) ? store.get(key) : null),
+  getItem: (key) => {
+    if (failHistoryMarkerRead && key.endsWith(".historial-por-borrar")) throw new Error("marca ilegible");
+    if (failBackupRead && key.endsWith(".respaldo")) {
+      failBackupRead = false;
+      throw new Error("lectura de respaldo falló");
+    }
+    return store.has(key) ? store.get(key) : null;
+  },
   setItem: (key, value) => {
+    if (failModelClear && key === "panel-financiero-model-v1") return;
+    if (failHistoryMarkerWrite && key.endsWith(".historial-por-borrar")) return;
+    if(failBackup === "silent" && key.endsWith(".respaldo")) return;
+    if(failBackup === "readback" && key.endsWith(".respaldo")) {
+      store.set(key, String(value));
+      failBackupRead = true;
+      return;
+    }
+    if(failBackup && key.endsWith(".respaldo")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
+    if(failStash === "silent" && key.includes(".pendiente.")) return;
+    if(failStash && key.includes(".pendiente.")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failSyncStamp && key.endsWith(".sync-status")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failSyncBase && key.endsWith(".sync") && JSON.parse(value).base) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     const total = [...store].reduce((sum, [k, v]) => sum + (k === key ? 0 : v.length), String(value).length);
     if (total > topeLocal) throw Object.assign(new Error("lleno"), { name: "QuotaExceededError" });
     store.set(key, String(value));
   },
-  removeItem: (key) => store.delete(key),
+  removeItem: (key) => { if (failBackupClear && key.endsWith(".respaldo")) return; if(failHistoryClear && key.endsWith(".historial")) return; if(failHistoryMarkerClear && key.endsWith(".historial-por-borrar")) return; store.delete(key); },
   key: (index) => [...store.keys()][index] ?? null,
   get length() { return store.size; },
 };
@@ -37,7 +64,7 @@ globalThis.window = { addEventListener: noop, removeEventListener: noop, dispatc
 globalThis.document = { addEventListener: noop, visibilityState: "hidden" };
 
 const { STORAGE_KEY, BACKUP_KEY, readDamagedText, readModel } = await import("../src/storageSafety.js");
-const { HISTORY_KEY } = await import("../src/backupHistory.js");
+const { HISTORY_KEY, recordDailyCopy, listDailyCopies, readDailyCopiesStatus, clearHistoryKey } = await import("../src/backupHistory.js");
 const { clientApi } = await import("../src/clientStore.js");
 const { mergeModels } = await import("../src/sync/merge.js");
 const { guardarChoques, leerChoques, MAX_CHOQUES } = await import("../src/sync/choques.js");
@@ -190,6 +217,31 @@ await check("si lo que llega choca con la foto, no se ofrece deshacer", async ()
   assert.equal(clientApi.applySyncedModel(llega, { conservarDeshacer: true }).undo, null);
 });
 
+/* Una entrada vieja parcialmente dañada puede contener datos rescatables. */
+await check("una copia diaria nueva no borra las entradas históricas parcialmente dañadas", () => {
+  store.clear();
+  const valid = { day: "2026-12-20", savedAt: "2026-12-20T10:00:00.000Z", model: base };
+  const partial = { day: "2026-12-21", model: { household: base.household, txns: base.txns } };
+  const raw = JSON.stringify({ copies: [valid, partial] });
+  store.set(HISTORY_KEY, raw);
+  assert.equal(readDailyCopiesStatus().incomplete, true);
+  assert.equal(listDailyCopies().length, 1);
+  assert.equal(recordDailyCopy(base, { now: new Date("2026-12-22T12:00:00.000Z") }).status, "kept-unreadable");
+  assert.equal(store.get(HISTORY_KEY), raw, "mantener el dato parcialmente rescatable");
+});
+await check("la migración a IndexedDB conserva el historial local parcialmente dañado", () => {
+  store.clear();
+  const valid = { day: "2026-12-20", savedAt: "2026-12-20T10:00:00.000Z", model: base };
+  const partial = { day: "2026-12-21", model: { household: base.household, txns: base.txns } };
+  const raw = JSON.stringify({ copies: [valid, partial] });
+  store.set(HISTORY_KEY, raw);
+  clearHistoryKey();
+  assert.equal(store.get(HISTORY_KEY), raw, "migrar las entradas válidas no autoriza eliminar las demás");
+  store.set(HISTORY_KEY, JSON.stringify({ copies: [valid] }));
+  clearHistoryKey();
+  assert.equal(store.has(HISTORY_KEY), false, "la migración completa sí puede liberar espacio");
+});
+
 /* ---------- 12 · restaurar copia antes lo de ahora ---------- */
 
 for (const conDb of [false, true]) {
@@ -216,6 +268,26 @@ for (const conDb of [false, true]) {
     assert.ok(clientApi.exportModel().txns.some((t) => t.name === "Anotado después"), "lo de antes de restaurar vuelve");
   });
 
+  await check(`${donde}: probar respaldo lee datos reales sin cambiar hogar o copia`, async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
+    const antes = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    const dbAntes = [...datos];
+    const probado = await clientApi.inspectBackup();
+    assert.equal(probado.txnCount, base.txns.length);
+    assert.equal(probado.accountCount, base.accounts.length);
+    assert.equal(probado.savedAt, clientApi.backupInfo().savedAt);
+    assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
+    assert.deepEqual([...datos], dbAntes);
+    if (conDb) {
+      const ficha = JSON.parse(store.get(BACKUP_KEY));
+      datos.delete(ficha.db);
+    } else store.set(BACKUP_KEY, "JSON roto");
+    const dañado = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    await assert.rejects(() => clientApi.inspectBackup(), /no se puede leer|No hay respaldo/);
+    assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], dañado);
+  });
+
   await check(`${donde}: si no cabe la copia previa, no se restaura`, async () => {
     usar();
     await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
@@ -227,7 +299,73 @@ for (const conDb of [false, true]) {
     assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
   });
 
+  await check(`${donde}: el respaldo previo debe confirmarse incluso si la escritura no lanza excepción`, async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
+    const antes = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    const claves = [...datos.keys()];
+    failBackup = "silent";
+    try {
+      await assert.rejects(async () => clientApi.restoreBackup(), /almacenamiento del navegador está lleno/);
+      assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
+      assert.deepEqual([...datos.keys()], claves, "no dejar un respaldo nuevo inaccesible");
+    } finally { failBackup = false; }
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, base.household.name);
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, "Importado", "se puede recuperar el hogar previo después del reintento");
+  });
+
+  await check(`${donde}: una lectura de confirmación fallida conserva el respaldo original y permite reintentar`, async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
+    const antes = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    const infoAnterior = clientApi.backupInfo();
+    const textoAnterior = infoAnterior.db ? datos.get(infoAnterior.db)?.texto : null;
+    failBackup = "readback";
+    try {
+      await assert.rejects(async () => clientApi.restoreBackup(), /almacenamiento del navegador está lleno/);
+      assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
+      if (infoAnterior.db) assert.equal(datos.get(infoAnterior.db)?.texto, textoAnterior);
+    } finally { failBackup = false; failBackupRead = false; }
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, base.household.name);
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, "Importado");
+  });
+
+  await check(`${donde}: cerrar sesión exige lectura y limpieza confirmadas`, async () => {
+    for (const fallo of ["lectura","modelo","respaldo","historial",...(conDb?["marca"]:[])]) {
+      usar();
+      await clientApi.importModel(cambiar(base,m=>{m.household.name="Importado";}),{replace:true});
+      store.set(HISTORY_KEY,JSON.stringify({copies:[]}));
+      const antes=[store.get(STORAGE_KEY),store.get(BACKUP_KEY),store.get(HISTORY_KEY)];
+      const generation=JSON.parse(store.get(STORAGE_KEY)).household.name;
+      failBackupRead=fallo==="lectura";failModelClear=fallo==="modelo";failBackupClear=fallo==="respaldo";failHistoryClear=fallo==="historial";failHistoryMarkerWrite=fallo==="marca";
+      try {
+        assert.throws(()=>clientApi.takeOutForSignOut(),/No pude|No se pudo|No se confirmó/);
+        assert.deepEqual([store.get(STORAGE_KEY),store.get(BACKUP_KEY),store.get(HISTORY_KEY)],antes,"copia y hogar conservados tras fallo");
+        assert.equal(clientApi.exportModel().household.name,generation);
+      } finally { failBackupRead=false;failModelClear=false;failBackupClear=false;failHistoryClear=false;failHistoryMarkerWrite=false; }
+      const resultado=clientApi.takeOutForSignOut();
+      assert.ok(resultado.backup);
+      assert.equal(store.has(BACKUP_KEY),false);
+      assert.notEqual(clientApi.exportModel().household.name,"Importado");
+    }
+  });
+
   if (!conDb) continue;
+
+  await check("IndexedDB: si falla la lectura de una ficha recién escrita, no borrar su texto", async () => {
+    usar();
+    const texto = store.get(STORAGE_KEY);
+    failBackup = "readback";
+    try {
+      assert.equal(await copias.guardarRespaldo(texto, { label: "lectura no confirmada" }), false);
+      const info = JSON.parse(store.get(BACKUP_KEY));
+      assert.equal(datos.get(info.db)?.texto, texto, "la ficha posiblemente escrita conserva su texto");
+    } finally { failBackup = false; failBackupRead = false; }
+  });
 
   /* ---------- 15 · copias en IndexedDB ---------- */
 
@@ -287,6 +425,21 @@ for (const conDb of [false, true]) {
     assert.deepEqual(await clientApi.listBackupCopies(), []);
   });
 
+  await check("una marca de historial no confirmada bloquea la operación hasta reintentar", async () => {
+    usar();
+    await copias.guardarCopiaDelDia({day:"2026-12-20",savedAt:"2026-12-20T10:00:00Z",txnCount:1,texto:JSON.stringify(base)});
+    store.set(copias.BORRAR_KEY,"1");
+    failHistoryMarkerRead=true;
+    try { await assert.rejects(()=>copias.listarCopiasDelDia(),/marca ilegible/); }
+    finally { failHistoryMarkerRead=false; }
+    failHistoryMarkerClear=true;
+    try { await assert.rejects(()=>copias.listarCopiasDelDia(),/No se confirmó el fin/); }
+    finally { failHistoryMarkerClear=false; }
+    assert.equal(store.get(copias.BORRAR_KEY),"1");
+    assert.deepEqual(await copias.listarCopiasDelDia(),[]);
+    assert.equal(store.has(copias.BORRAR_KEY),false);
+  });
+
   await check("quien sale conserva su respaldo y al volver lo recupera", async () => {
     usar();
     await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Otro"; }), { replace: true });
@@ -297,6 +450,99 @@ for (const conDb of [false, true]) {
     clientApi.restoreBackupEntry(backup);
     await clientApi.restoreBackup();
     assert.equal(clientApi.exportModel().household.name, base.household.name);
+  });
+
+  await check("una copia diaria fallida después de salir no devuelve los datos del dueño anterior", async () => {
+    usar();
+    let rechazarCopia;
+    const copiaEnCurso = new Promise((_, reject) => { rechazarCopia = reject; });
+    let iniciada = false;
+    copias.usarAlmacenDeCopias({
+      ...memoria,
+      poner: async (ficha, texto) => {
+        if (ficha.clave.startsWith("dia:")) {
+          iniciada = true;
+          await copiaEnCurso;
+        }
+        return memoria.poner(ficha, texto);
+      },
+    });
+    await clientApi.patchTxn(1, { amount: 7.25 });
+    await hasta(() => iniciada, "la copia del dueño está escribiéndose");
+    clientApi.takeOutForSignOut();
+    assert.equal(store.has(HISTORY_KEY), false, "el historial quedó vacío al salir");
+    rechazarCopia(new Error("IndexedDB se cerró al pasar a segundo plano"));
+    await clientApi.listBackupCopies();
+    await esperar(20);
+    assert.equal(store.has(HISTORY_KEY), false, "no reaparece el historial de la cuenta que salió");
+    assert.equal((await clientApi.listBackupCopies()).length, 0);
+    // If the household has not changed, fallback is still useful.
+    copias.usarAlmacenDeCopias({ ...memoria, poner: async () => { throw new Error("falla"); } });
+    poner(cambiar(base, (m) => { m.txns[0].amount = 8.75; }));
+    await hasta(() => store.has(HISTORY_KEY), "la copia actual se guarda localmente si falla IndexedDB");
+    const history = JSON.parse(store.get(HISTORY_KEY));
+    assert.equal(history.copies[0].model.txns[0].amount, 8.75);
+  });
+
+  await check("una restauración pendiente no instala datos del dueño anterior tras salir", async () => {
+    for (const tipo of ["respaldo", "diaria"]) {
+      usar();
+      if (tipo === "respaldo") assert.equal(await clientApi.backupCurrent("Respaldo QA"), "saved");
+      else await copias.guardarCopiaDelDia({ day: "2026-12-20", savedAt: "2026-12-20T10:00:00Z", txnCount: base.txns.length, texto: JSON.stringify(base) });
+      let liberar;
+      const espera = new Promise(resolve => { liberar = resolve; });
+      let leida = false;
+      copias.usarAlmacenDeCopias({
+        ...memoria,
+        texto: async clave => {
+          const texto = await memoria.texto(clave);
+          leida = true;
+          await espera;
+          return texto;
+        },
+      });
+      const restaurar = tipo === "respaldo" ? clientApi.restoreBackup() : clientApi.restoreBackupCopy("2026-12-20");
+      const rechazo = assert.rejects(restaurar, /El hogar cambió.*No se restauró/i);
+      await hasta(() => leida, "lectura de la copia pendiente");
+      clientApi.takeOutForSignOut();
+      const siguiente = cambiar(base, m => { m.household.name = "Siguiente cuenta"; m.txns[0].amount = 8.75; });
+      poner(siguiente);
+      liberar();
+      await rechazo;
+      assert.equal(clientApi.exportModel().household.name, "Siguiente cuenta", tipo);
+      assert.equal(clientApi.exportModel().txns[0].amount, 8.75, tipo);
+      assert.equal(clientApi.backupInfo(), null, "sin respaldo ajeno en la cuenta nueva");
+      await clientApi.listBackupCopies();
+    }
+  });
+
+  await check("un reemplazo pendiente tampoco puede guardar un respaldo en otro hogar", async () => {
+    usar();
+    let liberar;
+    const espera = new Promise(resolve => { liberar = resolve; });
+    let iniciada = false;
+    copias.usarAlmacenDeCopias({
+      ...memoria,
+      poner: async (ficha, texto) => {
+        if (ficha.clave.startsWith("respaldo:")) {
+          iniciada = true;
+          await espera;
+        }
+        return memoria.poner(ficha, texto);
+      },
+    });
+    const reset = clientApi.resetToSeed();
+    const rechazo = assert.rejects(reset, /El hogar cambió.*No se restauró/i);
+    await hasta(() => iniciada, "escritura del respaldo pendiente");
+    clientApi.takeOutForSignOut();
+    poner(cambiar(base, m => { m.household.name = "Otro hogar"; m.txns[0].amount = 8.75; }));
+    liberar();
+    await rechazo;
+    assert.equal(clientApi.exportModel().household.name, "Otro hogar");
+    assert.equal(clientApi.exportModel().txns[0].amount, 8.75);
+    assert.equal(clientApi.backupInfo(), null, "no aparece un puntero a un respaldo del dueño anterior");
+    await clientApi.listBackupCopies();
+    assert.equal([...datos.keys()].some(k => k.startsWith("respaldo:")), false, "se retira la escritura tardía");
   });
 
   await check("si IndexedDB falla, el respaldo va a localStorage como antes", async () => {
@@ -354,6 +600,7 @@ globalThis.fetch = async (input, init = {}) => {
     return cuerpo.p_expected_rev === fila.rev ? subir(cuerpo.p_model) : responder({ applied: false, revision: fila.rev });
   }
   if (url.pathname.endsWith("/rpc/panel_restore_revision")) {
+    pedidos.push("restaurar");
     const respuesta = subir(versiones.get(cuerpo.p_source_rev));
     await alRestaurar();
     return respuesta;
@@ -421,6 +668,139 @@ await check("L2-25: falta de espacio para la fecha no invalida el guardado ni in
   assert.equal(cloud.getStatus().lastSync,null);
   assert.equal(cloud.getStatus().pending,null);
   assert.equal(store.has(key),false);
+});
+
+for (const failMode of [true, "silent"]) await check(`cerrar sesión sin confirmar hogar pendiente conserva sesión y datos (${failMode})`, async () => {
+  await entrar(base);
+  await clientApi.patchTxn(1, { amount: 7.25, accountId: 1 });
+  const actual = store.get(STORAGE_KEY);
+  const meta = store.get(`${STORAGE_KEY}.sync`);
+  const auth = store.get("panel-financiero-auth");
+  await clientApi.backupCurrent("respaldo por conservar");
+  const respaldo = store.get(BACKUP_KEY);
+  rechazarSync = true;
+  failStash = failMode;
+  try {
+    await assert.rejects(() => cloud.signOut(), /No pude apartar.*no se cambiaron/i);
+    assert.equal(store.get(STORAGE_KEY), actual);
+    assert.equal(store.get(`${STORAGE_KEY}.sync`), meta);
+    assert.equal(store.get(BACKUP_KEY), respaldo);
+    assert.equal(store.get("panel-financiero-auth"), auth);
+    assert.equal(cloud.usuarioActualId(), USER);
+    assert.notEqual(cloud.getStatus().state, "signed-out");
+    assert.equal(fila.model.txns[0].amount, 10, "el cambio tampoco llegó a la nube");
+    assert.equal(cloud.deviceCopies(), 0);
+    failStash = false;
+    await cloud.signOut();
+    const stash = JSON.parse(store.get(`${STORAGE_KEY}.pendiente.${USER}`));
+    assert.equal(stash.model.txns[0].amount, 7.25, "el movimiento pendiente queda ligado a su dueño");
+    assert.equal(stash.backup.label, "respaldo por conservar");
+    assert.equal(cloud.getStatus().state, "signed-out");
+    assert.equal(cloud.usuarioActualId(), null);
+  } finally { failStash = false; rechazarSync = false; }
+});
+
+await check("volver a entrar conserva el respaldo apartado si no cabe al recuperarlo", async () => {
+  await entrar(base);
+  const auth = store.get("panel-financiero-auth");
+  await clientApi.backupCurrent("respaldo para recuperar");
+  await cloud.signOut();
+  const key = `${STORAGE_KEY}.pendiente.${USER}`;
+  const stash = store.get(key);
+  assert.ok(JSON.parse(stash).backup);
+  store.set("panel-financiero-auth", auth);
+  failBackup = true;
+  pedidos = [];
+  try {
+    await cloud.start();
+    assert.equal(store.get(key), stash, "no consumir la única copia si no se pudo recuperar");
+    assert.equal(cloud.getStatus().state, "signed-out");
+    assert.match(cloud.getStatus().message, /respaldo/i);
+    assert.deepEqual(pedidos, [], "no sincronizar mientras se recupera el respaldo");
+  } finally { failBackup = false; }
+  await cloud.start();
+  assert.equal(cloud.usuarioActualId(), USER);
+  assert.equal(clientApi.backupInfo().label, "respaldo para recuperar");
+  assert.equal(store.has(key), false, "solo consumir al confirmar la recuperación");
+});
+
+await check("un respaldo IndexedDB apartado no desaparece si se rechaza su ficha sin excepción", async () => {
+  await entrar(base);
+  const auth = store.get("panel-financiero-auth");
+  await cloud.signOut();
+  const key = `${STORAGE_KEY}.pendiente.${USER}`;
+  const backup = { db: "respaldo:prueba", label: "respaldo en IndexedDB", savedAt: "2026-12-20T10:00:00Z" };
+  const stash = JSON.stringify({ model: null, meta: null, backup });
+  store.set(key, stash);
+  store.set("panel-financiero-auth", auth);
+  failBackup = "silent";
+  try {
+    await cloud.start();
+    assert.equal(store.get(key), stash);
+    assert.equal(cloud.getStatus().state, "signed-out");
+  } finally { failBackup = false; }
+  await cloud.start();
+  assert.equal(cloud.usuarioActualId(), USER);
+  assert.deepEqual(JSON.parse(store.get(BACKUP_KEY)), backup);
+  assert.equal(store.has(key), false);
+});
+
+for (const reshelve of [false, true]) await check(`la recuperación de cambios pendientes conserva el respaldo apartado (${reshelve ? "re-apartar" : "reintentar"})`, async () => {
+  await entrar(base);
+  const auth = store.get("panel-financiero-auth");
+  await clientApi.backupCurrent("respaldo y cambios");
+  await clientApi.patchTxn(1, { amount: 7.25, accountId: 1 });
+  rechazarSync = true;
+  try { await cloud.signOut(); } finally { rechazarSync = false; }
+  const key = `${STORAGE_KEY}.pendiente.${USER}`;
+  const stash = store.get(key);
+  assert.equal(JSON.parse(stash).model.txns[0].amount, 7.25);
+  store.set("panel-financiero-auth", auth);
+  failBackup = true;
+  try {
+    await cloud.start();
+    assert.equal(store.get(key), stash);
+    assert.equal(clientApi.exportModel().txns[0].amount, 7.25, "los cambios instalados siguen ligados al dueño");
+    assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync`)).userId, USER);
+    assert.equal(cloud.getStatus().state, "signed-out");
+    if (reshelve) {
+      await cloud.signOut(); // re-apartar después de un intento parcial
+      assert.equal(JSON.parse(store.get(key)).backup.label, "respaldo y cambios");
+      store.set("panel-financiero-auth", auth);
+    }
+  } finally { failBackup = false; }
+  await cloud.start();
+  assert.equal(cloud.usuarioActualId(), USER);
+  assert.equal(clientApi.backupInfo().label, "respaldo y cambios");
+  assert.equal(fila.model.txns[0].amount, 7.25);
+  assert.equal(store.has(key), false);
+});
+
+for (const failMode of [true, "silent"]) await check(`otra cuenta no entra ni sincroniza sin confirmar hogar anterior (${failMode})`, async () => {
+  await entrar(base);
+  const auth = store.get("panel-financiero-auth");
+  await clientApi.patchTxn(1, { amount: 7.25 });
+  const actual = store.get(STORAGE_KEY);
+  const meta = store.get(`${STORAGE_KEY}.sync`);
+  const nueva = JSON.parse(auth);
+  nueva.user = { ...nueva.user, id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", email: "otra@ejemplo.com" };
+  store.set("panel-financiero-auth", JSON.stringify(nueva));
+  failStash = failMode;
+  pedidos = [];
+  try {
+    await cloud.start();
+    assert.equal(cloud.getStatus().state, "signed-out", "la cuenta ajena no ve el panel");
+    assert.match(cloud.getStatus().message, /No pude apartar/);
+    assert.equal(cloud.usuarioActualId(), null);
+    assert.equal(store.get(STORAGE_KEY), actual);
+    assert.equal(store.get(`${STORAGE_KEY}.sync`), meta);
+    assert.deepEqual(pedidos, [], "no lee ni escribe en la nube de la cuenta ajena");
+    store.set("panel-financiero-auth", auth);
+    failStash = false;
+    await cloud.start();
+    assert.equal(cloud.usuarioActualId(), USER);
+    assert.equal(fila.model.txns[0].amount, 7.25, "el dueño puede entrar y recuperar el movimiento");
+  } finally { failStash = false; }
 });
 
 await check("L2-25: elegir el hogar de la nube confirma la fecha solo después de elegir",async()=>{
@@ -556,6 +936,26 @@ await check("volver a una versión sin tocar nada deja exactamente esa versión"
   assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync`)).dirty, false);
   assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync-status`)).lastSync,cloud.getStatus().lastSync);
   assert.equal(cloud.getStatus().pending,false);
+});
+
+await check("volver a una versión exige respaldo local antes de modificar la nube", async () => {
+  await entrar(base);
+  versiones.set(3, cambiar(base, (m) => { m.txns[0].amount = 1; }));
+  alRestaurar = noop;
+  assert.equal(await clientApi.backupCurrent("previo QA"), "saved");
+  const previo = [store.get(STORAGE_KEY), store.get(BACKUP_KEY), store.get(`${STORAGE_KEY}.sync`)];
+  pedidos = [];
+  failBackup = true;
+  try {
+    await assert.rejects(() => cloud.restoreCloudVersion(3), /respaldo.*No se cambió nada/i);
+    assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY), store.get(`${STORAGE_KEY}.sync`)], previo);
+    assert.equal(fila.rev, 5, "no se creó una revisión remota");
+    assert.deepEqual(fila.model, base, "la nube queda igual");
+    assert.ok(!pedidos.includes("restaurar"), "ni siquiera se pidió la restauración");
+    assert.equal(cloud.getStatus().state, "error");
+  } finally { failBackup = false; }
+  assert.equal(await cloud.restoreCloudVersion(3), 6, "se puede volver a intentar");
+  assert.equal(clientApi.exportModel().txns[0].amount, 1);
 });
 
 await check("lo anotado mientras se restaura no se pierde", async () => {

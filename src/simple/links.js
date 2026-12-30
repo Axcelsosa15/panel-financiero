@@ -10,6 +10,7 @@
  */
 import { buildDataLinks } from "../dataLinks.js";
 import { FLOWS, FULL_VIEWS } from "./routes.js";
+import { immersiveHref, immersiveRoute } from "../master/immersiveRoutes.js";
 
 /** Ruta vieja → ruta del modo simple que la muestra; null si no tiene pestaña. */
 export function toSimplePath(legacyPath) {
@@ -32,7 +33,9 @@ export function toSimplePath(legacyPath) {
  */
 export function newDesignHref(route) {
   const path = (route || "/").split("#")[0];
-  return `#${toSimplePath(path) || "/hoy"}`;
+  const immersed = immersiveRoute(path);
+  const equivalent = immersed && "path" in immersed ? immersed.path : null;
+  return `#${equivalent || toSimplePath(path) || "/hoy"}`;
 }
 
 /**
@@ -43,6 +46,22 @@ export function newDesignHref(route) {
  */
 export function classicHref(current) {
   return `#${current?.legacy || current?.tab?.classic || "/panorama"}`;
+}
+
+/** Logo lateral del diario: el equivalente real en el diseño completo elegido,
+ * o el destino seguro que ya ofrece el pie para el panel clásico.
+ * No altera la preferencia de diseño ni crea una nueva entrada intermedia. */
+export function fullPanelLogoHref(current, patrimonial = false) {
+  if (!patrimonial) return classicHref(current);
+  if (current?.legacy) return classicHref(current);
+  // Algunas rutas inmersivas antiguas muestran Más como comodín (Flujo
+  // y Reglas/Todas). El logo no debe presentarlas como una vista equivalente.
+  if (current?.tab?.path && ["hoy", "plan", "deudas", "metas"].includes(current.flow?.id)) {
+    const href = immersiveHref(`#${current.tab.path}`);
+    if (immersiveRoute(href.slice(1))) return href;
+  }
+  if (current?.page === "mas") return immersiveHref("#/mas");
+  return classicHref(current);
 }
 
 /** "#/deudas" → "#/plan/pasivos"; "#/equity#ahorros" → "#/patrimonio/capital#ahorros". Sin pestaña: igual. */

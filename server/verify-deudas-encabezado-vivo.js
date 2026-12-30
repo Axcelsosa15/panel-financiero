@@ -1,8 +1,8 @@
 /**
  * Encabezado de Deudas vivo (26 dic 2026).
  *
- * - Avalancha y Bola de nieve se eligen también tocando su tarjeta; Híbrida
- *   solo compara. El selector «Tu estrategia» sigue.
+ * - Las tres estrategias se eligen también tocando su tarjeta.
+ *   El selector «Tu estrategia» sigue.
  * - Cada estrategia lleva una barra de plazo y lo que gana o pierde frente a la tuya.
  * - El pago extra trae atajos y una línea de impacto calculada con el mismo
  *   simulate() del Simulador.
@@ -48,7 +48,7 @@ try {
   assert.match(html, /aria-label="Tu estrategia"/, "el selector sigue");
   assert.match(html, /<button[^>]*class="s-deudas-opcion"[^>]*aria-pressed="true"[^>]*>[\s\S]*?Bola de nieve · la tuya/, "tu estrategia sale marcada en su tarjeta");
   assert.match(html, /<button[^>]*class="s-deudas-opcion"[^>]*aria-pressed="false"[^>]*>[\s\S]*?Avalancha/, "Avalancha se puede elegir tocando su tarjeta");
-  assert.match(html, /<div class="s-deudas-opcion"><span>Híbrida · solo para comparar<\/span>/, "Híbrida solo compara: no es un botón");
+  assert.match(html, /<button[^>]*class="s-deudas-opcion"[^>]*aria-pressed="false"[^>]*><span>Híbrida<\/span>/, "Híbrida también se elige");
   assert.equal((html.match(/class="s-deudas-barra"/g) || []).length, 3, "una barra de plazo por estrategia");
   assert.match(html, /class="s-deudas-frente"/, "las otras dicen qué ganan o pierden frente a la tuya");
   ok("las tarjetas eligen la estrategia y comparan su plazo");
@@ -78,9 +78,15 @@ try {
 
   assert.doesNotMatch(html, /role="status"/, "sin un cambio hecho aquí no hay ningún aviso de estado");
   html = renderToString(createElement(DeudasEncabezado, { state }));
-  assert.doesNotMatch(html, /<button/, "sin save no hay botones: solo lectura");
+  const buttons=[...html.matchAll(/<button[^>]*>/g)].map(match=>match[0]);
+  assert.equal(buttons.length,1,"solo el control de detalle de lectura");
+  assert.match(buttons[0],/class="pf-card-detail-toggle"[^>]*aria-expanded="false"/);
+  assert.doesNotMatch(html, /<button[^>]*aria-pressed=/,"sin save no hay controles de estrategia o extra");
   assert.doesNotMatch(html, /s-deudas-impacto/, "sin save no hay línea de impacto");
   ok("sin save, el encabezado sigue siendo solo lectura");
+  assert.equal(mod.debtUndoScrollDelta({top:620,bottom:664},120,624),52,"undo under the footer requires minimum positive scroll");
+  assert.equal(mod.debtUndoScrollDelta({top:80,bottom:124},120,624),-52,"undo under header needs minimum negative scroll");
+  assert.equal(mod.debtUndoScrollDelta({top:300,bottom:344},120,624),0,"already reachable consumes no scroll");
 
   const css = readFileSync(new URL("../src/simple/deudas.css", import.meta.url), "utf8");
   const vivo = css.slice(css.indexOf("Encabezado de Deudas vivo"));

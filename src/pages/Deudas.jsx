@@ -1,3 +1,7 @@
+import { CardDetailRows,moneyRecorded } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import KpiRows from "../simple/KpiRows.jsx";
+import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import "./pasivos.css";
 import { PlanButton } from "../PaymentPlan";
@@ -12,7 +16,8 @@ import { Edit, formatPayoff } from "../ui";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
 import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
 import { anchorRecordId } from "../hashRoute.js";
-import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { DeudaSaldoSugerido, TarjetaIntereses } from "../DeudaSaldoSugerido.jsx";
 
 const COL_CREDITORS = [
   { id: 'name', label: 'Acreedor', width: 188, required: true, pin: 'start' },
@@ -93,17 +98,18 @@ function DineroAtrasadoCell({ debt, save }) {
   );
 }
 
-function CreditorDetail({ debt, save, today }) {
+function CreditorDetail({ debt, save, today, state }) {
   const offerNote = deadlineNote(debt.settlementDeadline, today);
   return (
     <div className="credit-detail" role="group" aria-label={`Detalle de ${debt.name}`}>
+      <DeudaSaldoSugerido debt={debt} state={state} save={save} />
       <dl className="credit-facts">
         <div><dt>Próximo vencimiento</dt><dd>{fecha(debt.nextDue)}</dd></div>
-        <div><dt>Interés al mes</dt><dd>{money(debt.monthlyInterest)}</dd></div>
+        <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "Por confirmar" : money(debt.monthlyInterest)}</dd></div>
         <div><dt>Saldo tras pago</dt><dd>{money(debt.balanceAfter)}</dd></div>
         <div><dt>Pagado efectivo</dt><dd>{money(actualTotal(debt))}{actualPercent(debt) != null ? ` · ${pct(actualPercent(debt), 1)}` : ""}</dd></div>
-        <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : "Plazo con el pago del mes"}</dt><dd>{formatPayoff(debt.monthsToPayoff)}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
-        <div><dt>Interés proyectado</dt><dd>{money(debt.projectedInterest)}</dd></div>
+        <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : debt.payoffBasis === "pago del mes" ? "Plazo con el pago del mes" : "Plazo por confirmar"}</dt><dd>{formatPayoff(debt.monthsToPayoff)}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
+        <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "Por confirmar" : money(debt.projectedInterest)}</dd></div>
         <div><dt>Turno por interés (avalancha)</dt><dd>{debt.avalancheRank ?? "—"}</dd></div>
         <div><dt>Turno por saldo (bola de nieve)</dt><dd>{debt.snowballRank ?? "—"}</dd></div>
       </dl>
@@ -112,12 +118,13 @@ function CreditorDetail({ debt, save, today }) {
       {Number(debt.scheduledPaidInDueMonth) > 0 ? <p className="hint">Programado para el vencimiento: {money(debt.scheduledPaidInDueMonth)} · aún no pagado.</p> : null}
       {debt.overdue && (
         <p className="credit-alert">
-          Venció el {fecha(debt.cycleDue)} · {debt.daysOverdue ?? "—"} días de atraso ·
+          Venció el {fecha(debt.arrearsDue||debt.cycleDue)} · {debt.daysOverdue ?? "—"} días de atraso ·
           {debt.monthsOverdue > 1 ? ` ${debt.monthsOverdue} meses sin pagar ·` : ""}
           {" "}Abonado en el ciclo {money(debt.paidInCycle)}
           {debt.overdueOverride != null ? " · Atraso ajustado manualmente" : ""}
         </p>
       )}
+      {debt.previousCycleUnconfirmed ? <p className="credit-alert" role="status">Ciclo anterior por confirmar. Revisa el estado de cuenta y anota los meses de atraso; no se inventa un importe.</p> : null}
       {offerNote && <p className="credit-alert" role="status">{offerNote} Oferta: {money(debt.settlementOffer)}.</p>}
       <h3>Datos y cobranza</h3>
       <div className="credit-fields">
@@ -169,7 +176,7 @@ export default function Deudas({ state, save }) {
   const debts = state.debts;
   const missingBalances = debts.rows.filter((debt) => debt.currentBalance == null).length;
   const progress = debtProgress(debts.rows);
-  const nextDue = nextDueDebt(debts.rows, state.today);
+  const nextDue = nextDueDebt(debts.rows, state.today, state.upcoming?.rows);
   const loosePaid = paymentsTotal(state.manualPayments);
   const pendingName = useRef(null);
   const expandedRow = useRef(null);
@@ -233,6 +240,9 @@ export default function Deudas({ state, save }) {
     return rows;
   }, [debts.rows, query, statusFilter, sort]);
   const selectedDebt=visibleDebts.find(debt=>debt.id===opened);
+  const selectedPending=powerhouse&&selectedDebt
+    ? nextDueDebt([selectedDebt], state.today, state.upcoming?.rows?.filter(row=>row.id===selectedDebt.id))
+    : null;
   const inspectorRef=useRef(null);
   useEffect(()=>{if(powerhouse&&opened&&window.matchMedia("(max-width: 850px)").matches){requestAnimationFrame(()=>inspectorRef.current?.scrollIntoView({block:"start"}));}},[opened,powerhouse]);
   const traffic = useMemo(() => {
@@ -268,17 +278,18 @@ export default function Deudas({ state, save }) {
       <WorkflowBar />
       <PanelWorkspace page="pasivos" title="Vista de pasivos">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
-          <dl className="liability-stats" aria-label="Indicadores de pasivos">
-            <div><dt>Saldo total{missingBalances ? ` · faltan ${cuenta(missingBalances, "saldo", "saldos")}` : ""}</dt><dd>{money(debts.totalBalance)}</dd></div>
+          <div role="group" className="liability-stats" aria-label="Indicadores de pasivos">
+            <ExpandableCard as="div" label="saldo total" summary={<dl><dt>Saldo total{missingBalances ? ` · faltan ${cuenta(missingBalances, "saldo", "saldos")}` : ""}</dt><dd>{money(debts.totalBalance)}</dd></dl>} details={<CardDetailRows rows={debts.rows.map(row=>[row.name,moneyRecorded(row.currentBalance)])} note="Saldos registrados de los acreedores."/>}/>
             {/* Mismo mínimo que el encabezado (L2-23): solo deudas con saldo; las saldadas no piden pago. */}
-            <div><dt>Mínimos al mes{debts.activeTotalMin != null && debts.activeTotalMin !== debts.totalMin ? " · solo deudas con saldo" : ""}</dt><dd>{money(debts.activeTotalMin ?? debts.totalMin)}</dd></div>
-            <div><dt>Pagado este mes</dt><dd>{money(actualMonth(debts))}</dd>{recordedGap(debts, "month") > 0 ? <small className="muted">{money(recordedGap(debts, "month"))} registrado sin confirmar</small> : null}</div>
-            <div><dt>Interés al mes</dt><dd>{money(debts.interestMonth)}</dd></div>
-            {nextDue && <div><dt>Próximo vencimiento · {nextDue.days === 0 ? "hoy" : nextDue.days === 1 ? "mañana" : `en ${nextDue.days} días`}</dt><dd>{nextDue.name}{nextDue.amount != null ? ` · ${money(nextDue.amount)}` : ""}{nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}</dd></div>}
-            {progress.share != null && <div><dt>Ya pagado de lo original · {cuenta(progress.counted, "deuda", "deudas")}</dt><dd>{pct(progress.share, 0)} · {money(progress.paid)}</dd></div>}
-            <div className={traffic.overdue ? "caution-text" : ""}><dt>Atrasado · {traffic.overdue}{debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}</dt><dd>{overdueDisplay(debts).value}</dd></div>
-          </dl>
+            <ExpandableCard as="div" label="mínimos al mes" summary={<dl><dt>Mínimos al mes{debts.activeTotalMin != null && debts.activeTotalMin !== debts.totalMin ? " · solo deudas con saldo" : ""}</dt><dd>{money(debts.activeTotalMin ?? debts.totalMin)}</dd></dl>} details={<CardDetailRows rows={debts.rows.filter(row=>row.currentBalance>0).map(row=>[row.name,moneyRecorded(row.minPayment)])} note="Mínimos de deudas con saldo, como el encabezado."/>}/>
+            <ExpandableCard as="div" label="pagado este mes" summary={<dl><dt>Pagado este mes</dt><dd>{money(actualMonth(debts))}</dd>{recordedGap(debts, "month") > 0 ? <small className="muted">{money(recordedGap(debts, "month"))} registrado sin confirmar</small> : null}</dl>} details={<CardDetailRows rows={debts.rows.map(row=>[row.name,`${moneyRecorded(actualMonth(row))}${recordedGap(row,"month")>0?" · pagos por confirmar":""}`])} note="Pagos confirmados del mes, separados de registros pendientes."/>}/>
+            <ExpandableCard as="div" label="interés al mes" summary={<dl><dt>Interés al mes</dt><dd>{interestMonthDisplay(debts)}</dd></dl>} details={<CardDetailRows rows={debts.rows.map(row=>[row.name,moneyRecorded(row.monthlyInterest)])} note="Interés mensual registrado/estimado; datos incompletos no son cero."/>}/>
+            {nextDue && <ExpandableCard as="div" label="próximo pago pendiente" summary={<dl><dt>Próximo pago pendiente · {nextDue.days === 0 ? "hoy" : nextDue.days === 1 ? "mañana" : `en ${nextDue.days} días`}</dt><dd>{nextDue.name}{nextDue.amount != null ? ` · ${money(nextDue.amount,{digits:2})}` : " · importe por confirmar"}{nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}</dd></dl>} details={<CardDetailRows rows={nextDue?[[nextDue.name,moneyRecorded(nextDue.amount)],["Fecha",fecha(nextDue.date)],["Vencimientos ese día",nextDue.sameDay]]:[]} href="#/proximos"/>}/>}
+            {progress.share != null && <ExpandableCard as="div" label="avance pagado" summary={<dl><dt>Ya pagado de lo original · {cuenta(progress.counted, "deuda", "deudas")}</dt><dd>{pct(progress.share, 0)} · {money(progress.paid)}</dd></dl>} details={<CardDetailRows rows={debts.rows.filter(row=>row.originalBalance>0&&row.currentBalance!=null).map(row=>[row.name,`Original ${moneyRecorded(row.originalBalance)} · saldo ${moneyRecorded(row.currentBalance)}`])} note="Comparación con los saldos originales registrados."/>}/>}
+            <ExpandableCard as="div" className={traffic.overdue?"caution-text":""} label="atrasado" summary={<dl><dt>Atrasado · {traffic.overdue}{debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}</dt><dd>{overdueDisplay(debts).value}</dd></dl>} details={<CardDetailRows rows={debts.rows.filter(row=>row.overdue).map(row=>[row.name,moneyRecorded(row.overdueAmount)])} note="Atrasos registrados o ajustados, no pagos realizados." href="#/proximos"/>}/>
+          </div>
           {traffic.incomplete > 0 && <p className="hint deudas-incomplete">{cuenta(traffic.incomplete, "acreedor tiene", "acreedores tienen")} datos por completar. <button type="button" className="ghost" onClick={() => { setStatusFilter("incomplete"); setFiltersOpen(true); }}>Ver incompletos</button></p>}
+          <TarjetaIntereses state={state} />
         </WorkspacePanel>
         <WorkspacePanel id="creditors" label="Acreedores" minSpan={6}>
           {ambiguousPaymentText(debts) ? <p className="hint caution-text" role="status">{ambiguousPaymentText(debts)}</p> : null}
@@ -357,7 +368,7 @@ export default function Deudas({ state, save }) {
                       <span className="credit-chevron" aria-hidden="true">›</span>
                       <span className="credit-mobile">
                         <strong>{debt.name}</strong>
-                        <small className={debt.overdue ? "caution-text" : ""}>{debt.overdue ? "Atrasado" : payAmbiguous(debt) ? "Revisar pagos" : debt.incomplete ? "Incompleto" : statusText(debt.paymentStatus)} · {fecha(debt.overdue ? debt.cycleDue : debt.nextDue)}</small>
+                        <small className={debt.overdue ? "caution-text" : ""}>{debt.overdue ? "Atrasado" : payAmbiguous(debt) ? "Revisar pagos" : debt.incomplete ? "Incompleto" : statusText(debt.paymentStatus)} · {fecha(debt.overdue ? (debt.arrearsDue||debt.cycleDue) : debt.nextDue)}</small>
                       </span>
                       <strong className="credit-mobile">{money(debt.currentBalance)}</strong>
                     </button>
@@ -365,7 +376,7 @@ export default function Deudas({ state, save }) {
                   </div>
                 </td>
                 <td data-col="balance" data-label="Balance"><Edit kind="number" label={`Balance de ${debt.name}`} value={debt.currentBalance} onSave={(value) => save(() => api.patchDebt(debt.id, { currentBalance: value }))} /></td>
-                <td data-col="apr" data-label="APR %"><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} onSave={(value) => save(() => api.patchDebt(debt.id, { apr: value == null || value === "" ? null : Number(String(value).replace(",", ".")) / 100 }))} /></td>
+                <td data-col="apr" data-label="APR %"><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} validate={value=>leerAprPorcentaje(value).error} onSave={(value) => save(() => api.patchDebt(debt.id, { apr: aprPorcentaje(value) }))} /></td>
                 <td data-col="min" data-label="Mínimo"><Edit kind="number" label={`Mínimo de ${debt.name}`} value={debt.minPayment} onSave={(value) => save(() => api.patchDebt(debt.id, { minPayment: value }))} /></td>
                 <td data-col="day" data-label="Día"><Edit kind="number" label={`Día de ${debt.name}`} value={debt.dueDay} onSave={(value) => save(() => api.patchDebt(debt.id, { dueDay: value }))} /></td>
                 <td data-col="month" className="num calc" data-label="Este mes">{money(actualMonth(debt))}</td>
@@ -404,7 +415,7 @@ export default function Deudas({ state, save }) {
               expanded && !powerhouse && (
                 <tr className="credit-extra" key={`detail-${debt.id}`}>
                   <td colSpan={COL_CREDITORS.length} data-label="">
-                    <CreditorDetail debt={debt} save={save} today={state.today} />
+                    <CreditorDetail debt={debt} save={save} today={state.today} state={state} />
                   </td>
                 </tr>
               ),
@@ -442,37 +453,37 @@ export default function Deudas({ state, save }) {
           {powerhouse&&selectedDebt?<aside ref={inspectorRef} className="pat-credit-inspector" aria-label={"Detalle seleccionado: "+selectedDebt.name}>
             <header className="pat-inspector-head"><div><span>DETALLE DEL ACREEDOR</span><h2>{selectedDebt.name}</h2></div><button className="ghost" type="button" onClick={()=>setOpened(null)} aria-label="Cerrar detalle">×</button></header>
             <div className="pat-inspector-balance">{money(selectedDebt.currentBalance)}</div><p className="hint">Saldo manual · {statusText(selectedDebt.paymentStatus)}</p>
-            <div className="pat-inspector-summary"><div><span>APR</span><b>{pct(selectedDebt.apr)}</b></div><div><span>Mínimo</span><b>{money(selectedDebt.minPayment)}</b></div><div><span>Próximo vencimiento</span><b>{fecha(selectedDebt.nextDue)}</b></div></div>
+            <div className="pat-inspector-summary"><div><span>APR</span><b>{pct(selectedDebt.apr)}</b></div><div><span>Mínimo</span><b>{money(selectedDebt.minPayment)}</b></div><div><span>Próximo pago pendiente</span><b>{fecha(selectedPending?.date)}</b></div></div>
             {narrow?<div className="pat-inspector-actions"><PagarButton debt={selectedDebt} state={state} save={save}/><PlanButton item={selectedDebt} source="deuda" today={state.today} save={save}>{selectedDebt.plan?"Editar cuotas":"Dividir"}</PlanButton></div>:<p className="hint">Pagar y dividir permanecen en las acciones de la fila; los campos de cobranza se editan aquí.</p>}
-            <CreditorDetail debt={selectedDebt} save={save} today={state.today}/>
+            <CreditorDetail debt={selectedDebt} save={save} today={state.today} state={state}/>
           </aside>:null}
         </CreditGrid>
       )}
         </WorkspacePanel>
         <WorkspacePanel id="strategy" label="Estrategia" span={6} minSpan={4}>
       <h2>Estrategia de pago</h2>
-      <p className="hint">APR ponderado {pct(debts.weightedApr, 1)} · Interés mensual {money(debts.interestMonth)}</p>
+      <p className="hint">APR ponderado {pct(debts.weightedApr, 1)} · Interés mensual {interestMonthDisplay(debts)}</p>
       <div className="ops-strip ops-strip-compact" aria-label="Estrategia de pago">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="Mayor APR" summary={<>
           <div className="ops-label">Mayor APR</div>
           <div className="ops-value ops-value-sm">{debts.highest?.name || "—"}</div>
           <div className="ops-meta">{debts.highest ? `${pct(debts.highest.apr, 1)} · conviene pagarla primero para ahorrar interés` : "Sin APR anotado"}</div>
-        </article>
-        <article className="ops-cell">
+         </>} details={<KpiRows rows={(debts.rows||[]).filter(r=>Number(r.currentBalance)>0).map(r=>[r.name,r.apr==null?"APR por confirmar":pct(r.apr,1)])} note="APR de cada acreedor con saldo positivo; la tasa no es lo mismo que el mínimo." href="#/simulador" link="Comparar estrategias"/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Menor saldo" summary={<>
           <div className="ops-label">Menor saldo</div>
           <div className="ops-value ops-value-sm">{debts.smallest?.name || "—"}</div>
           <div className="ops-meta">{debts.smallest ? `${money(debts.smallest.balance)} · la más rápida de cerrar` : "Sin saldo anotado"}</div>
-        </article>
-        <article className="ops-cell">
+         </>} details={<KpiRows rows={(debts.rows||[]).filter(r=>Number(r.currentBalance)>0).map(r=>[r.name,money(r.currentBalance)])} note="Saldos positivos registrados, sin incluir una deuda liquidada." href="#/simulador" link="Comparar estrategias"/>} />
+        <ExpandableCard as="article" className="ops-cell" label="En cobranza" summary={<>
           <div className="ops-label">En cobranza</div>
           <div className="ops-value">{debts.collections.count}</div>
           <div className="ops-meta">{money(debts.collections.balance)}</div>
-        </article>
-        <article className="ops-cell">
+         </>} details={<KpiRows rows={(debts.rows||[]).filter(r=>r.inCollection==="Sí"||r.inCollection==="Si").map(r=>[r.name,r.currentBalance==null?null:money(r.currentBalance)])} note="Saldos registrados por acreedor en cobranza, no importes de liquidación."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Ofertas" summary={<>
           <div className="ops-label">Ofertas</div>
           <div className="ops-value">{money(debts.collections.offers)}</div>
           <div className="ops-meta">Ofertas de liquidación anotadas</div>
-        </article>
+         </>} details={<KpiRows rows={(debts.rows||[]).filter(r=>(r.inCollection==="Sí"||r.inCollection==="Si")&&r.settlementOffer!=null).map(r=>[r.name,money(r.settlementOffer)])} note="Ofertas registradas; no son pagos realizados."/>} />
       </div>
       <p className="hint"><a href="#/simulador">Comparar estrategias →</a></p>
         </WorkspacePanel>

@@ -81,7 +81,7 @@ try {
     const col = (letra) => esc.locator(`[data-col="${letra}"]`);
     await col("plan").waitFor();
     assert.equal(await esc.locator(".sim-esc-col").count(), 1, `${donde}: empieza con tu plan`);
-    assert.match(await col("plan").locator('[data-dato="falta"]').innerText(), /Nunca/, donde);
+    assert.match(await col("plan").locator('[data-dato="falta"]').innerText(), /Nunca|Sin faltante total proyectado/, donde);
 
     await esc.getByRole("button", { name: "Comprar algo", exact: true }).click();
     const a = esc.locator('[data-cambio="compra"]');
@@ -110,7 +110,7 @@ try {
     await esc.locator('[data-respuesta="falta"]').nth(1).getByRole("button", { name: `Comprar desde el ${fechaCorta(salida.cambio.fecha)}` }).click();
     await esc.locator('[data-respuesta="aguanta"]').waitFor();
     assert.equal(await a.getByLabel("Qué día").inputValue(), salida.cambio.fecha, donde);
-    assert.match(await col("B").locator('[data-dato="falta"]').innerText(), /Nunca/, donde);
+    assert.match(await col("B").locator('[data-dato="falta"]').innerText(), /Nunca|Sin faltante total proyectado/, donde);
     assert.equal(await col("A").locator('[data-dato="falta"]').innerText(), fechaCorta(cara.falta), `${donde}: A sigue igual`);
 
     // Además, pagar más: con el deslizador, desde el teclado.
@@ -142,10 +142,13 @@ try {
   {
     const { cx, p, esc, errores } = await abrir({ route: "/simulador", width: 390 });
     await esc.getByRole("button", { name: "Entra dinero", exact: true }).click();
-    await esc.getByLabel("Cuánto entra ($)").fill("abc");
-    await esc.getByRole("alert").waitFor();
-    assert.match(await esc.innerText(), /Corrige el dato marcado/);
-    assert.match(await esc.locator('[data-col="plan"]').innerText(), /Nunca/, "tu plan sigue calculado");
+    for (const invalid of ["abc", "1.005", "0x20", "1e2"]) {
+      await esc.getByLabel("Cuánto entra ($)").fill(invalid);
+      await esc.getByRole("alert").waitFor();
+      await esc.getByText(/Corrige el dato marcado/).waitFor();
+      assert.equal(await esc.locator('[data-col="A"] [data-dato="bajo"]').innerText(), "—", invalid);
+    }
+    assert.match(await esc.locator('[data-col="plan"]').innerText(), /Nunca|Sin faltante total proyectado/, "tu plan sigue calculado");
     await esc.getByLabel("Cuánto entra ($)").fill("$1,200");
     await esc.locator('[data-respuesta="aguanta"]').waitFor();
     await p.reload();
@@ -172,6 +175,65 @@ try {
     await cx.close();
   }
   console.log("ok  se guarda, avisa lo mal escrito y no inventa sin datos");
+
+  // Interacción rápida: un resultado diferido pertenece al borrador que lo
+  // produjo. No aplica consejos viejos a un importe nuevo ni excede límites.
+  for (const width of [320, 390, 430]) {
+    const { cx, p, esc, modelo, errores } = await abrir({ route: "/plan/simulador", daily: "v3", width });
+    const antes = await modelo();
+    await esc.getByRole("button", {name:"Comprar algo", exact:true}).click();
+    const amount = esc.getByLabel("Cuánto cuesta ($)");
+    await amount.fill("1500"); await esc.getByLabel("Qué día").fill("2026-12-29");
+    await esc.getByRole("button", {name:/Gastar hasta/}).waitFor();
+    await p.evaluate(() => {
+      const input = document.querySelector('[data-cambio="compra"] input[inputmode="decimal"]');
+      const old = [...document.querySelectorAll(".sim-esc-salidas button")].find(b => b.textContent.includes("Gastar hasta"));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "10");
+      input.dispatchEvent(new Event("input", {bubbles:true}));
+      old.click(); // before the deferred result finishes
+    });
+    await esc.locator('[data-respuesta="aguanta"]').waitFor();
+    assert.equal(await amount.inputValue(), "10", `${width}: consejo viejo no pisa el importe nuevo`);
+    await esc.getByRole("button", {name:"Comparar con otro"}).evaluate(b => { b.click(); b.click(); });
+    await esc.locator('[data-col="B"]').waitFor();
+    assert.equal(await esc.locator('.sim-esc-cual button[aria-pressed]').count(), 2, `${width}: máximo dos escenarios`);
+    await esc.getByRole("button", {name:"Pagar más",exact:true}).evaluate(b => { b.click(); b.click(); });
+    assert.equal(await esc.locator('[data-cambio="deuda"]').count(), 1, `${width}: un cambio de deuda`);
+    await esc.getByRole("button", {name:"Cambia un gasto",exact:true}).evaluate(b => { for(let i=0;i<8;i++) b.click(); });
+    assert.equal(await esc.locator('.sim-esc-cambio').count(), 6, `${width}: máximo seis cambios`);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth-document.documentElement.clientWidth),0);
+    assert.equal(await modelo(),antes);
+    assert.deepEqual(errores,[]);
+    await cx.close();
+  }
+  console.log("ok  consejos vigentes y límites con toques rápidos, 320/390/430");
+
+  // El simulador usa la misma advertencia de cobertura por cuenta que Cheque.
+  for (const width of [320, 390, 430]) {
+    const m = hogar({ debts: [], budgetLines: [], accounts: [
+      { id: 1, kind: "banco", name: "Débito QA", openingBalance: 25, sortOrder: 1 },
+      { id: 2, kind: "banco", name: "Reserva QA", openingBalance: 225, sortOrder: 2 },
+    ] });
+    m.settings.paycheck = { net: 0, hourlyNet: 0, essentials: 0, weekly: 0, floor: 0 };
+    m.txns = [{ id: 1, monthId: m.months.find(month => month.year === 2026 && month.month === 12).id, week: 4, date: "2026-12-23", section: "variable", name: "Pago próximo", amount: 80, accountId: 1, sortOrder: 1 }];
+    const { cx, p, esc, modelo, errores } = await abrir({ route: "/plan/simulador", daily: "v3", width, m });
+    const antes = await modelo();
+    const avisos = esc.locator(".sim-esc-avisos");
+    await avisos.locator("summary").waitFor();
+    assert.match(await avisos.locator("summary").innerText(), /saldo total no garantiza el de cada cuenta/);
+    assert.equal(await esc.locator('[data-col="plan"] [data-dato="falta"]').innerText(), "Sin faltante total proyectado");
+    assert.ok((await avisos.locator("summary").boundingBox()).height >= 44);
+    await avisos.locator("summary").focus(); await p.keyboard.press("Enter");
+    await avisos.getByText(/Débito QA: faltan \$55\.00/).waitFor();
+    await esc.getByRole("button", {name: "Comprar algo", exact: true}).click();
+    await esc.getByLabel("Cuánto cuesta ($)").fill("10");
+    await esc.locator('[data-respuesta="aguanta"]').getByText(/quedan avisos por revisar/).waitFor();
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+    assert.equal(await modelo(), antes);
+    assert.deepEqual(errores, []);
+    await cx.close();
+  }
+  console.log("ok  cuenta específica: $250 total/$25 débito/$80 pago advierte $55 exactos, 320/390/430");
 
   // Volatilidad usa semanas civiles cerradas; no confunde $0 con ausencia.
   function hogarVol(grande = false, sinCheque = false) {
@@ -243,6 +305,60 @@ try {
   }
   console.log("ok volatilidad: 320/390/430, letra 200%, detalle, centavos, sin datos, no modifica el plan ni escenarios");
 
+
+  // Every comparison column is self-sufficient, even when the workspace
+  // hides/reorders its separate metrics panel.
+  for(const [width,daily,route] of [[320,"actual","/plan/simulador"],[390,"v3","/plan/simulador"],[430,"actual","/simulador"]]) {
+    for(const known of [false,true]) {
+      const m=hogar({debts:[
+        {id:1,name:"Sin APR QA",currentBalance:100,minPayment:10,apr:known?0:null,dueDay:28,sortOrder:1},
+        {id:2,name:"APR cero QA",currentBalance:100,minPayment:10,apr:0,dueDay:28,sortOrder:2},
+        {id:3,name:"APR positivo QA",currentBalance:1,minPayment:2,apr:.06,dueDay:28,sortOrder:3},
+        {id:4,name:"Saldada sin APR QA",currentBalance:0,minPayment:10,apr:null,dueDay:28,sortOrder:4}
+      ]});
+      const {cx,p,esc,modelo,errores}=await abrir({width,daily,route,m});const before=await modelo();
+      const planCol=esc.locator('[data-col="plan"]');await planCol.waitFor();
+      await esc.getByRole("button",{name:"Pagar más",exact:true}).click();
+      const scenario=esc.locator('[data-col="A"]');await scenario.locator('[data-dato="deuda"]').waitFor();
+      for(const col of [planCol,scenario]){
+        if(!known){
+          assert.match(await col.innerText(),/Proyección de deuda provisional/);
+          assert.match(await col.innerText(),/Sin APR QA.*supuesto 0%/);
+          assert.match(await col.innerText(),/Interés total provisional/);
+          assert.match(await col.innerText(),/Puede cambiar.*pago extra/);
+          assert.equal(await col.locator('[data-dato="falta"]').innerText(),"Sin faltante total proyectado");
+          assert.doesNotMatch(await col.innerText(),/APR sin anotar:.*Saldada sin APR QA/);
+        }else{
+          assert.doesNotMatch(await col.innerText(),/Proyección de deuda provisional|Interés total provisional/);
+          assert.equal(await col.locator('[data-dato="interes"]').innerText(),"$0.01");
+          assert.equal(await col.locator('[data-dato="falta"]').innerText(),"Nunca, en 12 meses");
+        }
+      }
+      const respuesta=esc.locator('[data-respuesta="aguanta"]');await respuesta.waitFor();
+      assert.equal(await respuesta.evaluate(e=>e.classList.contains("is-provisional")),!known);
+      assert.equal(await esc.locator(".sim-esc-avisos").count(),0,"no hay advertencias de Cheque que oculten esta regresión");
+      assert.equal(await modelo(),before);assert.deepEqual(errores,[]);
+      const dimensions=await medir(esc);assert.deepEqual(dimensions,LIMPIO);
+      // The same state remains now distinguishable in Cheque's comparison
+      // and Pasivos' effective interest, not only in the hypothetical run.
+      for(const path of ["/plan/cheque","/cheque"]){
+        await p.goto(root+"#"+path);
+        const comparison=p.locator(".pay-box").filter({has:p.getByRole("heading",{name:"Impacto del pago extra",exact:true})});
+        await comparison.waitFor();
+        if(!known){
+          assert.match(await comparison.innerText(),/Completa saldo, APR y mínimo.*Sin APR QA/);
+          assert.equal(await comparison.locator(".debt-options").count(),0);
+        }else assert.equal(await comparison.locator(".debt-options article").count(),3);
+      }
+      await p.goto(root+"#/plan/pasivos");
+      await p.getByRole("button",{name:"Detalle de Sin APR QA"}).click();
+      const detail=p.getByRole("group",{name:"Detalle de Sin APR QA"});
+      const interest=detail.locator(".s-pas-datos>div").filter({hasText:"Interés al mes"}).locator("dd");
+      assert.equal(await interest.innerText(),known?"$0.00":"Por confirmar");
+      assert.equal(await modelo(),before);assert.deepEqual(errores,[]);
+      await cx.close();console.log("PASS APR quality per scenario column",width,daily,known);
+    }
+  }
 
   // Mover el deslizador responde: 30 pasos con 360 movimientos.
   {

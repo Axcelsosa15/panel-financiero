@@ -1,4 +1,4 @@
-import { bankProtected, signature } from "./batch.js";
+import { batchAccountEligible, batchIdentityIndex, signature } from "./batch.js";
 import { reconciliationFindings, reconciliationIndex } from "./reconciliation.js";
 import { pairKey, isCandidate } from "../server/reconciliationReviews.js";
 
@@ -8,8 +8,11 @@ const reviewEvidence = t => JSON.stringify([signature(t), t.week ?? null, t.time
   t.method ?? null, t.notes ?? null, t.mood ?? null, Boolean(t.paid), t.sortOrder ?? null]);
 
 /** Snapshot only eligible rows. Invalid orphan IDs and bank references require individual repair. */
-export function makeAssignmentPreview(findings, account) {
-  const rows = findings.withoutAccount.filter(t => t.accountId == null && !bankProtected(t)).map(t => ({
+export function makeAssignmentPreview(findings, account, scope = null) {
+  const trustedAccount=batchIdentityIndex(findings.accountRows).get(account.id);
+  if(!trustedAccount)throw Error("La cuenta cambió o su identidad es ambigua.");
+  const byId=batchIdentityIndex(findings.rows);
+  const rows = findings.withoutAccount.filter(t => t.accountId == null && byId.get(t.id)===t && batchAccountEligible(t) && (!scope || scope.has(t.id))).map(t => ({
     ...t, signature: signature(t), evidence: reviewEvidence(t), duplicate: findings.duplicateIds.has(t.id),
   }));
   const eligible = new Set(rows.map(row=>row.id));
@@ -30,16 +33,16 @@ export function grossAmount(rows) {
  */
 export function verifyAssignmentPreview(state, preview, ids, applied = []) {
   const findings = reconciliationFindings(state);
-  const account = findings.accounts.get(preview.account.id);
+  const account = batchIdentityIndex(findings.accountRows).get(preview.account.id);
   if (!account || account.name !== preview.account.name || account.kind !== preview.account.kind)
     throw Error("La cuenta cambió. Cancela y revisa el grupo de nuevo.");
   const expected = preview.rows.filter(row => ids.has(row.id));
   if (!expected.length || expected.length !== ids.size) throw Error("La selección ya no es válida.");
-  const current = new Map(findings.withoutAccount.map(t => [t.id,t]));
+  const current = batchIdentityIndex(findings.rows);
   const changed = new Set(applied);
   for (const row of expected) {
     const fresh = current.get(row.id);
-    if (!fresh || fresh.accountId != null || bankProtected(fresh) || reviewEvidence(fresh) !== row.evidence)
+    if (!fresh || fresh.accountId != null || !batchAccountEligible(fresh) || reviewEvidence(fresh) !== row.evidence)
       throw Error("El grupo cambió. Cancela y revisa las filas de nuevo.");
     const expectedPairs = preview.pairs.filter(({pair})=>pair.some(t=>t.id===row.id)).flatMap(({pair,confirmationConflict})=>{
       const adjusted=pair.map(t=>changed.has(t.id)?{...t,accountId:account.id}:t);
@@ -55,8 +58,8 @@ export function verifyAssignmentPreview(state, preview, ids, applied = []) {
 /** A later exclusion can remove a row from active ledger without changing its
  * stored signature. Undo must not silently reactivate that decision. */
 export function verifyAssignmentUndo(state, inverse) {
-  const rows=new Map(reconciliationIndex(state).rows.map(t=>[t.id,t]));
-  if (!inverse.length || inverse.some(e=>!rows.has(e.id) || bankProtected(rows.get(e.id)) || signature(rows.get(e.id))!==e.signature))
+  const rows=batchIdentityIndex(reconciliationIndex(state).rows);
+  if (!inverse.length || inverse.some(e=>!rows.get(e.id) || !batchAccountEligible(rows.get(e.id)) || signature(rows.get(e.id))!==e.signature))
     throw Error("El grupo cambió. Recarga para revisarlo.");
   return inverse;
 }

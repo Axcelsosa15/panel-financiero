@@ -67,6 +67,10 @@ assert.match(futuro, /Registrar entrada prevista/, "Entradas vacío ofrece regis
 assert.equal(payoffLabel([{ monthsToPayoff: 3 }, { monthsToPayoff: 12 }, {}], 10), 12);
 assert.equal(payoffLabel([{}], 10), "Nunca");
 assert.equal(payoffLabel([], 0), "Sin pagos");
+assert.equal(payoffLabel([{name:"Cero APR",currentBalance:100,monthsToPayoff:10},{name:"Sin APR",currentBalance:3000,monthsToPayoff:null}],10),"Por confirmar","un plazo desconocido de saldo positivo no desaparece del total");
+assert.equal(payoffLabel([{name:"Con plazo",currentBalance:100,monthsToPayoff:10},{name:"Saldo sin confirmar",currentBalance:null,monthsToPayoff:null}],10),"Por confirmar");
+assert.equal(payoffLabel([{name:"Con plazo",currentBalance:100,monthsToPayoff:10},{name:"Liquidada",currentBalance:0,monthsToPayoff:null}],10),10);
+assert.equal(payoffLabel([{name:"Con plazo",currentBalance:100,monthsToPayoff:10},{name:"Pago insuficiente",currentBalance:1000,monthsToPayoff:"pago no cubre interés"}],10),"Por confirmar");
 assert.deepEqual(monthRange(2026, 2), { min: "2026-02-01", max: "2026-02-28" });
 assert.deepEqual(monthRange(2024, 2).max, "2024-02-29");
 assert.deepEqual(monthRange(2026, 12), { min: "2026-12-01", max: "2026-12-31" });

@@ -21,6 +21,7 @@ export function goHash(href) {
  * @param {() => void} [options.onToggleDensity]
  * @param {() => void} [options.onToggleShell]
  * @param {() => void} [options.onToggleSide]
+ * @param {() => void} [options.onDownloadBackup]
  * @param {string} [options.density]
  * @param {boolean} [options.shellCollapsed]
  * @param {boolean} [options.sideCollapsed]
@@ -33,6 +34,7 @@ export function buildCommandItems({
   onToggleDensity,
   onToggleShell,
   onToggleSide,
+  onDownloadBackup,
   density = "comfortable",
   shellCollapsed = false,
   sideCollapsed = false,
@@ -40,8 +42,10 @@ export function buildCommandItems({
   const items = [];
   const destination=href=>immersive?immersiveHref(href):href;
 
+  const screenIndex = buildSearchIndex();
   for (const [href, label] of FLAT_LINKS) {
-    const keywords = [label, href];
+    const screen = screenIndex.find((entry) => lienzoPorId(entry.id)?.nav?.href === href);
+    const keywords = [label, href, ...(screen?.keys || [])];
     if (href === "/cheque") {
       keywords.push(
         "viernes",
@@ -59,7 +63,7 @@ export function buildCommandItems({
         "ingreso",
       );
     }
-    if (href === "/mapa-financiero") keywords.push("calendario", "mapa", "cuentas", "transferencias", "flujo", "agenda", "proyección");
+    if (href === "/mapa-financiero") keywords.push("calendario", "mapa", "cuentas", "transferencias", "flujo", "agenda", "proyección", "pronóstico", "pronostico", "caja");
     if (href === "/etapas") keywords.push("plan maestro", "metas", "emergencia", "estabilidad", "crecimiento");
     if (href === "/equity") keywords.push("inversiones", "ahorros", "patrimonio");
     if (href === "/deudas") keywords.push("pasivos", "apr", "torre");
@@ -79,7 +83,7 @@ export function buildCommandItems({
   // Pagos fijos, Apartar…): antes Ctrl+K solo conocía las 19 del menú clásico.
   // Salen del mismo índice que el buscador del diseño nuevo (cambio B, 19 dic).
   const enMenu = new Set(FLAT_LINKS.map(([href]) => href));
-  for (const entry of buildSearchIndex()) {
+  for (const entry of screenIndex) {
     const lienzo = lienzoPorId(entry.id);
     if (lienzo?.nav && enMenu.has(lienzo.nav.href)) continue;
     items.push({
@@ -188,6 +192,17 @@ export function buildCommandItems({
     });
   }
 
+  if (typeof onDownloadBackup === "function") {
+    items.push({
+      id: "action:backup",
+      group: "Acciones",
+      label: "Descargar respaldo (JSON)",
+      hint: "Copia de tus datos",
+      keywords: ["respaldo", "copia", "descargar", "backup", "json", "exportar"],
+      run: onDownloadBackup,
+    });
+  }
+
   return items;
 }
 
@@ -199,7 +214,7 @@ export function filterCommandItems(items, query) {
     const hay = normaliza([item.label, item.hint, item.group, ...(item.keywords || [])]
       .filter(Boolean)
       .join(" "));
-    return hay.includes(q);
+    return q.split(" ").every((word) => hay.includes(word));
   });
 }
 
@@ -224,13 +239,28 @@ export function dataCommandItem(entry,immersive=false) {
  * Las pantallas van primero para que Enter siga abriendo la página que coincide.
  * Vacío deja la lista de siempre: no vuelca todos los movimientos.
  */
-export function commandResults(items, state, query, index = null, immersive=false) {
+export function commandMatches(items, state, query, index = null) {
   const pages = filterCommandItems(items, query);
-  if (!normaliza(query)) return pages;
-  const data = searchData(index??buildDataIndex(state), query, Number.POSITIVE_INFINITY);
-  const grouped = [];
-  for (const group of orderedDataGroups(data,query)) {
-    grouped.push(...data.filter((entry) => entry.kind === group.kind).slice(0, 6).map(entry=>dataCommandItem(entry,immersive)));
-  }
-  return [...pages, ...grouped];
+  if (!normaliza(query)) return { pages, groups: [] };
+  const data = searchData(index ?? buildDataIndex(state), query, Number.POSITIVE_INFINITY);
+  const groups = orderedDataGroups(data, query).map(group => ({
+    ...group, entries: data.filter(entry => entry.kind === group.kind),
+  })).filter(group => group.entries.length);
+  return { pages, groups };
+}
+
+/** Keep the search match set intact; pagination is a presentation choice. */
+export function visibleCommandResults(matches, { kind = "", limit = 6, immersive = false } = {}) {
+  const pages = kind ? [] : matches.pages;
+  const groups = kind ? matches.groups.filter(group => group.kind === kind) : matches.groups;
+  return {
+    items: [...pages, ...groups.flatMap(group => group.entries.slice(0, limit).map(entry => dataCommandItem(entry, immersive)))],
+    total: pages.length + groups.reduce((sum, group) => sum + group.entries.length, 0),
+  };
+}
+
+// Compatibility: callers that just need the initial suggestions keep the same
+// result limit and ordering. The actual palette offers filtering/pagination.
+export function commandResults(items, state, query, index = null, immersive = false) {
+  return visibleCommandResults(commandMatches(items, state, query, index), { immersive }).items;
 }

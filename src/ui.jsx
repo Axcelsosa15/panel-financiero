@@ -6,6 +6,7 @@ import {decimalInputProblem} from "../server/fieldParsers.js";
 import {setDraft} from "./draftGuard.js";
 import "./inlineEditFeedback.css";
 import {markInlineError} from "./inlineError.js";
+import { validDate } from "./financialMap.js";
 
 /** A draft flag is registered only on the actively edited cell, not on all
  * ledger rows. Midnight/AutoUpdate cannot discard a value while you type. */
@@ -69,7 +70,7 @@ function useInlineDraft(display,onSave,prepare){
    }
   }
  }
- return {text,saving,failed,saved,saveError,change,commit,revert};
+ return {text,saving,failed,saved,saveError,dirty:current.dirty,change,commit,revert};
 }
 
 function InlineEditFeedback({id,error,onRetry,onDiscard}) {
@@ -81,17 +82,18 @@ function InlineEditFeedback({id,error,onRetry,onDiscard}) {
   </div>
  </div>;
 }
-export function Edit({ value, onSave, placeholder = "", kind = "text", list, label, validate }) {
-  const display = kind === "number" ? inputNumber(value) : (value ?? "");
+export function Edit({ value, onSave, placeholder = "", kind = "text", list, label, validate, preserveRawNumber = false }) {
+  const display = kind === "number" ? (preserveRawNumber ? String(value ?? "") : inputNumber(value)) : (value ?? "");
   const issueId=useId();
   const validation=next=>validate?.(next)||(kind==="number"?decimalInputProblem(next):"");
-  const {text,saving,failed,saved,saveError,change,commit,revert}=useInlineDraft(display,onSave,next=>validation(next)?{block:true}:({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
+  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(display,onSave,next=>validation(next)?{block:true}:({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
   const issue=validation(text);
   return (
     <>
     <input
       className={`edit${failed||issue?" is-unsaved":saved?" is-saved":""}`}
       aria-invalid={Boolean(issue)||failed||undefined}
+      data-inline-draft={saving?"saving":dirty?"dirty":undefined}
       aria-describedby={issue||failed?issueId:undefined}
       aria-description={failed&&!issue?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined}
       title={issue|| (failed?"No guardado · Enter reintenta · Escape descarta":undefined)}
@@ -118,15 +120,21 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
 export function DateEdit({ value, onSave, label = "Fecha", className = "edit", min, max, required = true }) {
   const shown=value||"";
   const issueId=useId();
-  const {text,saving,failed,saved,saveError,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null});
+  const rawId=useId();
+  // The native date input cannot display an impossible legacy date. Keep
+  // the recorded value visible until an explicit correction succeeds.
+  const rawInvalid = value != null && value !== "" && !validDate(value);
+  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null});
+  const descriptions=[failed?issueId:null,rawInvalid?rawId:null].filter(Boolean).join(" ")||undefined;
   return (
-    <><input className={`${className}${failed?" is-unsaved":saved?" is-saved":""}`} aria-invalid={failed||undefined} aria-describedby={failed?issueId:undefined} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="date" aria-label={label} min={min} max={max} value={text} disabled={saving}
+    <><input className={`${className}${failed?" is-unsaved":saved?" is-saved":""}`} aria-invalid={failed||rawInvalid||undefined} data-inline-draft={saving?"saving":dirty?"dirty":undefined} aria-describedby={descriptions} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="date" aria-label={label} min={min} max={max} value={text} disabled={saving}
       onChange={event=>change(event.target.value)} onBlur={commit}
       onKeyDown={event=>{
         if(event.key==="Escape"){event.preventDefault();revert();event.currentTarget.blur();return;}
         if(event.key!=="Enter")return;
         event.preventDefault();event.currentTarget.blur();
       }}/>
+    {rawInvalid?<small id={rawId} className="hint cta-warn">Fecha registrada no válida: {String(value)}</small>:null}
     {failed?<InlineEditFeedback id={issueId} error={saveError} onRetry={commit} onDiscard={revert}/>:null}</>
   );
 }

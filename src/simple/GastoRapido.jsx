@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody, blankAccount, localTime } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -7,7 +7,9 @@ import BotonAccion from "../BotonAccion.jsx";
 import FondeoRapido from "./FondeoRapido.jsx";
 import { asDate, weekOf } from "../../server/finance.js";
 import { leerMonto } from "../../server/fieldParsers.js";
+import { reglaParaCaptura } from "../../server/reglasSettings.js";
 import { categoriasFrecuentes, expenseCategories, money, parseIso, plantillasFrecuentes } from "./simpleModel.js";
+import { repeatSuggestions } from "../../server/recurring.js";
 import { hrefOf } from "./routes.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
@@ -15,6 +17,8 @@ import { setRetainedDraft, useDraftGuard } from "../draftGuard.js";
 import { cuentaDeCategoria } from "./topes.js";
 import { dayKey, isPastPanelDay } from "../dayClock.js";
 import { cargarPrefsControl, veredictoGasto } from "./controlDiario.js";
+import { gastoCashProjection, gastoCashRisk } from "./gastoLiquidity.js";
+import { fechaCorta } from "../format.js";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
@@ -97,13 +101,15 @@ export function borradorVigente(state, borrador) {
  * Mientras tenga algo, una recarga avisa o espera (setRetainedDraft).
  */
 export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false, initialDirection = "variable", borrador = null, prefill = null }) {
-  // Solo se recupera si abres la hoja por el mismo acceso (gasto o ingreso).
-  const [previo] = useState(() => (borrador?.active && borrador.isCurrent() && borrador?.current?.acceso === initialDirection ? borradorVigente(state, borrador.current) : null));
+  // Solo se recupera desde el mismo acceso; una acción explícita inicia con
+  // sus propios valores después de que SimpleApp confirme cualquier conflicto.
+  const [previo] = useState(() => (!prefill && borrador?.active && borrador.isCurrent() && borrador?.current?.acceso === initialDirection ? borradorVigente(state, borrador.current) : null));
   const [recuperado, setRecuperado] = useState(Boolean(previo));
   const [amount, setAmount] = useState(previo?.amount ?? prefill?.amount ?? "");
   const [showDetails, setShowDetails] = useState(Boolean(previo ? previo.showDetails : prefill?.notes));
   const [todas, setTodas] = useState(false);
-  const [category, setCategory] = useState(previo?.category ?? prefill?.category ?? null);
+  const [chosenCategory, setCategory] = useState(previo?.category ?? prefill?.category ?? null);
+  const [categoryManual, setCategoryManual] = useState(Boolean(previo?.categoryManual || previo?.category || prefill?.category));
   const [notes, setNotes] = useState(previo?.notes ?? prefill?.notes ?? "");
   // Fecha y hora que no tocaste se ponen al día: el borrador pudo quedar de ayer.
   const [fechaTocada, setFechaTocada] = useState(Boolean(previo?.fechaTocada));
@@ -119,6 +125,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const [planned, setPlanned] = useState(Boolean(previo?.planned));
   const [direction, setDirection] = useState(previo?.direction ?? prefill?.direction ?? (initialDirection === "ingreso" ? "ingreso" : "variable"));
   const [mood, setMood] = useState(previo?.mood ?? null);
+  const [repeatMode, setRepeatMode] = useState(previo?.repeatMode ?? "");
   const [tecladoPropio] = useState(() => !sinTecladoPropio());
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState(null);
@@ -172,7 +179,14 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       else window.scrollBy({ top: delta, behavior: "instant" });
     }
   }, [problem]);
-  useDraftGuard(Boolean(amount || notes.trim()));
+  // The sheet can be configured before entering an amount. Treat explicit
+  // selections as draft data, not just typed text. Auto clock/default fields
+  // are not edits and must not produce a retained empty draft.
+  const defaultDirection = initialDirection === "ingreso" ? "ingreso" : "variable";
+  const dirty = Boolean(amount || notes.trim() || chosenCategory || fechaTocada
+    || account.accountId || account.newAccount || method.trim() || planned
+    || mood != null || direction !== defaultDirection || Boolean(repeatMode));
+  useDraftGuard(dirty);
   // Mientras no toques la fecha ni la hora, el gasto es de «ahora»: lo que se
   // ve sigue al reloj, y al guardar se vuelve a leer (submit). No se mueve con
   // el foco en esos campos, para no cambiar el selector abierto.
@@ -195,6 +209,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const categories = direction === "variable" ? expenseCategories(state)
     : direction === "deuda" ? (state.debts?.rows || []).map((d) => ({ name: d.name, group: "deuda" }))
     : (state.categories || []).filter((c) => c.group === direction);
+  const ruledCategory = reglaParaCaptura(notes, direction, state.settings?.reglas, categories);
+  const suggestedCategory = !categoryManual && !chosenCategory ? ruledCategory : null;
+  const category = chosenCategory || suggestedCategory;
   const frecuentes = categoriasFrecuentes(state, categories);
   const igual = (a, b) => a?.name === b?.name && a?.group === b?.group;
   // La elegida siempre se ve, aunque no sea de las frecuentes.
@@ -203,16 +220,40 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   // Gastos que repites tal cual: un toque llena monto, categoría y nota.
   // Solo con el formulario vacío, para no pisar lo que ya escribiste.
   const plantillas = direction === "variable" && !planned && !amount && !category && !notes.trim() ? plantillasFrecuentes(state, categories) : [];
+  const repetir = !planned && !amount && !category && !notes.trim()
+    ? repeatSuggestions({ ...state, txns: (state.ledger || []).flatMap((row) => row.transactions || []) }, { today: state.today })
+    : [];
   const usarPlantilla = (plantilla) => {
     setProblem(null);
     setMessage("");
     setAmount(String(plantilla.amount));
     setCategory(plantilla.category);
+    setCategoryManual(true);
     if (plantilla.notes) setNotes(plantilla.notes);
+    if (plantilla.method) setMethod(plantilla.method);
     if (!account.accountId && !account.newAccount) {
-      const cuentaId = cuentaDeCategoria(state, plantilla.category.group, plantilla.category.name);
+      const cuentaId = plantilla.accountId || (plantilla.category ? cuentaDeCategoria(state, plantilla.category.group, plantilla.category.name) : null);
       if (cuentaId != null) setAccount({ accountId: String(cuentaId), newAccount: null });
     }
+  };
+  const usarRepetir = (item) => {
+    const categoryOption = item.category
+      ? (categories.find((option) => option.name === item.category && option.group === item.section)
+        || { name: item.category, group: item.section || direction })
+      : null;
+    const targetDirection = item.section === "fijo" ? "variable" : item.section;
+    if (targetDirection && targetDirection !== direction && ["variable", "ingreso", "deuda", "ahorro"].includes(targetDirection)) {
+      setDirection(targetDirection);
+    }
+    usarPlantilla({
+      amount: item.amount,
+      category: categoryOption,
+      notes: item.notes,
+      method: item.method,
+      accountId: item.accountId,
+    });
+    // Reutilizar una sugerencia rellena el movimiento, no crea otra regla.
+    setRepeatMode("");
   };
   // La emoción solo se pregunta en gastos ya hechos: un toque y opcional.
   const askMood = !planned && direction === "variable";
@@ -225,7 +266,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   // useLayoutEffect y no useEffect: el aviso tiene que llegar antes de que
   // el toque fuera se procese; con el efecto normal había una carrera y en
   // CI la hoja se cerraba con el monto escrito (verify-simple-browser).
-  const dirty = Boolean(amount || notes.trim());
   useLayoutEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -236,7 +276,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     setRetainedDraft(Boolean(valor));
   };
   useLayoutEffect(() => {
-    retener(dirty ? { acceso: initialDirection, amount, category, notes, date, time, fechaTocada, account, method, planned, direction, mood, showDetails } : null);
+    retener(dirty ? { acceso: initialDirection, amount, category: chosenCategory, categoryManual, notes, date, time, fechaTocada, account, method, planned, direction, mood, showDetails, repeatMode } : null);
   });
 
   const limpiar = () => {
@@ -244,13 +284,16 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     setAmount("");
     setNotes("");
     setCategory(null);
+    setCategoryManual(false);
     setDate(state.today);
     setTime(localTime());
     setFechaTocada(false);
     setAccount(blankAccount());
     setMethod("");
     setPlanned(false);
+    setDirection(defaultDirection);
     setMood(null);
+    setRepeatMode("");
     setShowDetails(false);
     setTodas(false);
     setRecuperado(false);
@@ -296,7 +339,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         const built = quickTxnBody(fresh, input);
         if (built.error) throw new Error(built.error);
         body = built.body;
-        return api.createTxn(body);
+        // Movimiento y regla forman una única escritura; no repetir un cargo
+        // si falla la validación de su plantilla o recurrente.
+        return api.createTxn(repeatMode ? { ...body, repeatMode } : body);
       });
       }
       const kind = category?.group || direction;
@@ -304,7 +349,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       const text = `${planned ? "Previsto" : "Guardado"}: ${money(body.amount, { cents: !Number.isInteger(body.amount) })}${where}.`;
       setMessage(text);
       limpiar();
-      setDirection("variable");
       // La hoja se cierra ya (sale en un instante): el borrador se borra aquí.
       retener(null);
       onSaved?.(body, text);
@@ -354,6 +398,11 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const veredicto = !planned && direction === "variable" && date === state.today && monto > 0
     ? veredictoGasto(state, monto, prefsControl)
     : null;
+  const cashAccountId = veredicto && !account.newAccount ? account.accountId : null;
+  const cashProjection = useMemo(() => gastoCashProjection(state, cashAccountId), [state, cashAccountId]);
+  const cashRisk = gastoCashRisk(cashProjection, monto);
+  const cashWarning = cashRisk?.kind === "deficit" ? `${cashRisk.account}: faltarían ${money(cashRisk.missing, {cents:true})} el ${fechaCorta(cashRisk.date)} sin entradas futuras`
+    : cashRisk?.kind === "unknown" ? `${cashRisk.account}: saldo sin confirmar` : null;
   const margenTras = (valor, periodo) => valor < 0 ? `faltan ${money(-valor)} ${periodo}` : `quedan ${money(valor)} ${periodo}`;
   const semanalTexto = prefsControl.semana === "lunes-domingo" ? "hasta el domingo" : "en los próximos 7 días";
   const variosGastos = <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Presupuesto →</a>;
@@ -382,25 +431,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       {recuperado ? (
         <p className="s-quick-previo" role="status">
           Seguimos donde lo dejaste.
-          <button type="button" className="s-link-btn" onClick={() => { limpiar(); setDirection(initialDirection === "ingreso" ? "ingreso" : "variable"); inputRef.current?.focus({ preventScroll: true }); }}>Empezar de cero</button>
+          <button type="button" className="s-link-btn" onClick={() => { limpiar(); inputRef.current?.focus({ preventScroll: true }); }}>Empezar de cero</button>
         </p>
-      ) : null}
-      {plantillas.length ? (
-        <div className="s-field s-quick-plantillas">
-          <span id="s-quick-plantillas">Repetir un gasto <span className="s-muted">· Lo llena por ti</span></span>
-          <div className="s-chips" role="group" aria-labelledby="s-quick-plantillas">
-            {plantillas.map((plantilla) => (
-              <button
-                type="button"
-                key={`${plantilla.category.group}:${plantilla.category.name}:${plantilla.amount}:${plantilla.notes}`}
-                className="s-chip"
-                onClick={() => usarPlantilla(plantilla)}
-              >
-                {plantilla.notes ? `${plantilla.category.name} · ${plantilla.notes.length > 20 ? `${plantilla.notes.slice(0, 19)}…` : plantilla.notes}` : plantilla.category.name} · {money(plantilla.amount, { cents: !Number.isInteger(plantilla.amount) })}
-              </button>
-            ))}
-          </div>
-        </div>
       ) : null}
       <label className="s-amount" htmlFor="s-quick-amount">
         <span className="s-amount-label">
@@ -421,7 +453,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
             onChange={(event) => {
               setProblem(null);
               setMessage("");
-              setAmount(event.target.value.replace(/[^0-9.,]/g, ""));
+              // Keep the raw draft; leerMonto rejects ambiguous/invalid input.
+              setAmount(event.target.value);
             }}
           />
         </span>
@@ -466,6 +499,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
                   onClick={() => {
                     setProblem(current => ["category", "notes"].includes(current?.field) ? null : current);
                     setCategory(active ? null : option);
+                    setCategoryManual(true);
                     // Categoría conectada a una cuenta en Presupuesto:
                     // esa cuenta queda elegida sola (si no pusiste otra).
                     if (!active && !account.accountId && !account.newAccount) {
@@ -506,34 +540,65 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         </div>
       ) : null}
 
+      {(repetir.length || plantillas.length) ? (
+        <div className="s-field s-quick-plantillas">
+          <span id="s-quick-plantillas">Repetir <span className="s-muted">· Plantillas y lo último frecuente</span></span>
+          <div className="s-chips" role="group" aria-labelledby="s-quick-plantillas">
+            {repetir.map((item) => (
+              <button
+                type="button"
+                key={`r:${item.source}:${item.id}:${item.amount}:${item.notes || ""}`}
+                className="s-chip"
+                onClick={() => { usarRepetir(item); inputRef.current?.focus({ preventScroll: true }); }}
+              >
+                {item.notes ? `${item.name} · ${item.notes.length > 20 ? `${item.notes.slice(0, 19)}…` : item.notes}` : item.name} · {money(item.amount, { cents: !Number.isInteger(item.amount) })}
+              </button>
+            ))}
+            {plantillas.filter((plantilla) => !repetir.some((item) => item.category === plantilla.category.name && item.amount === plantilla.amount && (item.notes || "") === (plantilla.notes || ""))).map((plantilla) => (
+              <button
+                type="button"
+                key={`${plantilla.category.group}:${plantilla.category.name}:${plantilla.amount}:${plantilla.notes}`}
+                className="s-chip"
+                onClick={() => { usarPlantilla(plantilla); inputRef.current?.focus({ preventScroll: true }); }}
+              >
+                {plantilla.notes ? `${plantilla.category.name} · ${plantilla.notes.length > 20 ? `${plantilla.notes.slice(0, 19)}…` : plantilla.notes}` : plantilla.category.name} · {money(plantilla.amount, { cents: !Number.isInteger(plantilla.amount) })}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="s-capture-modes" role="group" aria-label="Estado del movimiento">
         <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { clearProblem("date"); clearProblem("notes"); setPlanned(false); setDate(state.today); setTime(localTime()); setFechaTocada(false); }}>Realizado</button>
         <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { clearProblem("date"); setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
       </div>
       <div className="s-capture-modes s-capture-directions" role="group" aria-label="Dirección del movimiento">
-        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { clearProblem("category"); setDirection(id); setCategory(null); setTodas(false); }}>{label}</button>)}
+        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { clearProblem("category"); setDirection(id); setCategory(null); setCategoryManual(false); setTodas(false); }}>{label}</button>)}
       </div>
 
       {veredicto ? (
-        <details className={`s-veredicto is-${veredicto.nivel || "sin-limites"}`}>
-          <summary className="s-veredicto-titulo">{veredicto.titulo}{veredicto.sinLimites ? "" : ` · ${margenTras(veredicto.despuesHoy, "hoy")}`}</summary>
+        <details className={`s-veredicto is-${cashRisk && veredicto.nivel !== "pasado" ? "apretado" : veredicto.nivel || "sin-limites"}`}>
+          <summary className="s-veredicto-titulo">{cashWarning ? <span data-gasto-cash-warning>{cashWarning}</span> : <>{veredicto.titulo}{veredicto.sinLimites ? "" : ` · ${margenTras(veredicto.despuesHoy, "hoy")}`}</>}</summary>
+          {cashRisk ? <p className="s-muted">{cashRisk.kind === "deficit" ? `${cashRisk.existing ? "Ya había un faltante en esa cuenta; este gasto lo aumentaría. " : "El gasto adelantaría o provocaría un faltante. "}Prueba de 14 días con solo salidas fechadas registradas, sin contar entradas futuras ni previstos que puedan solaparse. No es una garantía del saldo bancario.` : "No se puede comprobar el saldo de esta cuenta con los datos actuales. El presupuesto no confirma dinero disponible."}</p> : null}
+          {cashRisk && !veredicto.sinLimites ? <p className="s-muted">Presupuesto: {margenTras(veredicto.despuesHoy, "hoy")}.</p> : null}
           {veredicto.sinLimites ? <p className="s-muted">{veredicto.texto}</p> : (
             <>
               <ul className="s-veredicto-barras">
                 {veredicto.barras.map((barra) => (
                   <li key={barra.id}>
                     <span>{barra.etiqueta}</span>
-                    <span className="s-bar is-thin" role="img" aria-label={`${barra.etiqueta}: ${barra.pct}% tras este gasto`}>
+                    <span className="s-bar is-thin" role="img" aria-label={barra.provisional ? `${barra.etiqueta}: movimientos por confirmar` : barra.pct == null ? `${barra.etiqueta}: sin presupuesto asignado` : `${barra.etiqueta}: ${barra.pct}% tras este gasto`}>
                       <span style={{ "--llena": `${Math.min(100, barra.pct ?? 0)}%` }} />
                     </span>
-                    <span>{barra.pct}%</span>
+                    <span>{barra.pct == null ? "—" : `${barra.pct}%`}</span>
                   </li>
                 ))}
               </ul>
               <p className="s-muted">
                 Tras este gasto: {margenTras(veredicto.despuesHoy, "hoy")} · {margenTras(veredicto.despuesSemana, semanalTexto)} · {margenTras(veredicto.despuesMes, "en el mes")}.
               </p>
-              {prefsControl.semana === "lunes-domingo" ? <p className="s-muted">La barra semanal incluye lo gastado desde el lunes; el disponible es lo que queda desde hoy, sin restar dos veces lo anterior.</p> : null}
+              {veredicto.semanaIncompleta ? <p className="s-muted">Porcentaje semanal por confirmar: hay movimientos de la semana con fecha, importe o identidad incierta. El disponible desde hoy sigue siendo el del presupuesto de este mes.</p>
+                : prefsControl.semana === "lunes-domingo" ? <p className="s-muted">La barra semanal incluye lo gastado desde el lunes; el disponible es lo que queda desde hoy, sin restar dos veces lo anterior.</p> : null}
               {veredicto.alternativa ? (
                 <p className="s-muted">Si gastas {money(monto)} hoy, mañana tu presupuesto sería {money(veredicto.alternativa.manana)} por día.</p>
               ) : null}
@@ -565,7 +630,21 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
             <input ref={notesRef} value={notes} aria-invalid={invalidField("notes")} aria-describedby={problemDescription("notes")} onChange={(event) => { clearProblem("notes"); setNotes(event.target.value); }} placeholder="Café, gasolina, farmacia…" />
           </label>
           {problemAt("notes")}
+          {suggestedCategory ? <div className="s-quick-previo s-regla-captura">
+            <span role="status">Por tu regla: <strong>{suggestedCategory.name}</strong>. Revisa la cuenta antes de guardar.</span>
+            <button type="button" className="s-ghost" onClick={() => setCategoryManual(true)}>Quitar sugerencia</button>
+          </div> : ruledCategory && categoryManual && !chosenCategory ? <button type="button" className="s-ghost" onClick={() => setCategoryManual(false)}>{`Usar regla: ${ruledCategory.name}`}</button> : null}
           {!planned ? <label className="s-field"><span>Método de pago</span><input value={method} onChange={(event) => setMethod(event.target.value)} placeholder="ACH, débito, tarjeta…" /></label> : null}
+          {!planned ? (
+            <div className="s-field">
+              <span id="s-quick-repeat">Al guardar <span className="s-muted">· Opcional</span></span>
+              <div className="s-chips" role="group" aria-labelledby="s-quick-repeat">
+                {[["", "Solo esta vez"], ["template", "Guardar plantilla"], ["monthly", "Mensual"], ["biweekly", "Cada 2 semanas"], ["weekly", "Semanal"]].map(([id, label]) => (
+                  <button type="button" key={id || "once"} className={repeatMode === id ? "s-chip is-on" : "s-chip"} aria-pressed={repeatMode === id} onClick={() => setRepeatMode(id)}>{label}</button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {!planned ? <button type="button" className="s-link-btn" onClick={() => { setProblem(null); setFondeo(true); }}>¿Es de fondeo? Compra de cuenta o payout →</button> : null}
         </div>
       ) : null}

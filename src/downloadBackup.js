@@ -1,12 +1,15 @@
 import { api, isClientStore } from "./api";
 import { exportJsonName, rememberDownload, withFormatVersion } from "./backupHistory";
-import { readDamagedText } from "./storageSafety";
+import { readDamagedText, readPriorDamagedText } from "./storageSafety";
+
+// StorageEvent only reaches other documents, not the mounted page that exported.
+export const BACKUP_DOWNLOAD_EVENT = "panel-backup-download-recorded";
 
 /** Descarga el JSON con fecha en el nombre y versión de formato, y anota cuándo fue. */
 export async function downloadHouseholdJson() {
   let model;
   let filename = exportJsonName(new Date());
-  if (isClientStore && api.exportModel) {
+  if (isClientStore && "exportModel" in api && typeof api.exportModel === "function") {
     model = withFormatVersion(api.exportModel());
   } else {
     const response = await fetch("/api/export.json");
@@ -18,7 +21,7 @@ export async function downloadHouseholdJson() {
     if (match) filename = match[1];
   }
   descargar(JSON.stringify(model, null, 2), filename, "application/json");
-  rememberDownload();
+  if (rememberDownload()) window.dispatchEvent(new Event(BACKUP_DOWNLOAD_EVENT));
 }
 
 function descargar(text, filename, type) {
@@ -36,4 +39,11 @@ export function downloadDamagedCopy() {
   const text = readDamagedText();
   if (!text) throw new Error("Lo guardado ya se puede leer: toca «Reintentar».");
   descargar(text, exportJsonName(new Date()).replace(".json", "-danado.json"), "application/json");
+}
+
+/** Descarga la copia apartada anterior si aún existe y es distinta. */
+export function downloadPriorDamagedCopy() {
+  const text=readPriorDamagedText();
+  if(!text)throw new Error("La copia anterior ya no está disponible como archivo distinto. Conserva la copia actual y toca Reintentar.");
+  descargar(text,exportJsonName(new Date()).replace(".json","-danado-anterior.json"),"application/json");
 }

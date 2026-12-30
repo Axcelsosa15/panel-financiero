@@ -18,7 +18,7 @@ const fixture = () => {
   m.debts = [
     { id: 1, name: "Tarjeta QA deuda", debtType: "Tarjeta", originalBalance: 50, currentBalance: 30.04, apr: 0.2, minPayment: 25, dueDay: 5, sortOrder: 1 },
     // Una tarjeta que solo existe en Pasivos y sin saldo anotado.
-    { id: 2, name: "Tienda QA", debtType: "Tarjeta", originalBalance: null, currentBalance: null, apr: null, minPayment: null, dueDay: null, sortOrder: 2 },
+    { id: 7, name: "Tienda QA", debtType: "Tarjeta", originalBalance: null, currentBalance: null, apr: null, minPayment: null, dueDay: null, sortOrder: 7 },
   ];
   m.settings.bankDirectory = {
     version: 1,
@@ -145,6 +145,44 @@ try {
     assert.deepEqual(errors, []);
     await cx.close(); console.log("PASS estructura de cuentas", c.width);
   }
+  // Filtering by a card alias is presentation only. The retained full
+  // balances must still carry warnings from accounts hidden by that filter.
+  for (const width of [320,390,430]) {
+    const cx = await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+    await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(now);
+    const m=fixture();
+    m.accounts.push({id:4,name:"Cuenta por conciliar",kind:"banco",openingBalance:5,sortOrder:4});
+    for(let id=5;id<=9;id++)m.accounts.push({id,name:"Banco adicional "+id,kind:"banco",openingBalance:0,sortOrder:id});
+    m.settings.bankDirectory.assignments.push({accountId:4,institutionId:"inst-a"},{accountId:5,institutionId:"inst-b"});
+    m.settings.bankDirectory.cards.push({id:"card-b",name:"Alias confirmado",accountId:5});
+    m.txns.push({id:1,monthId:1,week:1,section:"variable",name:"Micropago sin fecha",amount:0.01,date:null,accountId:4,sortOrder:1});
+    await p.addInitScript(({m,key,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"v3":"actual",full:"actual"}));}},{m,key,width});
+    await p.goto(root+"#/patrimonio");
+    const tree=p.locator('[data-page-layout="cuentas"] [data-panel="estructura"]'), group=tree.locator('[data-group="disponible"]');
+    await tree.getByRole("heading",{name:"Estructura de cuentas"}).waitFor();
+    const bank=group.locator(".ec-bank").filter({has:p.getByRole("heading",{name:"Banco A",exact:true})});
+    const groupTotal=group.locator("summary .ec-total"), bankTotal=bank.locator(".ec-bank-head .ec-total");
+    assert.match(await groupTotal.innerText(),/\$115\.02.*provisional/);
+    assert.match(await bankTotal.innerText(),/\$105.*provisional/);
+    const before=await p.evaluate(k=>localStorage.getItem(k),key);
+    await tree.getByRole("searchbox",{name:"Buscar en tus cuentas"}).fill("Débito diario");
+    assert.equal(await group.locator(".ec-account").count(),1,"solo la cuenta del alias coincide");
+    assert.equal(await group.locator(".ec-account [data-saldo-provisional]").count(),0,"la cuenta visible sí está confirmada");
+    assert.match(await groupTotal.innerText(),/\$115\.02.*provisional/,"el total no pierde el aviso al ocultar una cuenta por revisar");
+    assert.match(await bankTotal.innerText(),/\$105.*provisional/,"el banco conserva el aviso");
+    assert.match(await tree.innerText(),/totales completos/,"no se confunden con la suma de coincidencias");
+    await tree.getByRole("searchbox",{name:"Buscar en tus cuentas"}).fill("Alias confirmado");
+    assert.match(await groupTotal.innerText(),/\$115\.02.*provisional/,"el total de todas las cuentas sigue provisional");
+    const otherBank=group.locator(".ec-bank").filter({has:p.getByRole("heading",{name:"Banco B",exact:true})});
+    assert.doesNotMatch(await otherBank.locator(".ec-bank-head .ec-total").innerText(),/provisional/,"el aviso no se propaga a un banco confirmado");
+    await tree.getByRole("searchbox",{name:"Buscar en tus cuentas"}).fill("");
+    assert.match(await bankTotal.innerText(),/\$105.*provisional/);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"buscar no escribe datos");
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"sin desborde");
+    await cx.close();
+  }
+  console.log("PASS bank/account hierarchy filtered balance certainty 320/390/430");
   {
     // Sin ninguna cuenta: el árbol dice por dónde empezar y el botón lleva al formulario.
     const cx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" });
@@ -171,5 +209,29 @@ try {
     console.log("PASS estructura de cuentas vacía");
     assert.deepEqual(errors, []);
     await cx.close();
+  }
+  for(const width of [320,390,430]){
+    const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();await p.clock.setFixedTime(now);
+      const m=fixture();m.accounts.push({...m.accounts[2],id:"3",name:"Alias tarjeta QA"},{id:4,name:"Tarjeta sana QA",kind:"tarjeta",openingBalance:7.25,sortOrder:4});
+      m.debts[0].accountId=3;m.debts.push({...m.debts[0],id:"1",name:"Alias deuda QA",accountId:null},{...m.debts[0],id:2,name:"Deuda sana QA",accountId:null});
+      m.debts.push({...m.debts[0],id:5,name:"Préstamo vinculado QA",debtType:"Personal",currentBalance:300,accountId:3},{...m.debts[0],id:"05",name:"Alias préstamo QA",debtType:"Personal",currentBalance:300,accountId:null});
+      await p.addInitScript(({m,key,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"v3":"actual",full:"actual"}));}},{m,key,width});
+      await p.goto(root+"#/patrimonio");const tree=p.locator('[data-page-layout="cuentas"] [data-panel="estructura"]'),cards=tree.locator('[data-group="tarjetas"]');await tree.getByRole("heading",{name:"Estructura de cuentas"}).waitFor();
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      assert.match(await cards.innerText(),/Identidad de tarjeta o deuda por confirmar/);
+      const other=tree.locator('[data-group="deudas"]');assert.match(await other.innerText(),/Identidad de deuda o vínculo de tarjeta por confirmar/);
+      assert.equal(await other.locator("summary .ec-total").count(),0,"cannot certify $600 from ambiguous loan copies");
+      assert.match(await other.innerText(),/Préstamo vinculado QA[\s\S]*Alias préstamo QA/);
+      if(width===390&&process.env.EVIDENCE_DIR)await other.screenshot({path:process.env.EVIDENCE_DIR+"/deudas-identidad-390.png"});
+      assert.equal(await cards.getByLabel("Tarjeta de Tarjeta QA deuda",{exact:true}).count(),0);assert.equal(await cards.getByLabel("Tarjeta de Alias deuda QA",{exact:true}).count(),0);
+      assert.equal(await cards.getByRole("button",{name:/Desligar Tarjeta QA deuda/}).count(),0);
+      const sane=cards.getByLabel("Tarjeta de Deuda sana QA",{exact:true});assert.deepEqual(await sane.locator("option").evaluateAll(xs=>xs.map(x=>x.value)),["","4"]);
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      await sane.selectOption("4");await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).debts.find(d=>d.id===2)?.accountId===4,key,8000);
+      assert.match(await cards.innerText(),/Deuda en Pasivos: Deuda sana QA/);console.log("PASS ambiguous debt/card links untouched; valid pair linked",width);
+    }finally{await cx.close();}
   }
 } finally { await b.close(); }

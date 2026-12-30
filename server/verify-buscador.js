@@ -18,8 +18,8 @@ import assert from "node:assert/strict";
 import { LIENZOS } from "../src/lienzos.js";
 import { anchorRecordId } from "../src/hashRoute.js";
 import { isSimpleRoute } from "../src/simple/routes.js";
-import { buildDataIndex, buildSearchIndex, normaliza, searchPanel, searchScreens } from "../src/simple/buscador.js";
-import { buildCommandItems, commandResults, dataCommandItem, filterCommandItems } from "../src/commandItems.js";
+import { buildDataIndex, buildSearchIndex, normaliza, searchPanel, searchScreens, searchData, parseAmountWord } from "../src/simple/buscador.js";
+import { buildCommandItems, commandResults, commandMatches, visibleCommandResults, dataCommandItem, filterCommandItems } from "../src/commandItems.js";
 
 const ok = (msg) => console.log("ok ", msg);
 
@@ -70,7 +70,11 @@ const cierre = filterCommandItems(items, "cierre").map((i) => i.id);
 assert.ok(cierre.includes("lienzo:cierre"), "Ctrl+K encuentra Cierre");
 const categoria = filterCommandItems(items, "categoria").map((i) => i.id);
 assert.ok(categoria.includes("nav:/categorias"), "Ctrl+K ignora acentos: «categoria» encuentra Categorías");
-ok("Ctrl+K encuentra pestañas nuevas e ignora acentos");
+assert.ok(filterCommandItems(items, "avalancha").some((i) => i.id === "nav:/simulador"));
+assert.ok(filterCommandItems(items, "duplicados conciliacion").some((i) => i.id === "nav:/detalle"));
+assert.ok(filterCommandItems(items, "inside tools").some((i) => i.id === "lienzo:todas"));
+assert.ok(filterCommandItems(items, "posponer").some((i) => i.id === "lienzo:centro-avisos"));
+ok("Ctrl+K comparte vocabulario, encuentra varias palabras en cualquier orden y encuentra las nuevas herramientas");
 
 const hogar = {
   today: "2026-12-15",
@@ -98,10 +102,11 @@ const hogar = {
   categories: [{ id: 9, name: "Alimentos", group: "variable" }],
   plans: { rows: [{ id: 4, name: "Seguro del carro", amount: 300, dueDate: "2027-03-01", category: "Seguros" }] },
   investments: { goals: { rows: [{ id: 5, name: "Fondo viaje", targetAmount: 2000, targetDate: "2027-06-01" }] } },
+  settings: { ledgerViews: [{ id: 6, name: "Tarjeta sin revisar", filter: { query: "", sectionId: "all", fromMonthId: null, toMonthId: null, accountId: "all", method: "Tarjeta", minAmount: null, maxAmount: null, paid: "pending", avisos: "all" } }] },
 };
 const datos = buildDataIndex(hogar);
 const kinds = new Set(datos.map((item) => item.kind));
-for (const kind of ["movimiento", "deuda", "cuenta", "categoria", "planeado", "meta"]) {
+for (const kind of ["movimiento", "deuda", "cuenta", "categoria", "planeado", "meta", "vista"]) {
   assert.ok(kinds.has(kind), `el índice de datos no tiene ${kind}`);
 }
 assert.ok(datos.some((item) => item.recordId === 41), "el historial de marzo entra al índice");
@@ -209,4 +214,47 @@ const exact=searchPanel(index,exactIndex,"Cuenta QA 38");
 assert.equal(exact.flat[0].id,"cuenta:38","exact account name above incidental transaction matches");
 const exactClassic=commandResults(buildCommandItems({state:heavySearch}),heavySearch,"Cuenta QA 38",exactIndex);
 assert.equal(exactClassic[0].id,"dato:cuenta:38","exact keyboard Enter targets the account");
+// Todos los registros coincidentes son alcanzables en Salto rápido. Antes se
+// perdía la séptima cuenta sin un contador, filtro, ni un botón para ver más.
+const large = { ...hogar, accounts: { rows: Array.from({ length: 38 }, (_, i) => ({ id: 101+i, name: "Banco prueba " + String(i+1).padStart(2,"0"), kind: "banco", balance: i })) } };
+const rows = commandMatches(buildCommandItems({ state: large }), large, "Banco prueba");
+const accountGroup = rows.groups.find(group => group.kind === "cuenta");
+assert.equal(accountGroup.entries.length, 38);
+const paged = visibleCommandResults(rows, { kind: "cuenta", limit: 6 });
+assert.equal(paged.total, 38);
+assert.equal(paged.items.length, 6);
+assert.ok(!paged.items.some(item => item.id === "dato:cuenta:138"));
+const expanded = visibleCommandResults(rows, { kind: "cuenta", limit: 46 });
+assert.equal(expanded.items.length, 38);
+assert.equal(new Set(expanded.items.map(item => item.id)).size, 38);
+assert.equal(expanded.items.find(item => item.id === "dato:cuenta:138").href, "#/cuentas#cuenta-138");
+assert.equal(visibleCommandResults(rows, { kind: "cuenta", limit: 46, immersive: true }).items.length, 38);
+// The search hint/amount filter is evidence, not a balance projection. Never
+// turn a missing opening/current balance or finer-than-cent legacy data into
+// an apparently exact monetary match.
+const evidenceSearch = buildDataIndex({
+  accounts: { rows: [
+    { id: 11, name: "Sin apertura", kind: "banco", openingBalance: null, balanceToday: 42, balance: 42 },
+    { id: 12, name: "Saldo futuro", kind: "banco", openingBalance: 0, balanceToday: null, balance: 42 },
+    { id: 13, name: "Negativo", kind: "banco", openingBalance: 0, balanceToday: -7.25, balance: 0 },
+    { id: 14, name: "Cero conocido", kind: "banco", openingBalance: 0, balanceToday: 0, balance: 500 },
+  ] },
+  ledger: [{ month: hogar.months.plan[0], transactions: [
+    { id: 20, name: "Inválido", date: "2026-12-01", amount: 1.005, section: "variable" },
+    { id: 21, name: "Positivo", date: "2026-12-01", amount: 7.25, section: "variable" },
+  ] }],
+});
+assert.equal(evidenceSearch.find(row=>row.id==="cuenta:11").amountText,"Saldo de hoy por confirmar");
+assert.equal(evidenceSearch.find(row=>row.id==="cuenta:12").amountText,"Saldo de hoy por confirmar");
+assert.equal(evidenceSearch.find(row=>row.id==="cuenta:14").amountText,"$0");
+assert.equal(evidenceSearch.find(row=>row.id==="movimiento:20").amountText,"Monto por confirmar");
+assert.deepEqual(searchData(evidenceSearch,"42"),[]);
+assert.deepEqual(searchData(evidenceSearch,"1.00"),[]);
+assert.deepEqual(searchData(evidenceSearch,"−$7.25").map(row=>row.id),["cuenta:13"]);
+assert.deepEqual(searchData(evidenceSearch,"-$7,25").map(row=>row.id),["cuenta:13"]);
+assert.deepEqual(searchData(evidenceSearch,"+7.25").map(row=>row.id),["movimiento:21"]);
+assert.equal(searchData(evidenceSearch,"7.25").length,2,"unsigned amount remains absolute");
+for(const malformed of ["1,23.45","1.2,34","1,250.505","12.34,56"]){assert.equal(parseAmountWord(malformed),null,malformed);}
+assert.equal(parseAmountWord("1,250.50").value,1250.5);
+assert.equal(parseAmountWord("1.250,50").value,1250.5);
 console.log("PASS buscador");

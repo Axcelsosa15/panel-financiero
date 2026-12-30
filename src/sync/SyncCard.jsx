@@ -2,6 +2,7 @@ import { useState } from "react";
 import { forgetConfig, getConfig, resolveFirstLink, saveConfig, signIn, signOut, signUp, syncNow } from "./cloud.js";
 import useSyncStatus, { syncLabel, syncLastConfirmed, syncPendingText } from "./useSyncStatus.js";
 import BotonAccion, { useHecho } from "../BotonAccion.jsx";
+import { useDraftGuard } from "../draftGuard.js";
 import ForgetDeviceCopies from "./ForgetDeviceCopies.jsx";
 import CloudVersions from "./CloudVersions.jsx";
 import { money } from "../format.js";
@@ -24,6 +25,15 @@ export default function SyncCard() {
   const [key, setKey] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Lo pegado o escrito para conectar/entrar se perdía en silencio al salir
+  // de Más; el resto del panel protege sus borradores con esta guardia. La
+  // contraseña queda fuera a propósito: no se retiene, solo se avisa por el
+  // resto (URL, clave anon y correo son largos de volver a pegar).
+  const connecting = status.state === "needs-config" || !config;
+  const entering = !connecting && status.state === "signed-out";
+  // Guard only the form that is actually visible. Once connected, previously
+  // typed values must not keep navigation locked in an invisible form.
+  useDraftGuard(connecting ? Boolean(url || key) : entering ? Boolean(email) : false);
 
   async function run(fn) {
     setBusy(true);
@@ -44,7 +54,11 @@ export default function SyncCard() {
         className="s-stack s-sync-form"
         onSubmit={(event) => {
           event.preventDefault();
-          run(() => saveConfig(url, key));
+          run(async () => {
+            await saveConfig(url, key);
+            setUrl("");
+            setKey("");
+          });
         }}
       >
         <p className="s-muted">Pega la URL y la clave anon de tu proyecto de Supabase (Settings → API). Se guardan en este aparato.</p>
@@ -65,7 +79,11 @@ export default function SyncCard() {
         className="s-stack s-sync-form"
         onSubmit={(event) => {
           event.preventDefault();
-          run(() => signIn(email, password));
+          run(async () => {
+            await signIn(email, password);
+            setEmail("");
+            setPassword("");
+          });
         }}
       >
         <p className="s-muted">Entra con la misma cuenta en el móvil y en la computadora.</p>
@@ -112,7 +130,7 @@ export default function SyncCard() {
         {status.bankReview && <BankCollisionReview review={status.bankReview}/>}
 
         <div className="s-actions-inline">
-          <BotonAccion className="s-ghost s-small" ocupado={busy || status.state === "syncing"} textoOcupado="Sincronizando…" hecho={sincronizado && status.state === "ok" && status.pending === false} textoHecho="Sincronizado"
+          <BotonAccion className="s-ghost" ocupado={busy || status.state === "syncing"} textoOcupado="Sincronizando…" hecho={sincronizado && status.state === "ok" && status.pending === false} textoHecho="Sincronizado"
             onClick={() => run(async () => { await syncNow(); marcarSincronizado(); })}>Sincronizar ahora</BotonAccion>
           <button className="s-link-btn" type="button" disabled={busy} onClick={() => run(() => signOut())}>Cerrar sesión</button>
         </div>
@@ -149,7 +167,7 @@ function BankCollisionReview({review}) {
         <small className="s-muted">{row.sourceConfirmed?"Origen bancario registrado":"Sin origen bancario en esta parte"}</small>
       </div>)}
     </div>)}
-    <p>{review.reason==="protected"?"Hay una transferencia o una revisión vinculada que debe conservarse completa.":"Puede haber diferencias de categoría, destino, importe, fecha u otros datos vinculados."}</p>
+    <p>{review.reason==="protected"?"Hay una transferencia o una revisión vinculada que debe conservarse completa.":review.reason==="recurring"?"El mismo registro bancario está vinculado a operaciones con identidades distintas, incluida una recurrente. Revisa ambos vínculos antes de sincronizar.":"Puede haber diferencias de categoría, destino, importe, fecha u otros datos vinculados."}</p>
     <a className="s-link" href="#/plan/movimientos">Revisar Movimientos en este aparato →</a>
     <p className="s-muted">Compara fecha, importe y cuenta con el otro aparato. Antes de editar, guarda una copia en Guía. Si una transferencia o un vínculo bancario sigue distinto, conserva ambos registros y consulta las versiones; no borres una mitad ni reemplaces todo el hogar. Después de corregir un dato verificable, vuelve aquí y sincroniza.</p>
   </section>;

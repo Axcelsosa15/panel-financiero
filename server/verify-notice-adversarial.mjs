@@ -38,4 +38,54 @@ test('fault: day→session cleanup failure returns false and does not silently p
 test('fault: restoreAll partial cleanup cannot report success if any nonempty store remains',()=>{const l=faultable(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'restore-fault'}),x=n('restore-fault'),y=n('restore-fault-session');model.hide(x,'day');model.hide(y,'session');l.fail();assert.equal(model.restoreAll(),false);assert.equal(model.visibility(x).hidden,false,'current UI fails open while persisted removal failed');assert.equal(model.visibility(y).hidden,false);});
 test('fault: restore ID failure cannot report success; current UI must be visible',()=>{const l=faultable(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'restore-id-fault'}),x=n('restore-id-fault');model.hide(x,'day');l.fail();assert.equal(model.restore(x.id),false);assert.equal(model.visibility(x).hidden,false);});
 test('new evidence reconciled then original returns: old revision is not re-snoozed',()=>{const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'reconcile'}),x=n('reconcile',{amount:100}),y=n('reconcile',{amount:101});model.hide(x,'day');assert.equal(hidden(model,y),false);model.reconcile([y]);assert.equal(hidden(model,x),false);});
+test('an explicitly resolved condition invalidates the pause; a merely absent surface does not',()=>{
+ const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'resolved'}),x=n('resolved',{amount:100}),mounted=n('mounted',{amount:100});
+ model.hide(x,'day');model.hide(mounted,'session');
+ model.reconcile([],new Set([x.id]));
+ assert.equal(hidden(model,x),false,'identical recurring warning must be visible');
+ assert.equal(hidden(model,mounted),true,'navigation is not evidence of resolution');
+});
+test('a protected phase discards a prior pause even if evidence token was unchanged',()=>{
+ const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'protected'}),x=n('protected',{amount:100}),blocked=n('protected',{amount:100},'never');
+ model.hide(x,'day');model.reconcile([blocked]);
+ assert.equal(hidden(model,x),false,'returning to hideable must not resurrect prior pause');
+});
+// Storage implementations may return without throwing while rejecting a
+// write/removal. Never report a pause or restore as persisted without readback.
+test('silent storage write rejection does not report a saved pause',()=>{
+ const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'silent-set'}),x=n('silent-set');
+ l.setItem=()=>{};
+ assert.equal(model.hide(x,'day'),false);
+ assert.equal(hidden(model,x),false);
+ assert.equal(l.getItem(KEY+'silent-set'),null);
+ assert.equal(model.hideAll([x],'day'),0);
+});
+test('silent storage removal failure does not report restored pause',()=>{
+ const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'silent-remove'}),x=n('silent-remove');
+ assert.equal(model.hide(x,'day'),true);
+ l.removeItem=()=>{};
+ assert.equal(model.restore(x.id),false);
+ assert.equal(hidden(model,x),false);
+ assert.ok(l.getItem(KEY+'silent-remove'),'failed durable preference still exists');
+ assert.equal(model.hide(x,'session'),false,'cannot switch modes when old one survives');
+ assert.equal(s.getItem(KEY+'silent-remove'),null);
+});
+test('silent replacement failure cannot leave stale pause silently effective',()=>{
+ const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'silent-replace'}),x=n('silent-replace'),y=n('untouched');
+ assert.equal(model.hide(x,'day'),true);assert.equal(model.hide(y,'day'),true);
+ l.setItem=()=>{};
+ assert.equal(model.restore(x.id),false);assert.equal(hidden(model,x),false);
+ assert.equal(hidden(model,y),true,'unrelated preference still valid');
+});
+test("read marks and display settings are scoped, private, independently restored",()=>{
+ const l=mem(),s=mem(),a=createNoticeStore({local:l,session:s,scope:"read-A",now:()=>now}),b=createNoticeStore({local:l,session:mem(),scope:"read-B",now:()=>now}),x=n("read-A");
+ assert.equal(a.isRead(x),false);assert.equal(a.markRead(x),true);assert.equal(a.isRead(x),true);assert.equal(b.isRead(x),false);
+ assert.equal(a.hide(x,"24h"),true);assert.equal(a.restore(x.id),true);assert.equal(a.isRead(x),true,"read is not hide");
+ assert.equal(a.isRead(n("read-A",{new:1})),false,"changed evidence becomes unread");
+ assert.equal(a.saveDisplayPrefs({showAmounts:true,draftRules:{"umbral-100":false}}),true);assert.deepEqual(a.displayPrefs(),{showAmounts:true,draftRules:{"umbral-100":false}});
+ assert.deepEqual(b.displayPrefs(),{showAmounts:false,draftRules:null});
+ assert.doesNotMatch(l.entries().map(v=>v[1]).join(" "),/QA sensitive|10001|2027-03-13|metas/);
+ a.reconcile([],new Set([x.id]));assert.equal(a.isRead(x),false,"resolved notice returning with same evidence is unread");
+ a.markRead(x);assert.equal(a.reset(),true);assert.equal(a.isRead(x),false);assert.deepEqual(a.displayPrefs(),{showAmounts:false,draftRules:null});
+});
 console.log(checks.join('\n'));console.log(`${checks.length-failures}/${checks.length} passed; ${failures} failed`);if(failures)process.exitCode=1;

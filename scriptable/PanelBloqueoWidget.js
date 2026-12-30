@@ -10,11 +10,14 @@ const SUPABASE_ANON_KEY = "TU-CLAVE-PUBLICA";
 const TOKEN_WIDGET = "TU-TOKEN";
 // ===============================================
 
+// En Editar widget → Parámetro, escribe "privado" para ocultar importes.
+const OCULTAR_IMPORTES = typeof args !== "undefined" && String(args.widgetParameter || "").trim().toLowerCase() === "privado";
+
 const URL_PANEL = "https://axcelsosa15.github.io/panel-financiero/#hoy";
 const CREMA = new Color("#f7f3e8"), VERDE = new Color("#365314"),
   LIMA = new Color("#65a30d"), GRIS = new Color("#6b7280"),
   AMBAR = new Color("#d97706"), ROJO = new Color("#dc2626");
-const dinero = (n) => n == null ? "—" : "$" + Math.abs(n).toLocaleString("en-US",
+const dinero = (n) => n == null ? "—" : OCULTAR_IMPORTES ? "••••" : (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US",
   { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const colorEstado = (e) => e === "pasado" ? ROJO : e === "apretado" ? AMBAR : LIMA;
 const TITULOS = { "vas-bien": "Vas bien", apretado: "Apretado", pasado: "Pasado hoy", "sin-presupuesto": "Sin presupuesto" };

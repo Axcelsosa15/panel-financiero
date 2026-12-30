@@ -7,9 +7,9 @@
  * en el móvil. El saldo de hoy, la fecha y las horas extra salen de tus datos
  * o cambian cada cobro, y se quedan en la pantalla.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { money } from "./format";
-import { paycheckDefaults } from "./paycheck";
+import { liquidCashToday, paycheckDefaults } from "./paycheck";
 import { api } from "./api";
 import { useDraftGuard } from "./draftGuard.js";
 import { getStatus } from "./sync/cloud.js";
@@ -40,11 +40,43 @@ function clearLegacy() {
 export function stateSyncKey(state) {
   return [
     state.today,
+    // Editing only a transaction date can leave every all-date balance and
+    // row count unchanged while changing the actual cash available today.
+    liquidCashToday(state, { requireConfirmed: true }),
     (state.accounts.rows || []).map((a) => `${a.id}:${a.balance}`).join(","),
     (state.debts.rows || []).map((d) => `${d.id}:${d.currentBalance}:${d.nextDue}:${d.minPayment}`).join(","),
     (state.budget?.fijo?.lines || []).map((l) => `${l.id}:${l.monthlyAmount}:${l.nextDue}:${l.dueDay}`).join(","),
     (state.ledger || []).map((m) => `${m.month?.id}:${(m.transactions || []).length}`).join(","),
   ].join("|");
+}
+
+/** A confirmed zero is not the same as an unconfirmed empty balance. */
+function sameCash(a, b) {
+  if (String(a ?? "") === String(b ?? "")) return true;
+  if (String(a ?? "").trim() === "" || String(b ?? "").trim() === "") return false;
+  return Number.isFinite(Number(a)) && Number(a) === Number(b);
+}
+
+/** Both layouts update untouched suggestions, but preserve a local what-if.
+ * The bank value remains visible separately and is never replaced in storage. */
+export function usePaycheckSuggestions(state, input, setInput) {
+  const syncKey = useMemo(() => stateSyncKey(state), [state]);
+  const defaults = useMemo(() => paycheckDefaults(state), [state]);
+  const prevSync = useRef(syncKey);
+  const suggested = useRef({ cash: defaults.cash, payday: defaults.payday });
+  useLayoutEffect(() => {
+    if (prevSync.current === syncKey) return;
+    prevSync.current = syncKey;
+    const old = suggested.current;
+    const next = { cash: defaults.cash, payday: defaults.payday };
+    suggested.current = next;
+    setInput(prev => ({
+      ...prev,
+      cash: sameCash(prev.cash, old.cash) ? next.cash : prev.cash,
+      payday: prev.payday === old.payday ? next.payday : prev.payday,
+    }));
+  }, [syncKey, defaults, setInput]);
+  return { suggested, manualCash: !sameCash(input.cash, defaults.cash), accountCash: defaults.cash };
 }
 
 /** Campos guardados, como texto para los inputs. Solo los que tienen valor. */
@@ -70,10 +102,11 @@ function storedBody(state) {
 
 /** Only the fields whose displayed default is zero are equivalent to blank.
  * A confirmed zero paycheck/essentials/weekly is different from unknown. */
-const same = (a, b) => PAYCHECK_KEYS.every(key => {
+const sameField = (key, a, b) => {
   const left=a?.[key]??null, right=b?.[key]??null;
   return key==="floor"||key==="hourlyNet" ? (left??0)===(right??0) : left===right;
-});
+};
+const same = (a, b) => PAYCHECK_KEYS.every(key => sameField(key, a, b));
 /** Lo que muestra un campo sin valor guardado (igual que paycheckDefaults). */
 const EMPTY = { net: "", hourlyNet: "0", essentials: "", weekly: "", floor: "0" };
 const NOMBRES = {
@@ -97,13 +130,13 @@ function montosGuardados(input) {
  * lo guardado viaja a los otros aparatos: ponerse al día no lo toca, y
  * borrarlo pregunta antes. «Deshacer» no cubre los ajustes.
  */
-export function useAccionesEscenario(state, input, setInput, suggestedPayday) {
+export function useAccionesEscenario(state, input, setInput, suggested) {
   const montos = montosGuardados(input);
   return {
     hayGuardado: montos.length > 0,
     actualizar() {
       const { cash, payday } = paycheckDefaults(state);
-      suggestedPayday.current = payday;
+      suggested.current = { cash, payday };
       setInput((prev) => ({ ...prev, cash, payday }));
     },
     borrar() {
@@ -157,8 +190,31 @@ export function useSharedScenario(state, save, input, setInput) {
   // Cambió en la nube (otra vista u otro aparato): se refleja aquí ANTES de programar escrituras.
   useLayoutEffect(() => {
     if (seen.current === storedKey) return;
+    const before = JSON.parse(seen.current);
     seen.current = storedKey;
-    if (pending.current) return;
+    const draft = scenarioBody(input);
+    if (pending.current || !draft || failedBodyKey === JSON.stringify(draft)) {
+      // Rebase only untouched fields, even when one input is currently invalid
+      // or a save failed. An invalid field has no parseable value but is still
+      // a local edit, not permission to replace it on remote refresh.
+      const untouched = PAYCHECK_KEYS.filter(key => {
+        try {
+          const value = paycheckAmount(input?.[key], message => { throw Error(message); });
+          return sameField(key, { [key]: value }, before);
+        } catch { return false; }
+      });
+      if (untouched.some(key => !sameField(key, before, stored))) {
+        adopting.current = true;
+        setInput(prev => {
+          const next = { ...prev };
+          for (const key of untouched) next[key] = stored[key] == null ? EMPTY[key] : String(stored[key]);
+          return next;
+        });
+      }
+      // If only a dirty field changed remotely, the already-pending local
+      // value remains in the form; let the next effect reschedule its save.
+      return;
+    }
     adopting.current=true;
     setInput((prev) => {
       if (same(scenarioBody(prev), stored)) return prev;

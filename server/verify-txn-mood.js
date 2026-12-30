@@ -160,7 +160,8 @@ ok("Anotar pregunta la emoción de un toque, opcional, solo en gastos hechos, y 
 // --- 5. Patrones -------------------------------------------------------------------------------
 
 const dia = (i) => sumaDias(TODAY, -i);
-const gasto = (date, name, amount, mood = null, time = null) => ({ date, section: "variable", name, amount, mood, time });
+let siguienteGasto=0;
+const gasto = (date, name, amount, mood = null, time = null) => ({ id:++siguienteGasto,date, section: "variable", name, amount, mood, time });
 const soloEmociones = {
   today: TODAY,
   journal: { history: [] },
@@ -171,6 +172,10 @@ assert.equal(sinNada.visible, false);
 assert.equal(sinNada.faltan, 1, "13 días con emoción deberían contar como 13 registrados");
 const e = patrones(soloEmociones);
 assert.equal(e.visible, true, "14 días con emoción anotada deberían bastar");
+const sinIdentidad=patrones({...soloEmociones,ledger:[{month:{id:1},transactions:soloEmociones.ledger[0].transactions.map(t=>({...t,id:null}))}]});
+assert.equal(sinIdentidad.visible,false,"una fila sin identidad no certifica un día impulsivo");
+assert.equal(sinIdentidad.gastosIncompletos,14);
+
 assert.equal(e.conEmocion, 14);
 assert.equal(e.porRespaldo, 0);
 assert.deepEqual(e.emociones.map((r) => [r.id, r.count]), [["aburrido", 7], ["estresado", 7]]);

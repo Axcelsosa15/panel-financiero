@@ -157,6 +157,32 @@ for(const [mode,change,undoMode] of [
 }
 console.log("PASS bank provenance: three modes, stale preview/inverse atomic rejection, exact field-only edit and undo");
 
+// Imported legacy legs can carry the snake_case group even when their
+// section says variable. They're transfers in the finance engine and must
+// not be relabeled or edited as ordinary spending, even with a fresh preview.
+for(const [mode,undoMode,change] of [["method","method",{method:"ACH"}],["append-note","undo-note",{append:"Comprobante"}],["category","undo-category",{category:"Comida QA"}]]){
+ const model=fixture(), ids=[9,10];
+ const entriesFor=()=>ids.map(id=>({id,signature:methodSignature(model.txns.find(t=>t.id===id)),...change}));
+ const beforeAlias=entriesFor();
+ model.txns.find(t=>t.id===10).transfer_group_id=88;
+ const batch=entriesFor();
+ const before=structuredClone(model);
+ assert.throws(()=>applyBatchMethod(model,batch,undefined,mode),/protegido/);
+ assert.deepEqual(model,before,"no partial write to the regular row");
+ assert.throws(()=>applyBatchMethod(model,beforeAlias,undefined,mode),/protegido/);
+ assert.deepEqual(model,before,"alias added after preview also rejects the whole batch");
+ const ordinary=fixture();
+ const saved=applyBatchMethod(ordinary,ids.map(id=>({id,signature:methodSignature(ordinary.txns.find(t=>t.id===id)),...change})),undefined,mode);
+ ordinary.txns.find(t=>t.id===10).transfer_group_id=88;
+ const changed=structuredClone(ordinary);
+ assert.throws(()=>applyBatchMethod(ordinary,saved,undefined,undoMode),/protegido/);
+ assert.deepEqual(ordinary,changed,"old inverse must not change a newly identified transfer");
+ store.set(key,JSON.stringify(before));
+ await assert.rejects(async()=>clientApi.batchMethod(batch,mode),/protegido/);
+ assert.deepEqual(JSON.parse(store.get(key)),before,"Pages rejected atomically");
+}
+console.log("PASS legacy transfer group protected by all three batch modes");
+
 await clientApi.importModel(fixture(),{replace:true});
 await verify(async()=>JSON.parse(store.get(key)),(e,mode)=>clientApi.batchMethod(e,mode),(id,body)=>clientApi.patchTxn(id,body),"Pages");
 await testPreviousUndo(async()=>JSON.parse(store.get(key)),id=>clientApi.deleteTxn(id),(e,mode)=>clientApi.batchMethod(e,mode),()=>clientApi.state(),"Pages");
@@ -203,9 +229,47 @@ let server;
 try {
  const db=openDb(dbPath);try{replaceModel(db,fixture());}finally{db.close();}
  server=spawn(process.execPath,["server/index.js"],{env:{...process.env,DB_PATH:dbPath,PANEL_BACKUPS_DIR:join(tmp,"backups"),PORT:String(port),PANEL_HOST:"127.0.0.1"},stdio:"pipe"});
+ let serverErr="";server.stderr.on("data",d=>{serverErr+=d;});
  const call=async(method,path,body)=>{const r=await fetch("http://127.0.0.1:"+port+path,{method,headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(data.error);return data;};
  const get=()=>call("GET","/api/export.json");
- for(let i=0;i<100;i++){try{await get();break;}catch{}await new Promise(r=>setTimeout(r,50));}
+ // Espera con plazo real (60 s) y aserción: en máquinas lentas el arranque
+ // supera los ~5 s del bucle anterior y el fallo era un ECONNREFUSED sin contexto.
+ let listo=false;const limiteArranque=Date.now()+60000;
+ while(Date.now()<limiteArranque){try{await get();listo=true;break;}catch{}await new Promise(r=>setTimeout(r,250));}
+ assert.ok(listo,"el servidor de prueba no arrancó en 60 s"+(serverErr?"\n--- stderr del servidor ---\n"+serverErr.slice(-2000):""));
  await verify(get,(entries,mode)=>call("POST","/api/txns/batch-method",{entries,mode}),(id,body)=>call("PATCH","/api/txns/"+id,body),"HTTP/SQLite");
  await testPreviousUndo(get,id=>call("DELETE","/api/txns/"+id),(entries,mode)=>call("POST","/api/txns/batch-method",{entries,mode}),()=>call("GET","/api/state"),"HTTP/SQLite");
 }finally{if(server&&server.exitCode===null){server.kill();await new Promise(r=>server.once("exit",r));}await rm(tmp,{recursive:true,force:true});}
+
+// A duplicate ID elsewhere (including textual aliases) cannot authorize
+// mutation of the last row that happened to win the lookup.
+for(const duplicateId of [1,"1","01"]){
+ const m=fixture();
+ const selected=entries(m,[1,2],"ACH");
+ m.txns.push({...m.txns[0],id:duplicateId});
+ const old=JSON.stringify(m);
+ assert.throws(()=>applyBatchMethod(m,selected),/grupo cambió/);
+ assert.equal(JSON.stringify(m),old);
+}
+for(const extra of [{transfer_leg:"in"},{transferLeg:"out"}]){
+ const m=fixture();Object.assign(m.txns[0],extra);
+ const selected=entries(m,[1,2],"ACH"),old=JSON.stringify(m);
+ assert.throws(()=>applyBatchMethod(m,selected),/grupo cambió/);
+ assert.equal(JSON.stringify(m),old);
+}
+console.log("PASS method/note/category batch refuses ambiguous identities and orphan transfer legs");
+const invalidCategory=fixture();
+invalidCategory.txns.find(t=>t.id===9).amount=1.005;
+const invalidCategoryRow=invalidCategory.txns.find(t=>t.id===9);
+const beforeInvalidCategory=JSON.stringify(invalidCategory);
+assert.throws(()=>applyBatchMethod(invalidCategory,[{id:9,signature:methodSignature(invalidCategoryRow),category:"Comida QA"}],undefined,"category"),/grupo cambió/);
+assert.equal(JSON.stringify(invalidCategory),beforeInvalidCategory);
+console.log("PASS bulk category cannot recategorize an amount that is not exact cents");
+
+{
+ const m=fixture(),shared="a".repeat(32);m.txns[0].creationId=shared;
+ m.txns.push({...m.txns[0],id:900,creationId:shared.toUpperCase()});
+ const before=JSON.stringify(m),selected=entries(m,[1,2],"ACH");
+ assert.throws(()=>applyBatchMethod(m,selected),/grupo cambió/,"immutable duplicate blocks the entire edit");
+ assert.equal(JSON.stringify(m),before);
+}

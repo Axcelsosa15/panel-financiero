@@ -20,12 +20,22 @@ export function recordedGap(row, period = "total") {
 
 export function overdueDisplay(debts) {
   const subtotal = debts?.overdueTotal;
-  const unknown = known(debts?.overdueUnknownCount) ? Number(debts.overdueUnknownCount)
+  const recordedUnknown = known(debts?.overdueUnknownCount) ? Number(debts.overdueUnknownCount)
     : (debts?.rows || []).filter(row => row.overdue && !known(row.overdueAmount)).length;
+  const unknown = recordedUnknown + (Number(debts?.previousCycleUnconfirmedCount)||0);
   if (!unknown) return { value: money(subtotal), unknown: 0, text: money(subtotal) };
   const hasSubtotal = known(subtotal) && Number(subtotal) > 0;
   const value = hasSubtotal ? `${money(subtotal)} conocidos` : "Por confirmar";
   return { value, unknown, text: `${value}${hasSubtotal ? " + importe sin confirmar" : ""}` };
+}
+
+/** Suma conocida de interés; no presentar importe parcial como total confirmado. */
+export function interestMonthDisplay(summary) {
+  const subtotal = summary?.interestMonth;
+  const missing = known(summary?.interestMonthMissing) ? Number(summary.interestMonthMissing)
+    : (summary?.rows || []).filter(row => row.name && Object.hasOwn(row,"monthlyInterest") && !known(row.monthlyInterest)).length;
+  if (!missing) return money(subtotal);
+  return known(subtotal) && Number(subtotal) > 0 ? `${money(subtotal)} conocidos · por confirmar` : "Por confirmar";
 }
 
 export function ambiguousPaymentText(debts) {

@@ -30,13 +30,19 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   const [notes, setNotes] = useState("");
   const [method, setMethod] = useState("");
   const amountRef = useRef(null);
-  const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef);
+  const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef,{ onEscape: closeRequest });
   const [date, setDate] = useState("");
   const [again, setAgain] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef=useRef(false);
   function closeRequest(event){if(savingRef.current){event?.preventDefault();return;}if(powerhouse&&changed&&!window.confirm("¿Descartar este movimiento sin guardar?")){event?.preventDefault();return;}onClose();}
-  useDraftGuard(Boolean(open && (String(amount).trim() || name.trim() || notes.trim())));
+  // Date, account, section, time and method edits are drafts too, even before
+  // the amount is entered. The rollover must not remount the open editor.
+  const dirty = Boolean(changed || String(amount).trim() || name.trim() || notes.trim());
+  useDraftGuard(Boolean(open && dirty));
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const captureSession = useRef(null);
   const month = state?.ledger?.find(
     ({ month: m }) =>
       m.kind === "plan" &&
@@ -51,7 +57,12 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   );
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { captureSession.current = null; return undefined; }
+    // On midnight refresh the current capture stays intact if the user has
+    // started it. A pristine capture still follows today, and a freshly opened
+    // editor (or a different payment intent) receives its initial values.
+    if (captureSession.current && captureSession.current.payment === payment && dirtyRef.current) return undefined;
+    captureSession.current = { payment };
     setDate(
       payment && !payment.date.startsWith(today.slice(0, 7))
         ? payment.date
@@ -69,17 +80,6 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
     return () => window.cancelAnimationFrame(id);
   }, [open, payment, today]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeRequest();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose, changed, powerhouse, saving]);
 
   const sameMonth = !payment || date.slice(0, 7) === payment.date.slice(0, 7);
   // Sin mes en el libro: se crea al guardar, como en Gasto rápido, salvo que la
@@ -178,7 +178,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                 Cerrar
               </button>
             </div>
-            {!payment ? <a href={powerhouse?immersiveHref("#/hoy/anotar"):"#/hoy/anotar"} onClick={closeRequest}>Registrar entrada o salida prevista →</a> : null}
+            {!payment ? <a className="fab-planned-link" href={powerhouse?immersiveHref("#/hoy/anotar"):"#/hoy/anotar"} onClick={closeRequest}>Registrar entrada o salida prevista&nbsp;→</a> : null}
             <label>
               Fecha del movimiento{" "}
               <input

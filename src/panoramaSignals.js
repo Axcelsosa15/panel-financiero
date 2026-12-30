@@ -2,10 +2,15 @@
  * Panorama hub KPIs + behavioral-finance signals.
  * Pure reads from compute() state — no store writes, no finance math changes.
  */
-import { moneyWhole, pct, cuenta } from "./format.js";
+import { money, moneyWhole, pct, cuenta } from "./format.js";
 import { actualMonth, payAmbiguous } from "./debtPaymentDisplay.js";
 import { liquidCashToday } from "./paycheck.js";
 import {simulationDataQuality} from "./simuladorScenarios.js";
+import { budgetLineEvidence, budgetNameUncertain, planPorConfirmar, movimientosPorConfirmar } from "./presupuestoStats.js";
+import { validDate } from "./financialMap.js";
+import { isTransfer } from "../server/ledgerRules.js";
+import { AMOUNT_MAX } from "../server/fieldParsers.js";
+import { flujoDelMes } from "./simple/flujoDinero.js";
 
 function num(value) {
   const n = Number(value);
@@ -26,6 +31,32 @@ export function positiveFlowStreak(annualRows) {
     else break;
   }
   return streak;
+}
+
+const PACE_EXPENSES=new Set(["fijo","variable","ahorro","deuda"]);
+/** Same budget entry evidence as the editable budget, with civil-month
+ * scope. The recorded arithmetic is preserved; the signal cannot certify it. */
+function budgetPaceProvisional(state){
+  const lines=[...PACE_EXPENSES].flatMap(group=>Array.isArray(state?.budget?.[group]?.lines)?state.budget[group].lines:[]);
+  const ambiguous=budgetLineEvidence(state);
+  if(lines.some(line=>planPorConfirmar(line)||budgetNameUncertain(line)||ambiguous(line)||line.monthlyAmount>AMOUNT_MAX))return true;
+  const ledger=Array.isArray(state?.ledger)?state.ledger.filter(row=>row?.month):[];
+  const active=state?.activeMonth;
+  if(!active)return false;
+  if(movimientosPorConfirmar({...state,ledger}).some(txn=>PACE_EXPENSES.has(txn.section)))return true;
+  if(!Number.isInteger(active.year)||!Number.isInteger(active.month)||active.month<1||active.month>12)return true;
+  const key=`${active.year}-${String(active.month).padStart(2,"0")}`;
+  for(const bucket of ledger){
+    // A historical mirror of a plan is not a second actual ledger.
+    if(bucket?.month?.id!==active.id&&bucket?.month?.kind!=="plan")continue;
+    for(const txn of Array.isArray(bucket?.transactions)?bucket.transactions:[]){
+      if(!txn||isTransfer(txn)||!PACE_EXPENSES.has(txn.section)||(!txn.name&&!txn.notes&&txn.amount==null))continue;
+      if(bucket.month.id===active.id && (txn.amount>AMOUNT_MAX || txn.transferLeg!=null || txn.transfer_leg!=null))return true;
+      if(bucket.month.id!==active.id && bucket.month.year===active.year && bucket.month.month===active.month)return true;
+      if(validDate(txn.date)&&((bucket.month.id===active.id)!==(txn.date.slice(0,7)===key)))return true;
+    }
+  }
+  return false;
 }
 
 /** Budget pace: spent share of plan vs elapsed share of month. */
@@ -57,6 +88,12 @@ export function budgetPace(state) {
     level = "caution";
   }
 
+  const provisional=budgetPaceProvisional(state);
+  if(provisional)return {
+    id:"plan",label:"Vs plan",value:"—",meta:"Presupuesto por confirmar",level:"caution",
+    status:"Revisa límites, fechas, importes e identidades antes de confirmar el ritmo",
+    spendShare:null,timeShare,left,provisional:true,href:"#/presupuesto",
+  };
   return {
     id: "plan",
     label: "Vs plan",
@@ -226,6 +263,10 @@ export function bufferHealth(state) {
   if (fund == null) {
     level = "caution";
     status = "Registra el colchón en Movimientos";
+  } else if (state.kpis?.averageProvisional) {
+    level = "caution";
+    value = moneyWhole(fund);
+    status = "Gasto medio por confirmar · revisa el historial";
   } else if (months == null) {
     level = "caution";
     value = moneyWhole(fund);
@@ -260,9 +301,13 @@ export function habitSignal(state) {
   const overBudget = ["fijo", "variable"]
     .flatMap((key) => state.budget?.[key]?.lines || [])
     .filter((line) => line.status === "⚠ Te pasaste");
-  const streak = positiveFlowStreak(state.annual?.rows);
+  const streak = Number.isInteger(state.annual?.observedStreak) ? state.annual.observedStreak : positiveFlowStreak(state.annual?.rows);
   const negative = num(state.annual?.negative);
 
+  if (overBudget.length > 0 && budgetPaceProvisional(state)) {
+    return {id:"habit",label:"Hábito",value:"—",meta:"Presupuesto por confirmar",level:"caution",
+      status:"Revisa límites y movimientos antes de confirmar partidas sobre plan",streak,href:"#/presupuesto"};
+  }
   if (overBudget.length > 0) {
     const first = overBudget[0].name || "partida";
     return {
@@ -279,6 +324,10 @@ export function habitSignal(state) {
     };
   }
 
+  if (state.annual?.average?.provisional) {
+    return {id:"habit",label:"Hábito",value:"—",meta:"Historial por confirmar",level:"caution",
+      status:"Revisa fechas e importes antes de certificar la racha",streak,href:"#/anual"};
+  }
   if (streak >= 2) {
     return {
       id: "habit",
@@ -327,33 +376,39 @@ export function panoramaKpis(state) {
   const plan = budgetPace(state);
   const buffer = bufferHealth(state);
   const provisional=simulationDataQuality(state).provisional;
-  const moved = [dash.income, dash.expenses, dash.savings].some(n=>num(n)!==0);
+  const evidencia = state.activeMonth && Array.isArray(state.ledger) ? flujoDelMes(state) : null;
+  const flowProvisional=Boolean(evidencia?.incompleto);
+  const moved = [dash.income, dash.expenses, dash.savings].some(n=>num(n)!==0) || Boolean(evidencia&&!evidencia.vacio);
+  const flowAmountKnown=moved&&(!flowProvisional||evidencia.movimientos.some(m=>m.centavos!=null));
+  const planKnown=!plan.provisional&&num(state.budgetTotal)>0;
   // Si todavía queda dinero, ir adelantado al ritmo no sale en rojo y se
   // dice por qué; el rojo queda para cuando ya te pasaste.
-  const planRapido = plan.left >= 0 && plan.spendShare > 0 && (plan.level === "warn" || plan.level === "caution");
+  const planRapido = !plan.provisional && plan.left >= 0 && plan.spendShare > 0 && (plan.level === "warn" || plan.level === "caution");
 
   return [
     {
       id: "flow",
       label: "Flujo neto",
-      value: moved ? moneyWhole(dash.flow, true) : "—",
-      meta: !moved ? "Sin movimientos registrados" : num(dash.flow) > 0 ? "Sobra" : num(dash.flow) < 0 ? "Falta" : "Equilibrio",
-      level: !moved || num(dash.flow) === 0 ? "neutral" : num(dash.flow) > 0 ? "ok" : "warn",
+      value: flowAmountKnown ? money(dash.flow) : "—",
+      meta: flowProvisional?"Resultado registrado por confirmar":!moved ? "Sin movimientos registrados" : num(dash.flow) > 0 ? "Sobra" : num(dash.flow) < 0 ? "Falta" : "Equilibrio",
+      level: flowProvisional?"caution":!moved || num(dash.flow) === 0 ? "neutral" : num(dash.flow) > 0 ? "ok" : "warn",
+      provisional:flowProvisional,
     },
     {
       id: "plan",
       label: "Vs plan",
-      value: plan.value,
+      value: planKnown?money(plan.left):!plan.provisional&&num(state.budgetSpent)>0?money(state.budgetSpent):"—",
+      positiveRemaining:planKnown&&plan.left>0,
       meta: planRapido
         ? `Queda, pero vas rápido: ${pct(plan.spendShare, 0)} gastado, ${pct(plan.timeShare, 0)} del mes`
-        : plan.meta,
+        : !plan.provisional&&!planKnown&&num(state.budgetSpent)>0 ? "Gastado · sin presupuesto" : plan.meta,
       level: planRapido ? "caution" : plan.level,
     },
     {
       id: "libre",
       label: provisional?"Plazo provisional":"Libre estimado",
       value: dash.freeLabel || "—",
-      meta: `Deuda registrada ${moneyWhole(dash.totalBalance)}`,
+      meta: `Deuda registrada ${money(dash.totalBalance)}`,
       level: provisional||!dash.freeLabel||dash.freeLabel==="—"?"caution":"ok",
       valueSm: true,
     },

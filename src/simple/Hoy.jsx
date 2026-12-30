@@ -1,3 +1,4 @@
+import { CanonicalCardDetail,LedgerCardDetail } from "./CardDetails.jsx";
 import { Fragment, useEffect, useRef, useState } from "react";
 import PaycheckPeek, { PaycheckDetails, usePaycheckPeek } from "./PaycheckPeek.jsx";
 import NavIcon from "../NavIcon";
@@ -9,16 +10,21 @@ import useSyncStatus from "../sync/useSyncStatus.js";
 import { isBlankHousehold } from "../clientStore";
 import { downloadHouseholdJson } from "../downloadBackup";
 import CifraTraza from "../CifraTraza.jsx";
+import { ExpandableCard, PressableSurface } from "./PressableCard.jsx";
 import Disponibilidad from "../Disponibilidad.jsx";
 import { trazaPresupuesto } from "../trazaCuentas.js";
 import GastoRapido from "./GastoRapido";
 import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
-import Senales, { ATENCION_TITULO } from "./Senales";
+import Senales from "./Senales";
+import { HoyNoticeTray } from "./DailyNoticeTray.jsx";
 import { senalesHoy } from "./senales.js";
-import { CORTE_HORA, cierreDefault, cierreOpciones, tarjetaCierre } from "./cierreDia.js";
+import { CORTE_HORA, cierreDefault, cierreOpciones, tarjetaCierre, recuperarCierreAyer, fechaCierreEnlace } from "./cierreDia.js";
 import "./cierre.css";
-import { useDraftGuard } from "../draftGuard.js";
+import CierreEvidencia from "./CierreEvidencia.jsx";
+import { evidenciaCierre } from "./cierreEvidencia.js";
+import "./habits-preview19.css";
+import { hasNavigationDrafts, useDraftGuard } from "../draftGuard.js";
 import TopesWidget, { SinCategoria } from "./TopesWidget";
 import { topesDe, topesHoy, topesSinCategoria } from "./topes.js";
 import {
@@ -33,12 +39,15 @@ import {
   partirTopes,
   presupuestoRitmo,
   resumenMovimientosHoy,
+  importesPendientesHoy,
+  importesProvisionalesHoy,
   senalesSinEco,
   textoContextoMes,
   textoEstadoHoy,
   urgenciaProximo,
   textoTopesVacios,
   ritmoDisponible,
+  textoRitmoPorConfirmar,
 } from "./hoyResumen.js";
 import { cargarPrefsControl, guardarPrefsControl, sobranteHoy } from "./controlDiario.js";
 import {
@@ -90,7 +99,10 @@ export default function Hoy({ tab, state, save, onQuickAdd, layoutV3 = false }) 
       </section>
     );
   }
-  if (tab === "cierre") return <Cierre state={state} save={save} />;
+  if (tab === "cierre") {
+    const initialDay = fechaCierreEnlace(state.journal?.week, state.today, window.location.hash);
+    return <Cierre key={initialDay || "normal"} state={state} save={save} initialDay={initialDay} />;
+  }
   return <Resumen state={state} save={save} onQuickAdd={onQuickAdd} layoutV3={layoutV3} />;
 }
 
@@ -101,10 +113,17 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const nextItem = nextThing(state);
   const cierre = tarjetaCierre(state.journal, state.today);
   const closed = cierre.closed;
+  const ayerPendiente = recuperarCierreAyer(state.journal, state.today, moves);
   const worst = summary.over ? mostOver(state) : null;
   const [creating, setCreating] = useState(false);
   const [movimientosAbiertos, setMovimientosAbiertos] = useState(false);
   const [periodoMov, setPeriodoMov] = useState("hoy");
+  const editControl = useRef(null);
+  const prepareMovesScope = () => {
+    if (!(editControl.current?.allowScopeChange() ?? true)) return false;
+    editControl.current?.clearScopeChange();
+    return true;
+  };
   const [widgets, setWidgets] = useState(() => loadHoyWidgets());
   const shown = (id) => isWidgetShown(widgets, id);
   const paycheck = usePaycheckPeek(state, layoutV3 && shown("cheque"));
@@ -119,6 +138,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const activePeriod = layoutV3 ? periodoMov : "hoy";
   const displayedMoves = activePeriod === "hoy" ? moves : movimientosPeriodo(state, activePeriod);
   const displayedTotal = resumenMovimientosHoy(displayedMoves);
+  const importesPendientes = importesPendientesHoy(displayedMoves);
+  const importesProvisionales = importesProvisionalesHoy(displayedMoves);
   const movimientos = partirMovimientosHoy(displayedMoves, movimientosAbiertos);
   const movesLabel = activePeriod === "hoy" ? "Movimientos de hoy" : activePeriod === "semana" ? "Movimientos de los últimos 7 días" : "Movimientos del mes";
   const contextoMesHoy = contextoMes(summary, state.today, state.activeMonth);
@@ -127,7 +148,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // lo que queda. Va en el héroe, en la primera pantalla; los topes por
   // categoría de abajo son otra cosa y se quedan como están.
   const datosRitmo = ritmoDisponible(state);
-  const ritmo = presupuestoRitmo({ budget: datosRitmo.budget, left: datosRitmo.left }, contextoMesHoy.dias, datosRitmo.gastadoHoy);
+  const ritmoPorConfirmar = contextoMesHoy.dias != null && datosRitmo.porConfirmar > 0;
+  const ritmo = ritmoPorConfirmar ? null : presupuestoRitmo({ budget: datosRitmo.budget, left: datosRitmo.left }, contextoMesHoy.dias, datosRitmo.gastadoHoy);
   const [prefsControl, setPrefsControl] = useState(() => cargarPrefsControl());
   const cambiarPrefsControl = (cambio) => setPrefsControl(guardarPrefsControl({ ...prefsControl, ...cambio }));
   const sobrante = sobranteHoy(state, prefsControl);
@@ -146,9 +168,11 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const raizHoy = useRef(null);
   const { reacomodar, alTocar } = useReacomodo(raizHoy);
   const changeWidgets = (fn) => {
+    if (shown("movimientos") && !isWidgetShown(fn(widgets), "movimientos") && !prepareMovesScope()) return false;
     // Desde el editor, el editor se queda bajo el dedo aunque arriba cambien las tarjetas.
     reacomodar((boton) => (!arreglando || boton?.closest(".s-widgets") ? ".s-widgets" : ""));
     setWidgets((current) => saveHoyWidgets(fn(current)));
+    return true;
   };
   const resetWidgets = () => changeWidgets(() => resetHoyWidgets());
   // Quitar siempre deja «Deshacer» unos segundos: vuelve todo como estaba antes del toque.
@@ -159,13 +183,11 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     return () => clearTimeout(timer);
   }, [deshacer]);
   const quitarWidgets = (ids, label) => {
-    setDeshacer({ label, prev: widgets });
-    changeWidgets((current) => ids.reduce((acc, id) => (isWidgetShown(acc, id) ? toggleHoyWidget(acc, id) : acc), current));
+    if (changeWidgets((current) => ids.reduce((acc, id) => (isWidgetShown(acc, id) ? toggleHoyWidget(acc, id) : acc), current))) setDeshacer({ label, prev: widgets });
   };
   const deshacerQuitar = () => {
     if (!deshacer) return;
-    changeWidgets(() => deshacer.prev);
-    setDeshacer(null);
+    if (changeWidgets(() => deshacer.prev)) setDeshacer(null);
   };
   // «Ordenar en pantalla»: cada tarjeta trae ↑ ↓ y Quitar ahí mismo. Se entra
   // con el botón de abajo o manteniendo presionada una tarjeta.
@@ -202,11 +224,6 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   };
   const enPantalla = widgetsEnPantalla(widgets, layoutV3);
   const urgente = arreglando ? null : avisoUrgente(senales, enPantalla);
-  const irAAtencion = () => {
-    const titulo = document.getElementById(ATENCION_TITULO);
-    titulo?.scrollIntoView({ block: "start", behavior: "instant" });
-    titulo?.focus({ preventScroll: true });
-  };
   const etiqueta = (id) => TODOS_HOY_WIDGETS.find((widget) => widget.id === id)?.label || id;
   const arreglo = (id, node, opciones = {}) => {
     if (!arreglando || !node) return node;
@@ -255,18 +272,20 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             Todavía no tienes límites de presupuesto, así que no puedo decirte cuánto te queda.
             {summary.spent > 0 ? ` Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.` : ""}
           </p>
+          {ritmoPorConfirmar ? <p className="s-hint">Presupuesto por confirmar: {textoRitmoPorConfirmar(datosRitmo).toLowerCase()} antes de calcular tu ritmo.</p> : null}
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner mis límites →</a>
         </section>
       ) : summary.hasMonth ? (
-        <section className={`s-hero s-hoy-hero${summary.over ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title">
+        <ExpandableCard className={`s-hero s-hoy-hero${summary.over && !ritmoPorConfirmar ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title" label="presupuesto del mes" summary={<>
           <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p className="s-hero-number">
             <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(summary.left)}</CifraTraza> <span>de {money(summary.budget)}</span>
           </p>
-          <div className="s-bar" role="img" aria-label={`Usaste ${summary.usedPct}% del presupuesto`}>
-            <span style={{ "--llena": `${summary.usedPct}%` }} />
-          </div>
-          {contexto ? <p className="s-hero-meta">{contexto}</p> : null}
+          {!ritmoPorConfirmar ? <div className="s-bar" role="img" aria-label={`Usaste ${summary.usedPct}% del presupuesto`}>
+            <span style={{ "--llena": `${Math.max(0, Math.min(100, summary.usedPct ?? 0))}%` }} />
+          </div> : null}
+          {ritmoPorConfirmar ? <p className="s-hint" data-ritmo-por-confirmar>Presupuesto por confirmar: subtotal conocido. {textoRitmoPorConfirmar(datosRitmo)} antes de calcular tu ritmo.</p> : null}
+          {contexto && !ritmoPorConfirmar ? <p className="s-hero-meta">{contexto}</p> : null}
           {estadoHoy ? (
             <p className={`s-hero-estado is-${estadoHoy.nivel}`}>
               <span className="s-estado-dot" aria-hidden="true" />
@@ -299,8 +318,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
                 <summary>Ajustes del ritmo</summary>
                 <label>Sobrante del día
                   <select value={prefsControl.sobrante} onChange={(e) => cambiarPrefsControl({ sobrante: e.target.value })}>
-                    <option value="repartir">Repartirlo entre los próximos días</option>
-                    <option value="meta">Guardarlo a mi meta principal</option>
+                    <option value="repartir">Repartir próximos días</option>
+                    <option value="meta">A mi meta principal</option>
                   </select>
                 </label>
                 <label>Semana
@@ -319,12 +338,12 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             </div>
           ) : null}
           <p className="s-hero-foot">
-            {summary.over
+            {summary.over && !ritmoPorConfirmar
               ? `Te pasaste por ${money(-summary.left)}.${worst ? ` Donde más: ${worst.name}, ${money(worst.spent - worst.limit)} por encima.` : ""}`
               : `Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.`}
             {" "}<a className="s-hero-foot-link" href={hrefOf("/plan/presupuesto")}>Ver presupuesto →</a>
           </p>
-        </section>
+        </>} details={<CanonicalCardDetail trace={()=>trazaPresupuesto(state)} href={hrefOf("/plan/presupuesto")}/>}/>
       ) : (
         <section className="s-card">
           <p className="s-eyebrow">Este mes</p>
@@ -353,12 +372,12 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           </div>
         </header>
         {layoutV3 ? <>
-<div className="s-seg s-v3-periods" role="group" aria-label="Período de movimientos">{[["hoy","Hoy"],["semana","Semana"],["mes","Mes"]].map(([id,label])=><button type="button" key={id} aria-pressed={periodoMov===id} className={periodoMov===id?"is-on":""} onClick={()=>{setPeriodoMov(id);setMovimientosAbiertos(false);}}>{label}</button>)}</div>
-        <dl className="s-v3-move-kpis" aria-label={`Totales: ${movesLabel}`}>
-          <div><dt>Entradas</dt><dd className="s-amount-in">{money(displayedTotal.entro)}</dd></div>
-          <div><dt>Salidas</dt><dd>{money(displayedTotal.salio)}</dd></div>
-          <div><dt>Neto</dt><dd>{money(displayedTotal.entro - displayedTotal.salio)}</dd></div>
-        </dl>
+<div className="s-seg s-v3-periods" role="group" aria-label="Período de movimientos">{[["hoy","Hoy"],["semana","Semana"],["mes","Mes"]].map(([id,label])=><button type="button" key={id} aria-pressed={periodoMov===id} className={periodoMov===id?"is-on":""} onClick={()=>{if(periodoMov!==id && prepareMovesScope()){setPeriodoMov(id);setMovimientosAbiertos(false);}}}>{label}</button>)}</div>
+        <div role="group" className="s-v3-move-kpis" aria-label={`Totales: ${movesLabel}`}>
+          <ExpandableCard as="div" label="entradas" summary={<dl><dt>Entradas</dt><dd className="s-amount-in">{money(displayedTotal.entro)}</dd></dl>} details={<LedgerCardDetail rows={displayedMoves} groups={["ingreso"]}/>}/>
+          <ExpandableCard as="div" label="salidas" summary={<dl><dt>Salidas</dt><dd>{money(displayedTotal.salio)}</dd></dl>} details={<LedgerCardDetail rows={displayedMoves} groups={["fijo","variable","ahorro","deuda"]}/>}/>
+          <ExpandableCard as="div" label="neto" summary={<dl><dt>Neto</dt><dd>{money(displayedTotal.entro - displayedTotal.salio)}</dd></dl>} details={<LedgerCardDetail rows={displayedMoves} groups={["ingreso","fijo","variable","ahorro","deuda"]}/>}/>
+        </div>
         </> : null}
         {displayedMoves.length ? (
           <p className="s-muted s-hoy-moves-total">
@@ -367,6 +386,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             {displayedTotal.entro > 0 ? ` · entró ${money(displayedTotal.entro)}` : ""}
           </p>
         ) : null}
+        {importesPendientes ? <p className="s-hint">{importesPendientes === 1 ? "1 importe por confirmar no suma" : `${importesPendientes} importes por confirmar no suman`} en estos totales.</p> : null}
+        {importesProvisionales ? <p className="s-hint">{importesProvisionales === 1 ? "1 importe legado requiere revisión" : `${importesProvisionales} importes legados requieren revisión`}. Total provisional.</p> : null}
         {activePeriod === "hoy" && estadoHoy && ritmo.porDia > 0 ? (
           <div className={`s-bar is-thin s-hoy-progreso is-${estadoHoy.nivel}`} role="img" aria-label={`Hoy llevas ${estadoHoy.pct}% de tu presupuesto del día`}>
             <span style={{ "--llena": `${Math.min(100, estadoHoy.pct)}%` }} />
@@ -374,13 +395,13 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         ) : null}
         {displayedMoves.length ? (
           <>
-            <TxnEditList state={state} save={save} rows={movimientos.visibles} month={activeLedger(state)?.month} label={movesLabel} showDate={activePeriod !== "hoy"} colorCategoria={colorCategoria} />
+            <TxnEditList controlRef={editControl} state={state} save={save} rows={movimientos.visibles} month={activeLedger(state)?.month} label={movesLabel} showDate={activePeriod !== "hoy"} colorCategoria={colorCategoria} />
             {movimientos.ocultos || movimientosAbiertos ? (
               <button
                 type="button"
                 className="s-hoy-moves-toggle"
                 aria-expanded={movimientosAbiertos}
-                onClick={() => setMovimientosAbiertos((value) => !value)}
+                onClick={() => { if (!movimientosAbiertos || prepareMovesScope()) setMovimientosAbiertos((value) => !value); }}
               >
                 {movimientosAbiertos
                   ? "Ver menos"
@@ -403,7 +424,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
       ) : null}
   </>);
   const proximoCard = (
-        <section className="s-card s-soft s-widget s-widget-proximo" aria-labelledby="s-next-title">
+        <PressableSurface className="s-card s-soft s-widget s-widget-proximo" aria-labelledby="s-next-title" action={()=>{window.location.hash=hrefOf(nextItem?destino.href:"/metas")}}>
           <p className="s-eyebrow" id="s-next-title">Lo próximo</p>
           {nextItem ? (
             <>
@@ -421,10 +442,10 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           ) : (
             <a className="s-link" href={hrefOf("/metas")}>Ver lo que viene →</a>
           )}
-        </section>
+        </PressableSurface>
   );
   const cierreCard = (
-        <section className="s-card s-soft s-widget s-widget-cierre" aria-labelledby="s-close-title">
+        <PressableSurface className="s-card s-soft s-widget s-widget-cierre" aria-labelledby="s-close-title" action={()=>{window.location.hash=hrefOf("/hoy/cierre")}}>
           <p className="s-eyebrow" id="s-close-title">Cierre del día</p>
           <WeekStrip week={state.journal?.week || []} />
           <p className="s-muted">
@@ -432,7 +453,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             {state.journal?.streak > 1 ? ` Llevas ${state.journal.streak} días seguidos.` : ""}
           </p>
           <a className="s-link" href={hrefOf("/hoy/cierre")}>{closed ? "Ver cierre →" : cierre.noche ? "Cerrar ayer →" : "Hacer el cierre →"}</a>
-        </section>
+          {ayerPendiente ? <div className="s-stack-sm"><p className="s-muted">Ayer quedó sin cerrar</p><a className="s-link" href={hrefOf(`/hoy/cierre#cierre-${ayerPendiente}`)}>Cerrar ayer →</a></div> : null}
+        </PressableSurface>
   );
   // Lo próximo y Cierre del día van lado a lado cuando los pones seguidos.
   const duoCards = (ids) => (
@@ -445,14 +467,14 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const vacioSinCategoria = [["mes", "este mes"], ["semana", "esta semana"], ["dia", "hoy"]]
     .find(([periodo]) => topesPartidos.vacios.includes(periodo) && sinCategoria[periodo] > 0);
   const topesVacios = (
-        <section key="topes-vacios" className="s-card s-soft s-topes-vacios" aria-labelledby="s-topes-vacios-title">
+        <PressableSurface key="topes-vacios" className="s-card s-soft s-topes-vacios" aria-labelledby="s-topes-vacios-title" action={()=>{window.location.hash=hrefOf("/plan/presupuesto")}}>
           <h2 id="s-topes-vacios-title">Topes por categoría</h2>
           <p className="s-muted">
             {textoTopesVacios(topesPartidos.vacios)} Aquí verías cuánto te queda por categoría.
           </p>
           {vacioSinCategoria ? <SinCategoria monto={sinCategoria[vacioSinCategoria[0]]} cuando={vacioSinCategoria[1]} /> : null}
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner topes →</a>
-        </section>
+        </PressableSurface>
   );
   // V3: acciones rápidas y Cheque arriba; Movimientos entra aquí si lo dejas
   // justo después de Cheque (así es el diseño de siempre).
@@ -509,13 +531,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
       {/* Orden de fábrica: lo que puedes gastar, cuánto queda, lo de hoy, lo que
           viene, el detalle por categoría y, al final, lo que pide atención. Tú lo cambias en «Editar
           widgets», al final: es una preferencia, no un dato. */}
-      {urgente ? (
-        <button type="button" className="s-aviso-urgente" onClick={irAAtencion}>
-          <span className="s-urgencia is-warn">{urgente.cuenta}</span>
-          <span className="s-aviso-texto">{urgente.texto}</span>
-          <span className="s-aviso-ver">Ver <span aria-hidden="true">↓</span></span>
-        </button>
-      ) : null}
+      {!arreglando?<HoyNoticeTray signals={senales} state={state} showBalance={showBalance} showUrgent={Boolean(urgente)} />:null}
       <RecordatorioRespaldo state={state} />
       {blocks.map(renderBlock)}
 
@@ -549,7 +565,9 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
 }
 
 /** Lo que no inicia «Ordenar en pantalla» al mantenerlo presionado: los controles de cada tarjeta. */
-const INTERACTIVO = "a, button, input, select, textarea, label, summary, [role='button'], [contenteditable], .s-widgets";
+// A native/ARIA modal lives under the widget in the React tree. Its drag
+// handle must never start the underlying card's long-press arrange mode.
+const INTERACTIVO = "a, button, input, select, textarea, label, summary, dialog, [role='dialog'], [role='button'], [contenteditable], .s-widgets";
 
 /**
  * Mini gráficas del catálogo, en SVG y CSS sin librerías: una línea para el
@@ -645,11 +663,12 @@ function CatalogoCard({ id, state }) {
   const titleId = `s-cat-${id}`;
   const sinDatos = vista.value == null;
   return (
-    <section
+    <ExpandableCard
       className={`s-card s-widget s-widget-catalogo s-widget-${id}${vista.level === "warn" ? " is-warn" : ""}${sinDatos ? " is-empty" : ""}`}
       style={{ "--s-acc": widget.accent }}
       aria-labelledby={titleId}
-    >
+      label={vista.title}
+      summary={<>
       <header className="s-cat-head">
         <span className="s-cat-icon" aria-hidden="true"><NavIcon href={widget.icon} fallback="" /></span>
         <p className="s-eyebrow" id={titleId}>{vista.title}</p>
@@ -672,13 +691,14 @@ function CatalogoCard({ id, state }) {
         </div>
       ) : null}
       {vista.grafica ? <MiniGrafica grafica={vista.grafica} /> : null}
-      {vista.lines.length ? (
+      <a className="s-link s-cat-link" href={hrefOf(vista.href)}>{vista.label}</a>
+      </>}
+      details={vista.lines.length ? (
         <ul className="s-cat-lines">
           {vista.lines.map((line) => <li key={line}>{line}</li>)}
         </ul>
-      ) : null}
-      <a className="s-link s-cat-link" href={hrefOf(vista.href)}>{vista.label}</a>
-    </section>
+      ) : <p className="s-muted">{sinDatos ? "Completa los datos en " : "La fuente de esta cifra es "}{vista.fuente}. <a className="s-link" href={hrefOf(vista.href)}>{vista.label}</a>.</p>}
+    />
   );
 }
 
@@ -799,7 +819,11 @@ function WidgetsEditor({ prefs, onChange, onQuitar, onReset, onOrdenar, layoutV3
           {open ? "Listo" : hiddenCount ? `Editar widgets · ${hiddenCount} oculto${hiddenCount === 1 ? "" : "s"}` : "Editar widgets"}
         </button>
         {!open ? (
-          <button type="button" className="s-link-btn s-widgets-ordenar" onClick={() => { onOrdenar(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+          <button type="button" className="s-link-btn s-widgets-ordenar" onClick={() => {
+            onOrdenar();
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            window.scrollTo({ top: 0, behavior: reduced ? "instant" : "smooth" });
+          }}>
             Ordenar en pantalla
           </button>
         ) : null}
@@ -928,34 +952,42 @@ function last30Text(last30) {
   return ` En 30 días: ${list}.`;
 }
 
-export function WeekStrip({ week }) {
+export function WeekStrip({ week, onSelect, selected }) {
   return (
     <ol className="s-week" aria-label="Cierres de los últimos 7 días">
       {week.map((day) => (
         <li key={day.date} className={`s-day ${day.mood ? `is-${day.mood}` : day.closed ? "is-note" : ""}`}>
-          <span className="s-day-dot" aria-hidden="true" />
+          {onSelect ? <button className="s-week-select" type="button" aria-pressed={day.date===selected} aria-label={`${shortDate(day.date)}: ${day.mood ? MOOD_LABEL[day.mood] : day.closed ? "con nota" : "sin cierre"}`} onClick={()=>onSelect(day.date)}>
+            <span className="s-day-dot" aria-hidden="true" /><span className="s-day-letter">{weekdayLetter(day.date)}</span>
+          </button> : <><span className="s-day-dot" aria-hidden="true" />
           <span className="s-day-letter">{weekdayLetter(day.date)}</span>
-          <span className="sr-only">{shortDate(day.date)}: {day.mood ? MOOD_LABEL[day.mood] : day.closed ? "con nota" : "sin cierre"}</span>
+          <span className="sr-only">{shortDate(day.date)}: {day.mood ? MOOD_LABEL[day.mood] : day.closed ? "con nota" : "sin cierre"}</span></>}
         </li>
       ))}
     </ol>
   );
 }
 
-function Cierre({ state, save }) {
+function Cierre({ state, save, initialDay = null }) {
   const journal = state.journal || { week: [], streak: 0, last30: {} };
   const options = cierreOpciones(journal.week, state.today);
-  const [day, setDay] = useState(() => cierreDefault(state.today));
+  const [day, setDay] = useState(() => initialDay || cierreDefault(state.today));
   const picked = options.find((option) => option.date === day) || options[0] || { date: state.today, closed: false };
+  const dayEvidence = evidenciaCierre(state,picked.date);
+  const changeDay = next => {
+    if (next === picked.date) return;
+    if (hasNavigationDrafts() && !window.confirm("Hay cambios sin guardar. ¿Cambiar de día y descartarlos?")) return;
+    setDay(next);
+  };
 
   return (
     <div className="s-stack s-narrow s-cierre">
       <section className="s-card" aria-labelledby="s-cierre-title">
         <p className="s-eyebrow">1 min · opcional</p>
         <h2 id="s-cierre-title">¿Cómo fueron tus gastos{picked.date === state.today ? " hoy" : ""}?</h2>
-        <label className="s-field">
+        <label className="s-field" id={`cierre-${picked.date}`}>
           <span>Día del cierre</span>
-          <select value={picked.date} onChange={(event) => setDay(event.target.value)}>
+          <select value={picked.date} onChange={(event) => changeDay(event.target.value)}>
             {options.map((option) => (
               <option key={option.date} value={option.date}>
                 {option.label}{option.closed ? " · cerrado" : ""}
@@ -966,12 +998,13 @@ function Cierre({ state, save }) {
         {picked.date !== state.today && cierreDefault(state.today) === picked.date ? (
           <p className="s-muted">Antes de las {CORTE_HORA}:00 AM se propone el día anterior, por si cierras tu día después de medianoche.</p>
         ) : null}
-        <CierreForm key={`${picked.date}-${picked.closed}`} date={picked.date} existing={picked.closed ? { mood: picked.mood, note: picked.note } : null} save={save} />
+        <CierreEvidencia key={picked.date} state={state} date={picked.date} />
+        <CierreForm key={`${picked.date}-${picked.closed}`} date={picked.date} existing={picked.closed ? { mood: picked.mood, note: picked.note } : null} save={save} canConfirmNoSpend={dayEvidence.expense===0&&!dayEvidence.pending.length} />
       </section>
 
       <section className="s-card s-soft" aria-labelledby="s-track-title">
         <h2 id="s-track-title">Tu semana</h2>
-        <WeekStrip week={journal.week} />
+        <WeekStrip week={journal.week} onSelect={changeDay} selected={picked.date} />
         <p className="s-muted">
           {journal.streak > 0 ? `Llevas ${journal.streak} ${journal.streak === 1 ? "día" : "días"} seguidos cerrando.` : "Empieza hoy tu racha."}
           {last30Text(journal.last30)}
@@ -984,37 +1017,38 @@ function Cierre({ state, save }) {
   );
 }
 
-function CierreForm({ date, existing, save }) {
+function CierreForm({ date, existing, save, canConfirmNoSpend }) {
   const [mood, setMood] = useState(existing?.mood || null);
   const [note, setNote] = useState(existing?.note || "");
   const [showNote, setShowNote] = useState(Boolean(existing?.note));
   const [editing, setEditing] = useState(!existing);
   const [busy, setBusy] = useState(false);
+  const busyRef=useRef(false);
   useDraftGuard(editing && (mood !== (existing?.mood || null) || note.trim() !== (existing?.note || "").trim()));
 
   const submit = async (event) => {
     event.preventDefault();
-    if (busy) return;
-    setBusy(true);
+    if (busyRef.current) return;
+    busyRef.current=true;setBusy(true);
     try {
       await save(() => api.saveJournal({ date, mood, note }));
       setEditing(false);
     } catch {
       // save() enseña el error.
     } finally {
-      setBusy(false);
+      busyRef.current=false;setBusy(false);
     }
   };
 
   const remove = async () => {
-    if (busy || !window.confirm("¿Quitar este cierre del día?")) return;
-    setBusy(true);
+    if (busyRef.current || !window.confirm("¿Quitar este cierre del día?")) return;
+    busyRef.current=true;setBusy(true);
     try {
       await save(() => api.deleteJournal(date));
     } catch {
       // save() enseña el error.
     } finally {
-      setBusy(false);
+      busyRef.current=false;setBusy(false);
     }
   };
 
@@ -1050,6 +1084,8 @@ function CierreForm({ date, existing, save }) {
       {mood && MOODS.find((option) => option.id === mood)?.hint ? (
         <p className="s-muted">{MOODS.find((option) => option.id === mood).hint}.</p>
       ) : null}
+      {mood ? <p className="s-muted">{ {planeado:"Opcional: ¿qué decisión te ayudó hoy?",impulsivo:"Opcional: ¿qué estaba pasando antes de comprar?",ambos:"Opcional: ¿qué quieres repetir o cambiar mañana?"}[mood]}</p> : null}
+      {canConfirmNoSpend?<button type="button" className="s-ghost" onClick={()=>{setShowNote(true);setNote(v=>v.includes("Confirmo que no gasté.")?v:(v.trim()?v.trim()+"\n":"")+"Confirmo que no gasté.");}}>Confirmar que no gasté (nota personal)</button>:null}
       {showNote ? (
         <label className="s-field">
           <span>Nota</span>

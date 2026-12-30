@@ -86,3 +86,8 @@
  .patrimonial .im-mobile-dock a:focus-visible,.patrimonial .im-mobile-dock button:focus-visible{outline:2px solid var(--pat-theme-accent,#6d8f87);outline-offset:-1px}
  html:has(.wrap.patrimonial){scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
 }
+
+.im-metrics { align-items:start; }
+.im-metric-arrow { display:grid; place-items:center; min-width:44px; min-height:44px; right:2px; top:0; }
+.im-metric > span:first-child { padding-inline-end:36px; }
+.im-hero .pf-inline-trace a { color:inherit; }

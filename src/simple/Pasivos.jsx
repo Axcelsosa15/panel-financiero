@@ -1,3 +1,6 @@
+import { CardDetailRows, moneyRecorded } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
+import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { aprInput, cuenta, pct, statusText, money as debtMoney } from "../format";
@@ -8,11 +11,13 @@ import { doubleCountConfirmMessage } from "../../server/validation.js";
 import { orderDebts } from "../../server/finance.js";
 import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
 import { anchorRecordId } from "../hashRoute.js";
+import { hrefDe } from "../trazabilidad.js";
 import DeudasEncabezado from "./DeudasEncabezado";
 import { estrategiaElegida } from "./deudasEncabezado.js";
 import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
-import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { DeudaSaldoSugerido } from "../DeudaSaldoSugerido.jsx";
 import "./deudas.css";
 
 /**
@@ -101,10 +106,18 @@ function pasaFiltro(debt, filtro) {
 }
 
 /** Por qué va en ese turno, con el dato que decide en cada estrategia. */
-function razon(debt, estrategia) {
+function razon(debt, estrategia, index) {
   const apr = debt.apr == null || debt.apr === "" ? null : Number(debt.apr);
-  if (estrategia === "Bola de nieve") return `Saldo ${money(debt.currentBalance)}${apr != null ? ` · APR ${pct(apr, 1)}` : ""}`;
+  if (estrategia === "Bola de nieve" || (estrategia === "Híbrida" && index === 0)) return `Saldo ${money(debt.currentBalance)}${apr != null ? ` · APR ${pct(apr, 1)}` : ""}`;
   return apr == null ? `Sin APR anotado · saldo ${money(debt.currentBalance)}` : `APR ${pct(apr, 1)} · saldo ${money(debt.currentBalance)}`;
+}
+
+// Only drafts inside the part about to unmount matter; other open forms
+// must not block this creditor's filters or disclosure controls.
+function allowDetailChange(scope) {
+  if (scope?.querySelector('[data-inline-draft="saving"]')) return false;
+  const draft = scope?.querySelector('[data-inline-draft="dirty"]');
+  return !draft || window.confirm("¿Descartar las ediciones sin guardar de este acreedor?");
 }
 
 function Campo({ label, children, wide = false }) {
@@ -124,28 +137,36 @@ function Detalle({ debt, state, save }) {
   const plazo = formatPayoff(debt.monthsToPayoff);
   return (
     <div className="s-pas-detalle" role="group" aria-label={`Detalle de ${debt.name}`}>
+      <DeudaSaldoSugerido debt={debt} state={state} save={save} simple />
       <dl className="s-pas-datos">
         <div><dt>Próximo vencimiento</dt><dd>{debt.nextDue ? shortDate(debt.nextDue) : "—"}</dd></div>
         <div><dt>Pagado este mes</dt><dd>{debtMoney(actualMonth(debt))}</dd></div>
         <div><dt>Pagado en total</dt><dd>{debtMoney(actualTotal(debt))}{actualPercent(debt) != null ? ` · ${pct(actualPercent(debt), 1)}` : ""}</dd></div>
-        <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "—" : money(debt.monthlyInterest, { cents: true })}</dd></div>
+        <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "Por confirmar" : money(debt.monthlyInterest, { cents: true })}</dd></div>
         <div><dt>Saldo tras el pago del mes</dt><dd>{debt.balanceAfter == null ? "—" : money(debt.balanceAfter)}</dd></div>
-        <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : "Plazo con el pago del mes"}</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
-        <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "—" : money(debt.projectedInterest)}</dd></div>
+        <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : debt.payoffBasis === "pago del mes" ? "Plazo con el pago del mes" : "Plazo por confirmar"}</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
+        <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "Por confirmar" : money(debt.projectedInterest)}</dd></div>
         <div><dt>Lugar en Avalancha · Bola de nieve</dt><dd>{debt.avalancheRank ?? "—"} · {debt.snowballRank ?? "—"}</dd></div>
       </dl>
 
       {payAmbiguous(debt) ? <p className="s-problem" role="status">Hay pagos de este nombre sin acreedor inequívoco. Los importes efectivos solo incluyen pagos asignados; verifica los movimientos antes de repetir un pago.</p> : null}
       {recordedGap(debt) > 0 ? <p className="s-muted">Registrado sin confirmar: {debtMoney(recordedGap(debt))}. No suma a lo pagado.</p> : null}
       {Number(debt.scheduledPaidInDueMonth) > 0 ? <p className="s-muted">Programado para el vencimiento: {debtMoney(debt.scheduledPaidInDueMonth)} · aún no pagado.</p> : null}
+      {(debt.earlyPaymentEvidence || []).map(item => (
+        <p key={item.txnId} className="s-hint">
+          Pago del {shortDate(item.date)}: {debtMoney(item.amount)} aplicado al vencimiento del {shortDate(item.due)}.{" "}
+          <a className="s-link" href={hrefDe({ tipo: "movimiento", id: item.txnId, monthId: item.monthId })}>Ver movimiento →</a>
+        </p>
+      ))}
       {debt.overdue ? (
         <p className="s-problem" role="status">
-          Venció el {shortDate(debt.cycleDue)} · {debt.daysOverdue ?? "—"} días de atraso
+          Venció el {shortDate(debt.arrearsDue||debt.cycleDue)} · {debt.daysOverdue ?? "—"} días de atraso
           {debt.monthsOverdue > 1 ? ` · ${debt.monthsOverdue} meses sin pagar` : ""}
           {" "}· abonado en el ciclo {money(debt.paidInCycle)}
           {debt.overdueOverride != null ? " · atraso ajustado a mano" : ""}
         </p>
       ) : null}
+      {debt.previousCycleUnconfirmed ? <p className="s-problem" role="status">Ciclo anterior por confirmar. Revisa el estado de cuenta y anota los meses de atraso; no se inventa un importe.</p> : null}
       {offerNote ? <p className="s-problem" role="status">{offerNote} Oferta: {money(debt.settlementOffer)}.</p> : null}
 
       <div className="s-actions-inline">
@@ -156,7 +177,7 @@ function Detalle({ debt, state, save }) {
       <div className="s-pas-campos">
         <Campo label="Nombre" wide><Edit label={`Nombre de ${debt.name}`} value={debt.name} onSave={(value) => patch({ name: value })} /></Campo>
         <Campo label="Saldo"><Edit kind="number" label={`Balance de ${debt.name}`} value={debt.currentBalance} onSave={(value) => patch({ currentBalance: value })} /></Campo>
-        <Campo label="APR %"><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} onSave={(value) => patch({ apr: value == null || value === "" ? null : Number(String(value).replace(",", ".")) / 100 })} /></Campo>
+        <Campo label="APR %"><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} validate={value=>leerAprPorcentaje(value).error} onSave={(value) => patch({ apr: aprPorcentaje(value) })} /></Campo>
         <Campo label="Mínimo"><Edit kind="number" label={`Mínimo de ${debt.name}`} value={debt.minPayment} onSave={(value) => patch({ minPayment: value })} /></Campo>
         <Campo label="Día de pago"><Edit kind="number" label={`Día de ${debt.name}`} value={debt.dueDay} onSave={(value) => patch({ dueDay: value })} /></Campo>
         <Campo label={debt.overdueMonths == null && debt.monthsOverdue ? "Meses atrasados (calculado)" : "Meses atrasados"}>
@@ -169,7 +190,7 @@ function Detalle({ debt, state, save }) {
         ) : null}
       </div>
 
-      <button type="button" className="s-details-toggle" aria-expanded={cobranza} onClick={() => setCobranza(!cobranza)}>
+      <button type="button" className="s-details-toggle" aria-expanded={cobranza} onClick={event => { if (!cobranza || allowDetailChange(event.currentTarget.nextElementSibling)) setCobranza(!cobranza); }}>
         <span>Datos y cobranza</span><span aria-hidden="true">{cobranza ? "−" : "+"}</span>
       </button>
       {cobranza ? (
@@ -267,10 +288,11 @@ export default function Pasivos({ state, save }) {
   const orden = useMemo(() => orderDebts([...rows], estrategia), [rows, estrategia]);
   const [verOrden, setVerOrden] = useState(false);
   const progress = debtProgress(rows);
-  const nextDue = nextDueDebt(rows, state.today);
+  const nextDue = nextDueDebt(rows, state.today, state.upcoming?.rows);
   const missingBalances = rows.filter((debt) => debt.currentBalance == null).length;
 
   const [opened, setOpened] = useState(() => anchorRecordId("deuda"));
+  const listRef = useRef(null);
   const [query, setQuery] = useState("");
   const [filtro, setFiltro] = useState("all");
   const [sort, setSort] = useState("urgencia");
@@ -317,6 +339,14 @@ export default function Pasivos({ state, save }) {
     if (sort === "name") list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "es"));
     return list;
   }, [rows, query, filtro, sort]);
+  const allowOpenChange = () => allowDetailChange(listRef.current?.querySelector(".s-pas-detalle"));
+  const changeFilter = (nextQuery, nextFilter) => {
+    const current = rows.find(debt => debt.id === opened);
+    const q = plano(nextQuery.trim());
+    if (current && (!plano(current.name).includes(q) || !pasaFiltro(current, nextFilter)) && !allowOpenChange()) return;
+    setQuery(nextQuery);
+    setFiltro(nextFilter);
+  };
   const limpiar = () => { setQuery(""); setFiltro("all"); };
 
   const crear = async (event) => {
@@ -341,8 +371,7 @@ export default function Pasivos({ state, save }) {
   // Atrasadas, la más vieja primero: van antes que cualquier estrategia.
   const atrasadas = rows.filter((debt) => debt.overdue).sort((a, b) => String(a.cycleDue || "").localeCompare(String(b.cycleDue || "")));
   const verAtrasadas = () => {
-    setQuery("");
-    setFiltro("overdue");
+    changeFilter("", "overdue");
     window.requestAnimationFrame(() => document.getElementById("s-pas-acreedores")?.scrollIntoView({ block: "start" }));
   };
   const mostrados = verOrden ? orden : orden.slice(0, 3);
@@ -366,13 +395,13 @@ export default function Pasivos({ state, save }) {
           </header>
           {atrasadas.length ? (
             <p className="s-problem s-pas-aldia" role="status">
-              Primero ponte al día: {atrasoVista.unknown ? `${atrasoVista.text} en ${cuenta(atrasadas.length, "deuda", "deudas")}` : `${money(debts.overdueTotal)} atrasado en ${cuenta(atrasadas.length, "deuda", "deudas")}`}. La más vieja es {atrasadas[0].name}, desde el {shortDate(atrasadas[0].cycleDue)}.{" "}
+              Primero ponte al día: {atrasoVista.unknown ? `${atrasoVista.text} en ${cuenta(atrasadas.length, "deuda", "deudas")}` : `${money(debts.overdueTotal)} atrasado en ${cuenta(atrasadas.length, "deuda", "deudas")}`}. La más vieja es {atrasadas[0].name}, desde el {shortDate(atrasadas[0].arrearsDue||atrasadas[0].cycleDue)}.{" "}
               <button type="button" className="s-link-btn" onClick={verAtrasadas}>Ver atrasadas</button>
             </p>
           ) : null}
           <p className="s-muted">
             {atrasadas.length ? "Después, paga" : "Paga"} el mínimo de todas y lo que sobre a <strong>{primero.name}</strong>.{" "}
-            {estrategia === "Bola de nieve" ? "Va primero el saldo más chico: cierras deudas antes." : "Va primero el APR más alto: es la que más interés te cobra."}
+            {estrategia === "Híbrida" ? "Con los saldos actuales va primero el saldo más chico; luego, el APR más alto. Si cambian los saldos, se recalcula el orden." : estrategia === "Bola de nieve" ? "Va primero el saldo más chico: cierras deudas antes." : "Va primero el APR más alto: es la que más interés te cobra."}
           </p>
           <ol className="s-list s-pas-orden">
             {mostrados.map((debt, index) => (
@@ -380,7 +409,7 @@ export default function Pasivos({ state, save }) {
                 <span className="s-date-chip">{index + 1}º</span>
                 <span className="s-list-main">
                   <strong>{debt.name}</strong>
-                  <small>{razon(debt, estrategia)}</small>
+                  <small>{razon(debt, estrategia, index)}</small>
                 </span>
                 <span className="s-amount-out">{debt.minPayment == null ? "Sin mín." : `${money(debt.minPayment)}/mes`}</span>
               </li>
@@ -399,29 +428,29 @@ export default function Pasivos({ state, save }) {
 
       {pagosAmbiguos ? <p className="s-problem" role="status">{pagosAmbiguos}</p> : null}
       <div className="s-stats" aria-label="Cómo vas con tus deudas">
-        <div className="s-stat">
+        <ExpandableCard as="div" className="s-stat" label="pagado este mes" summary={<>
           <span>Pagado este mes</span>
           <strong>{debtMoney(actualMonth(debts))}</strong>
           {recordedGap(debts, "month") > 0 ? <small>{debtMoney(recordedGap(debts, "month"))} registrado sin confirmar</small> : null}
-          <small>Interés al mes {money(debts.interestMonth, { cents: true })}</small>
-        </div>
-        <div className={debts.overdueCount ? "s-stat is-warn" : "s-stat"}>
+          <small>Interés al mes {interestMonthDisplay(debts)}</small>
+        </>} details={<CardDetailRows rows={rows.map(row=>[row.name,`${debtMoney(actualMonth(row))}${payAmbiguous(row)?" · asignación por confirmar":""}`])} note="Pagos ejecutados asignados al acreedor; no duplica los registrados por confirmar."/>}/>
+        <ExpandableCard as="div" className={debts.overdueCount ? "s-stat is-warn" : "s-stat"} label="atrasado" summary={<>
           <span>Atrasado</span>
           <strong>{atrasoVista.value}</strong>
           {atrasoVista.unknown > 0 ? <small>{cuenta(atrasoVista.unknown, "importe", "importes")} por confirmar</small> : null}
-          <small>{debts.overdueCount ? `${cuenta(debts.overdueCount, "deuda", "deudas")}${debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}` : "Nada atrasado"}</small>
-        </div>
-        <div className="s-stat">
-          <span>Próximo vencimiento</span>
+          <small>{debts.overdueCount ? `${cuenta(debts.overdueCount, "deuda", "deudas")}${debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}` : debts.previousCycleUnconfirmedCount ? "Ciclo anterior por confirmar" : "Nada atrasado"}</small>
+        </>} details={<CardDetailRows rows={rows.filter(row=>row.overdue).map(row=>[row.name,moneyRecorded(row.overdueAmount)])} note="Importes atrasados conocidos; los datos pendientes no equivalen a cero."/>}/>
+        <ExpandableCard as="div" className="s-stat" label="próximo pago pendiente" summary={<>
+          <span>Próximo pago pendiente</span>
           <strong>{nextDue ? (nextDue.days === 0 ? "Hoy" : nextDue.days === 1 ? "Mañana" : shortDate(nextDue.date)) : "—"}</strong>
-          <small>{nextDue ? `${nextDue.name}${nextDue.amount != null ? ` · ${money(nextDue.amount)}` : ""}${nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}` : "Sin días de pago anotados"}</small>
-        </div>
+          <small>{nextDue ? `${nextDue.name}${nextDue.amount != null ? ` · ${money(nextDue.amount,{cents:true})}` : " · importe por confirmar"}${nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}` : "Sin cuotas pendientes con fecha en Próximos"}</small>
+        </>} details={<CardDetailRows rows={nextDue?[[nextDue.name,moneyRecorded(nextDue.amount)],[shortDate(nextDue.date),nextDue.sameDay>1?`${nextDue.sameDay} cuotas ese día`:"Una cuota"]]:[]} href="#/proximos" link="Ver calendario de pagos →"/>}/>
         {progress.share != null ? (
-          <div className="s-stat">
+          <ExpandableCard as="div" className="s-stat" label="pagado de lo original" summary={<>
             <span>Ya pagado de lo original</span>
             <strong>{pct(progress.share, 0)}</strong>
             <small>{money(progress.paid)} · {cuenta(progress.counted, "deuda", "deudas")}</small>
-          </div>
+          </>} details={<CardDetailRows rows={rows.filter(row=>Number(row.originalBalance)>0&&row.currentBalance!=null).map(row=>[row.name,`Original ${moneyRecorded(row.originalBalance)} · saldo ${moneyRecorded(row.currentBalance)}`])} note="Deudas con monto original y saldo actual registrados."/>}/>
         ) : null}
       </div>
 
@@ -445,7 +474,7 @@ export default function Pasivos({ state, save }) {
         {conteo.incomplete ? (
           <p className="s-hint">
             {cuenta(conteo.incomplete, "acreedor tiene", "acreedores tienen")} datos por completar{missingBalances ? ` (${cuenta(missingBalances, "sin saldo", "sin saldo")})` : ""}.{" "}
-            <button type="button" className="s-link-btn" onClick={() => setFiltro("incomplete")}>Ver incompletos</button>
+            <button type="button" className="s-link-btn" onClick={() => changeFilter(query, "incomplete")}>Ver incompletos</button>
           </p>
         ) : null}
 
@@ -453,11 +482,11 @@ export default function Pasivos({ state, save }) {
           <div className="s-pas-filtros">
             <label className="s-field">
               <span>Buscar</span>
-              <input type="search" placeholder="Buscar acreedor…" aria-label="Buscar acreedor" value={query} onChange={(event) => setQuery(event.target.value)} />
+              <input type="search" placeholder="Buscar acreedor…" aria-label="Buscar acreedor" value={query} onChange={(event) => changeFilter(event.target.value, filtro)} />
             </label>
             <label className="s-field">
               <span>Estado</span>
-              <select aria-label="Filtrar acreedores" value={filtro} onChange={(event) => setFiltro(event.target.value)}>
+              <select aria-label="Filtrar acreedores" value={filtro} onChange={(event) => changeFilter(query, event.target.value)}>
                 {FILTROS.map(([id, label]) => <option key={id} value={id}>{id === "all" ? label : `${label} (${conteo[id]})`}</option>)}
               </select>
             </label>
@@ -475,19 +504,19 @@ export default function Pasivos({ state, save }) {
         ) : !visibles.length ? (
           <p className="s-empty">No hay acreedores con esos filtros. <button type="button" className="s-link-btn" onClick={limpiar}>Limpiar filtros</button></p>
         ) : (
-          <ul className="s-list s-pas-lista">
+          <ul ref={listRef} className="s-list s-pas-lista">
             {visibles.map((debt) => {
               const open = opened === debt.id;
               const e = estado(debt);
               // Una deuda saldada no tiene próximo pago: su fecha no va en la fila.
               const saldada = !vacio(debt.currentBalance) && Number(debt.currentBalance) <= 0;
-              const fechaFila = debt.overdue ? debt.cycleDue : saldada ? null : debt.nextDue;
+              const fechaFila = debt.overdue ? (debt.arrearsDue||debt.cycleDue) : saldada ? null : debt.nextDue;
               const apr = debt.apr == null || debt.apr === "" ? "sin APR" : `APR ${pct(debt.apr, 1)}`;
               const minimo = debt.minPayment == null ? "sin mínimo" : `mín. ${money(debt.minPayment)}`;
               return (
                 <li key={debt.id} id={`deuda-${debt.id}`} className={open ? "is-open" : ""}>
                   <button type="button" className="credit-toggle s-pas-fila" aria-expanded={open} aria-label={`Detalle de ${debt.name}`}
-                    onClick={() => setOpened(open ? null : debt.id)}>
+                    onClick={() => { if (allowOpenChange()) setOpened(open ? null : debt.id); }}>
                     <span className={debt.overdue ? "s-date-chip s-pas-chip-tarde" : "s-date-chip"}>{fechaFila ? shortDate(fechaFila) : saldada ? "—" : "Sin día"}</span>
                     <span className="s-list-main">
                       <strong>{debt.name}</strong>

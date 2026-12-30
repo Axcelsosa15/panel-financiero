@@ -91,4 +91,116 @@ try{
   await mkdir("qa-screenshots",{recursive:true});await p.screenshot({path:`qa-screenshots/accounts-widgets-${c.case}-${c.width}-${c.full}.png`,fullPage:true});
   await cx.close();console.log("PASS accounts widgets",c.case,c.width,c.full);
  }
+ // Duplicate labels created independently are evidence, not confirmed cash.
+ // The recorded total is visible, but Cheque must not suggest it as spendable.
+ for(const width of [320,390,430,1280]){
+  const m=fixture();m.accounts=[{id:11,name:"Cuenta QA",kind:"banco",openingBalance:7.25,sortOrder:1},{id:12,name:"Cuenta QA",kind:"banco",openingBalance:7.25,sortOrder:2}];m.txns=[];
+  const cx=await b.newContext({viewport:{width,height:900},isMobile:width<760,hasTouch:width<760,serviceWorkers:"block",reducedMotion:"reduce"});
+  const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(8000);
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  await p.addInitScript(({key,model})=>{localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"actual"}));},{key,model:m});
+  await p.goto(root+"#/cuentas");const cash=p.locator('[data-panel="cash-today"]');await cash.locator(".aw-hero").waitFor();
+  assert.equal((await cash.locator(".aw-hero").innerText()).trim(),"$14.50");
+  await cash.getByText("Provisional",{exact:true}).waitFor();await cash.getByText(/Nombres de cuenta repetidos/).waitFor();
+  const before=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).accounts,key);
+  await p.goto(root+"#/plan/cheque");await p.locator(".s-cheque-warn-list summary").click();await p.getByText(/Nombres de cuenta repetidos: confirma/).waitFor();
+  assert.ok(await p.getByRole("region",{name:"Para gastar hasta el cobro"}).getByText("—",{exact:true}).count()>=1);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).accounts,key),before);
+  await cx.close();console.log("PASS duplicate account evidence UI, registered $14.50 but no confirmed margin",width);
+ }
+ // A date mismatch must not hide the transfer from the account's daily
+ // activity. Each window shows one incomplete group, never a confirmed total.
+ for(const width of [320,390,430]){
+  const m=fixture();m.plans=[];m.txns=[
+   {id:31,monthId:1,week:3,section:"transferencia",name:"Salida QA",amount:7.25,date:"2026-12-25",accountId:1,sortOrder:31,transferGroupId:31,transferLeg:"out"},
+   {id:32,monthId:1,week:3,section:"transferencia",name:"Entrada QA",amount:7.25,date:"2026-12-24",accountId:2,sortOrder:32,transferGroupId:31,transferLeg:"in"}
+  ];
+  const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+  await p.addInitScript(({key,m})=>{localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));},{key,m});
+  await p.goto(root+"#/cuentas");const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await detail.getByLabel("Filtrar actividad por cuenta").selectOption("2");
+  const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+  assert.equal(await list.getByRole("listitem").count(),1);
+  assert.match(await list.innerText(),/24\/12[\s\S]*Transferencia incompleta[\s\S]*Por confirmar/);
+  assert.equal(await list.locator("a").getAttribute("href"),"#/mes/1#mov-32");
+  await detail.getByRole("button",{name:"Próximos 14 días"}).click();
+  assert.equal(await list.getByRole("listitem").count(),1);
+  assert.match(await list.innerText(),/25\/12[\s\S]*Transferencia incompleta[\s\S]*Por confirmar/);
+  assert.equal(await list.locator("a").getAttribute("href"),"#/mes/1#mov-31");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await cx.close();console.log("PASS transfer date mismatch visible in both activity windows",width);
+ }
+ // A questionable in-window leg cannot redirect to a different period and
+ // numerical aliases of pending plans show no confirmed amount or edit link.
+ for(const width of [320,390,430]){
+  const m=fixture();m.txns=[{id:31,monthId:1,week:3,section:"transferencia",name:"Salida QA",amount:7.25,date:"2026-12-25",accountId:1,sortOrder:31,transferGroupId:31,transferLeg:"out"},
+   {id:32,monthId:1,week:3,section:"transferencia",name:"Entrada QA",amount:7.25,date:"2026-12-24",accountId:2,sortOrder:32,transferGroupId:31,transferLeg:"in"},
+   {id:"032",monthId:1,week:3,section:"variable",name:"Alias legado QA",amount:.01,date:"2026-12-24",accountId:2,sortOrder:33}];
+  m.plans=[{id:51,name:"Plan original QA",section:"variable",amount:2.01,dueDate:"2026-12-26",accountId:2,saved:0,sortOrder:1},{id:"051",name:"Plan alias QA",section:"variable",amount:3.02,dueDate:"2026-12-27",accountId:2,saved:0,sortOrder:2}];
+  const c=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await c.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+   await p.addInitScript(({key,m})=>{localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));},{key,m});
+   await p.goto(root+"#/cuentas");const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   await detail.getByLabel("Filtrar actividad por cuenta").selectOption("2");const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+   const transfer=list.getByRole("listitem").filter({hasText:"Transferencia incompleta"});await transfer.waitFor();
+   assert.equal(await transfer.locator("a").getAttribute("href"),"#/cuentas#transferencia");
+   await detail.getByRole("button",{name:"Próximos 14 días"}).click();
+   for(const label of ["Plan original QA","Plan alias QA"]){const item=list.getByRole("listitem").filter({hasText:label});await item.waitFor();assert.match(await item.innerText(),/Por confirmar/);assert.equal(await item.locator("a").getAttribute("href"),"#/metas");}
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS activity aliases and in-window direct link protection",width);
+  }finally{await c.close();}
+ }
+ // Numeric accounts with different names but the same immutable creation
+ // identity cannot confirm the cash amount or a transfer target.
+ for(const width of [320,390,430]){
+  const m=fixture(),op="000000000000000000000000000000a1";m.accounts=[
+    {id:1,creationId:op,name:"Banco identidad A QA",kind:"banco",openingBalance:100.01,sortOrder:1},
+    {id:2,creationId:op,name:"Banco identidad B QA",kind:"banco",openingBalance:10.01,sortOrder:2},
+    {id:3,creationId:"000000000000000000000000000000a2",name:"Banco independiente QA",kind:"banco",openingBalance:50,sortOrder:3}];m.txns=[];m.plans=[];
+  const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+   const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);
+   await p.addInitScript(({key,m})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));}},{key,m});
+   await p.goto(root+"#/cuentas");const cash=p.locator('[data-panel="cash-today"]');await cash.locator(".aw-hero").waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   assert.equal((await cash.locator(".aw-hero").innerText()).trim(),"$160.02");await cash.getByText("Provisional",{exact:true}).waitFor();await cash.getByText(/Identidades de cuenta por confirmar/).waitFor();
+   for(const id of [1,2]){const row=p.locator("#cuenta-"+id);assert.match(await row.innerText(),/Identidad de cuenta por confirmar/);assert.equal(await row.locator("input,select").count(),0);assert.equal(await row.getByRole("button",{name:/Quitar/}).isEnabled(),false);}
+   assert.equal(await p.locator("#cuenta-3 [data-saldo-provisional]").count(),0);
+   const origin=p.getByLabel("Cuenta origen"),destination=p.getByLabel("Cuenta destino");await origin.selectOption("1");await destination.selectOption("3");
+   await p.getByLabel("Monto a transferir").fill("1");assert.match(await p.locator('[data-panel="transfer"]').innerText(),/Confirma la identidad de la cuenta de origen/);
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS immutable account identity provisional with raw dollars preserved",width);
+  }finally{await cx.close();}
+ }
+ // Two distinct numeric plan records with the same immutable identity
+ // do not certify an amount; independent same-value pennies stay distinct.
+ for(const width of [320,390,430]){
+  const m=fixture(),op="000000000000000000000000000000a1";m.txns=[];
+  m.plans=[
+   {id:61,creationId:op,name:"Previsto repetido A QA",section:"variable",amount:7.25,dueDate:"2026-12-26",accountId:2,saved:0,sortOrder:1},
+   {id:62,creationId:op,name:"Previsto repetido B QA",section:"variable",amount:7.25,dueDate:"2026-12-27",accountId:2,saved:0,sortOrder:2},
+   {id:63,creationId:"000000000000000000000000000000a2",name:"Centavo independiente A QA",section:"variable",amount:.01,dueDate:"2026-12-26",accountId:2,saved:0,sortOrder:3},
+   {id:64,creationId:"000000000000000000000000000000a3",name:"Centavo independiente B QA",section:"variable",amount:.01,dueDate:"2026-12-27",accountId:2,saved:0,sortOrder:4}
+  ];
+  const c=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await c.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+   await p.addInitScript(({key,m})=>{localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));},{key,m});
+   await p.goto(root+"#/cuentas");const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   await detail.getByLabel("Filtrar actividad por cuenta").selectOption("2");await detail.getByRole("button",{name:"Próximos 14 días"}).click();
+   const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+   for(const label of ["Previsto repetido A QA","Previsto repetido B QA"]){const item=list.getByRole("listitem").filter({hasText:label});await item.waitFor();assert.match(await item.innerText(),/Por confirmar/);assert.equal(await item.locator("a").getAttribute("href"),"#/metas");}
+   const more=detail.getByRole("button",{name:"Ver 1 más",exact:true});if(await more.count())await more.click();
+   for(const [id,label] of [[63,"Centavo independiente A QA"],[64,"Centavo independiente B QA"]]){const item=list.getByRole("listitem").filter({hasText:label});await item.waitFor();assert.match(await item.innerText(),/\$0\.01/);assert.equal(await item.locator("a").getAttribute("href"),"#/metas#plan-"+id);}
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS planned immutable identity unknown and two independent pennies",width);
+  }finally{await c.close();}
+ }
 }finally{await b.close();}

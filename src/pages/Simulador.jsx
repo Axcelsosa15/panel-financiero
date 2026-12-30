@@ -1,13 +1,18 @@
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import KpiRows from "../simple/KpiRows.jsx";
 import {WorkflowBar} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useRef, useState } from "react";
 import { useDraftGuard } from "../draftGuard.js";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
-import { money, moneyWhole, pct, cuenta } from "../format";
+import { money, pct, cuenta } from "../format";
+import { simulatorOrderTotals } from "../../server/finance.js";
+import { DEBT_STRATEGIES, normalizeDebtStrategy } from "../../server/debtStrategy.js";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
 import { extraScenarios, parseDraftExtra, previewSimulation, simulationDataQuality } from "../simuladorScenarios";
+import { DebtExitPlan } from "../PaymentPlan";
 import SimuladorEscenarios from "./SimuladorEscenarios.jsx";
 import "./simulador.css";
 
@@ -29,7 +34,7 @@ export default function Simulador({ state, save }) {
   const actual = state.settings;
   const extraText = draftExtra ?? String(actual.extraPayment ?? "");
   const { value: parsedExtra, error: invalidExtra } = parseDraftExtra(extraText);
-  const strategy = draftStrategy ?? actual.strategy;
+  const strategy = draftStrategy ?? normalizeDebtStrategy(actual.strategy);
   const extraChanged = draftExtra !== null && (invalidExtra || parsedExtra !== (actual.extraPayment == null ? null : Number(actual.extraPayment)));
   const strategyChanged = draftStrategy !== null && strategy !== actual.strategy;
   const dirty = Boolean(extraChanged || strategyChanged);
@@ -56,6 +61,7 @@ export default function Simulador({ state, save }) {
   }
 
   function chooseScenario(extra) {
+    if (busyRef.current) return;
     changeExtra(String(extra));
     // El botón puede estar varias pantallas abajo: vuelve al escenario para
     // enseñar cuánto cambia el resultado y dónde se aplica, sin abrir teclado.
@@ -65,6 +71,7 @@ export default function Simulador({ state, save }) {
 
   /** El pago extra de un escenario llena el de arriba; el plan real sigue igual hasta aplicar. */
   function probarEscenario({ extra, estrategia }) {
+    if (busyRef.current) return;
     setDraftStrategy(estrategia);
     chooseScenario(extra);
   }
@@ -89,16 +96,13 @@ export default function Simulador({ state, save }) {
       setBusy(false);
     }
   }
-  const {noMinimum,noApr,unknownBalance,closed,provisional}=simulationDataQuality(state);
+  const {noMinimum,noApr,unknownBalance,closed,provisional: datosProvisionales}=simulationDataQuality(state);
+  const provisional = datosProvisionales || sim.centPrecisionLimited;
   const hasProjection=sim.count>0;
   const [open, setOpen] = useState(false);
   const scenarios = useMemo(() => sim.count > 0 ? extraScenarios(scenarioState) : [], [sim.count, scenarioState]);
 
-  const orderTotals = sim.rows.reduce((acc, row) => ({
-    balance: acc.balance + (Number(row.balance) || 0),
-    min: acc.min + (Number(row.minPayment) || 0),
-    interest: acc.interest + (row.payoff != null ? Number(row.interest) || 0 : 0),
-  }), { balance: 0, min: 0, interest: 0 });
+  const orderTotals = simulatorOrderTotals(sim.rows);
   const series = [
     { name: "Deuda total (estrategia)", color: themeColors.primary, values: sim.chart.map((point) => point.strategy) },
     { name: "Deuda total (solo mínimo)", color: themeColors.accent, dash: "6 4", values: sim.chart.map((point) => point.minimum) },
@@ -130,15 +134,14 @@ export default function Simulador({ state, save }) {
             <span className="muted">Estrategia</span>
             <select className="edit" aria-label="Estrategia" value={strategy} disabled={busy}
               onChange={event => { setDraftStrategy(event.target.value); setProblem(""); setNotice(""); }}>
-              <option>Avalancha</option>
-              <option>Bola de nieve</option>
+              {DEBT_STRATEGIES.map(name => <option key={name}>{name}</option>)}
             </select>
           </label>
-          <p className="hint herramientas-hint" id="sim-draft-help">Avalancha empieza por el interés más alto y Bola de nieve por el saldo más pequeño. Vacío cuenta como $0. Cambiar valores aquí no modifica Deudas ni el plan real hasta aplicar. Cancelar o salir descarta el escenario.</p>
+          <p className="hint herramientas-hint" id="sim-draft-help">Avalancha empieza por el interés más alto; Bola de nieve por el saldo más pequeño; Híbrida primero por el saldo más pequeño y luego por el interés más alto, según los saldos actuales. Vacío cuenta como $0. Cambiar valores aquí no modifica Deudas ni el plan real hasta aplicar. Cancelar o salir descarta el escenario.</p>
         </div>
         {invalidExtra ? <p id="sim-extra-error" className="warn-text hint" role="alert">{invalidExtra} Se muestran los resultados guardados.</p> : null}
         {dirty && !invalidExtra ? <div className="sim-draft-compare" aria-label="Comparación del plan real y el escenario">
-          <PlanSummary label="Plan real" settings={actual} sim={state.simulator} provisional={provisional} />
+          <PlanSummary label="Plan real" settings={actual} sim={state.simulator} provisional={datosProvisionales || state.simulator.centPrecisionLimited} />
           <PlanSummary label="Escenario sin guardar" settings={shownSettings} sim={sim} provisional={provisional} />
         </div> : null}
         <div className="sim-draft-actions">
@@ -154,38 +157,38 @@ export default function Simulador({ state, save }) {
         </WorkspacePanel>
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores del simulador">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="Inicio" summary={<>
           <div className="ops-label">Inicio</div>
           <div className="ops-value ops-value-sm">{sim.startLabel}</div>
-          <div className="ops-meta">Pagas {moneyWhole(sim.budget)} al mes</div>
-        </article>
-        <article className={`ops-cell ${!hasProjection?"":sim.months!=null&&!provisional?"ops-good":"ops-warn"}`}>
+          <div className="ops-meta">Pagas {money(sim.budget)} al mes</div>
+         </>} details={<KpiRows rows={[...(sim.rows||[]).map(r=>[r.name,r.minPayment==null?"Mínimo por confirmar":money(r.minPayment)]),["Extra mensual",money(Number(sim.extra)||0)]]} note="Pagos de referencia usados en la proyección. Los mínimos no confirmados cuentan como cero en el cálculo."/>} />
+        <ExpandableCard as="article" data-sim-metric="plazo" className={`ops-cell ${!hasProjection?"":sim.months!=null&&!provisional?"ops-good":"ops-warn"}`} label="Plazo proyectado" summary={<>
           <div className="ops-label">Plazo proyectado</div>
           <div className="ops-value ops-value-sm">{/^\d+$/.test(String(sim.monthsLabel)) ? cuenta(Number(sim.monthsLabel), "mes", "meses") : sim.monthsLabel}</div>
           <div className="ops-meta">{!hasProjection?"Sin saldos positivos para proyectar":provisional?"Provisional · revisa los datos":sim.freeLabel!=="—"?`Para ${sim.freeLabel} · estimación`:"No termina dentro de 30 años"}</div>
-        </article>
-        <article className="ops-cell">
+         </>} details={<KpiRows rows={(sim.rows||[]).map(r=>[r.name,r.payoffLabel])} note={provisional?"Fechas provisionales por datos por confirmar; no son vencimientos reales.":"Fechas estimadas con el pago extra y mínimos actuales."} href="#/deudas" link="Ver acreedores"/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Solo mínimo" summary={<>
           <div className="ops-label">Solo mínimo</div>
           <div className="ops-value ops-value-sm">{/^\d+$/.test(String(sim.minimumMonthsLabel)) ? cuenta(Number(sim.minimumMonthsLabel), "mes", "meses") : sim.minimumMonthsLabel}</div>
           <div className={sim.minimumMonths == null && noMinimum.length ? "ops-meta warn-text" : "ops-meta"}>{sim.minimumMonths == null
             ? (noMinimum.length ? `${listaNombres(noMinimum)} ${noMinimum.length === 1 ? "no tiene" : "no tienen"} pago mínimo, así que con solo mínimos nunca se paga${noMinimum.length === 1 ? "" : "n"}` : "No se puede calcular el interés total")
-            : "Pagarías " + moneyWhole(sim.minimumInterest) + " de interés"}</div>
-        </article>
-        <article className="ops-cell">
+            : "Pagarías " + money(sim.minimumInterest) + " de interés"}</div>
+         </>} details={<KpiRows rows={(sim.rows||[]).map(r=>[r.name,r.minimumPayoffLabel+(r.minimumPayoff!=null?" · interés "+money(r.minimumInterest):"")])} note="Escenario sin pago extra; no representa pagos registrados."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Interés proyectado" summary={<>
           <div className="ops-label">{provisionalDraft ? "Interés con el escenario" : "Interés con tu plan"}</div>
-          <div className="ops-value">{sim.months == null ? "—" : moneyWhole(sim.interest)}</div>
+          <div className="ops-value">{sim.months == null ? "—" : money(sim.interest)}</div>
           <div className="ops-meta">{shownSettings.strategy}</div>
-        </article>
-        <article className="ops-cell ops-good">
+         </>} details={<KpiRows rows={(sim.rows||[]).map(r=>[r.name,r.payoff==null?"No liquidada en el horizonte":money(r.interest)])} note={provisional?"Interés estimado provisional; faltan datos.":"Interés proyectado por acreedor según la estrategia elegida."}/>} />
+        <ExpandableCard as="article" className="ops-cell ops-good" label="Ahorro estimado en interés" summary={<>
           <div className="ops-label">Ahorro estimado en interés</div>
-          <div className="ops-value">{sim.monthsSaved == null ? "—" : moneyWhole(sim.savings)}</div>
+          <div className="ops-value">{sim.monthsSaved == null ? "—" : money(sim.savings)}</div>
           <div className="ops-meta">{sim.monthsSaved == null ? "Se compara cuando todas las deudas tengan pago mínimo" : `Terminas ${cuenta(sim.monthsSaved, "mes", "meses")} antes`}</div>
-        </article>
-        <article className={`ops-cell ${unknownBalance.length ? "ops-warn" : ""}`}>
+         </>} details={<KpiRows rows={[["Solo mínimo",sim.minimumMonths==null?"No liquidado":money(sim.minimumInterest)],["Plan elegido",sim.months==null?"No liquidado":money(sim.interest)],["Diferencia",sim.monthsSaved==null?null:money(sim.savings)]]} note="Comparación de escenarios, no dinero cobrado ni ahorrado."/>} />
+        <ExpandableCard as="article" data-sim-metric="deudas" className={`ops-cell ${unknownBalance.length ? "ops-warn" : ""}`} label="Deudas incluidas" summary={<>
           <div className="ops-label">Deudas incluidas</div>
           <div className="ops-value">{sim.count}</div>
           <div className="ops-meta">{unknownBalance.length ? cuenta(unknownBalance.length,"saldo desconocido","saldos desconocidos") : closed.length?cuenta(closed.length,"deuda en cero excluida","deudas en cero excluidas"):hasProjection?"Saldos positivos registrados":"Sin registros"}</div>
-        </article>
+         </>} details={<KpiRows rows={[...(sim.rows||[]).map(r=>[r.name,money(r.balance)]),...unknownBalance.map(name=>[name,"Saldo sin confirmar · excluida"]),...closed.map(name=>[name,"Saldo cero · excluida"])]} note="Solo saldos positivos registrados entran en el cálculo." href="#/deudas" link="Revisar acreedores"/>} />
       </section>
       <section className="traffic-board" aria-label="Estado del simulador">
         <span className={`traffic-chip ${!hasProjection||provisional||sim.months==null?"traffic-warning":"traffic-ok"}`}>{!hasProjection?"Sin proyección":provisional?"Resultado provisional":sim.months==null?"Más de 30 años":`Fin estimado: ${sim.freeLabel}`}</span>
@@ -195,6 +198,7 @@ export default function Simulador({ state, save }) {
         </span>
       </section>
       <p className="hint">{cuenta(sim.count, "deuda", "deudas")} en la simulación. Supone APR y pagos constantes, sin cargos nuevos; no es una fecha garantizada.</p>
+      {sim.centPrecisionLimited ? <p className="hint warn-text" role="status">Por importes extremos, la proyección puede perder precisión de centavos. Lee los resultados como aproximaciones.</p> : null}
       {unknownBalance.length?<p className="hint warn-text" role="status">Saldos por completar: {listaNombres(unknownBalance)}. No entran en el cálculo. <a href="#/deudas">Completar en Acreedores</a></p>:null}
       {closed.length?<p className="hint">Saldos en cero, sin pago proyectado: {listaNombres(closed)}.</p>:null}
       {noMinimum.length?<p className="hint warn-text">Sin pago mínimo positivo: {listaNombres(noMinimum)}. El plan usa $0 como mínimo hasta que lo completes, sin garantizar un pago real.</p>:null}
@@ -215,6 +219,15 @@ export default function Simulador({ state, save }) {
         />
       ) : null}
         </WorkspacePanel>
+        <WorkspacePanel id="salida" label="Plan de salida" enabled={sim.count > 0} minSpan={6}>
+          <DebtExitPlan
+            state={state}
+            debts={state.debts.rows}
+            today={state.today}
+            strategy={shownSettings.strategy}
+            extra={Number(shownSettings.extraPayment) || 0}
+          />
+        </WorkspacePanel>
         <WorkspacePanel id="whatif" label="¿Y si pagas más?" enabled={scenarios.length > 0} minSpan={6}>
           <h2>¿Y si pagas más?</h2>
           <p className="hint">Misma estrategia ({shownSettings.strategy}) con más pago extra cada mes. Extra de referencia: {money(Number(shownSettings.extraPayment) || 0)}. Probar una opción no la guarda.</p>
@@ -226,10 +239,10 @@ export default function Simulador({ state, save }) {
               <tbody>
                 {scenarios.map((row) => (
                   <tr key={row.step}>
-                    <td className="name" data-label="Extra al mes">{money(row.extra)} <span className="muted">(+{moneyWhole(row.step)})</span></td>
+                    <td className="name" data-label="Extra al mes">{money(row.extra)} <span className="muted">(+{money(row.step)})</span></td>
                     <td data-label="Sin deudas en">{row.months == null ? "Más de 30 años" : `${cuenta(row.months, "mes", "meses")}${row.freeLabel ? ` · ${row.freeLabel}` : ""}`}</td>
                     <td data-label="Antes que la referencia">{row.monthsSooner == null ? "—" : row.monthsSooner === 0 ? "Igual" : cuenta(row.monthsSooner, "mes", "meses")}</td>
-                    <td data-label="Interés que te ahorras" className="num">{row.interestSaved == null ? "—" : moneyWhole(row.interestSaved)}</td>
+                    <td data-label="Interés que te ahorras" className="num">{row.interestSaved == null ? "—" : money(row.interestSaved)}</td>
                     <td data-label="">
                       <button type="button" className="ghost" disabled={busy || Boolean(invalidExtra)} onClick={() => chooseScenario(row.extra)}>Probar {money(row.extra)}</button>
                     </td>
@@ -274,10 +287,10 @@ export default function Simulador({ state, save }) {
                     <td className="num" data-label="Mínimo">{row.minPayment == null ? "—" : money(row.minPayment)}</td>
                     <td data-label="Mes">{row.payoff ?? "Más de 30 años"}</td>
                     <td data-label="Fecha">{row.payoffLabel || "—"}</td>
-                    <td className="num" data-label="Interés">{row.payoff != null ? moneyWhole(row.interest) : "—"}</td>
+                    <td className="num" data-label="Interés">{row.payoff != null ? money(row.interest) : "—"}</td>
                     <td data-label="Mes mín">{row.minimumPayoff ?? "No se liquida"}</td>
                     <td data-label="Fecha mín">{row.minimumPayoff ? row.minimumPayoffLabel : "—"}</td>
-                    <td className="num" data-label="Interés mín">{row.minimumPayoff != null ? moneyWhole(row.minimumInterest) : "—"}</td>
+                    <td className="num" data-label="Interés mín">{row.minimumPayoff != null ? money(row.minimumInterest) : "—"}</td>
                   </tr>
                 ))}
                 {sim.rows.length > 1 && (
@@ -289,10 +302,10 @@ export default function Simulador({ state, save }) {
                     <td className="num" data-label="Mínimos">{money(orderTotals.min)}</td>
                     <td data-label="Mes">{sim.months ?? "—"}</td>
                     <td data-label="Fecha">{sim.freeLabel || "—"}</td>
-                    <td className="num" data-label="Interés">{sim.months == null ? "—" : moneyWhole(sim.interest)}</td>
+                    <td className="num" data-label="Interés">{sim.months == null ? "—" : money(sim.interest)}</td>
                     <td data-label="Mes mín">{sim.minimumMonths ?? "—"}</td>
                     <td data-label="Fecha mín"></td>
-                    <td className="num" data-label="Interés mín">{sim.minimumMonths == null ? "—" : moneyWhole(sim.minimumInterest)}</td>
+                    <td className="num" data-label="Interés mín">{sim.minimumMonths == null ? "—" : money(sim.minimumInterest)}</td>
                   </tr>
                 )}
               </tbody>
@@ -310,10 +323,10 @@ export default function Simulador({ state, save }) {
                   <tr key={row.month} className={row.strategy <= 0.005 && row.month === sim.months ? "sim-focus" : ""}>
                     <td data-label="Mes #">{row.month}</td>
                     <td className="name" data-label="Fecha">{row.label}</td>
-                    <td className="num" data-label="Deuda">{moneyWhole(row.strategy)}</td>
-                    <td className="num" data-label="Solo mín">{moneyWhole(row.minimum)}</td>
-                    <td className="num" data-label="Pagado">{moneyWhole(row.paid)}</td>
-                    <td className="num" data-label="Interés">{moneyWhole(row.interest)}</td>
+                    <td className="num" data-label="Deuda">{money(row.strategy)}</td>
+                    <td className="num" data-label="Solo mín">{money(row.minimum)}</td>
+                    <td className="num" data-label="Pagado">{money(row.paid)}</td>
+                    <td className="num" data-label="Interés">{money(row.interest)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -337,6 +350,6 @@ function PlanSummary({label, settings, sim, provisional}) {
       <div><dt>Plazo estimado</dt><dd>{sim.months == null || sim.count === 0 ? "—" : cuenta(sim.months, "mes", "meses")}</dd></div>
       <div><dt>Interés estimado</dt><dd>{sim.months == null || sim.count === 0 ? "—" : money(sim.interest)}</dd></div>
     </dl>
-    {provisional ? <p className="hint warn-text">Resultado provisional por datos faltantes.</p> : null}
+    {provisional ? <p className="hint warn-text">{sim.centPrecisionLimited ? "Resultado provisional por precisión limitada." : "Resultado provisional por datos faltantes."}</p> : null}
   </section>;
 }

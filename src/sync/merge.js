@@ -1,6 +1,16 @@
+import { readAssistedMetadata, remapAssistedMetadata, mergeAssistedMetadata } from "../../server/assistedMetadata.js";
+import { partialTxnIds, remapPartialLinks, mergePartialLinks } from "../../server/partialPlanLinks.js";
+import { assertGoalContributionIdentities, mergeGoalContributions } from "../../server/goalProgress.js";
+import { mergeReservation } from "../../server/planReservations.js";
+import { DEBT_ANCHOR_FIELDS, hasBalanceAnchor, sanitizeBalanceAnchor, remapObservedDebtPayments } from "../debtBalanceAnchor.js";
 import { bankSyncReview } from "./bankSyncReview.js";
 import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
+import { remapLedgerViewConflicts, remapLedgerViews } from "../../server/ledgerViewsSettings.js";
+import { mergeSavedLedgerViews } from "./ledgerViewsMerge.js";
+import { reconcileRecurringDraftRenames, reconcileRecurringDraftResolutions } from "./recurringRenames.js";
+import { occurrenceIdentity } from "../../server/recurring.js";
+import { isTransfer } from "../../server/ledgerRules.js";
 import { guardarChoques } from "./choques.js";
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts,normalizePlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
 import {remapReconciliationReviews,normalizeReviewEvents} from "../../server/reconciliationReviews.js";
@@ -63,14 +73,23 @@ function nombreDe(fila) {
   return String(fila?.name || fila?.label || fila?.debtName || fila?.firm || fila?.date || "");
 }
 
-function mergeValue(base, local, remote, ctx = null) {
+function mergeValue(base, local, remote, ctx = null, collection = null) {
+  // Goal history has immutable operation identities; don't shortcut its
+  // validation even when both devices agree or one matches the base.
+  if(collection==="investmentGoals"&&[base,local,remote].every(value=>value===undefined||Array.isArray(value))
+    &&[base,local,remote].some(value=>value?.some(row=>Object.hasOwn(row||{},"contributions"))))
+    return mergeIdList(base||[],local||[],remote||[],ctx,collection);
+  if(collection==="plans"&&[base,local,remote].every(value=>value===undefined||Array.isArray(value))
+    &&[base,local,remote].some(value=>value?.some(row=>row?.partialLinks!=null)))
+    return mergeIdList(base||[],local||[],remote||[],ctx,collection);
+  if(collection==="contributions") return mergeGoalContributions(base,local,remote);
   if (sameValue(local, remote)) return local;
   if (sameValue(local, base)) return remote;
   if (sameValue(remote, base)) return local;
   const lists = [base, local, remote].filter((value) => value !== undefined);
   if (lists.length && lists.every((value) => Array.isArray(value)) && lists.some(isIdList)
     && lists.every((value) => value.length === 0 || isIdList(value))) {
-    return mergeIdList(base || [], local || [], remote || [], ctx);
+    return mergeIdList(base || [], local || [], remote || [], ctx, collection);
   }
   if (isPlainObject(local) && isPlainObject(remote)) {
     return mergeObject(isPlainObject(base) ? base : {}, local, remote, ctx);
@@ -97,9 +116,44 @@ function mergeObject(base, local, remote, ctx = null) {
       out[key] = remote[key];
       continue;
     }
-    out[key] = mergeValue(base[key], local[key], remote[key], dentro(ctx, key));
+    out[key] = mergeValue(base[key], local[key], remote[key], dentro(ctx, key), key);
   }
   return out;
+}
+
+// A reference date and the observed-payment identities describe one balance
+// snapshot. Field-wise merging can pair a changed balance with another
+// device's confirmation date and certify a fictitious snapshot.
+const debtAnchor = row => DEBT_ANCHOR_FIELDS.map(key => row?.[key]);
+const debtSnapshot = row => [row?.currentBalance, ...debtAnchor(row)];
+function mergeDebtSnapshot(base, local, remote, ctx) {
+  const strip = row => {
+    if (!row) return row;
+    const rest = {...row};
+    for (const key of DEBT_ANCHOR_FIELDS) delete rest[key];
+    return rest;
+  };
+  const b = debtSnapshot(base), l = debtSnapshot(local), r = debtSnapshot(remote);
+  const source = sameValue(l, r) || sameValue(r, b) ? local
+    : sameValue(l, b) ? remote : null;
+  // Keep the ordinary currentBalance conflict and user resolution pathway.
+  const merged = mergeValue(strip(base), strip(local), strip(remote), ctx);
+  // An older client can change just the balance while preserving unfamiliar
+  // metadata. A new confirmation that happens to have identical metadata is
+  // also safely treated as unconfirmed rather than guessing.
+  const stale = base && source && source.currentBalance !== base.currentBalance
+    && sameValue(debtAnchor(source), debtAnchor(base));
+  for (const key of DEBT_ANCHOR_FIELDS) {
+    if (source && !stale && merged.currentBalance === source.currentBalance) {
+      if (Object.hasOwn(source, key)) merged[key] = source[key];
+    } else {
+      merged[key] = null;
+    }
+  }
+  if ((!source || stale || merged.currentBalance !== source.currentBalance) && [base,local,remote].some(hasBalanceAnchor)) {
+    merged.balanceAnchorEvidence = {unconfirmed:true};
+  }
+  return sanitizeBalanceAnchor(merged);
 }
 
 function byId(list) {
@@ -119,7 +173,7 @@ function distinctNewRows(local, remote) {
   return !sameValue(localFields, remoteFields);
 }
 
-function mergeIdList(base, local, remote, ctx = null) {
+function mergeIdList(base, local, remote, ctx = null, collection = null) {
   const baseMap = byId(base);
   const localMap = byId(local);
   const remoteMap = byId(remote);
@@ -131,18 +185,42 @@ function mergeIdList(base, local, remote, ctx = null) {
     const b = baseMap.get(id);
     const l = localMap.get(id);
     const r = remoteMap.get(id);
+    if(collection==="investmentGoals"&&[b,l,r].some(row=>Object.hasOwn(row||{},"contributions")))
+      assertGoalContributionIdentities(b?.contributions,l?.contributions,r?.contributions);
     if (l && r) {
       if (!b && distinctNewRows(l, r)) {
         out.push(l);
         reId.push(r);
         continue;
       }
-      out.push(mergeValue(b, l, r, ctx && { choques: ctx.choques, lista: ctx.lista || ctx.ruta.join("."), fila: l }));
+      const rowCtx = ctx && { choques: ctx.choques, lista: ctx.lista || ctx.ruta.join("."), fila: l };
+      const protectedLinks=collection==="plans"&&[b,l,r].some(row=>row?.partialLinks!=null);
+      const links=protectedLinks?mergePartialLinks(b?.partialLinks,l?.partialLinks,r?.partialLinks,sameValue):null;
+      const withoutLinks=row=>{if(!row||!protectedLinks)return row;const rest={...row};delete rest.partialLinks;return rest;};
+      const reservation = collection === "plans" ? mergeReservation(b,l,r) : null;
+      if (reservation) {
+        const strip = row => { const rest = { ...withoutLinks(row) }; delete rest.saved; delete rest.reservationState; return rest; };
+        const { conflict, ...fields } = reservation;
+        if (conflict) {
+          if (!rowCtx) throw new Error("Dos dispositivos cambiaron el importe apartado sin una base común. Revisa ambos importes antes de sincronizar.");
+          anotarChoque(dentro(rowCtx,"saved"),conflict.queda,conflict.descartado);
+        }
+        const row = { ...mergeValue(strip(b),strip(l),strip(r),rowCtx), ...fields, ...(links?{partialLinks:links}:{}) };
+        if (row.section === "ingreso" && row.saved > 0) throw new Error("Un dispositivo cambió el plan a ingreso y otro apartó dinero. Revisa el tipo y el importe antes de sincronizar.");
+        out.push(row);
+      } else if(protectedLinks){
+        out.push({...mergeValue(withoutLinks(b),withoutLinks(l),withoutLinks(r),rowCtx),...(links?{partialLinks:links}:{})});
+      } else if (collection==="investmentGoals"&&[b,l,r].some(row=>Object.hasOwn(row||{},"contributions"))) {
+        const strip=row=>{if(!row)return row;const rest={...row};delete rest.contributions;return rest;};
+        out.push({...mergeValue(strip(b),strip(l),strip(r),rowCtx),contributions:mergeGoalContributions(b?.contributions,l.contributions,r.contributions)});
+      } else if (collection === "debts" && [b,l,r].some(row => row && DEBT_ANCHOR_FIELDS.some(key => Object.hasOwn(row,key)))) {
+        out.push(mergeDebtSnapshot(b, l, r, rowCtx));
+      } else out.push(mergeValue(b, l, r, rowCtx));
     } else if (l) {
-      if (b && sameValue(l, b)) continue; // la nube lo borró
+      if (b && (sameValue(l,b)||collection==="txns"&&b.creationId==null&&l.creationId!=null&&sameValue(Object.fromEntries(Object.entries(l).filter(([key])=>key!=="creationId")),Object.fromEntries(Object.entries(b).filter(([key])=>key!=="creationId"))))) continue; // la nube lo borró (anotar identidad no resucita)
       out.push(l);
     } else if (r) {
-      if (b && sameValue(r, b)) continue; // este aparato lo borró
+      if (b && (sameValue(r,b)||collection==="txns"&&b.creationId==null&&r.creationId!=null&&sameValue(Object.fromEntries(Object.entries(r).filter(([key])=>key!=="creationId")),Object.fromEntries(Object.entries(b).filter(([key])=>key!=="creationId"))))) continue; // este aparato lo borró
       out.push(r);
     }
   }
@@ -162,26 +240,116 @@ function mergeIdList(base, local, remote, ctx = null) {
 export function mergeModels(base, local, remote, choques = null) {
   const [b, l, r] = [base, local, remote].map(sinPatrimonioMensual);
   const unido = unirHogares(b, l, r, choques);
-  return unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
+  const merged = unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
+  // Fast paths may bypass mergeDebtSnapshot for a one-sided edit. A bound
+  // amount must still match the resulting debt, including old-client rows.
+  return Array.isArray(merged.debts) && merged.debts.some(hasBalanceAnchor)
+    ? {...merged,debts:merged.debts.map(sanitizeBalanceAnchor)} : merged;
+}
+
+/** Preserve dependent references whenever a record's numeric ID changes. */
+function remapRows(model, key, moves, foreignKey, collections) {
+  if (!moves.size) return model;
+  let result = { ...model, [key]: (model[key] || []).map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
+  if ((key === "txns" || key === "manualPayments") && Array.isArray(model.debts) && model.debts.some(hasBalanceAnchor)) {
+    result={...result,debts:remapObservedDebtPayments(model,key,moves)};
+  }
+  if((key==="txns"||key==="plans")&&result.settings?.planConfirmationConflicts)result={...result,settings:{...result.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(result.settings.planConfirmationConflicts,key==="txns"?moves:new Map(),key==="plans"?moves:new Map())}};
+  if (["txns","months","accounts"].includes(key) && result.settings?.reconciliationReviews) {
+    result={...result,settings:{...result.settings,reconciliationReviews:remapReconciliationReviews(result.settings.reconciliationReviews,{[key]:moves})}};
+  }
+  if (key === "accounts" && result.settings?.bankDirectory != null) result={...result,settings:{...result.settings,bankDirectory:remapBankDirectoryAccounts(result.settings.bankDirectory,moves)}};
+  if (key === "accounts" && Array.isArray(result.settings?.topes)) {
+    // The suggested debit account is a reference too. Do not leave a
+    // category pointing at the other device's coincident numeric account.
+    result={...result,settings:{...result.settings,topes:result.settings.topes.map(row=>
+      row?.cuentaId != null && moves.has(String(row.cuentaId))
+        ? {...row,cuentaId:moves.get(String(row.cuentaId))} : row)}};
+  }
+  if ((key === "accounts" || key === "months") && result.settings?.ledgerViews) {
+    result={...result,settings:{...result.settings,ledgerViews:remapLedgerViews(result.settings.ledgerViews,{[key]:moves})}};
+  }
+  if ((key === "accounts" || key === "months") && result.settings?.syncConflicts) result={...result,settings:{...result.settings,syncConflicts:remapLedgerViewConflicts(result.settings.syncConflicts,{[key]:moves})}};
+  if ((key==="txns"||key==="accounts")&&result.settings?.assistedPlanning)result={...result,settings:{...result.settings,assistedPlanning:remapAssistedMetadata(result.settings.assistedPlanning,key,moves)}};
+  if ((key==="txns"||key==="accounts")&&Array.isArray(result.plans))result={...result,plans:result.plans.map(row=>remapPartialLinks(row,moves,key==="txns"?"txnId":"accountId"))};
+  if (key === "txns" && Array.isArray(result.recurringDrafts)) {
+    result = {...result, recurringDrafts: result.recurringDrafts.map(row =>
+      moves.has(String(row.txnId)) ? {...row, txnId: moves.get(String(row.txnId))} : row)};
+  }
+  for (const collection of collections) {
+    if (!Array.isArray(result[collection])) continue;
+    result[collection] = result[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
+  }
+  return result;
+}
+
+/** Older imports did not know goal history/pause; omitting the fields is
+ * not an explicit clear. Recover them only for a stable matching goal
+ * identity, never for a reused numeric ID. New edits remove history entries
+ * explicitly, retaining [] even when the last entry is removed. */
+function retainOmittedGoalMetadata(base,model){
+  const older=byId(base.investmentGoals||[]);
+  if(!Array.isArray(model.investmentGoals))return model;
+  let changed=false;
+  const rows=model.investmentGoals.map(row=>{
+    const previous=older.get(String(row.id));
+    if(!previous || !row.creationId || row.creationId!==previous.creationId)return row;
+    const fields={};
+    for(const key of ["paused","contributions"])if(Object.hasOwn(previous,key)&&!Object.hasOwn(row,key))fields[key]=previous[key];
+    if(!Object.keys(fields).length)return row;
+    changed=true;return {...row,...fields};
+  });
+  return changed?{...model,investmentGoals:rows}:model;
 }
 
 function unirHogares(base, local, remote, choques) {
-  const common = isPlainObject(base) ? base : {};
+  let common = isPlainObject(base) ? base : {};
   // Un id nuevo puede coincidir entre aparatos sin conexión. Renombrar la
   // fila remota ANTES de unir listas conserva también sus relaciones.
   let incoming = remote;
-  for (const [key, foreignKey, collections] of [
-    ["months", "monthId", ["txns"]],
-    ["accounts", "accountId", ["txns", "plans", "debts"]],
+  const specs = /** @type {[string, string|null, string[]][]} */ ([
+    ["months", "monthId", ["txns", "recurringDrafts"]],
+    ["accounts", "accountId", ["txns", "plans", "debts", "recurring", "recurringDrafts"]],
     ["txns", "paidTxnId", ["plans"]],
+    ["plans", null, []],
+    ["recurring", "recurringId", ["recurringDrafts"]],
+    ["recurringDrafts", null, []],
+    ["manualPayments", null, []],
     ["investmentAccounts", "investmentAccountId", ["investments", "investmentGoals"]],
-  ]) {
-    const shared = byId(common[key] || []);
+    ["investments", null, []],
+    ["investmentGoals", "investmentGoalId", ["plans"]],
+    ["savings", null, []],
+    ["propEvals", null, []],
+  ]);
+  for (const [key, foreignKey, collections] of specs) {
+    let shared = byId(common[key] || []);
     const here = byId(local[key] || []);
     const rows = incoming[key] || [];
     const moves = new Map();
     const alignedIds = new Set();
-    if (key === "txns") {
+    let max = Math.max(0, ...[...here.values(), ...rows, ...shared.values()].map((r) => Number(r.id) || 0));
+    const tracksCreation = ["accounts","txns","plans","manualPayments","investmentAccounts","investments","investmentGoals","savings","propEvals","recurring","recurringDrafts"].includes(String(key));
+    if (tracksCreation) {
+      // A stale base reference may now be used by a different local record.
+      // Move the shared row (and its relationships) to its current local
+      // identity, or a free ID when the original is absent on this device.
+      // This keeps a deletion a deletion rather than a change to another row.
+      const hereByCreation = new Map([...here].filter(([,row])=>row.creationId).map(([id,row])=>[row.creationId,id]));
+      const baseMoves = new Map(), baseAligned = new Set();
+      for (const [id,row] of shared) {
+        const target = hereByCreation.get(row.creationId);
+        if (target != null && target !== id && !baseAligned.has(target)) {
+          baseMoves.set(id,Number(target));
+          baseAligned.add(target);
+        }
+      }
+      for (const [id,row] of shared) {
+        if (baseMoves.has(id)) continue;
+        const hereIdentity = here.get(id)?.creationId;
+        if (baseAligned.has(id) || (row.creationId && hereIdentity && row.creationId !== hereIdentity)) baseMoves.set(id,++max);
+      }
+      common = remapRows(common,key,baseMoves,foreignKey,collections);
+      shared = byId(common[key]||[]);
       const localIds = new Map();
       for (const [id, row] of shared) {
         if (row.creationId && !here.has(id)) localIds.set(row.creationId, id);
@@ -200,32 +368,42 @@ function unirHogares(base, local, remote, choques) {
         }
       }
     }
-    let max = Math.max(0, ...[...here.values(), ...rows, ...shared.values()].map((r) => Number(r.id) || 0));
     for (const row of rows) {
       const id = String(row.id);
       if (moves.has(id)) continue;
-      if (alignedIds.has(id) || (!shared.has(id) && here.has(id) && distinctNewRows(here.get(id), row))) {
+      // An already shared ID can now belong to a different operation after
+      // a previous rekey on the other device. The original may have been
+      // deleted remotely, so no aligned row remains to trigger the rekey.
+      // Never combine fields of separately created records by numeric ID.
+      const existingIdentity=here.get(id)?.creationId||shared.get(id)?.creationId;
+      const identityCollision=tracksCreation&&existingIdentity&&row.creationId&&existingIdentity!==row.creationId;
+      if (alignedIds.has(id) || identityCollision || (!shared.has(id) && here.has(id) && distinctNewRows(here.get(id), row))) {
         moves.set(id, ++max);
       }
     }
-    if (!moves.size) continue;
-    incoming = { ...incoming, [key]: rows.map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
-    if(key==="txns"&&incoming.settings?.planConfirmationConflicts)incoming={...incoming,settings:{...incoming.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(incoming.settings.planConfirmationConflicts,moves)}};
-    if (["txns","months","accounts"].includes(key) && incoming.settings?.reconciliationReviews) {
-      incoming={...incoming,settings:{...incoming.settings,reconciliationReviews:remapReconciliationReviews(incoming.settings.reconciliationReviews,{[key]:moves})}};
-    }
-    if (key === "accounts" && incoming.settings?.bankDirectory != null) incoming={...incoming,settings:{...incoming.settings,bankDirectory:remapBankDirectoryAccounts(incoming.settings.bankDirectory,moves)}};
-    for (const collection of collections) {
-      if (!Array.isArray(incoming[collection])) continue;
-      incoming[collection] = incoming[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
-    }
+    incoming = remapRows(incoming, key, moves, foreignKey, collections);
   }
+  local = retainOmittedGoalMetadata(common,local);
+  incoming = retainOmittedGoalMetadata(common,incoming);
+  common = alignSharedTransferGroups(common, local, incoming);
   incoming = separateTransferGroups(common, local, incoming);
   // Directory rows are keyed by opaque string IDs/account IDs and carry
   // relationships; the generic numeric-ID merge cannot safely union them.
   const directoryPresent=[common,local,incoming].some(model=>model.settings?.bankDirectory!=null);
-  const strip=model=>{const {bankDirectory,...settings}=model.settings||{};return {...model,settings};};
-  let mergedModel=directoryPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  const viewsPresent=[common,local,incoming].some(model=>model.settings?.ledgerViews!=null);
+  const assistedPresent=[common,local,incoming].some(model=>model.settings?.assistedPlanning!=null);
+  const strip=model=>{const settings={...model.settings};if(directoryPresent)delete settings.bankDirectory;if(viewsPresent)delete settings.ledgerViews;if(assistedPresent)delete settings.assistedPlanning;return {...model,settings};};
+  let mergedModel=directoryPresent||viewsPresent||assistedPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  if(assistedPresent){
+    const assistedPlanning=mergeAssistedMetadata(common.settings?.assistedPlanning,local.settings?.assistedPlanning,incoming.settings?.assistedPlanning,sameValue);
+    if(assistedPlanning)mergedModel={...mergedModel,settings:{...mergedModel.settings,assistedPlanning}};
+  }
+  let viewNotices=[];
+  if(viewsPresent){
+    const {views,notices}=mergeSavedLedgerViews(common.settings?.ledgerViews,local.settings?.ledgerViews,incoming.settings?.ledgerViews,sameValue);
+    if(views)mergedModel={...mergedModel,settings:{...mergedModel.settings,ledgerViews:views}};
+    viewNotices=notices;
+  }
   if(directoryPresent) {
     const {directory,alternate}=mergeBankDirectory(common.settings?.bankDirectory,local.settings?.bankDirectory,incoming.settings?.bankDirectory);
     mergedModel={...mergedModel,settings:{...mergedModel.settings,bankDirectory:directory}};
@@ -244,7 +422,11 @@ function unirHogares(base, local, remote, choques) {
       if(choques)choques.push(conflict);else mergedModel=guardarChoques(mergedModel,[conflict]);
     }
   }
-  const merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergedModel, local, incoming)));
+  mergedModel = reconcileRecurringDraftRenames(common, local, incoming, mergedModel);
+  mergedModel = reconcileRecurringDraftResolutions(common, local, incoming, mergedModel,choques);
+  let merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergedModel, local, incoming),viewNotices));
+  if(choques)choques.push(...viewNotices);
+  else if(viewNotices.length)merged=guardarChoques(merged,viewNotices);
   return mergePlanConfirmationConflicts(common,local,incoming,mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged, choques)));
 }
 
@@ -259,17 +441,25 @@ function unirHogares(base, local, remote, choques) {
 export function preserveReferencedParents(merged, local, remote) {
   let result = merged;
   for (const [parent, field, children] of [
-    ["months","monthId",["txns"]],
-    ["accounts","accountId",["txns","plans"]],
+    ["months","monthId",["txns","recurringDrafts"]],
+    ["accounts","accountId",["txns","plans","debts","recurring","recurringDrafts"]],
+    ["recurring","recurringId",["recurringDrafts"]],
     ["investmentAccounts","investmentAccountId",["investments","investmentGoals"]],
+    ["investmentGoals","investmentGoalId",["plans"]],
   ]) {
     const rows = Array.isArray(result?.[parent]) ? result[parent] : [];
     const existing = byId(rows);
     const available = new Map([...byId(remote?.[parent] || []), ...byId(local?.[parent] || [])]);
     const missing = [];
-    for (const collection of children) for (const row of Array.isArray(result?.[collection]) ? result[collection] : []) {
-      if (row?.[field] == null) continue;
-      const id = String(row[field]);
+    const refs = [];
+    for (const collection of children) for (const row of Array.isArray(result?.[collection]) ? result[collection] : []) refs.push(row?.[field]);
+    // A category linked on another device must not silently lose its account
+    // when this device deleted the same account before seeing the link.
+    if (parent === "accounts" && Array.isArray(result.settings?.topes))
+      refs.push(...result.settings.topes.map(row=>row?.cuentaId));
+    for (const ref of refs) {
+      if (ref == null) continue;
+      const id = String(ref);
       if (existing.has(id) || !available.has(id)) continue;
       const retained = available.get(id);
       missing.push(retained);
@@ -345,25 +535,92 @@ function transferGroups(model) {
  * choca con uno de este aparato que tiene otras patas, el de la nube recibe un
  * número nuevo.
  */
+function transferIdentities(model) {
+  // Only complete groups have an immutable identity. Legacy rows and broken
+  // groups are never guessed from amount, accounts, names or dates.
+  const groups = new Map();
+  for (const row of Array.isArray(model?.txns) ? model.txns : []) {
+    if (!isPlainObject(row) || row.transferGroupId == null) continue;
+    const key = String(row.transferGroupId);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const tokens = new Map();
+  for (const [key, rows] of groups) {
+    if (rows.length !== 2 || !rows.some(t => t.transferLeg === "in") || !rows.some(t => t.transferLeg === "out")) continue;
+    const ids = rows.map(t => t.creationId);
+    if (ids.every(id => typeof id === "string" && /^[a-f0-9]{32}$/.test(id)) && ids[0] !== ids[1]) {
+      tokens.set(key, ids.sort().join(":"));
+    }
+  }
+  return tokens;
+}
+
+/** Align the shared group identity to the local numeric namespace too. */
+function alignSharedTransferGroups(base, local, remote) {
+  const shared = transferGroups(base), here = transferGroups(local);
+  const sharedTokens = transferIdentities(base), hereTokens = transferIdentities(local);
+  const byToken = new Map([...hereTokens].map(([key, token])=>[token,key]));
+  const targetIds = new Set(), moves = new Map();
+  let max = Math.max(0,...[...shared.keys(),...here.keys(),...transferGroups(remote).keys()].map(key=>Number(key)||0));
+  for (const [key, token] of sharedTokens) {
+    const target = byToken.get(token);
+    if (target != null && target !== key && !targetIds.has(target)) {
+      moves.set(key,Number(target));
+      targetIds.add(target);
+    }
+  }
+  for (const [key, token] of sharedTokens) {
+    if (moves.has(key)) continue;
+    if (targetIds.has(key) || (hereTokens.has(key) && hereTokens.get(key)!==token)) moves.set(key,++max);
+  }
+  return remapTransferGroups(base,moves);
+}
+
+function remapTransferGroups(model, moves) {
+  if (!moves.size) return model;
+  return {
+    ...model,
+    txns: model.txns.map((row) => (isPlainObject(row) && moves.has(String(row.transferGroupId))
+      ? { ...row, transferGroupId: moves.get(String(row.transferGroupId)) }
+      : row)),
+  };
+}
+
 function separateTransferGroups(base, local, remote) {
   const shared = transferGroups(base);
   const here = transferGroups(local);
   const there = transferGroups(remote);
+  const sharedTokens = transferIdentities(base);
+  const hereTokens = transferIdentities(local);
+  const thereTokens = transferIdentities(remote);
+  const target = new Map();
+  for (const [key, token] of [...sharedTokens, ...hereTokens]) target.set(token, key);
+  const occupied = new Set([...shared.keys(), ...here.keys(), ...there.keys()]);
   const moves = new Map();
-  let max = Math.max(0, ...[...shared.keys(), ...here.keys(), ...there.keys()].map((key) => Number(key) || 0));
+  let max = Math.max(0, ...[...occupied].map((key) => Number(key) || 0));
   for (const [key, legs] of there) {
-    if (shared.has(key) || !here.has(key)) continue;
-    const mine = here.get(key);
-    if ([...legs].some((id) => mine.has(id))) continue; // es el mismo grupo
-    moves.set(key, ++max);
+    const token = thereTokens.get(key);
+    const match = token && target.get(token);
+    // A previous sync might have renumbered both legs as well as the group.
+    // Align its reference to the local/base group before merging edits/deletes.
+    if (match != null) {
+      if (match !== key) moves.set(key, Number(match));
+      continue;
+    }
+    const mine = here.get(key) || shared.get(key);
+    if (!mine) continue;
+    const existingToken = hereTokens.get(key) || sharedTokens.get(key);
+    if (!(token && existingToken && token !== existingToken)) {
+      if (shared.has(key) || [...legs].some(id => mine.has(id))) continue;
+    }
+    // Another independent group occupies the same number. Make room even
+    // if it was the original base group's ID on the device that last merged.
+    while (occupied.has(String(++max))) { /* skip used group IDs */ }
+    occupied.add(String(max));
+    moves.set(key, max);
   }
-  if (!moves.size) return remote;
-  return {
-    ...remote,
-    txns: remote.txns.map((row) => (isPlainObject(row) && moves.has(String(row.transferGroupId))
-      ? { ...row, transferGroupId: moves.get(String(row.transferGroupId)) }
-      : row)),
-  };
+  return remapTransferGroups(remote,moves);
 }
 
 /**
@@ -371,7 +628,7 @@ function separateTransferGroups(base, local, remote) {
  * de enero en el móvil y en la computadora), quedan dos meses con la misma
  * etiqueta. Se deja el de id menor y todo lo que apuntaba al otro pasa a él.
  */
-export function dedupeMonths(model) {
+export function dedupeMonths(model,viewNotices=[]) {
   if (!isPlainObject(model) || !Array.isArray(model.months)) return model;
   const keep = new Map();
   const moved = new Map();
@@ -388,6 +645,10 @@ export function dedupeMonths(model) {
     next[key] = value.map((item) => (isPlainObject(item) && moved.has(item.monthId) ? { ...item, monthId: moved.get(item.monthId) } : item));
   }
   if(next.settings?.reconciliationReviews)next.settings={...next.settings,reconciliationReviews:remapReconciliationReviews(next.settings.reconciliationReviews,{months:moved})};
+  const months=new Map([...moved].map(([from,to])=>[String(from),to]));
+  if (next.settings?.ledgerViews) next.settings={...next.settings,ledgerViews:remapLedgerViews(next.settings.ledgerViews,{months})};
+  if(next.settings?.syncConflicts)next.settings={...next.settings,syncConflicts:remapLedgerViewConflicts(next.settings.syncConflicts,{months})};
+  if(viewNotices.length)viewNotices.splice(0,viewNotices.length,...remapLedgerViewConflicts(viewNotices,{months}));
   return next;
 }
 
@@ -461,12 +722,14 @@ export function dedupeBankRows(base, model) {
     ...Object.values(normalizeReviewEvents(model.settings?.reconciliationReviews)).flatMap(e=>e.ids||[]),
     ...Object.values(normalizePlanConfirmationConflicts(model.settings?.planConfirmationConflicts)).flatMap(e=>e.ids),
   ]);
-  const paidIds = new Set((model.plans||[]).map(plan=>plan?.paidTxnId).filter(id=>id!=null));
+  const transferLinks=Object.values(readAssistedMetadata(model.settings?.assistedPlanning)?.transfers||{}).filter(r=>!r.deleted).flatMap(r=>Object.values(r.links||{}).filter(e=>!e.revoked).flatMap(e=>[e.outId,e.inId]));
+  const partialIds=new Set([...(model.plans||[]).flatMap(partialTxnIds),...transferLinks]);
+  const paidIds = new Set((model.plans||[]).flatMap(plan=>[plan?.paidTxnId,...partialTxnIds(plan)]).filter(id=>id!=null));
   const protectedGroups = new Set(model.txns.filter(row=>row?.transferGroupId!=null &&
-    (reviewedIds.has(row.id)||(!row.bank?.ref&&paidIds.has(row.id)))).map(row=>row.transferGroupId));
+    (reviewedIds.has(row.id)||((!row.bank?.ref&&paidIds.has(row.id))||partialIds.has(row.id)))).map(row=>row.transferGroupId));
   for (const row of rows) {
     const kept = keep.get(keyOf(row));
-    if (kept === row || reviewedIds.has(row.id)) continue;
+    if (kept === row || reviewedIds.has(row.id) || partialIds.has(row.id)) continue;
     const group = row.transferGroupId;
     if (protectedGroups.has(group)) continue;
     if (group != null) {
@@ -483,10 +746,40 @@ export function dedupeBankRows(base, model) {
     survivingTransferRefs.set(key, row);
   }
   if (!moved.size) return model;
+  // Bank dedup is not merely a numeric rekey: a confirmed occurrence has an
+  // immutable operation identity that a third offline device may still use.
+  // Adopt it on a previously identity-less equivalent bank row, preserving
+  // all its bank data and numeric references. Distinct existing identities or
+  // two different confirmed drafts cannot safely be combined by a bank ref.
+  const txnsById=byId(model.txns),rulesById=byId(model.recurring||[]);
+  const targets=new Map(),confirmedByTarget=new Map(),adopted=new Map(),retainedIdentities=new Map();
+  for(const row of retained)if(row.creationId){
+    const ids=retainedIdentities.get(row.creationId)||[];ids.push(row.id);retainedIdentities.set(row.creationId,ids);
+  }
+  for(const [from,to] of moved){
+    const list=targets.get(to)||[];list.push(txnsById.get(String(from)));targets.set(to,list);
+  }
+  for(const draft of model.recurringDrafts||[]){
+    if(draft.status!=="confirmed"||draft.txnId==null)continue;
+    const target=moved.get(draft.txnId)??draft.txnId;
+    if(!targets.has(target))continue;
+    const source=txnsById.get(String(draft.txnId)),survivor=txnsById.get(String(target));
+    const previous=confirmedByTarget.get(target);
+    if(previous&&previous.id!==draft.id)conflict(txnsById.get(String(previous.txnId)),source,"recurring");
+    confirmedByTarget.set(target,draft);
+    if(!source||!survivor||isTransfer(source)||isTransfer(survivor))continue;
+    const rule=rulesById.get(String(draft.recurringId)),identity=occurrenceIdentity(rule,draft.date,"txn");
+    if(!identity||source.creationId!==identity||draft.creationId!==occurrenceIdentity(rule,draft.date,"draft"))continue;
+    const incompatible=[survivor,...targets.get(target)].find(row=>row?.creationId&&row.creationId!==identity);
+    if(incompatible||(retainedIdentities.get(identity)||[]).some(id=>id!==survivor.id))conflict(incompatible||survivor,source,"recurring");
+    if(moved.has(draft.txnId))adopted.set(target,identity);
+  }
   return {
     ...model,
-    txns: retained,
+    txns: adopted.size?retained.map(row=>adopted.has(row.id)?{...row,creationId:adopted.get(row.id)}:row):retained,
     ...(Array.isArray(model.plans) ? { plans: model.plans.map((plan) => (moved.has(plan?.paidTxnId) ? { ...plan, paidTxnId: moved.get(plan.paidTxnId) } : plan)) } : {}),
+    ...(Array.isArray(model.recurringDrafts) ? { recurringDrafts: model.recurringDrafts.map(draft =>
+      moved.has(draft?.txnId) ? {...draft,txnId:moved.get(draft.txnId)} : draft) } : {}),
   };
 }
 

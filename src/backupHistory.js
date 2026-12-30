@@ -37,6 +37,11 @@ export function exportJsonName(date = new Date()) {
 /** El archivo descargado lleva versión; el modelo vivo no cambia por esto. */
 export function withFormatVersion(model) {
   if (!model || typeof model !== "object" || Array.isArray(model)) return model;
+  // Version 2 is a file-format fence, not a live model-version change.
+  // An older SQLite importer understands v1 but drops this extension.
+  // Preserve the raw book even when malformed so recovery can inspect it.
+  if(model.settings && Object.hasOwn(model.settings,"subscriptionsV1") &&
+     (model.formatVersion==null||[MODEL_VERSION,String(MODEL_VERSION)].includes(model.formatVersion)))return {...model,formatVersion:2};
   if (model.formatVersion != null) return model;
   return { formatVersion: MODEL_VERSION, ...model };
 }
@@ -121,7 +126,7 @@ function readStore(store) {
     const parsed = JSON.parse(text);
     const copies = Array.isArray(parsed?.copies) ? parsed.copies : null;
     if (!copies) return { status: "unreadable", copies: [] };
-    return { status: "ok", copies: copies.filter(isCopy) };
+    return { status: "ok", copies: copies.filter(isCopy), incomplete: copies.some((copy) => !isCopy(copy)) };
   } catch {
     return { status: "unreadable", copies: [] };
   }
@@ -147,8 +152,9 @@ export function recordDailyCopy(model, { storage, now = new Date(), blank = fals
   const store = getStorage(storage);
   if (!store) return { status: "no-storage" };
   const existing = readStore(store);
-  // Un historial ilegible puede ser la única copia: no se pisa.
-  if (existing.status === "unreadable") return { status: "kept-unreadable" };
+  // Aunque parte del historial se pueda leer, las entradas descartadas pueden
+  // contener datos recuperables. Una copia automática no debe eliminarlas.
+  if (existing.status === "unreadable" || existing.incomplete) return { status: "kept-unreadable" };
 
   const day = dayKey(now);
   if (!day) return { status: "skipped-blank" };
@@ -195,6 +201,16 @@ export function listDailyCopies({ storage } = {}) {
     .sort((a, b) => b.day.localeCompare(a.day) || String(b.savedAt).localeCompare(String(a.savedAt)));
 }
 
+/** Read-only metadata, distinguishing missing storage and corrupt entries.
+ * @param {{storage?:Storage}} [options]
+ */
+export function readDailyCopiesStatus({ storage } = {}) {
+  const store = getStorage(storage);
+  if (!store) return { copies: [], incomplete: true };
+  const existing = readStore(store);
+  return { copies: existing.copies.map(summarize), incomplete: existing.status === "unreadable" || existing.incomplete === true };
+}
+
 export function readDailyCopy(id, { storage } = {}) {
   const store = getStorage(storage);
   if (!store || !id) return null;
@@ -221,8 +237,8 @@ export function readLastDownload({ storage } = {}) {
   try {
     const text = store.getItem(DOWNLOAD_KEY);
     if (!text) return null;
-    const date = new Date(text);
-    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+    const ms = validDownloadTimestamp(text);
+    return ms == null ? null : new Date(ms).toISOString();
   } catch {
     return null;
   }
@@ -233,6 +249,15 @@ function validTimestamp(value) {
   if (typeof value !== "string") return null;
   const ms = Date.parse(value);
   return Number.isFinite(ms) && new Date(ms).toISOString() === value ? ms : null;
+}
+
+/** Descargas guardan ISO en UTC. También acepta el formato histórico sin
+ * milisegundos, pero nunca la normalización de fechas civiles imposibles. */
+function validDownloadTimestamp(value) {
+  if (typeof value !== "string") return null;
+  const canonical = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)
+    ? value.replace(/Z$/, ".000Z") : value;
+  return validTimestamp(canonical);
 }
 
 /** Una sincronización reciente solo cuenta si se confirmó y no hay cambios pendientes. */
@@ -284,20 +309,27 @@ export function readBackupSnooze({ storage, now = new Date() } = {}) {
 export function backupReminder({ lastDownload = null, now = new Date(), hasData = true, syncStatus = null, snoozeUntil = null } = {}) {
   if (!hasData || activeSnooze(snoozeUntil, now)) return null;
   const cloudCurrent = backupCloudCurrent(syncStatus, now);
-  const then = lastDownload ? new Date(lastDownload) : null;
-  if (!then || !Number.isFinite(then.getTime()) || then.getTime() > now.getTime()) {
+  const then = validDownloadTimestamp(lastDownload);
+  const current = now.getTime();
+  if (then == null || !Number.isFinite(current) || then > current) {
     return { due: true, never: true, days: null, cloudCurrent };
   }
-  const elapsed = now.getTime() - then.getTime();
+  const elapsed = current - then;
   if (elapsed > (cloudCurrent ? 30 * DAY_MS : WEEK_MS)) {
     return { due: true, never: false, days: Math.floor(elapsed / DAY_MS), cloudCurrent };
   }
   return null;
 }
 
-/** Quita solo el historial de localStorage, cuando ya está en IndexedDB. */
+/** Quita solo el historial de localStorage, cuando ya está en IndexedDB.
+ * Si había entradas ilegibles, migrar las válidas no basta para borrar el original.
+ */
 export function clearHistoryKey({ storage } = {}) {
-  getStorage(storage)?.removeItem(HISTORY_KEY);
+  const store = getStorage(storage);
+  if (!store) return;
+  const existing = readStore(store);
+  if (existing.status === "unreadable" || existing.incomplete) return;
+  store.removeItem(HISTORY_KEY);
 }
 
 /**

@@ -1,19 +1,26 @@
+import { LedgerCardDetail } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { fecha, money, cuenta } from "../format";
-import { asDate, weekOf } from "../../server/finance.js";
+import { asDate, weekOf, isTransfer, ledgerFlowTotals } from "../../server/finance.js";
+import { validDate } from "../financialMap.js";
+import { importesPendientesHoy, importesProvisionalesHoy } from "../simple/hoyResumen.js";
 import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
+import { ledgerDayHref, shiftedLedgerDayHref } from "../ledgerDayRoute.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 
 export default function Dia({ state, save, route }) {
-  const { current, ledger } = resolveMonth(state, route);
+  const { all, current, ledger } = resolveMonth(state, route);
+  const [dayProblem, setDayProblem] = useState("");
+  useEffect(() => setDayProblem(""), [route]);
   const day = route.split("/")[4] || state.today;
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
@@ -29,7 +36,7 @@ export default function Dia({ state, save, route }) {
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const dayItems = useMemo(
     () => allTxns.filter(
-      (txn) => txn.date === day && txn.section !== "transferencia" && !txn.transferGroupId,
+      (txn) => txn.date === day && !isTransfer(txn),
     ),
     [allTxns, day],
   );
@@ -60,19 +67,24 @@ export default function Dia({ state, save, route }) {
   const outside = !weekNum;
   const effectiveWeek = weekNum || 1;
   const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
-  const ingreso = dayItems.filter((txn) => txn.section === "ingreso").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
-  const gasto = dayItems.filter((txn) => ["fijo", "variable", "deuda"].includes(txn.section)).reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
-  const ahorro = dayItems.filter((txn) => txn.section === "ahorro").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
-  const monthToDate = allTxns
-    .filter((txn) => txn.date && txn.date <= day && ["fijo", "variable", "deuda"].includes(txn.section) && !txn.transferGroupId)
-    .reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
-  const shiftDay = (iso, delta) => {
-    const [y, m, d] = String(iso).split("-").map(Number);
-    if (!y || !m || !d) return null;
-    return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+  const { ingreso, spent: gasto, ahorro } = ledgerFlowTotals(dayItems);
+  const monthExpenses = allTxns.filter(txn => !isTransfer(txn) && ["fijo", "variable", "deuda"].includes(txn.section));
+  const monthToDateItems = monthExpenses.filter(txn => validDate(txn.date) && txn.date.slice(0, 7) === day.slice(0, 7) && txn.date <= day);
+  const monthToDate = ledgerFlowTotals(monthToDateItems).spent;
+  const pendingDay = importesPendientesHoy(dayItems), legacyDay = importesProvisionalesHoy(dayItems);
+  const pendingMonth = importesPendientesHoy(monthToDateItems), legacyMonth = importesProvisionalesHoy(monthToDateItems);
+  const invalidDates = monthExpenses.filter(txn => !validDate(txn.date) || txn.date.slice(0, 7) !== day.slice(0, 7)).length;
+  const provisional = pendingDay || legacyDay || pendingMonth || legacyMonth || invalidDates;
+  const hrefFor = date => ledgerDayHref(all,current,date);
+  const prevHref = shiftedLedgerDayHref(all,current,day,-1);
+  const nextHref = shiftedLedgerDayHref(all,current,day,1);
+  const todayHref = hrefFor(state.today);
+  const chooseDay = event => {
+    if (!event.target.value) return;
+    const href=hrefFor(event.target.value);
+    if (!href) { setDayProblem("No hay un mes creado para esa fecha. Puedes crearlo en Mes."); return; }
+    setDayProblem(""); window.location.hash=href;
   };
-  const prevDay = shiftDay(day, -1);
-  const nextDay = shiftDay(day, 1);
 
   if (!current || !ledger) {
     return (
@@ -141,50 +153,48 @@ export default function Dia({ state, save, route }) {
             type="date"
             aria-label="Elegir día"
             value={day}
-            onChange={(event) => {
-              if (event.target.value) window.location.hash = `#/mes/${current.id}/dia/${event.target.value}`;
-            }}
+            onChange={chooseDay}
           />
         </label>
-        {prevDay ? <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${prevDay}`} aria-label="Día anterior">← Anterior</a> : null}
-        {nextDay ? <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${nextDay}`} aria-label="Día siguiente">Siguiente →</a> : null}
+        {prevHref ? <a className="ledger-week-link" href={prevHref} aria-label="Día anterior">← Anterior</a> : null}
+        {nextHref ? <a className="ledger-week-link" href={nextHref} aria-label="Día siguiente">Siguiente →</a> : null}
         {!outside ? (
           <a className="ledger-week-link" href={`#/mes/${current.id}/semana/${effectiveWeek}`}>
             Ver semana {effectiveWeek}
           </a>
         ) : null}
-        <a
-          className={day === state.today ? "ledger-week-link is-active" : "ledger-week-link"}
-          href={`#/mes/${current.id}/dia/${state.today}`}
-          aria-current={day === state.today ? "page" : undefined}
-        >
-          Hoy
-        </a>
+        {todayHref ? <a
+          className={day === state.today && !outside ? "ledger-week-link is-active" : "ledger-week-link"}
+          href={todayHref}
+          aria-current={day === state.today && !outside ? "page" : undefined}
+        >Hoy</a> : null}
       </div>
+
+      {dayProblem ? <p className="warn-text" role="alert">{dayProblem}</p> : null}
 
       <PanelWorkspace page="dia" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales del día" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales del día">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="ingreso del día" summary={<>
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(ingreso)}</div>
           <div className="ops-meta">Del día</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={dayItems} groups={["ingreso"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="gastos del día" summary={<>
           <div className="ops-label">Gastos</div>
           <div className="ops-value">{money(gasto)}</div>
           <div className="ops-meta">Fijos, variables y deudas</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={dayItems} groups={["fijo","variable","deuda"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="ahorro del día" summary={<>
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(ahorro)}</div>
           <div className="ops-meta">Guardado este día</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={dayItems} groups={["ahorro"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="gastado en el mes" summary={<>
           <div className="ops-label">Gastado en el mes</div>
           <div className="ops-value">{money(monthToDate)}</div>
-          <div className="ops-meta">Hasta este día, sin transferencias</div>
-        </article>
+          <div className="ops-meta">Hasta este día, sin transferencias{pendingMonth || legacyMonth || invalidDates ? " · provisional" : ""}</div>
+        </>} details={<LedgerCardDetail rows={monthToDateItems} groups={["fijo","variable","deuda"]} note={invalidDates?"Hay fechas por confirmar excluidas del acumulado hasta este día.":"Gastos registrados desde el inicio del mes hasta este día."}/>}/>
       </section>
 
       <section className="traffic-board" aria-label="Estado del día">
@@ -193,7 +203,17 @@ export default function Dia({ state, save, route }) {
         </span>
         <span className="traffic-chip">{dayItems.length ? cuenta(dayItems.length, "movimiento", "movimientos") : "Sin movimientos"}</span>
         {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
+        {provisional ? <span className="traffic-chip traffic-warn">Totales provisionales</span> : null}
       </section>
+      {pendingDay || legacyDay ? <p className="hint">{[
+        pendingDay ? (pendingDay === 1 ? "1 importe no numérico o sin monto no incluido" : `${pendingDay} importes no numéricos o sin monto no incluidos`) : "",
+        legacyDay ? (legacyDay === 1 ? "1 importe legado requiere revisión" : `${legacyDay} importes legados requieren revisión`) : "",
+      ].filter(Boolean).join(" · ")}.</p> : null}
+      {pendingMonth || legacyMonth || invalidDates ? <p className="hint">Acumulado del mes: {[
+        pendingMonth ? `${cuenta(pendingMonth, "importe sin confirmar", "importes sin confirmar")} no incluido${pendingMonth === 1 ? "" : "s"}` : "",
+        legacyMonth ? cuenta(legacyMonth, "importe legado por revisar", "importes legados por revisar") : "",
+        invalidDates ? `${cuenta(invalidDates, "movimiento sin fecha válida", "movimientos sin fecha válida")} para este mes no incluido${invalidDates === 1 ? "" : "s"}` : "",
+      ].filter(Boolean).join(" · ")}.</p> : null}
         </WorkspacePanel>
         <WorkspacePanel id="capture" label="Agregar movimiento" minSpan={6}>
       <h2>Agregar</h2>

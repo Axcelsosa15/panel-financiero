@@ -5,8 +5,10 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { waitForPageState } from "./browserWait.mjs";
+import { verifyHerramientasSearch, verifyHerramientasPins, verifyHerramientasEvidence } from "./herramientasBrowserCases.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import { verifyLedgerViewsBrowser } from "./ledgerViewsBrowserCases.mjs";
 import { FLOWS, FULL_VIEWS } from "../src/simple/routes.js";
 
 const base = "http://127.0.0.1:4173/panel-financiero/#";
@@ -190,7 +192,9 @@ try {
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   const rail = p.getByRole("navigation", { name: "Flujos", exact: true });
   assert.ok(await rail.isVisible(), "la navegación V3 es visible en escritorio");
-  assert.equal(await rail.locator("a").count(), FLOWS.length + 1, "se conservan todos los flujos y Más");
+  assert.equal(await rail.locator("a:not([data-salir-del-marco])").count(), FLOWS.length, "Herramientas vive en Más sin duplicar las otras entradas");
+  assert.equal(await rail.getByRole("link", {name:"Herramientas",exact:true}).count(), 0);
+  assert.ok(await rail.getByRole("link",{name:"P. Finance: abrir Panel completo",exact:true}).isVisible(),"el logo cambia de marco");
   const railBox = await rail.boundingBox();
   const mainBox = await p.locator(".s-main").boundingBox();
   assert.ok(railBox.x <= 1 && railBox.width >= 200 && mainBox.x >= railBox.width - 1, "el rail no tapa el contenido");
@@ -713,6 +717,18 @@ try {
     "en el teléfono, Herramientas se marca dentro de «Más»",
   );
   await m.screenshot({ path: "qa-screenshots/45-simple-herramientas-mobile.png", fullPage: true });
+  await verifyHerramientasSearch(m, base);
+  await verifyHerramientasPins(m, base);
+  const diagModel = structuredClone(model);
+  diagModel.household = { ...diagModel.household, name: "Hogar ficticio de diagnóstico" };
+  const diag = await open(320, 844, diagModel);
+  try {
+    await verifyHerramientasEvidence(diag.page, base);
+    await noOverflow(diag.page, "diagnóstico Por dentro 320");
+    assert.deepEqual(diag.errors, []);
+  } finally {
+    await diag.context.close();
+  }
   await m.goto(`${base}/hoy`);
   await m.getByRole("button", { name: "Gasto rápido", exact: true }).click();
   await m.getByRole("dialog", { name: "Gasto rápido" }).waitFor();
@@ -765,6 +781,65 @@ try {
   await peek.page.screenshot({ path: "qa-screenshots/57-v3-cheque-hoy.png", fullPage: true });
   assert.deepEqual(peek.errors, []);
   await peek.context.close();
+  // Different fields edited in another tab during the Cheque debounce must
+  // survive together; a pending edit to the same field retains local priority.
+  for (const [route,width] of [["/plan/cheque",320],["/cheque",390],["/plan/cheque",430]]) {
+    const data=seedToModel(initialData(new Date(2026,11,16)));
+    data.settings.paycheck={net:500,hourlyNet:0,essentials:50,weekly:100,floor:100};
+    data.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:1000,sortOrder:1}];
+    data.txns=[];data.budgetLines=[];data.debts=[];
+    const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce"});
+    const origin=base.split("/panel-financiero/")[0];
+    await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.install({time:new Date("2026-12-16T12:00:00")});
+    await p.addInitScript(({data,key})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));}},{data,key});
+    await p.goto(base+route);const net=p.getByLabel("Cheque neto habitual"),weekly=p.getByLabel("Gastos por semana después"),cash=p.getByLabel("Banco y efectivo hoy");
+    await net.waitFor();await p.clock.pauseAt(new Date("2026-12-16T12:01:00"));
+    const peer=await cx.newPage();
+    const peerUrl=origin+"/panel-financiero/qa-storage-peer";
+    await peer.route(peerUrl,r=>r.fulfill({contentType:"text/html",body:"<!doctype html><title>QA storage peer</title>"}));
+    await peer.goto(peerUrl); // same-origin storage writer, without mounting a second app
+    const waitCash=async value=>{
+      const deadline=Date.now()+5000;
+      while(await cash.inputValue()!==value&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,30));
+      assert.equal(await cash.inputValue(),value,"la vista recibió la actualización remota");
+    };
+    await net.fill("543.21");
+    await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.settings.paycheck.weekly=222.22;m.accounts[0].openingBalance=1100;localStorage.setItem(k,JSON.stringify(m));},key);
+    await waitCash("1100");
+    await p.clock.runFor(1200);
+    const stored=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).settings.paycheck,key);
+    assert.equal((await stored()).net,543.21);assert.equal((await stored()).weekly,222.22,"no sobrescribir el campo remoto intacto");
+    assert.equal(await weekly.inputValue(),"222.22");
+    await net.fill("600.01");
+    await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.settings.paycheck.net=650.02;m.accounts[0].openingBalance=1200;localStorage.setItem(k,JSON.stringify(m));},key);
+    await waitCash("1200");
+    await p.clock.runFor(1200);
+    assert.equal((await stored()).net,600.01,"la edición local pendiente con el mismo campo conserva la prioridad anterior");
+    assert.equal((await stored()).weekly,222.22);
+    // An invalid draft cannot be queued or saved, but must remain editable.
+    // The peer updates another saved field and then the dirty field itself.
+    await net.fill("-1");
+    const draftError=p.getByText(/Completa los importes en dólares/).first();
+    await draftError.waitFor();
+    await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.settings.paycheck.weekly=333.33;m.accounts[0].openingBalance=1300;localStorage.setItem(k,JSON.stringify(m));},key);
+    await waitCash("1300");await p.clock.runFor(1200);
+    assert.equal(await net.inputValue(),"-1","la edición inválida no se pierde al recibir otro campo");
+    assert.equal(await weekly.inputValue(),"333.33");await draftError.waitFor();
+    assert.equal((await stored()).net,600.01,"no guardar el borrador inválido");
+    assert.equal((await stored()).weekly,333.33);
+    await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.settings.paycheck.net=660.03;m.accounts[0].openingBalance=1400;localStorage.setItem(k,JSON.stringify(m));},key);
+    await waitCash("1400");await p.clock.runFor(1200);
+    assert.equal(await net.inputValue(),"-1","la edición inválida local sigue visible si cambia ese mismo campo");
+    assert.equal((await stored()).net,660.03,"sin guardar el borrador inválido se conserva el valor remoto");
+    await net.fill("601.01");await p.clock.runFor(1200);
+    assert.equal((await stored()).net,601.01,"corregir el importe guarda la edición local");
+    assert.equal((await stored()).weekly,333.33,"conservar el campo remoto adoptado");
+    await draftError.waitFor({state:"hidden"});
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await cx.close();console.log("PASS Cheque preserva edición concurrente válida e inválida",route,width);
+  }
+  await verifyLedgerViewsBrowser(browser,base);
   console.log("Simple browser checks passed.");
 } finally {
   await browser.close();

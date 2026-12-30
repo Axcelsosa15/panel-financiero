@@ -1,13 +1,15 @@
+import { CardDetailRows } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
-import {WorkflowBar,useMaster} from "../master/Master.jsx";
+import {WorkflowBar} from "../master/Master.jsx";
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
 import { Edit } from "../ui";
 import { NAV_GROUPS } from "../navGroups";
 import { cuenta } from "../format";
-import { categoryUsage, isDuplicateName } from "../categoriasStats";
+import { categoryUsage, categoryUseCount, isDuplicateName } from "../categoriasStats";
 import "./categorias.css";
 
 const GROUPS = [
@@ -22,8 +24,12 @@ const TITLE = Object.fromEntries(GROUPS);
 function usageText(use) {
   const parts = [];
   if (use.txns) parts.push(cuenta(use.txns, "movimiento", "movimientos"));
-  if (use.budget) parts.push(use.budget === 1 ? "en presupuesto" : `${use.budget} líneas de presupuesto`);
-  return parts.length ? `Usada en ${parts.join(" y ")}` : "Sin usar todavía";
+  if (use.budget) parts.push(cuenta(use.budget, "línea de presupuesto", "líneas de presupuesto"));
+  if (use.plans) parts.push(cuenta(use.plans, "movimiento previsto", "movimientos previstos"));
+  if (use.limits) parts.push(cuenta(use.limits, "límite o cuenta vinculada", "límites o cuentas vinculadas"));
+  if (use.rules) parts.push(cuenta(use.rules, "regla", "reglas"));
+  if (use.challenges) parts.push(cuenta(use.challenges, "reto", "retos"));
+  return parts.length ? `Usada en ${new Intl.ListFormat("es", { type: "conjunction" }).format(parts)}` : "Sin usar todavía";
 }
 
 export default function Categorias({ state, save }) {
@@ -32,7 +38,7 @@ export default function Categorias({ state, save }) {
     const rows = state.categories.filter((category) => category.group === group);
     const unused = rows.filter((category) => {
       const use = usage.of(group, category.name);
-      return !use.txns && !use.budget;
+      return categoryUseCount(use) === 0;
     }).length;
     return { group, title, count: rows.length, unused };
   });
@@ -53,20 +59,20 @@ export default function Categorias({ state, save }) {
 
       <section className="ops-strip" aria-label="Conteo de categorías">
         {counts.map((row) => (
-          <article className="ops-cell" key={row.group}>
+          <ExpandableCard as="article" className="ops-cell" key={row.group} label={row.title} summary={<>
             <div className="ops-label">{row.title}</div>
             <div className="ops-value">{row.count}</div>
             <div className="ops-meta">
               {row.count ? cuenta(row.count, "nombre para elegir", "nombres para elegir") : "Todavía sin nombres"}
               {row.unused ? ` · ${row.unused} sin usar` : ""}
             </div>
-          </article>
+          </>} details={<CardDetailRows rows={state.categories.filter(category=>category.group===row.group).map(category=>[category.name,usageText(usage.of(row.group,category.name))])} href={`#/categorias#cat-${row.group}`} link="Ver grupo →"/>}/>
         ))}
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="deudas" summary={<>
           <div className="ops-label">Deudas</div>
           <div className="ops-value">{debtNames}</div>
           <div className="ops-meta">Sus nombres se cambian en Pasivos</div>
-        </article>
+        </>} details={<CardDetailRows rows={state.debts.rows.map(debt=>[debt.name,"Pasivos"])} href="#/deudas" link="Ver Pasivos →"/>}/>
       </section>
 
       <section className="traffic-board" aria-label="Grupos">
@@ -84,7 +90,7 @@ export default function Categorias({ state, save }) {
       {missing.length ? (
         <section className="guard-hint cat-missing" id="cat-faltan" aria-label="Nombres usados fuera de la lista">
           <h2>Usados pero no están en la lista</h2>
-          <p className="hint">Aparecen en tus movimientos o en Presupuesto, pero no los puedes elegir al anotar. Agrégalos con un toque.</p>
+          <p className="hint">Aparecen en movimientos, presupuesto, previstos o reglas del panel, pero no los puedes elegir al anotar. Agrégalos con un toque.</p>
           <ul className="cat-missing-list">
             {missing.slice(0, 12).map((row) => (
               <li key={`${row.group}|${row.name}`}>
@@ -165,7 +171,7 @@ function Column({ group, title, state, save, usage }) {
         <div className="stack">
           {rows.map((category) => {
             const use = usage.of(group, category.name);
-            const used = use.txns || use.budget;
+            const used = categoryUseCount(use) > 0;
             return (
               <div className="cat-row" key={category.id} id={`cat-item-${category.id}`}>
                 <div className="inline">
@@ -176,7 +182,7 @@ function Column({ group, title, state, save, usage }) {
                     aria-label={`Borrar ${category.name}`}
                     title={`Borrar ${category.name}`}
                     onClick={() => {
-                      if (!window.confirm(used ? `«${category.name}» está ${usageText(use).toLowerCase()}. Si la borras, esos movimientos se quedan con el nombre, pero ya no podrás elegirlo al anotar. ¿Borrarla?` : `¿Borrar la categoría «${category.name}»? No la usa ningún movimiento.`)) return;
+                      if (!window.confirm(used ? `«${category.name}»: ${usageText(use)}. Borrarla no borra estas referencias, pero ya no podrás elegir la categoría al anotar. Puedes volver a agregarla desde los nombres usados fuera de la lista. ¿Borrarla?` : `¿Borrar la categoría «${category.name}»? No se encontraron referencias en tus datos.`)) return;
                       save(() => api.deleteCategory(category.id));
                     }}
                   >×</button>

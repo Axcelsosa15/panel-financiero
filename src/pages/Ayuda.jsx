@@ -1,9 +1,12 @@
+import { CardDetailRows } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {WorkflowBar} from "../master/Master.jsx";
 import { api, isClientStore } from "../api";
 import { Edit } from "../ui";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { cuenta } from "../format";
 import { cloudOnFor, collectGaps } from "../ayudaStats";
+import DataHealth from "../DataHealth.jsx";
 import TusDatos from "../TusDatos";
 import "./ayuda.css";
 
@@ -25,26 +28,26 @@ export default function Ayuda({ state, save, inFrame = false }) {
       <WorkflowBar />
 
       <section className="ops-strip ops-strip-compact" aria-label="Estado de ayuda">
-        <article className={`ops-cell ${gaps.length ? "ops-warn" : "ops-good"}`}>
+        <ExpandableCard as="article" className={`ops-cell ${gaps.length ? "ops-warn" : "ops-good"}`} label="datos que faltan" summary={<>
           <div className="ops-label">Datos que faltan</div>
           <div className="ops-value">{gaps.length}</div>
           <div className="ops-meta">{gaps.length ? "La lista está abajo" : "Todo completo"}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<CardDetailRows rows={gaps.map(gap=>[gap.text,<a href={gap.href}>{gap.link}</a>])} empty="No faltan datos en este checklist."/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="hogar" summary={<>
           <div className="ops-label">Hogar</div>
           <div className="ops-value ops-value-sm">{state.household.name || "—"}</div>
           <div className="ops-meta">{storageLabel}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<CardDetailRows rows={[[state.household.name||"Sin nombre",storageLabel]]} note="El estado describe este hogar, no implica una copia sincronizada si el servicio no está activo."/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="mes activo" summary={<>
           <div className="ops-label">Mes activo</div>
           <div className="ops-value ops-value-sm">{state.activeMonth?.label || "—"}</div>
           <div className="ops-meta">{state.dashboard.freeLabel ? `Sin deudas cerca de ${state.dashboard.freeLabel}` : "—"}</div>
-        </article>
-        <article className={`ops-cell ${incomplete.length ? "ops-warn" : "ops-good"}`}>
+        </>} details={<CardDetailRows rows={state.activeMonth?[[state.activeMonth.label,state.activeMonth.kind==="plan"?"Plan":"Historial"]]:[]} href="#/mes" link="Revisar meses →"/>}/>
+        <ExpandableCard as="article" className={`ops-cell ${incomplete.length ? "ops-warn" : "ops-good"}`} label="deudas incompletas" summary={<>
           <div className="ops-label">Deudas incompletas</div>
           <div className="ops-value">{incomplete.length}</div>
           <div className="ops-meta">Les falta saldo, interés, mínimo o día</div>
-        </article>
+        </>} details={<CardDetailRows rows={incomplete.map(debt=>[debt.name||"Deuda sin nombre","Faltan datos del acreedor"])} href="#/deudas" link="Revisar Pasivos →"/>}/>
       </section>
 
       <section className="traffic-board" aria-label="Checklist rápido">
@@ -58,7 +61,7 @@ export default function Ayuda({ state, save, inFrame = false }) {
         <li><a href="#/mes">Mes</a>: anota cada movimiento con el mismo nombre que la deuda o categoría, así se cuenta en el lugar correcto.</li>
         <li><a href="#/presupuesto">Presupuesto</a>: planea el mes completo o cada semana (1 a 4). Si un gasto fijo tiene día de pago, aparece en Próximos.</li>
         <li><a href="#/cheque">Cheque</a>: calcula cuánto puedes gastar por semana hasta tu próximo cobro. Es una prueba: no cambia tus datos.</li>
-        <li><a href="#/simulador">Simulador</a>: prueba un pago extra al mes con Avalancha (primero el interés más alto) o Bola de nieve (primero el saldo más chico).</li>
+        <li><a href="#/simulador">Simulador</a>: prueba un pago extra al mes con Avalancha (primero el interés más alto) Bola de nieve (primero el saldo más chico) o Híbrida (saldo más chico y luego APR, con los saldos actuales).</li>
         <li>En Panorama, «Automático» usa el mes de hoy. Los meses viejos están en Mes y en Anual.</li>
         <li>El menú lateral agrupa las páginas en Flujo, Patrimonio y Herramientas, con atajos a páginas relacionadas. La lista completa de atajos está en <a href="#/ajustes">Ajustes</a>. El orden y lo que ocultas se guarda solo en este navegador.</li>
         <li>Atajos: <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd> buscar página · <kbd className="kbd">n</kbd> ir a hoy · <kbd className="kbd">f</kbd> filtrar · <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">Z</kbd> deshacer la última baja.</li>
@@ -74,6 +77,7 @@ export default function Ayuda({ state, save, inFrame = false }) {
           </p>
         ))
       )}
+      <DataHealth state={state} />
       <h2>Reglas</h2>
       <ul>
         <li>Un movimiento cuenta como pago de una deuda si se llama exactamente igual, en cualquier sección y también en el historial.</li>

@@ -34,6 +34,19 @@ export function accountNameTaken(accounts, rawName, current = null) {
   return (accounts || []).some(a => (!current || String(a.id) !== String(current.id)) &&
     String(a.name || "").trim().toLowerCase() === key);
 }
+/** Same normalization as the account-name guard. An offline join may
+ * preserve two independent creations with identical labels; do not guess
+ * whether they represent the same real bank account. */
+export function ambiguousAccountLabels(accounts) {
+  const byName=new Map(),ids=new Set();
+  for(const account of accounts||[]){
+    const name=String(account?.name||"").trim().toLowerCase();
+    if(!name)continue;
+    if(byName.has(name)){ids.add(byName.get(name));ids.add(account.id);}
+    else byName.set(name,account.id);
+  }
+  return ids;
+}
 export function parseAccountName(rawName, accounts, fail, current = null) {
   const name = String(rawName || "").trim();
   if (!name) fail("Ponle nombre a la cuenta");
@@ -127,6 +140,24 @@ export function leerMonto(value) {
   } catch (error) {
     return { value: null, error: error.message };
   }
+}
+
+/** APR entry is in percent units (4.25 means 0.0425). An invalid
+ * non-empty literal is never a request to clear or reinterpret a rate. */
+export function leerAprPorcentaje(value) {
+  if(value==null||(typeof value==="string"&&!value.trim()))return {value:null,error:""};
+  if(typeof value!=="number"&&typeof value!=="string")return {value:null,error:"APR no válido"};
+  const raw=String(value).trim();
+  if(!/^(?:\d+(?:[.,]\d{1,4})?|[.,]\d{1,4})\s*%?$/.test(raw))
+    return {value:null,error:"Escribe un APR de 0 a 100 %, con hasta 4 decimales"};
+  const number=Number(raw.replace(/\s*%$/,"").replace(",","."));
+  if(!Number.isFinite(number)||number<0||number>100)return {value:null,error:"El APR debe estar entre 0 y 100 %"};
+  return {value:number/100,error:""};
+}
+export function aprPorcentaje(value) {
+  const parsed=leerAprPorcentaje(value);
+  if(parsed.error)throw new Error(parsed.error);
+  return parsed.value;
 }
 
 export function optionalText(value) {

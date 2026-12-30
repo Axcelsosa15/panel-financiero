@@ -15,6 +15,7 @@ import { initialData } from "./initial.js";
 import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
 import { simpleRoute } from "../src/simple/routes.js";
+import { vistaMetas } from "../src/simple/hoyCatalogo.js";
 import { FONDO_SEMANAS, RESUMEN_LINKS, apartarPorSemana, apartarPorSemanaCentavos, clamp01, diasEntre, finite, isoToday, resumenMetas } from "../src/simple/metasResumen.js";
 import { PATRIMONIO_LINKS, resumenPatrimonio } from "../src/simple/patrimonioResumen.js";
 import { readFileSync } from "node:fs";
@@ -234,6 +235,42 @@ assert.ok(Math.abs(conFechas.metas.weeklyTotal - 1400 / 6) < 1e-9, "el total por
 assert.equal(conFechas.metas.sinFecha, 1, "cuenta las metas abiertas sin fecha para pedirla");
 sinNumerosRotos(conFechas);
 
+// Each target is evaluated against its selected holding(s), not a dedicated
+// funded envelope. Two targets can refer to the exact same $40, so their
+// $60 deficits aren't automatically $120 of new deposits.
+{
+  const fixture=seedToModel(initialData(new Date(2026,11,18)));
+  fixture.investmentAccounts=[{id:1,name:"Cuenta QA",sortOrder:1},{id:2,name:"Otra QA",sortOrder:2}];
+  fixture.investments=[{id:1,investmentAccountId:1,currentValue:40,name:"Activo QA",sortOrder:1},{id:2,investmentAccountId:2,currentValue:0,name:"Otra posición",sortOrder:2}];
+  fixture.investmentGoals=[
+    {id:1,name:"Meta cuenta QA",investmentAccountId:1,targetAmount:100,targetDate:"2027-01-01",sortOrder:1},
+    {id:2,name:"Meta portafolio QA",investmentAccountId:null,targetAmount:100,targetDate:"2027-01-01",sortOrder:2}
+  ];
+  const s=compute(fixture,TODAY), r=resumenMetas(s,TODAY).metas;
+  assert.equal(r.sharedOpenScope,true);
+  assert.equal(r.sharedScope,true);
+  assert.deepEqual(r.rows.map(g=>[g.remaining,g.weeklyRecommended]),[[60,30],[60,30]]);
+  assert.match(vistaMetas(s).lines.join(" "),/comparten inversiones/i);
+  assert.doesNotMatch(vistaMetas(s).lines.join(" "),/Faltan \$120|Aparta \$60/);
+  fixture.investmentGoals[1].investmentAccountId=1;
+  assert.equal(resumenMetas(compute(fixture,TODAY),TODAY).metas.sharedOpenScope,true,"two goals on one account overlap too");
+  fixture.investmentGoals[1].investmentAccountId=2;
+  const independent=compute(fixture,TODAY);
+  assert.equal(resumenMetas(independent,TODAY).metas.sharedOpenScope,false);
+  assert.deepEqual(vistaMetas(independent).lines,["Faltan $160","Aparta $80 por semana"]);
+  // A completed goal requires no further contribution and no overlapping
+  // pending obligation; only the still-open goal is used for funding.
+  fixture.investmentGoals[1].investmentAccountId=null;
+  fixture.investmentGoals[1].targetAmount=20;
+  const achieved=compute(fixture,TODAY);
+  assert.equal(resumenMetas(achieved,TODAY).metas.sharedScope,true);
+  assert.equal(resumenMetas(achieved,TODAY).metas.sharedOpenScope,false);
+  assert.deepEqual(vistaMetas(achieved).lines,["Faltan $60","Aparta $30 por semana"]);
+  const centGoal={today:TODAY,investments:{goals:[{id:1,investmentAccountId:1,targetAmount:100,scopeValue:0,targetDate:"2027-01-08"}]}};
+  assert.deepEqual(vistaMetas(centGoal).lines,["Faltan $100","Aparta $33.34 por semana"]);
+}
+ok("metas con alcance compartido no se suman como reservas independientes");
+
 const realFase3 = resumenMetas(lleno, TODAY);
 if (realFase3.fondo.weeks != null) {
   assert.equal(realFase3.fondo.days, Math.floor(realFase3.fondo.weeks * 7), "los días salen de las mismas semanas que Etapas");
@@ -293,7 +330,8 @@ assert.match(app, /<PatrimonioEncabezado state=\{state\} \/>[\s\S]{0,400}\{legac
 const vista = readFileSync(new URL("../src/simple/ResumenMetas.jsx", import.meta.url), "utf8");
 assert.match(vista, /goal\.weekly/);
 assert.match(vista, /fondo\.days/);
-assert.match(vista, /metas\.weeklyTotal/);
+assert.match(vista, /metas\.weeklyRecommendedTotal/);
+assert.doesNotMatch(vista, /metas\.weeklyTotal|goal\.weekly(?:[^A-Za-z]|$)/, "no ofrecer el promedio teórico como aporte si falta el plan al centavo");
 ok("fase 3: patrimonio en cinco tarjetas con los números de Balance, enlaces que existen y Cuentas intacta debajo");
 
 // --- 6. Enlaces ---------------------------------------------------------------
@@ -340,4 +378,101 @@ ok("toques de Resumen, Apartar e Ideas a 44px, sin pisar Próximos");
   }
 }
 
+// --- El «aparta por semana» que se enseña es el plan exacto en centavos --------
+{
+  const { createElement } = await import("react");
+  const { renderToString } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const vite = await createServer({ logLevel: "silent", optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: "custom" });
+  try {
+    const Vista = (await vite.ssrLoadModule("/src/simple/ResumenMetas.jsx")).default;
+    // Faltan $1,400 en 6 semanas: el promedio teórico es $233.33 (×6 = $1,399.98,
+    // queda corto) y el plan en centavos recomienda $233.34. Se enseña el exacto.
+    const state = {
+      today: "2020-01-01",
+      investments: { rows: [], goals: { rows: [{ id: 9, name: "Meta centavos", targetAmount: 1500, scopeValue: 100, remaining: 1400, targetDate: "2020-02-11" }] } },
+    };
+    const { metas } = resumenMetas(state, state.today);
+    assert.equal(metas.rows[0].weeklyRecommended, 233.34);
+    const html = renderToString(createElement(Vista, { state, save: null })).replace(/<!-- -->/g, "");
+    assert.match(html, /Aparta \$233\.34 por semana/, "el Resumen enseña el plan exacto en centavos");
+    assert.doesNotMatch(html, /\$233\.33/, "el promedio que queda corto no se enseña");
+    ok("el Resumen enseña el apartar semanal exacto en centavos, no el promedio corto");
+  } finally {
+    await vite.close();
+  }
+}
+
 console.log("PASS resumen de metas: lee bien, nunca se rompe y no escribe nada");
+
+// Resumen and Etapas share the same incomplete-week evidence, even if the
+// current stage is still Emergencia. No coverage or target is inferred.
+const evidenceWithBadAmount = {today:"2026-12-16", kpis:{emergencyFund:100.01}, ledger:[{transactions:[
+  ...["2026-11-13","2026-11-20","2026-11-27","2026-12-04"].map(date=>({date,section:"ingreso",amount:200.03})),
+  ...["2026-11-19","2026-11-26","2026-12-03","2026-12-10"].map(date=>({date,section:"variable",amount:100.01})),
+  {date:"2026-11-30",section:"variable",amount:-100.01}
+]}]};
+const observedBad=resumenMetas(evidenceWithBadAmount,"2026-12-16");
+assert.equal(observedBad.fondo.reserve,100.01);
+assert.equal(observedBad.fondo.unverified,1);
+assert.equal(observedBad.fondo.weeklySpend,null);
+assert.equal(observedBad.fondo.target,null);
+assert.equal(observedBad.fondo.days,null);
+assert.equal(observedBad.fondo.firstStep,null);
+const fixedAmount=structuredClone(evidenceWithBadAmount);
+fixedAmount.ledger[0].transactions.at(-1).amount=0.01;
+const observedFixed=resumenMetas(fixedAmount,"2026-12-16");
+assert.equal(observedFixed.fondo.unverified,0);
+assert.equal(observedFixed.fondo.weeklySpend,100.0125);
+assert.equal(observedFixed.fondo.target,100.0125*FONDO_SEMANAS.completa);
+console.log("PASS resumen metas: provisional weekly amounts cannot claim reserve coverage");
+
+// The raw setting is the source: a legacy string may have been coerced by
+// compute() into a number, but neither layout can treat it as confirmed.
+for (const raw of ["100.01", true, -1, 1.005]) {
+  const bad = resumenMetas({settings:{emergencyFund:raw},kpis:{emergencyFund:Number(raw)}},TODAY).fondo;
+  assert.equal(bad.reserve,null);
+  assert.equal(bad.reserveInvalid,true);
+  assert.equal(bad.weeks,null);
+  assert.equal(bad.progress,null);
+}
+assert.equal(resumenMetas({settings:{emergencyFund:0},kpis:{emergencyFund:0}},TODAY).fondo.reserve,0);
+console.log("PASS resumen metas: raw invalid emergency fund is distinct from confirmed zero");
+
+// The finance engine rounds legacy values for its aggregate. Metas must not
+// certify completion (or a week's contribution) from an invalid fractional cent.
+{
+  const fixture=seedToModel(initialData(new Date(2026,11,18,12)));
+  fixture.investmentAccounts=[{id:1,name:"Incierta QA",sortOrder:1},{id:2,name:"Confirmada QA",sortOrder:2}];
+  fixture.investments=[
+    {id:1,investmentAccountId:1,currentValue:99.995,name:"Legado QA",sortOrder:1},
+    {id:2,investmentAccountId:2,currentValue:99.99,name:"Exacta QA",sortOrder:2}
+  ];
+  fixture.investmentGoals=[
+    {id:1,name:"Meta incierta QA",investmentAccountId:1,targetAmount:100,targetDate:"2027-01-01",sortOrder:1},
+    {id:2,name:"Meta confirmada QA",investmentAccountId:2,targetAmount:100,targetDate:"2027-01-01",sortOrder:2},
+  ];
+  const before=structuredClone(fixture), st=compute(fixture,TODAY);
+  assert.equal(st.investments.goals.rows[0].scopeValue,100,"motor antiguo redondea el valor legado");
+  const r=resumenMetas(st,TODAY).metas, byId=Object.fromEntries(r.rows.map(row=>[row.id,row]));
+  assert.equal(byId[1].done,false,"$99.995 no demuestra que se cumpla una meta de $100");
+  assert.equal(byId[1].scopeIncomplete,true);
+  assert.equal(byId[1].progress,null);
+  assert.equal(byId[1].weeklyRecommended,null);
+  assert.equal(byId[2].remaining,.01);
+  assert.equal(byId[2].weeklyRecommended,.01);
+  assert.equal(r.done,0);assert.equal(r.missingUnknown,1);
+  const widget=vistaMetas(st);
+  assert.equal(widget.value,"0 de 2");assert.equal(widget.level,"warn");
+  assert.ok(!widget.grafica.items.some(item=>item.label==="Meta incierta QA"),"Hoy tampoco debe pintar 100% provisional");
+  assert.deepEqual(fixture,before,"el diagnóstico solo lee");
+
+  // A malformed target from an old backup is not a confirmed goal either.
+  fixture.investmentGoals[1].targetAmount=99.995;
+  const target=resumenMetas(compute(fixture,TODAY),TODAY).metas.rows.find(row=>row.id===2);
+  assert.equal(target.targetInvalid,true);
+  assert.equal(target.done,false);
+  assert.equal(target.progress,null);
+  assert.equal(target.weeklyRecommended,null);
+}
+ok("Metas: precisión de valuación y objetivo antes de certificar cumplimiento");

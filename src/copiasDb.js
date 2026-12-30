@@ -9,7 +9,7 @@
  * hogar como texto (`textos`), para listar sin cargar megas.
  */
 import { retainDays } from "./backupHistory.js";
-import { BACKUP_KEY, STORAGE_KEY, getStorage } from "./storageSafety.js";
+import { BACKUP_KEY, STORAGE_KEY, getStorage, writeBackupInfo } from "./storageSafety.js";
 
 const DB_NAME = "panel-financiero-copias";
 const LIMITE_MS = 10_000;
@@ -127,9 +127,15 @@ function local(clave) {
 const dias = (fichas) => fichas.filter((ficha) => ficha.clave.startsWith(DIA));
 
 async function terminarBorrado(db) {
-  if (!local(BORRAR_KEY)) return;
+  // If the cleanup marker can't be read, do not assume it is absent.
+  // No read or new daily write should proceed without a confirmed cleanup.
+  const store = getStorage();
+  if (!store) throw new Error("No se pudo comprobar el historial");
+  if (!store.getItem(BORRAR_KEY)) return;
   await db.quitar(dias(await db.fichas()).map((ficha) => ficha.clave));
-  getStorage()?.removeItem(BORRAR_KEY);
+  if (dias(await db.fichas()).length) throw new Error("No se confirmó el borrado del historial");
+  store.removeItem(BORRAR_KEY);
+  if (store.getItem(BORRAR_KEY) !== null) throw new Error("No se confirmó el fin del borrado");
 }
 
 /** Pone (o actualiza) la copia de un día y suelta las que ya no tocan. */
@@ -170,20 +176,26 @@ export function borrarCopiasDelDia() {
 
 /**
  * Guarda un respaldo y deja su ficha en localStorage.
+ * @param {string} texto
+ * @param {{label?: string, savedAt?: string, siSigue?: string|null, vigente?: () => boolean}} [options]
  * @returns {Promise<boolean>} false si no se pudo; el respaldo anterior sigue
  */
-export function guardarRespaldo(texto, { label = "", savedAt = new Date().toISOString(), siSigue } = {}) {
+export function guardarRespaldo(texto, { label = "", savedAt = new Date().toISOString(), siSigue, vigente = () => true } = {}) {
   return enFila(async (db) => {
+    if (!vigente()) return false;
     // Si mientras tanto alguien puso otro respaldo, ese manda.
     const previo = siSigue === undefined ? local(BACKUP_KEY) : siSigue;
     const clave = `${RESPALDO}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     await db.poner({ clave, savedAt, label, creado: Date.now() }, texto);
-    if (local(BACKUP_KEY) === previo) {
+    if (vigente() && local(BACKUP_KEY) === previo) {
+      if (writeBackupInfo({ savedAt, label, db: clave })) return true;
+      // Si no sabemos si la ficha llegó a escribirse, no borremos su
+      // texto: podría ser la única copia que esa ficha referencia.
       try {
-        getStorage().setItem(BACKUP_KEY, JSON.stringify({ savedAt, label, db: clave }));
-        return true;
+        const raw = getStorage().getItem(BACKUP_KEY);
+        if (JSON.parse(raw || "null")?.db === clave) return false;
       } catch {
-        // Ni la ficha cabe.
+        return false; // limpiarRespaldos revisará más adelante las referencias.
       }
     }
     await db.quitar([clave]);

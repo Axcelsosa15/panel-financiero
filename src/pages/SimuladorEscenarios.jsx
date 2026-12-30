@@ -1,3 +1,5 @@
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import { CardDetailRows } from "../simple/CardDetails.jsx";
 /**
  * «Escenarios lado a lado»: qué quieres probar y qué le pasa a tu dinero.
  *
@@ -8,7 +10,8 @@
  * cambia únicamente con «Aplicar cambios al plan».
  */
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
-import { cuenta, fecha, fechaCorta, money, moneyWhole } from "../format";
+import { cuenta, fecha, fechaCorta, money } from "../format";
+import { sumCents } from "../../server/finance.js";
 import { paycheckDefaults } from "../paycheck.js";
 import { savedScenario } from "../paycheckScenario.js";
 import { themeColors } from "../themeColors";
@@ -49,6 +52,9 @@ function textoSalida({ clase, cambio }) {
 
 export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
   const [escenarios, setEscenarios] = useState(() => leerEscenarios(state));
+  // Ref only for event handlers: state updates can be pending while the old
+  // recommendation is still on screen. An older action must never edit a new draft.
+  const vigentes = useRef(escenarios);
   const [activo, setActivo] = useState(0);
   const [sinGuardar, setSinGuardar] = useState(false);
   const primera = useRef(true);
@@ -63,23 +69,39 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
   // Mover A no vuelve a calcular B ni tu plan.
   const memoria = useMemo(() => ({ state, cheque, hechos: new WeakMap() }), [state, cheque]);
   const plan = useMemo(() => intentar(() => evaluar(state, cheque)), [state, cheque]);
-  const resultados = calculados.map(({ cambios }) => {
+  const resultados = new Map(calculados.map(({ cambios }) => {
     if (!memoria.hechos.has(cambios)) memoria.hechos.set(cambios, intentar(() => ({ ...evaluar(state, cheque, cambios), salidas: salidasPosibles(state, cheque, cambios) })));
-    return memoria.hechos.get(cambios);
-  });
+    return [cambios, memoria.hechos.get(cambios)];
+  }));
 
-  const editar = (index, fn) => setEscenarios((rows) => rows.map((row, i) => (i === index ? { cambios: fn(row.cambios) } : row)));
-  const ponerCambio = (index, i, cambio) => editar(index, (cambios) => cambios.map((row, n) => (n === i ? cambio : row)));
+  function actualizar(fn) {
+    const next = fn(vigentes.current);
+    if (next === vigentes.current) return;
+    vigentes.current = next;
+    setEscenarios(next);
+  }
+  const editar = (index, fn) => actualizar((rows) => rows.map((row, i) => (i === index ? { cambios: fn(row.cambios) } : row)));
+  const ponerCambio = (index, i, parcial) => editar(index, (cambios) => cambios.map((row, n) => (n === i ? { ...row, ...parcial } : row)));
+  const vigente = (index, cambios) => vigentes.current[index]?.cambios === cambios;
   const actual = Math.min(activo, escenarios.length - 1);
   const { cambios } = escenarios[actual];
   const hayDeuda = Boolean(plan?.deuda);
-  const columnas = [{ letra: null, r: plan }, ...calculados.map((row, i) => ({ letra: LETRAS[i], r: resultados[i], cambios: row.cambios })).filter((col) => col.cambios.length)];
+  // Use the current draft to select results. An unchanged B can still be read
+  // while A calculates; old A is never displayed as the new A (or as B).
+  const columnas = [{ letra: null, r: plan }, ...escenarios.map((row, i) => ({ letra: LETRAS[i], r: resultados.get(row.cambios), pendiente: !resultados.has(row.cambios), cambios: row.cambios })).filter((col) => col.cambios.length)];
   const conLinea = columnas.filter(({ r }) => r?.linea);
 
   return (
     <div className="sim-esc">
       <h2>Escenarios lado a lado</h2>
       <p className="hint">Prueba una idea y mira si algún día de los próximos 12 meses tu cuenta bajaría de lo que proteges en Cheque. Probar no cambia tu plan real; se guarda solo en este aparato.</p>
+      {plan?.warnings?.length ? (
+        <details className="sim-esc-avisos">
+          <summary>Estimación incompleta: {cuenta(plan.warnings.length, "aviso", "avisos")} de Cheque. El saldo total no garantiza el de cada cuenta.</summary>
+          <ul>{plan.warnings.map((aviso, i) => <li key={`${i}-${aviso}`}>{aviso}</li>)}</ul>
+          <a href="#/cheque">Revisar en Cheque →</a>
+        </details>
+      ) : null}
       <VolatilidadSemanal state={state} cheque={cheque} />
       {sinGuardar ? <p className="hint warn-text" role="status">No se pudo guardar en este aparato. Sigue aquí mientras la pantalla esté abierta.</p> : null}
 
@@ -88,10 +110,10 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
           <button key={LETRAS[i]} type="button" className="ghost" aria-pressed={actual === i} onClick={() => setActivo(i)}>Escenario {LETRAS[i]}</button>
         ))}
         {escenarios.length < MAX_ESCENARIOS && cambios.length ? (
-          <button type="button" className="ghost" onClick={() => { setEscenarios((rows) => [...rows, { cambios: rows[0].cambios.map((row) => ({ ...row })) }]); setActivo(1); }}>Comparar con otro</button>
+          <button type="button" className="ghost" onClick={() => { actualizar((rows) => rows.length < MAX_ESCENARIOS && rows[0].cambios.length ? [...rows, { cambios: rows[0].cambios.map((row) => ({ ...row })) }] : rows); setActivo(1); }}>Comparar con otro</button>
         ) : null}
         {escenarios.length > 1 ? (
-          <button type="button" className="ghost" onClick={() => { setEscenarios((rows) => rows.filter((_, i) => i !== actual)); setActivo(0); }}>Quitar {LETRAS[actual]}</button>
+          <button type="button" className="ghost" onClick={() => { if (!vigente(actual, cambios)) return; actualizar((rows) => rows.length > 1 ? rows.filter((_, i) => i !== actual) : rows); setActivo(0); }}>Quitar {LETRAS[actual]}</button>
         ) : null}
       </div>
 
@@ -100,21 +122,21 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
         <div className="sim-esc-pruebas">
           {Object.entries(PRUEBAS).filter(([tipo]) => tipo !== "deuda" || hayDeuda).map(([tipo, prueba]) => (
             <button key={tipo} type="button" className="ghost" disabled={cambios.length >= MAX_CAMBIOS || (tipo === "deuda" && cambios.some((row) => row.tipo === "deuda"))}
-              onClick={() => editar(actual, (rows) => [...rows, cambioNuevo(state, tipo)])}>{prueba.boton}</button>
+              onClick={() => editar(actual, (rows) => rows.length >= MAX_CAMBIOS || (tipo === "deuda" && rows.some((row) => row.tipo === "deuda")) ? rows : [...rows, cambioNuevo(state, tipo)])}>{prueba.boton}</button>
           ))}
         </div>
         {cambios.map((cambio, i) => (
           <Cambio key={`${actual}-${i}-${cambio.tipo}`} state={state} cambio={cambio}
-            onCambio={(parcial) => ponerCambio(actual, i, { ...cambio, ...parcial })}
-            onQuitar={() => editar(actual, (rows) => rows.filter((_, n) => n !== i))} />
+            onCambio={(parcial) => ponerCambio(actual, i, parcial)}
+            onQuitar={() => { if (vigente(actual, cambios)) editar(actual, (rows) => rows.filter((_, n) => n !== i)); }} />
         ))}
       </section>
 
       <div className="sim-esc-respuestas" aria-live="polite">
         {columnas.slice(1).map((col) => {
           const index = LETRAS.indexOf(col.letra);
-          return <Respuesta key={col.letra} letra={escenarios.length > 1 ? col.letra : null} r={col.r} plan={plan}
-            onSalida={(salida) => { setActivo(index); ponerCambio(index, salida.index, salida.cambio); }} />;
+          return <Respuesta key={col.letra} letra={escenarios.length > 1 ? col.letra : null} r={col.r} pendiente={col.pendiente} plan={plan}
+            onSalida={(salida) => { if (!vigente(index, col.cambios)) return; setActivo(index); ponerCambio(index, salida.index, salida.cambio); }} />;
         })}
       </div>
       {plan?.faltan?.length ? <p className="hint warn-text">Para decirte el día en que te faltaría dinero, falta {lista(plan.faltan)}. <a href="#/cheque">Completar en Cheque</a></p> : null}
@@ -122,7 +144,7 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
 
       <div className={`sim-esc-tabla${columnas.length > 2 ? " son-tres" : ""}`} role="group" aria-label="Comparación de escenarios" tabIndex={columnas.length > 2 ? 0 : undefined}>
         {columnas.map((col) => (
-          <Columna key={col.letra || "plan"} {...col} state={state} cheque={cheque} plan={plan} hayDeuda={hayDeuda} busy={busy} onProbar={onProbar} />
+          <Columna key={col.letra || "plan"} {...col} state={state} cheque={cheque} plan={plan} hayDeuda={hayDeuda} busy={busy} onProbar={(params) => { if (col.letra && vigente(LETRAS.indexOf(col.letra), col.cambios)) onProbar?.(params); }} />
         ))}
       </div>
 
@@ -154,11 +176,11 @@ function VolatilidadSemanal({ state, cheque }) {
           {missing ? "Muestra insuficiente" : sample.provisional ? "Datos provisionales" : "Muestra disponible"}
         </span>
       </header>
-      <dl className="sim-vol-metrics">
-        <div><dt>Media semanal</dt><dd data-vol="mean">{montoCentavos(sample.meanCents)}</dd></div>
-        <div><dt>Desviación estándar (σ)</dt><dd data-vol="sigma">{montoCentavos(sample.sigmaCents)}</dd></div>
-        <div><dt>Semanas observadas</dt><dd data-vol="sample">{sample.n}/12</dd></div>
-      </dl>
+      <div role="group" aria-label="Indicadores de variación semanal" className="sim-vol-metrics">
+        <ExpandableCard as="div" label="media semanal" summary={<dl><dt>Media semanal</dt><dd data-vol="mean">{montoCentavos(sample.meanCents)}</dd></dl>} details={<CardDetailRows rows={sample.weeks.map(week=>[fecha(week.start)+" – "+fecha(week.end),week.status==="observed"?montoCentavos(week.cents):week.status==="invalid"?"Datos inválidos":"Sin evidencia"])} note="Misma muestra de semanas cerradas; no se convierte ausencia de evidencia en cero."/>}/>
+        <ExpandableCard as="div" label="desviación estándar" summary={<dl><dt>Desviación estándar (σ)</dt><dd data-vol="sigma">{montoCentavos(sample.sigmaCents)}</dd></dl>} details={<CardDetailRows rows={sample.weeks.map(week=>[fecha(week.start)+" – "+fecha(week.end),week.status==="observed"?montoCentavos(week.cents):week.status==="invalid"?"Datos inválidos":"Sin evidencia"])} note="Misma muestra de semanas cerradas; no se convierte ausencia de evidencia en cero."/>}/>
+        <ExpandableCard as="div" label="semanas observadas" summary={<dl><dt>Semanas observadas</dt><dd data-vol="sample">{sample.n}/12</dd></dl>} details={<CardDetailRows rows={sample.weeks.map(week=>[fecha(week.start)+" – "+fecha(week.end),week.status==="observed"?montoCentavos(week.cents):week.status==="invalid"?"Datos inválidos":"Sin evidencia"])} note="Misma muestra de semanas cerradas; no se convierte ausencia de evidencia en cero."/>}/>
+      </div>
       {missing ? <p className="hint">Se necesitan al menos 4 semanas válidas para estimar la dispersión. No se reemplazan semanas desconocidas por cero.</p> : null}
       {sample.sigmaCents === 0 ? <p className="hint">En la muestra, todos los gastos semanales observados son iguales; eso no garantiza que sigan así.</p> : null}
       {sample.provisional ? (
@@ -254,6 +276,7 @@ function Cambio({ state, cambio, onCambio, onQuitar }) {
             <select className="edit" value={cambio.estrategia} onChange={(event) => onCambio({ estrategia: event.target.value })}>
               <option>Avalancha</option>
               <option>Bola de nieve</option>
+              <option>Híbrida</option>
             </select>
           </label>
         ) : null}
@@ -267,21 +290,27 @@ function Cambio({ state, cambio, onCambio, onQuitar }) {
   );
 }
 
+// El plazo de deuda determina cuántos meses se reserva el pago extra en
+// liquidez. Si parte de supuestos, tampoco es un margen confirmado.
+const deudaProvisional = deuda => Boolean(deuda?.calidad?.provisional || deuda?.centPrecisionLimited);
+const liquidezProvisional = r => Boolean(r?.warnings?.length || (r?.deuda?.extra > 0 && deudaProvisional(r.deuda)));
+
 /** La respuesta en una frase, y qué la cambiaría. */
-function Respuesta({ letra, r, plan, onSalida }) {
+function Respuesta({ letra, r, pendiente, plan, onSalida }) {
+  if (pendiente) return <p className="hint">{letra ? `${letra}: ` : ""}Recalculando escenario…</p>;
   if (!r) return null;
   const quien = letra ? `${letra}: ` : "";
   if (r.fallo) return <p className="hint warn-text">{quien}No pude calcular este escenario. Revisa tus datos en Pasivos y Cheque.</p>;
   if (r.problema) return <p className="hint warn-text">{quien}Corrige el dato marcado para ver la respuesta.</p>;
   if (r.faltan?.length || r.error) return null;
-  if (!r.falta) return <p className="sim-esc-frase is-bien" data-respuesta="aguanta">{quien}{plan?.falta ? "Con esto ya no te quedas corto en los próximos 12 meses." : "Aguanta los próximos 12 meses."}</p>;
+  if (!r.falta) return <p className={`sim-esc-frase ${liquidezProvisional(r) ? "is-provisional" : "is-bien"}`} data-respuesta="aguanta">{quien}{liquidezProvisional(r) ? "No se proyecta un faltante total en 12 meses, pero quedan avisos por revisar." : plan?.falta ? "Con esto ya no te quedas corto en los próximos 12 meses." : "Aguanta los próximos 12 meses."}</p>;
   const peor = `En el peor día te faltarían ${money(r.cuanto)}.`;
   return (
     <div className="sim-esc-frase is-mal" data-respuesta="falta">
       <p>{quien}{plan?.falta ? `Tu plan de hoy ya se queda corto el ${fechaCorta(plan.falta)}. Con esto, el ${fechaCorta(r.falta)}.` : `Te deja corto el ${fechaCorta(r.falta)}.`} {peor}</p>
       {r.salidas?.length ? (
         <>
-          <p>{r.salidas.length > 1 ? "Con cualquiera de estos cambios sí aguanta:" : "Con este cambio sí aguanta:"}</p>
+          <p>{liquidezProvisional(r) ? "Estos cambios evitan el faltante total proyectado; revisa los avisos:" : r.salidas.length > 1 ? "Con cualquiera de estos cambios sí aguanta:" : "Con este cambio sí aguanta:"}</p>
           <div className="sim-esc-salidas">{r.salidas.map((salida) => <button key={`${salida.index}-${salida.clase}`} type="button" className="ghost" onClick={() => onSalida(salida)}>{textoSalida(salida)}</button>)}</div>
         </>
       ) : plan?.falta ? null : <p>Cambiar una sola cosa no lo arregla.</p>}
@@ -289,24 +318,33 @@ function Respuesta({ letra, r, plan, onSalida }) {
   );
 }
 
-function Columna({ letra, r, cambios, state, cheque, plan, hayDeuda, busy, onProbar }) {
+function Columna({ letra, r, pendiente, cambios, state, cheque, plan, hayDeuda, busy, onProbar }) {
   const calculado = r && !r.problema && !r.fallo;
   const efectivo = calculado && !r.faltan?.length && !r.error;
   const pago = cambios?.find((row) => row.tipo === "deuda");
   const deuda = calculado ? r.deuda : null;
   const antes = letra && deuda?.meses != null && plan?.deuda?.meses != null ? plan.deuda.meses - deuda.meses : 0;
-  const ahorro = letra && deuda?.interes != null && plan?.deuda?.interes != null ? plan.deuda.interes - deuda.interes : 0;
+  const ahorro = letra && deuda?.interes != null && plan?.deuda?.interes != null ? sumCents([plan.deuda.interes, -deuda.interes], value => value) : 0;
   return (
-    <section className={`sim-esc-col${letra ? "" : " es-plan"}`} aria-label={letra ? `Escenario ${letra}, resultado` : "Tu plan de hoy, resultado"} data-col={letra || "plan"}>
+    <section className={`sim-esc-col${letra ? "" : " es-plan"}`} aria-label={letra ? `Escenario ${letra}, resultado` : "Tu plan de hoy, resultado"} data-col={letra || "plan"} aria-busy={pendiente || undefined}>
       <header>
         <h3>{letra ? `Escenario ${letra}` : "Tu plan de hoy"}</h3>
         <p>{letra ? lista(cambios.map(resumen)) : "Sin cambios"}</p>
+        {pendiente ? <p>Recalculando…</p> : null}
+        {deuda?.centPrecisionLimited ? <p className="warn-text">Importes extremos: precisión limitada.</p> : null}
+        {deuda?.calidad?.provisional ? <p className="warn-text">
+          Proyección de deuda provisional.
+          {deuda.calidad.noApr.length ? ` APR sin anotar: ${lista(deuda.calidad.noApr)} (supuesto 0%).` : ""}
+          {deuda.calidad.unknownBalance.length ? ` Saldos sin confirmar (excluidos): ${lista(deuda.calidad.unknownBalance)}.` : ""}
+          {deuda.calidad.noMinimum.length ? ` Mínimos sin confirmar o en cero: ${lista(deuda.calidad.noMinimum)}.` : ""}
+        </p> : null}
+        {deuda?.extra > 0 && deudaProvisional(deuda) ? <p className="warn-text">Puede cambiar la duración del pago extra y el saldo proyectado.</p> : null}
       </header>
       <dl>
         <div>
           <dt>Te falta dinero</dt>
           <dd className={efectivo && r.falta ? "warn-text" : undefined} data-dato="falta">
-            {!efectivo ? "—" : r.falta ? <CifraTraza traza={() => trazaFalta(state, cheque, r)} nombre="el día en que te falta dinero">{fechaCorta(r.falta)}</CifraTraza> : "Nunca, en 12 meses"}
+            {!efectivo ? "—" : r.falta ? <CifraTraza traza={() => trazaFalta(state, cheque, r)} nombre="el día en que te falta dinero">{fechaCorta(r.falta)}</CifraTraza> : liquidezProvisional(r) ? "Sin faltante total proyectado" : "Nunca, en 12 meses"}
           </dd>
         </div>
         <div>
@@ -316,12 +354,12 @@ function Columna({ letra, r, cambios, state, cheque, plan, hayDeuda, busy, onPro
         {hayDeuda ? (
           <>
             <div>
-              <dt>Sin deudas</dt>
+              <dt>{deudaProvisional(deuda) ? "Sin deudas (provisional)" : "Sin deudas"}</dt>
               <dd data-dato="deuda">{!deuda ? "—" : deuda.meses == null ? "Más de 30 años" : <>{deuda.libre} <small>{antes ? `${cuenta(Math.abs(antes), "mes", "meses")} ${antes > 0 ? "antes" : "después"}` : cuenta(deuda.meses, "mes", "meses")}</small></>}</dd>
             </div>
             <div>
-              <dt>Interés total</dt>
-              <dd data-dato="interes">{deuda?.interes == null ? "—" : <>{moneyWhole(deuda.interes)}{Math.abs(ahorro) >= 0.5 ? <small> {moneyWhole(Math.abs(ahorro))} {ahorro > 0 ? "menos" : "más"}</small> : null}</>}</dd>
+              <dt>{deudaProvisional(deuda) ? "Interés total provisional" : "Interés total"}</dt>
+              <dd data-dato="interes">{deuda?.interes == null ? "—" : <>{money(deuda.interes)}{Math.abs(ahorro) >= 0.01 ? <small> {money(Math.abs(ahorro))} {ahorro > 0 ? "menos" : "más"}</small> : null}</>}</dd>
             </div>
           </>
         ) : null}
@@ -336,7 +374,7 @@ function Grafico({ columnas }) {
   const estilo = { plan: [themeColors.primary, undefined], A: [themeColors.warning, "7 4"], B: [themeColors.savings, "2 4"] };
   const series = columnas.map(({ letra, r }) => ({ name: letra ? `Escenario ${letra}` : "Tu plan de hoy", color: estilo[letra || "plan"][0], dash: estilo[letra || "plan"][1], values: r.linea.map((punto) => punto.monto) }));
   if (piso > 0) series.push({ name: "Lo que proteges", color: themeColors.negative, dash: "1 3", values: columnas[0].r.linea.map(() => piso) });
-  const texto = columnas.map(({ letra, r }) => `${letra ? `Escenario ${letra}` : "Tu plan"}: ${r.falta ? `falta dinero el ${fechaCorta(r.falta)}` : "no falta dinero"}`).join(". ");
+  const texto = columnas.map(({ letra, r }) => `${letra ? `Escenario ${letra}` : "Tu plan"}: ${r.falta ? `falta dinero el ${fechaCorta(r.falta)}` : liquidezProvisional(r) ? "no se proyecta faltante total, quedan avisos" : "no falta dinero"}`).join(". ");
   return (
     <figure className="sim-esc-grafico">
       <figcaption>Tu saldo más bajo de cada semana</figcaption>

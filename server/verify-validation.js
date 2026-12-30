@@ -2,6 +2,7 @@ import "./relojFijo.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "./txnWriteRules.js";
 import { compute } from "./finance.js";
 import { openDb, loadModel } from "./db.js";
 import {
@@ -19,6 +20,7 @@ import {
 import { clientApi, seedToModel } from "../src/clientStore.js";
 import golden from "./seed-data.json" with { type: "json" };
 import { makeCheck } from "./verify-check.js";
+import { leerAprPorcentaje, aprPorcentaje } from "./fieldParsers.js";
 
 const failures = [];
 const check = makeCheck(failures);
@@ -41,6 +43,33 @@ async function expectReject(name, fn, message) {
   }
 }
 
+// A single contract now powers localStorage and HTTP/SQLite. Preserve the
+// deliberate distinction between creation (date wins) and editing (explicit
+// week wins), including unfinished Mes rows and atomic transfer amounts.
+const fail = message => { throw new Error(message); };
+const month = { year: 2024, month: 2 };
+const previous = { date: "2024-02-03", week: 1 };
+for (const [day, week] of [[1, 1], [7, 1], [8, 2], [14, 2], [15, 3], [21, 3], [22, 4], [29, 4]]) {
+  const date = "2024-02-" + String(day).padStart(2, "0");
+  for (const transfer of [false, true]) {
+    check("shared create week " + day + "/" + transfer,
+      newTxnPlacement({ date: date + "T23:30:00-05:00", week: 1, section: "variable" }, month, fail, { transfer }).week, week);
+  }
+  check("shared edit from date " + day, editedTxnPlacement({ date }, previous, month, fail).week, week);
+  check("shared explicit edit " + day, editedTxnPlacement({ date, week: 2 }, previous, month, fail).week, 2);
+}
+check("shared undated create", newTxnPlacement({ section: "variable", week: "3" }, month, fail).week, 3);
+check("shared clear date keeps week", editedTxnPlacement({ date: null }, previous, month, fail).week, 1);
+check("shared edit note keeps amount", editedTxnAmount({ notes: "nota" }, 7.25, fail), 7.25);
+check("shared incomplete row", editedTxnAmount({ amount: " " }, null, fail), null);
+check("shared cent", positiveTransferAmount("0.01", fail), 0.01);
+for (const value of [null, "", 0, "0.00"]) {
+  expectFail("shared transfer rejects empty/zero", () => positiveTransferAmount(value, fail), "El monto tiene que ser mayor que cero");
+  expectFail("shared edit rejects empty/zero", () => editedTxnAmount({ amount: value }, 7.25, fail), "El monto tiene que ser mayor que cero");
+}
+expectFail("shared invalid new date", () => newTxnPlacement({ section: "variable", date: "2024-02-30", week: 2 }, month, fail), "Fecha no válida");
+expectFail("shared invalid week", () => editedTxnPlacement({ week: 5 }, previous, month, fail), "Semana no válida");
+
 check("apr min", APR_MIN, 0);
 check("apr max", APR_MAX, 1);
 check("assert null apr", assertApr(null, (msg) => { throw new Error(msg); }), null);
@@ -50,6 +79,14 @@ expectFail("reject negative apr", () => assertApr(-0.01, (msg) => { throw new Er
 expectFail("reject over 100% apr", () => assertApr(1.01, (msg) => { throw new Error(msg); }), aprBoundsMessage());
 expectFail("reject percent-looking apr", () => assertApr(36, (msg) => { throw new Error(msg); }), aprBoundsMessage());
 
+for(const [raw,expected] of [[null,null],["",null],[" ",null],["0",0],["4,25 %",.0425],[".5",.005],["12.3456%",.123456],["100",1]]){
+ const parsed=leerAprPorcentaje(raw);check("APR literal valid "+raw,parsed.error,"");
+ check("APR fraction "+raw,Math.abs((parsed.value??0)-(expected??0))<1e-12&&((parsed.value==null)===(expected==null)),true);
+}
+for(const raw of ["1e1","4%5","-4","101","4.12345","0x10","NaN","Infinity","abc","12 3","4,5.6","4%%",[],{}]){
+ check("APR rejects malformed "+JSON.stringify(raw),Boolean(leerAprPorcentaje(raw).error),true);
+ let rejected=false;try{aprPorcentaje(raw);}catch{rejected=true;}check("APR throw without clearing "+JSON.stringify(raw),rejected,true);
+}
 check("same week null", sameBudgetWeek(null, undefined), true);
 check("same week 1", sameBudgetWeek(1, "1"), true);
 check("diff week", sameBudgetWeek(1, 2), false);

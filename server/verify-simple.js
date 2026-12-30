@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { buildJournal, buildPlans, upsertJournal } from "./plansJournal.js";
 import { normalizeImportModel } from "./importModel.js";
-import { simpleSummary, pendingTxns, categoryBars, mesLegible } from "../src/simple/simpleModel.js";
+import { simpleSummary, pendingTxns, categoryBars, mesLegible, plansByMonth } from "../src/simple/simpleModel.js";
 import { mesCorto } from "../src/format.js";
 
 const checks = [];
@@ -52,6 +52,31 @@ await check("buildPlans ordena por fecha, separa ideas sin fecha y calcula lo qu
   assert.equal(block.next.name, "Seguro", "lo primero que falta apartar es el seguro");
   assert.equal(block.dated[0].status, "listo");
   assert.equal(block.dated[1].status, "parcial");
+});
+
+await check("previstos sin monto conocido no convierten una reserva incompleta en cero", () => {
+  const raw=[
+    {id:1,name:"Por cotizar",amount:null,saved:null,dueDate:"2026-12-18",section:"variable"},
+    {id:2,name:"Conocido",amount:100.01,saved:20.01,dueDate:"2026-12-19",section:"variable"},
+    {id:3,name:"Cero comprobado",amount:0,saved:0,dueDate:"2026-12-20",section:"variable"},
+    {id:4,name:"Apartado inválido",amount:15.01,saved:-5,dueDate:"2026-12-21",section:"variable"},
+    {id:5,name:"Importe inválido",amount:"1e3",saved:0,dueDate:"2026-12-22",section:"variable"},
+    {id:6,name:"Entrada por cotizar",amount:null,saved:null,dueDate:"2026-12-22",section:"ingreso"},
+    {id:7,name:"Entrada conocida",amount:50.01,saved:null,dueDate:"2026-12-23",section:"ingreso"}
+  ];
+  const before=JSON.stringify(raw), block=buildPlans(raw,new Date(2026,11,17));
+  assert.equal(block.totalPlanned,115.02);assert.equal(block.totalMissing,80);assert.equal(block.totalSaved,20.01);
+  assert.equal(block.unknownDatedAmounts,2);assert.equal(block.unknownDatedMissing,3);assert.equal(block.unknownSaved,1);
+  assert.equal(block.totalExpectedIncome,50.01);assert.equal(block.unknownExpectedIncomeAmounts,1);
+  assert.equal(block.rows.find(r=>r.id===1).missing,null);
+  assert.equal(block.rows.find(r=>r.id===1).status,"por_confirmar");
+  assert.equal(block.rows.find(r=>r.id===3).status,"listo");
+  assert.equal(block.rows.find(r=>r.id===4).saved,null);
+  assert.equal(block.rows.find(r=>r.id===4).missing,null);
+  const month=plansByMonth(block)[0];
+  assert.equal(month.total,115.02);assert.equal(month.missing,80);
+  assert.equal(month.unknownAmounts,2);assert.equal(month.unknownMissing,3);
+  assert.equal(JSON.stringify(raw),before,"display evidence must not modify imported plan");
 });
 
 await check("la racha del diario no se rompe porque hoy aún no se cerró", () => {
@@ -215,14 +240,20 @@ const ROUTES = {
 };
 
 try {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
+  // Espera con plazo real (60 s) y aserción: en máquinas lentas el arranque
+  // supera los ~9 s del bucle anterior y cada prueba de Node moría con un
+  // «fetch failed» sin decir que el servidor nunca llegó a arrancar.
+  let listo = false;
+  const limiteArranque = Date.now() + 60000;
+  while (Date.now() < limiteArranque) {
     try {
-      if ((await fetch(`${BASE}/api/health`)).ok) break;
+      if ((await fetch(`${BASE}/api/health`)).ok) { listo = true; break; }
     } catch {
       // arrancando
     }
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
+  if (!listo) throw new Error(`el servidor de prueba no arrancó en 60 s\n--- salida del servidor ---\n${serverLog.slice(-2000)}`);
 
   await check("Node: mismo guion, mismo resultado que el navegador", async () => {
     const serverResult = await scenario((method, ...args) => ROUTES[method](...args));

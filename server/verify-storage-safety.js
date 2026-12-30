@@ -38,8 +38,15 @@ import {
   readBackup,
   readModel,
   writeBackup,
+  writeBackupInfo,
   writeModel,
 } from "../src/storageSafety.js";
+import {
+  formatStorageBytes,
+  readStorageStatus,
+  requestPersistentStorage,
+  storageStatusCopy,
+} from "../src/persistentStorage.js";
 import {
   ACCOUNT_KINDS,
   BUDGET_GROUPS,
@@ -190,6 +197,57 @@ check("respaldo va y vuelve entero", () => {
 check("respaldo que no cabe no rompe la operación", () => {
   const storage = fakeStorage({ failOn: (key) => key === BACKUP_KEY });
   assert.equal(writeBackup(model(), { storage }), null);
+});
+
+check("una copia anterior ilegible no se sobrescribe al guardar hogar ni ficha", () => {
+  const storage = fakeStorage();
+  writeBackup(model(), { storage, label: "anterior" });
+  const anterior = storage.map.get(BACKUP_KEY);
+  const get = storage.getItem;
+  storage.getItem = (key) => {
+    if (key === BACKUP_KEY) throw new Error("lectura bloqueada");
+    return get(key);
+  };
+  assert.equal(writeBackup(model(), { storage, label: "nueva" }), null);
+  assert.equal(writeBackupInfo({ db: "respaldo:nuevo" }, { storage }), false);
+  assert.equal(storage.map.get(BACKUP_KEY), anterior);
+});
+
+for (const ficha of [false, true]) check(`la lectura incierta conserva la copia anterior (${ficha ? "ficha" : "hogar"})`, () => {
+  const storage = fakeStorage();
+  writeBackup(model(), { storage, label: "anterior" });
+  const anterior = storage.map.get(BACKUP_KEY);
+  const get = storage.getItem;
+  const set = storage.setItem;
+  let incierta = false;
+  storage.setItem = (key, value) => { set(key, value); if (key === BACKUP_KEY) incierta = true; };
+  storage.getItem = (key) => {
+    if (key === BACKUP_KEY && incierta) throw new Error("lectura de confirmación bloqueada");
+    return get(key);
+  };
+  if (ficha) assert.equal(writeBackupInfo({ db: "respaldo:nuevo" }, { storage }), false);
+  else assert.equal(writeBackup(model(), { storage, label: "nueva" }), null);
+  assert.equal(storage.map.get(BACKUP_KEY), anterior);
+});
+
+check("una copia confirmada por otra pestaña no se pisa al recuperar una lectura fallida", () => {
+  const storage = fakeStorage();
+  writeBackup(model(), { storage, label: "anterior" });
+  const otra = JSON.stringify({ savedAt: "2026-12-20", label: "otra pestaña", model: model() });
+  const get = storage.getItem;
+  const set = storage.setItem;
+  let fallar = false;
+  storage.setItem = (key, value) => { set(key, value); if (key === BACKUP_KEY) fallar = true; };
+  storage.getItem = (key) => {
+    if (key === BACKUP_KEY && fallar) {
+      fallar = false;
+      storage.map.set(BACKUP_KEY, otra);
+      throw new Error("lectura fallida");
+    }
+    return get(key);
+  };
+  assert.equal(writeBackup(model(), { storage, label: "nueva" }), null);
+  assert.equal(storage.map.get(BACKUP_KEY), otra);
 });
 
 check("respaldo con forma inválida se ignora", () => {
@@ -407,9 +465,118 @@ check("los enums compartidos siguen completos", () => {
   assert.ok(BUDGET_GROUPS.has("deuda"));
 });
 
+// --- Storage API del navegador (navigator.storage) -------------------------
+
+function fakeManager({
+  persist,
+  persisted,
+  estimate,
+  persistImpl,
+  persistedImpl,
+  estimateImpl,
+} = {}) {
+  const manager = {};
+  if (persist !== undefined || persistImpl) {
+    manager.persist = persistImpl || (async () => persist);
+  }
+  if (persisted !== undefined || persistedImpl) {
+    manager.persisted = persistedImpl || (async () => persisted);
+  }
+  if (estimate !== undefined || estimateImpl) {
+    manager.estimate = estimateImpl || (async () => estimate);
+  }
+  return manager;
+}
+
+const asyncChecks = [];
+function checkAsync(name, fn) {
+  asyncChecks.push(Promise.resolve().then(fn).then(
+    () => { checks.push(`ok  ${name}`); },
+    (error) => {
+      checks.push(`FAIL ${name}: ${error.message}`);
+      process.exitCode = 1;
+    },
+  ));
+}
+
+checkAsync("sin API: persist y status informan que no hay soporte", async () => {
+  const requested = await requestPersistentStorage({ manager: null });
+  assert.deepEqual(requested, { supported: false, granted: false });
+  const status = await readStorageStatus({ manager: null });
+  assert.equal(status.supported, false);
+  assert.equal(status.persisted, null);
+  assert.equal(status.usage, null);
+  const asked = await requestPersistentStorage({ manager: {} });
+  assert.equal(asked.supported, false);
+  const empty = await readStorageStatus({ manager: {} });
+  assert.equal(empty.supported, false);
+  const live = await requestPersistentStorage();
+  assert.equal(typeof live.supported, "boolean");
+  assert.equal(typeof live.granted, "boolean");
+});
+
+checkAsync("concesión: persist() true y persisted() true", async () => {
+  const manager = fakeManager({
+    persist: true,
+    persisted: true,
+    estimate: { usage: 2048, quota: 10 * 1024 * 1024 },
+  });
+  const requested = await requestPersistentStorage({ manager });
+  assert.equal(requested.supported, true);
+  assert.equal(requested.granted, true);
+  const status = await readStorageStatus({ manager });
+  assert.equal(status.supported, true);
+  assert.equal(status.persisted, true);
+  assert.equal(status.usage, 2048);
+  assert.equal(status.quota, 10 * 1024 * 1024);
+  const copy = storageStatusCopy(status);
+  assert.match(copy.persist, /concedido/);
+  assert.match(copy.usage, /KB/);
+  assert.match(copy.usage, /MB/);
+});
+
+checkAsync("rechazo: persist() false no lanza y persisted queda en no", async () => {
+  const manager = fakeManager({ persist: false, persisted: false, estimate: { usage: 100, quota: 1000 } });
+  const requested = await requestPersistentStorage({ manager });
+  assert.equal(requested.supported, true);
+  assert.equal(requested.granted, false);
+  const status = await readStorageStatus({ manager });
+  assert.equal(status.persisted, false);
+  assert.match(storageStatusCopy(status).persist, /no concedido/);
+});
+
+checkAsync("si persist() o estimate() lanzan, se informa y no se rompe", async () => {
+  const manager = fakeManager({
+    persistImpl: async () => { throw new Error("denied"); },
+    persistedImpl: async () => { throw new Error("blocked"); },
+    estimateImpl: async () => { throw new Error("nope"); },
+  });
+  const requested = await requestPersistentStorage({ manager });
+  assert.equal(requested.supported, true);
+  assert.equal(requested.granted, false);
+  assert.equal(requested.rejected, true);
+  const status = await readStorageStatus({ manager });
+  assert.equal(status.supported, true);
+  assert.equal(status.persisted, null);
+  assert.equal(status.usage, null);
+  assert.equal(status.quota, null);
+});
+
+check("el hogar activo sigue en la clave de localStorage (ADR-001)", () => {
+  assert.equal(STORAGE_KEY, "panel-financiero-model-v1");
+  assert.equal(formatStorageBytes(null), null);
+  assert.equal(formatStorageBytes(-1), null);
+  assert.equal(formatStorageBytes(0), "0 B");
+  assert.equal(formatStorageBytes(512), "512 B");
+  assert.equal(formatStorageBytes(73728), "72 KB");
+  assert.match(storageStatusCopy({ supported: true, canEstimate: true, persisted: false, usage: 73728, quota: 10 * 1024 * 1024 * 1024 }).usage, /72 KB de 10 GB/);
+});
+
+await Promise.all(asyncChecks);
+
 for (const line of checks) console.log(line);
 if (process.exitCode) {
   console.error("\nFallaron comprobaciones de almacenamiento.");
 } else {
-  console.log("\nPASS storage safety: cuarentena, cuota, respaldo y parsers compartidos");
+  console.log("\nPASS storage safety: cuarentena, cuota, respaldo, parsers y Storage API");
 }

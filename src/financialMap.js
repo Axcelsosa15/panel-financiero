@@ -1,6 +1,7 @@
+import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 /** Read-only calendar and account relationship selectors. No new ledger or balance store. */
 import { isTransfer } from "../server/ledgerRules.js";
-import { verifiedTransferPair } from "./transferEvidence.js";
+import { transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
 const DAY = 86400000;
 const cents = (value) => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Math.round(Number(value) * 100);
 const dollars = (value) => value / 100;
@@ -26,6 +27,12 @@ export function shiftMonth(date, delta) {
   const [y, m, d] = date.split("-").map(Number);
   const month = new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 10);
   return month.slice(0, 8) + String(Math.min(d, Number(monthBounds(month).to.slice(-2)))).padStart(2, "0");
+}
+
+/** Inclusive cash-forecast window: today through today+days-1. */
+export function forecastWindow(today, days = 30) {
+  const length = Math.min(90, Math.max(1, Number.isFinite(Number(days)) ? Math.round(Number(days)) : 30));
+  return { from: today, to: shiftDay(today, length - 1), days: length };
 }
 
 export function calendarRange(date, mode = "month") {
@@ -109,7 +116,7 @@ export function buildCalendarEvents(state) {
     const account = idOf(p.accountId);
     events.push(normalEvent("plan", {
       id: "plan:" + p.id, entityId: p.id, name: p.name || p.category || "Previsto sin concepto", date: p.dueDate, time: p.dueTime,
-      amount: p.amount, section: p.section, kind: "planned", accountIds: accounts.has(account) ? [account] : [], unassigned: !accounts.has(account),
+      amount: p.amount, originalAmount: Object.hasOwn(p,"originalAmount") ? p.originalAmount : p.amount, section: p.section, kind: "planned", accountIds: accounts.has(account) ? [account] : [], unassigned: !accounts.has(account),
       href: "#/metas", note: p.notes || null,
     }, state.today));
   }
@@ -190,22 +197,53 @@ export function accountDelta(account, txn) {
  * and might overlap a hand-entered plan). */
 export function projectAccounts(state, horizon) {
   const accounts = state.accounts?.rows || [];
+  const repeatedLabels=ambiguousAccountLabels(accounts);
   const txns = (state.ledger || []).flatMap(m => m.transactions || []);
+  // Keep the amounts already recorded in the projection (including a leg
+  // that may be a real debit), but never certify the resulting availability
+  // without verifying both identities, the date and the matching cents.
+  const lookup = transferEvidenceLookups(accounts, txns);
+  const unverifiedTransfers = new Set();
+  for (const legs of transferEvidenceGroups(txns, isTransfer).values()) {
+    if (!verifiedTransferPair(legs, { ...lookup, validDate })) {
+      for (const leg of legs) {
+        if (!validDate(leg.date) || leg.date <= horizon) unverifiedTransfers.add(leg);
+      }
+    }
+  }
   const result = accounts.map(account => {
     const id = idOf(account.id);
-    const future = txns.filter(t => idOf(t.accountId) === id && validDate(t.date) && t.date > state.today);
-    const current = (cents(account.balance) || 0) - future.reduce((sum, t) => sum + accountDelta(account, t), 0);
+    const own = txns.filter(t => idOf(t.accountId) === id);
+    const future = own.filter(t => validDate(t.date) && t.date > state.today);
+    const invalidDated = own.filter(t => t.date != null && t.date !== "" && !validDate(t.date) && cents(t.amount) != null);
+    const undated = own.filter(t => !validDate(t.date) && cents(t.amount) != null);
+    const unverifiedTransferLedger = own.filter(t => unverifiedTransfers.has(t)).length;
+    // New snapshots already have the engine's actual-period calculation. Do
+    // not independently reverse it with a different civil date interpretation.
+    // Explicit null is unknown; a legacy snapshot with an impossible date
+    // cannot be reconstructed reliably from its future-inclusive balance.
+    const balance = cents(account.balance);
+    const unknownOpening = Object.hasOwn(account, "openingBalance") && cents(account.openingBalance) == null;
+    const current = unknownOpening ? null : Object.hasOwn(account, "balanceToday") ? cents(account.balanceToday)
+      : balance == null || invalidDated.length ? null : balance - future.reduce((sum, t) => sum + accountDelta(account, t), 0);
     const booked = future.filter(t => t.date <= horizon).reduce((sum, t) => sum + accountDelta(account, t), 0);
     const planned = (state.plans?.pending || []).filter(p => !p.paid && p.paidTxnId == null && idOf(p.accountId) === id && validDate(p.dueDate) && p.dueDate >= state.today && p.dueDate <= horizon && cents(p.amount) != null)
       .reduce((sum, p) => sum + accountDelta(account, p), 0);
-    return { ...account, id, current: dollars(current), booked: dollars(booked), planned: dollars(planned), projected: dollars(current + booked + planned) };
+    return { ...account, id, current: current == null ? null : dollars(current), booked: dollars(booked), planned: dollars(planned),
+      projected: current == null ? null : dollars(current + booked + planned),
+      provisional: current == null || undated.length > 0 || unverifiedTransferLedger > 0 || repeatedLabels.has(account.id),
+      invalidDatedLedger: invalidDated.length, unverifiedTransferLedger };
   });
   const liquid = result.filter(a => a.kind !== "tarjeta");
+  const aggregate = (field) => liquid.some(a => a[field] == null) ? null : dollars(liquid.reduce((sum, a) => sum + cents(a[field]), 0));
+  const invalidDatedLedger = txns.filter(t => t.date != null && t.date !== "" && !validDate(t.date) && cents(t.amount) != null).length;
+  const undatedLedger = txns.filter(t => !validDate(t.date) && cents(t.amount) != null).length;
   return {
-    accounts: result, currentLiquid: dollars(liquid.reduce((sum, a) => sum + cents(a.current), 0)),
-    projectedLiquid: dollars(liquid.reduce((sum, a) => sum + cents(a.projected), 0)),
+    accounts: result, currentLiquid: aggregate("current"), projectedLiquid: aggregate("projected"),
+    provisional: result.some(a => a.provisional) || undatedLedger > 0 || unverifiedTransfers.size > 0, invalidDatedLedger,
+    unverifiedTransferLedger: unverifiedTransfers.size,
     unassignedPlans: (state.plans?.pending || []).filter(p => !p.paid && p.paidTxnId == null && validDate(p.dueDate) && p.dueDate >= state.today && p.dueDate <= horizon && (!accounts.some(a => idOf(a.id) === idOf(p.accountId)) || cents(p.amount) == null)).length,
-    undatedLedger: txns.filter(t => !validDate(t.date) && cents(t.amount) != null).length,
+    undatedLedger,
   };
 }
 

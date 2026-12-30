@@ -27,6 +27,11 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+      - name: Preflight read-only against PR base
+        if: github.event_name == 'pull_request'
+        env:
+          REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node server/reviewPreflight.js --base "$REVIEW_BASE"
       - run: npm ci
       # Nivel 5: compara con main y falla solo con problemas nuevos de este PR.
       # En main no corre: ahí no hay base con qué comparar.
@@ -77,6 +82,16 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null
           bash .github/scripts/browser-verify.sh
+      - name: Real offline upgrade (when capture or update changes)
+        if: ${{ matrix.shard == 2 }}
+        env:
+          UPDATE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash .github/scripts/verify-update-upgrade.sh
+      - name: Server-mode concurrent save ordering (when save paths change)
+        if: ${{ matrix.shard == 3 }}
+        env:
+          SAVE_ORDER_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run test:save-order
       - name: Mobile audit (iPhone size)
         if: ${{ always() && matrix.shard == 0 }}
         run: |

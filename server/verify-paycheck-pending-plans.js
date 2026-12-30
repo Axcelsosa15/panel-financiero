@@ -13,7 +13,10 @@ p=run([out(1,{dueDate:"2026-12-19"}),out(2,{section:"ingreso",amount:999}),out(3
 assert.deepEqual(p.pendingPlans,{count:1,knownAmount:0,unknownAmountCount:0,undatedCount:1,conditionalMargin:290});
 p=run([out(1,{name:"Internet",category:"Internet",section:"fijo",amount:60}),out(2,{id:2,amount:null}),out(3,{amount:25.15,saved:25.15,dueDate:"2026-12-15"})]);
 assert.equal(p.due,60);assert.equal(p.available,290);assert.equal(p.pendingPlans.knownAmount,85.15);assert.equal(p.pendingPlans.unknownAmountCount,1);assert.equal(p.pendingPlans.conditionalMargin,204.85);
-p=run([out(1,{dueDate:null})]);assert.equal(p.pendingPlans.count,0);assert.equal(p.pendingPlans.undatedCount,1);assert.ok(!p.warnings.length);
+p=run([out(1,{dueDate:null})]);assert.equal(p.pendingPlans.count,0);assert.equal(p.pendingPlans.undatedCount,1);assert.ok(p.warnings.some(w=>w.includes("1 previsto pendiente sin fecha válida")));
+p=run([out(1,{dueDate:"2026-02-30"}),out(2,{dueDate:null}),out(3,{section:"ingreso",dueDate:null}),out(4,{dueDate:"2026-12-19"})]);
+assert.equal(p.pendingPlans.count,0);assert.equal(p.pendingPlans.undatedCount,2);assert.equal(p.pendingPlans.knownAmount,0);assert.equal(p.pendingPlans.conditionalMargin,290);
+assert.ok(p.warnings.some(w=>w.includes("2 previstos pendientes sin fecha válida")));
 const m=fresh(),month=m.months.find(m=>m.month===12&&m.year===2026);
 p=run([out(1,{paidTxnId:5,paidDate:"2026-12-16"})],[{id:5,monthId:month.id,week:3,section:"variable",name:"Reparación QA",amount:300,date:"2026-12-16",accountId:1,sortOrder:1}]);
 assert.equal(p.pendingPlans.count,0);assert.equal(p.shortfall,10);assert.ok(!p.warnings.length);

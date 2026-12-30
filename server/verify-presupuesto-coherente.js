@@ -125,3 +125,16 @@ assert.equal(sameNameElsewhere(lines, { name: "Bono", group: "variable" }), null
 assert.equal(sameNameElsewhere(lines, { name: "Seguro", group: "variable", excludeId: 1 }), null);
 
 console.log(`PASS presupuesto coherente: Hoy y Presupuesto iguales en ${casos} casos mezclados`);
+
+// El dinero recibido no desaparece por no tener una línea de ingreso.
+{
+  const s = estado([["ingreso", "Sueldo", 500], ["ingreso", "Extra", 50, 2]], [
+    ["ingreso", "Sueldo", 300.01, 1], ["ingreso", "Bono", 75.03, 1],
+    ["ingreso", "Extra", 10.02, 2], ["ingreso", "Otro", 0.01, 2],
+  ]);
+  assert.equal(s.budgetIncomeActual, 385.07, "todo el ingreso recibido del mes, incluso sin línea");
+  assert.equal(s.budget.ingreso.spent, 310.03, "las líneas conservan el importe asignado");
+  assert.equal(s.budgetWeeks.find(w => w.week === 1).incomeActual, 375.04, "ingreso real semana 1");
+  assert.equal(s.budgetWeeks.find(w => w.week === 2).incomeActual, 10.03, "ingreso real semana 2");
+  assert.equal(s.budgetWeeks.find(w => w.week === 2).groups.ingreso.spent, 10.02);
+}

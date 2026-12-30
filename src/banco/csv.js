@@ -24,11 +24,12 @@ export function textoDeArchivo(buffer) {
   }
 }
 
-function separarCeldas(texto, separador) {
+function separarCeldas(texto, separador, maxFilas = Infinity, estricto = false) {
   const filas = [];
   let celdas = [];
   let celda = "";
   let comillas = false;
+  let cerrada = false;
   let linea = 1;
   let inicio = 1;
   const cerrarFila = () => {
@@ -36,17 +37,20 @@ function separarCeldas(texto, separador) {
     if (celdas.some(Boolean)) filas.push({ linea: inicio, celdas });
     celdas = [];
     celda = "";
+    cerrada = false;
   };
   for (let i = 0; i < texto.length; i += 1) {
     const c = texto[i];
     if (c === "\n") linea += 1;
     if (comillas) {
       if (c === '"' && texto[i + 1] === '"') { celda += '"'; i += 1; }
-      else if (c === '"') comillas = false;
+      else if (c === '"') { comillas = false; cerrada = true; }
       else celda += c;
-    } else if (c === '"' && !celda.trim()) { comillas = true; celda = ""; }
-    else if (c === separador) { celdas.push(celda.trim()); celda = ""; }
-    else if (c === "\n") { cerrarFila(); inicio = linea; }
+    } else if (estricto && cerrada && c !== separador && c !== "\n" && !/^\s$/.test(c)) {
+      throw new Error(`La línea ${inicio} tiene texto después de cerrar las comillas. Descarga otra vez el CSV.`);
+    } else if (c === '"' && !celda.trim() && !cerrada) { comillas = true; celda = ""; }
+    else if (c === separador) { celdas.push(celda.trim()); celda = ""; cerrada = false; }
+    else if (c === "\n") { cerrarFila(); inicio = linea; if (filas.length >= maxFilas) return filas; }
     else if (c !== "\r") celda += c;
   }
   if (comillas) throw new Error("El archivo está cortado: hay unas comillas sin cerrar. Descárgalo otra vez.");
@@ -54,15 +58,58 @@ function separarCeldas(texto, separador) {
   return filas;
 }
 
+// For dialect detection only, a quote can start after any possible
+// separator. This prevents punctuation inside a quoted description from
+// winning the count for a different dialect (including headerless files).
+function separadoresPorFila(texto) {
+  const posibles = [",", ";", "\t"];
+  const filas = [];
+  let cuenta = [0, 0, 0], inicio = true, comillas = false;
+  for (let i = 0; i < texto.length && filas.length < 30; i += 1) {
+    const c = texto[i];
+    if (comillas) {
+      if (c === '"' && texto[i + 1] === '"') i += 1;
+      else if (c === '"') { comillas = false; inicio = false; }
+    } else if (c === '"' && inicio) comillas = true;
+    else if (c === "\n") { filas.push(cuenta); cuenta = [0, 0, 0]; inicio = true; }
+    else if (posibles.includes(c)) { cuenta[posibles.indexOf(c)] += 1; inicio = true; }
+    else if (c !== " ") inicio = false;
+  }
+  if (filas.length < 30) filas.push(cuenta);
+  return filas;
+}
+
 /** @returns {{ linea: number, celdas: string[] }[]} filas con algo escrito */
 export function leerCsv(texto) {
   const limpio = String(texto ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  const muestra = limpio.split("\n").slice(0, 30);
-  // El separador bueno es el que más se repite en las primeras líneas.
-  const cuenta = (s) => muestra.reduce((n, l) => n + l.split(s).length - 1, 0);
-  const separador = [",", ";", "\t"].sort((a, b) => cuenta(b) - cuenta(a))[0];
-  if (!cuenta(separador)) throw new Error("No parece un CSV: no encontré columnas.");
-  const filas = separarCeldas(limpio, separador);
+  // Parse complete logical rows, rather than count punctuation in physical
+  // lines. A description can contain commas, semicolons, tabs and newlines.
+  // A known header also outranks a decimal separator in the amount column.
+  const conteo = separadoresPorFila(limpio);
+  const candidatos = [",", ";", "\t"].flatMap((separador, indice) => {
+    try {
+      const muestra = separarCeldas(limpio, separador, 30);
+      const anchos = new Map();
+      for (const fila of conteo) {
+        const ancho = fila[indice] + 1;
+        if (ancho > 1) anchos.set(ancho, (anchos.get(ancho) || 0) + 1);
+      }
+      if (!anchos.size) return [];
+      const frecuencias = [...anchos].map(([ancho, cantidad]) => cantidad * (ancho - 1));
+      const conocido = muestra.slice(0, 15).some(({ celdas }) => completas(columnasPorNombre(celdas)));
+      return [{ separador, conocido, puntos: Math.max(...frecuencias) }];
+    } catch { return []; }
+  }).sort((a, b) => Number(b.conocido) - Number(a.conocido) || b.puntos - a.puntos);
+  if (!candidatos.length) {
+    // Preserve the existing, more useful error for an unterminated quote.
+    for (const s of [",", ";", "\t"]) separarCeldas(limpio, s, 30);
+    throw new Error("No parece un CSV: no encontré columnas.");
+  }
+  const [mejor, otro] = candidatos;
+  if (otro && mejor.conocido === otro.conocido && mejor.puntos === otro.puntos) {
+    throw new Error("No queda claro qué separa las columnas. Descarga el archivo otra vez como CSV.");
+  }
+  const filas = separarCeldas(limpio, mejor.separador, Infinity, true);
   if (filas.length > MAX_FILAS) throw new Error(`El archivo trae más de ${MAX_FILAS.toLocaleString("en-US")} filas. Descarga un periodo más corto.`);
   return filas;
 }
@@ -125,27 +172,55 @@ export function reconocer(filas) {
     const antes = filas[primera - 1];
     if (antes && antes.celdas.filter(Boolean).length >= 3 && !antes.celdas.some((celda) => /\d/.test(celda))) encabezado = primera - 1;
   }
-  const datos = filas.slice(encabezado + 1);
+  // An unquoted thousands separator or misplaced delimiter may shift the
+  // amount cell and leave extra data. Never read a truncated amount as real.
+  const anchoEncabezado = encabezado >= 0 ? filas[encabezado].celdas.length : null;
+  const datos = filas.slice(encabezado + 1).map(fila =>
+    anchoEncabezado != null && fila.celdas.slice(anchoEncabezado).some(Boolean)
+      ? { ...fila, columnasExtra: true } : fila);
   const ancho = Math.max(0, ...datos.map((fila) => fila.celdas.length));
   const nombres = Array.from({ length: ancho }, (_, i) => (encabezado >= 0 && filas[encabezado].celdas[i]) || `Columna ${i + 1}`);
   const porNombre = encabezado >= 0 ? columnasPorNombre(filas[encabezado].celdas) : {};
   const columnas = completas(porNombre) ? porNombre : { ...columnasPorContenido(datos), ...porNombre };
+  // Only an unambiguous, explicit transaction-ID header is evidence here;
+  // account/card/check numbers and arbitrary row numbers are never inferred.
+  const ids = encabezado < 0 ? [] : nombres.flatMap((name, i) => /^(transaction (id|number)|id de transaccion|numero de transaccion)$/.test(plano(name)) ? [i] : []);
+  if (ids.length === 1) columnas.identidad = ids[0];
   return { encabezado, columnas, nombres, datos, firma: nombres.map(plano).join("|") };
 }
 
-const MES = { jan: 1, ene: 1, feb: 2, mar: 3, apr: 4, abr: 4, may: 5, jun: 6, jul: 7, aug: 8, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dec: 12, dic: 12 };
+const MES = Object.fromEntries([
+  ["jan","january","ene","enero"], ["feb","february","febrero"],
+  ["mar","march","marzo"], ["apr","april","abr","abril"], ["may","mayo"],
+  ["jun","june","junio"], ["jul","july","julio"], ["aug","august","ago","agosto"],
+  ["sep","sept","september","septiembre","set","setiembre"], ["oct","october","octubre"],
+  ["nov","november","noviembre"], ["dec","december","dic","diciembre"],
+].flatMap((names,i)=>names.map(name=>[name,i+1])));
+
+// Some statements append a real timestamp to their posting date. Accept
+// only a complete, syntactically valid clock; arbitrary suffixes must not
+// become a different, apparently valid civil date.
+function sufijoFecha(sufijo) {
+  if (!sufijo) return true;
+  const m = /^(?:T| +)(\d{1,2}):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?(?: *(AM|PM))?(?: *(Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d))?$/i.exec(sufijo);
+  if (!m) return false;
+  const hora = Number(m[1]);
+  return m[4] ? hora >= 1 && hora <= 12 : hora <= 23;
+}
 
 /** Las partes de una fecha; `orden` es null cuando día y mes pueden ser al revés. */
 export function partesFecha(valor) {
   const texto = String(valor ?? "").trim();
-  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(texto) || /^(20\d{2})(\d{2})(\d{2})$/.exec(texto);
+  let m = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(.*)$/.exec(texto);
+  if (m && sufijoFecha(m[5])) return { y: +m[1], a: +m[3], b: +m[4], orden: "md" };
+  m = /^(20\d{2})(\d{2})(\d{2})$/.exec(texto);
   if (m) return { y: +m[1], a: +m[2], b: +m[3], orden: "md" };
-  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)/.exec(texto);
-  if (m) return { y: +m[3] + (m[3].length === 2 ? 2000 : 0), a: +m[1], b: +m[2], orden: null };
-  m = /^(\d{1,2})[-\s/]+(?:de )?(\p{L}{3})\p{L}*\.?[-\s/,]+(?:de )?(\d{4}|\d{2})(?!\d)/u.exec(texto);
-  if (m && MES[m[2].toLowerCase()]) return { y: +m[3] + (m[3].length === 2 ? 2000 : 0), a: MES[m[2].toLowerCase()], b: +m[1], orden: "md" };
-  m = /^(\p{L}{3})\p{L}*\.?\s+(\d{1,2}),?\s+(\d{4})(?!\d)/u.exec(texto);
-  if (m && MES[m[1].toLowerCase()]) return { y: +m[3], a: MES[m[1].toLowerCase()], b: +m[2], orden: "md" };
+  m = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(.*)$/.exec(texto);
+  if (m && sufijoFecha(m[5])) return { y: +m[4] + (m[4].length === 2 ? 2000 : 0), a: +m[1], b: +m[3], orden: null };
+  m = /^(\d{1,2})[-\s/]+(?:de )?(\p{L}+)\.?[-\s/,]+(?:de )?(\d{4}|\d{2})(.*)$/iu.exec(texto);
+  if (m && Object.hasOwn(MES,m[2].toLowerCase()) && sufijoFecha(m[4])) return { y: +m[3] + (m[3].length === 2 ? 2000 : 0), a: MES[m[2].toLowerCase()], b: +m[1], orden: "md" };
+  m = /^(\p{L}+)\.?\s+(\d{1,2}),?\s+(\d{4})(.*)$/u.exec(texto);
+  if (m && Object.hasOwn(MES,m[1].toLowerCase()) && sufijoFecha(m[4])) return { y: +m[3], a: MES[m[1].toLowerCase()], b: +m[2], orden: "md" };
   return null;
 }
 
@@ -157,9 +232,10 @@ export function ordenFechas(valores) {
   for (const valor of valores) {
     const p = partesFecha(valor);
     if (!p || p.orden) continue;
-    if (p.b > 12) md = true;
-    else if (p.a > 12) dm = true;
-    else if (p.a !== p.b) dudosas = true;
+    const validaMd = civilIso(p,"md") != null, validaDm = civilIso(p,"dm") != null;
+    if (validaMd && !validaDm) md = true;
+    else if (validaDm && !validaMd) dm = true;
+    else if (validaMd && validaDm && p.a !== p.b) dudosas = true;
   }
   if (md && dm) return "";
   if (md) return "md";
@@ -169,7 +245,10 @@ export function ordenFechas(valores) {
 
 function fechaIso(valor, orden) {
   const p = partesFecha(valor);
-  if (!p) return null;
+  return p ? civilIso(p,orden) : null;
+}
+
+function civilIso(p, orden) {
   const [mes, dia] = (p.orden || orden) === "dm" ? [p.b, p.a] : [p.a, p.b];
   const fecha = new Date(Date.UTC(p.y, mes - 1, dia));
   if (p.y < 2000 || p.y > 2100 || fecha.getUTCMonth() !== mes - 1 || fecha.getUTCDate() !== dia) return null;
@@ -185,9 +264,11 @@ export function separadorDecimal(valores) {
     if (!signos) continue;
     const ultimo = signos.at(-1);
     const otro = ultimo === "." ? "," : ".";
-    if (signos.includes(otro)) votos.add(ultimo);
-    else if (signos.length > 1) votos.add(otro);
-    else if (cifras.length - cifras.lastIndexOf(ultimo) - 1 !== 3) votos.add(ultimo);
+    const voto = signos.includes(otro) ? ultimo : signos.length > 1 ? otro :
+      cifras.length - cifras.lastIndexOf(ultimo) - 1 !== 3 ? ultimo : null;
+    // A broken row must not stop otherwise valid rows from establishing the
+    // dialect. It will still be listed individually in «No se importan».
+    if (voto && Number.isFinite(leerCentavos(valor, voto))) votos.add(voto);
   }
   return votos.size === 1 ? [...votos][0] : null;
 }
@@ -196,21 +277,71 @@ export function separadorDecimal(valores) {
 export function leerCentavos(valor, decimal) {
   const texto = String(valor ?? "").trim();
   if (!texto) return null;
-  const negativo = /^\(.*\)$/.test(texto) || /^[^\d]*[-−–]/.test(texto) || /[-−–]\s*$/.test(texto) || /\bDR\b\.?$/i.test(texto);
-  const cifras = texto.replace(/[^\d.,]/g, "");
-  if (!/\d/.test(cifras) || /\d\s+\d/.test(texto) || /[a-z]{4,}/i.test(texto)) return NaN;
+  // Only one sign and one currency marker, in positions a statement can
+  // legitimately use. Do not turn punctuation/letters in the middle into
+  // a different number ("1-2.00" / "1e3" / "USD 1:2" → 12 or 13).
+  let cuerpo = texto;
+  let signo = null;
+  const tomarSigno = (valor) => {
+    if (signo != null) return false;
+    signo = valor;
+    return true;
+  };
+  if (cuerpo.startsWith("(") && cuerpo.endsWith(")")) {
+    tomarSigno(-1);
+    cuerpo = cuerpo.slice(1, -1).trim();
+  }
+  const signoFinal = /(?:([+−–-])|\b(CR|DR)\.?)(?:\s*)$/i.exec(cuerpo);
+  if (signoFinal) {
+    if (!tomarSigno(signoFinal[1] === "+" || signoFinal[2]?.toUpperCase() === "CR" ? 1 : -1)) return NaN;
+    cuerpo = cuerpo.slice(0, signoFinal.index).trim();
+  }
+  const inicio = /^[+−–-]/.exec(cuerpo);
+  if (inicio) {
+    if (!tomarSigno(inicio[0] === "+" ? 1 : -1)) return NaN;
+    cuerpo = cuerpo.slice(1).trim();
+  }
+  // A currency symbol/code is optional; a second marker or arbitrary text
+  // is not. Currency is a decoration, not part of the numerical value.
+  const moneda = /^(?:US\$|RD\$|USD\b|CAD\b|EUR\b|GBP\b|MXN\b|DOP\b|[$€£¥])\s*/i.exec(cuerpo);
+  if (moneda) cuerpo = cuerpo.slice(moneda[0].length).trim();
+  else cuerpo = cuerpo.replace(/\s*(?:US\$|RD\$|\bUSD|\bCAD|\bEUR|\bGBP|\bMXN|\bDOP|[$€£¥])$/i, "").trim();
+  // Some banks put the currency before the sign, e.g. "$-12.00".
+  const trasMoneda = /^[+−–-]/.exec(cuerpo);
+  if (trasMoneda) {
+    if (!tomarSigno(trasMoneda[0] === "+" ? 1 : -1)) return NaN;
+    cuerpo = cuerpo.slice(1).trim();
+  }
+  if (!/^[\d.,]+$/.test(cuerpo) || !/\d/.test(cuerpo)) return NaN;
+  const cifras = cuerpo;
   if (/[.,]/.test(cifras) && !decimal) return NaN;
   const miles = decimal === "," ? "." : ",";
   if (cifras.includes(miles) && !new RegExp(`^\\d{1,3}(\\${miles}\\d{3})+(\\${decimal}\\d*)?$`).test(cifras)) return NaN;
-  const numero = Number(cifras.replaceAll(miles, "").replace(decimal, "."));
-  const centavos = Math.round(numero * 100);
-  if (!Number.isFinite(numero) || numero > AMOUNT_MAX || Math.abs(centavos - numero * 100) > 1e-6) return NaN;
-  return negativo ? -centavos : centavos;
+  const normalizado = cifras.replaceAll(miles, "").replace(decimal, ".");
+  // The file has decimal digits, so construct integer cents directly rather
+  // than rounding with a floating tolerance. Even a tiny sub-cent is invalid.
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(normalizado)) return NaN;
+  const [enteros, fraccion = ""] = normalizado.split(".");
+  // Leading zeros are harmless; limit the integer length before BigInt.
+  const entero = enteros.replace(/^0+/, "") || "0";
+  if (entero.length > String(AMOUNT_MAX).length) return NaN;
+  const centavos = BigInt(entero) * 100n + BigInt(fraccion.padEnd(2, "0"));
+  if (centavos > BigInt(AMOUNT_MAX) * 100n) return NaN;
+  return Number(signo === -1 ? -centavos : centavos);
 }
 
 /** La descripción sin tarjetas, cuentas ni referencias largas. */
+function textoSinReferencias(crudo) {
+  return String(crudo ?? "").replace(/(?:\b[xX]+|[#*•]+)?\d[\d-]{3,}/g, " ").replace(/\s+/g, " ").replace(/^[\s:;,.#*-]+|[\s:;,#*-]+$/g, "").trim();
+}
+
 export function textoLimpio(crudo) {
-  return String(crudo ?? "").replace(/(?:\b[xX]+|[#*•]+)?\d[\d-]{3,}/g, " ").replace(/\s+/g, " ").replace(/^[\s:;,.#*-]+|[\s:;,#*-]+$/g, "").slice(0, BANK_TEXT_MAX).trim();
+  return textoSinReferencias(crudo).slice(0, BANK_TEXT_MAX).trim();
+}
+
+/** No normalizar un prefijo recortado como prueba de un comercio completo. */
+export function textoRecortado(crudo) {
+  return textoSinReferencias(crudo).length > BANK_TEXT_MAX;
 }
 
 /** El comercio sin cifras ni signos: «SUPER 0123 #4» y «Super 0456» son el mismo. */
@@ -248,19 +379,39 @@ const signoExplicito = value => /^[^\d]*[+\-−–]|[+\-−–]\s*$|^\(.*\)$|\b(
 /**
  * Las filas del archivo, ya con fecha, centavos con signo y huella.
  * @param {object[]} datos      filas de reconocer()
- * @param {{ columnas: object, orden: string, alReves: boolean }} config
+ * @param {{ columnas: object, orden: string, alReves?: boolean, identidad?: number }} config
  * @returns {{ filas: object[], malas: { linea: number, motivo: string }[], sinMonto: number, sinSigno: boolean }}
  *   `sinMonto` cuenta las filas con fecha y sin monto: un saldo inicial o una columna mal elegida.
  */
-export function leerFilas(datos, { columnas, orden, alReves = false }) {
+export function leerFilas(datos, { columnas, orden, alReves = false, identidad = columnas.identidad }) {
+  // An ID repeated inside a single statement is ambiguous, even when the
+  // other fields differ or one row cannot be parsed. Do not guess which row
+  // to retain, or import the rest with shifted legacy occurrence references.
+  // Identifiers stay in this temporary map; never include them in output.
+  if (Number.isInteger(identidad) && identidad >= 0) {
+    const lineasPorId = new Map();
+    for (const { linea, celdas } of datos) {
+      const id = String(celdas[identidad] ?? "").trim();
+      if (!id) continue;
+      const lineas = lineasPorId.get(id) || [];
+      lineas.push(linea);
+      lineasPorId.set(id, lineas);
+    }
+    const repetidas = [...lineasPorId.values()].filter(lineas => lineas.length > 1).flat().sort((a,b) => a-b);
+    if (repetidas.length) return {
+      filas: [], sinMonto: 0, sinSigno: false,
+      malas: repetidas.map(linea => ({ linea, motivo: "El archivo tiene un identificador repetido. No se importó ninguna fila: descarga un extracto sin repeticiones o confirma los movimientos con tu banco." })),
+    };
+  }
   const { fecha, texto, tipo } = columnas;
   const dosColumnas = columnas.monto == null;
   const campos = dosColumnas ? [columnas.cargo, columnas.abono].filter((i) => i != null) : [columnas.monto];
-  const decimal = separadorDecimal(datos.flatMap((fila) => campos.map((i) => fila.celdas[i])));
+  const decimal = separadorDecimal(datos.filter(fila => !fila.columnasExtra).flatMap((fila) => campos.map((i) => fila.celdas[i])));
   const leidas = [];
   const malas = [];
   let sinMonto = 0;
-  for (const { linea, celdas } of datos) {
+  for (const { linea, celdas, columnasExtra } of datos) {
+    if (columnasExtra) { malas.push({ linea, motivo: "trae más columnas de las indicadas en el encabezado" }); continue; }
     const montos = campos.map((i) => leerCentavos(celdas[i], decimal));
     // Un total o un pie de página no son movimientos; con fecha, se avisa.
     if (montos.every((monto) => monto == null)) { if (partesFecha(celdas[fecha])) sinMonto += 1; continue; }
@@ -276,7 +427,7 @@ export function leerFilas(datos, { columnas, orden, alReves = false }) {
       centavos = Math.abs(abono) - Math.abs(cargo);
     }
     if (!centavos) { malas.push({ linea, motivo: "el monto es cero" }); continue; }
-    leidas.push({ linea, fecha: dia, centavos, crudo: celdas[texto] || "", tipo: tipo == null ? "" : celdas[tipo] || "", explicito: !dosColumnas && signoExplicito(celdas[columnas.monto]) });
+    leidas.push({ linea, fecha: dia, centavos, crudo: celdas[texto] || "", tipo: tipo == null ? "" : celdas[tipo] || "", explicito: !dosColumnas && signoExplicito(celdas[columnas.monto]), identidadDeclarada: Number.isInteger(identidad) && identidad >= 0 && Boolean(String(celdas[identidad] ?? "").trim()) });
   }
   // Montos sin signo (Capital One): el sentido lo da la columna de tipo,
   // incluso si descargamos un solo movimiento. En archivos con signo no
@@ -285,7 +436,7 @@ export function leerFilas(datos, { columnas, orden, alReves = false }) {
   const sinSigno = sinSignoArchivo && tipo == null;
   const vistas = new Map();
   const filas = [];
-  for (const { linea, fecha: dia, centavos, crudo, tipo: tipoFila } of leidas) {
+  for (const { linea, fecha: dia, centavos, crudo, tipo: tipoFila, identidadDeclarada } of leidas) {
     const sentido = dosColumnas ? 0 : sentidoTipo(tipoFila);
     if (sinSignoArchivo && tipo != null && !sentido) {
       malas.push({ linea, motivo: "el tipo no indica con claridad si es cargo o abono" });
@@ -300,7 +451,9 @@ export function leerFilas(datos, { columnas, orden, alReves = false }) {
     const base = huella(JSON.stringify([dia, firmado, normalizarTextoHuella(crudo)]));
     const vez = (vistas.get(base) || 0) + 1;
     vistas.set(base, vez);
-    filas.push({ linea, fecha: dia, centavos: firmado, crudo, texto: textoLimpio(crudo), ref: `b1:${base}:${vez}` });
+    // Only the presence of a bank operation ID is needed for a cautious
+    // review. Never expose or persist that raw value or change legacy refs.
+    filas.push({ linea, fecha: dia, centavos: firmado, crudo, texto: textoLimpio(crudo), ref: `b1:${base}:${vez}`, ...(identidadDeclarada ? { identidadDeclarada: true } : {}) });
   }
   return { filas, malas, sinMonto, sinSigno };
 }

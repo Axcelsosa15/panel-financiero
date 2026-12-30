@@ -63,4 +63,37 @@ withChanges(()=>model.txns.push({...model.txns[1],id:11}),()=>{const row=get(ins
 withChanges(()=>model.accounts[2].openingBalance=-100,()=>{const row=get(inspect({3:obs(-9779)}),3);assert.equal(row.status,"matched");assert.equal(row.observedCents,-9779);});
 const broken=state();broken.accounts.rows[0].balanceToday+=1;assert.equal(get(inspect({1:obs(9979)},broken),1).status,"incomplete");
 const incomplete=state();delete incomplete.ledger;assert.equal(get(inspect({1:obs(9979)},incomplete),1).status,"incomplete");
+// Numeric and string aliases share the same observation key and bank-map
+// identity. Neither can claim a matched statement until identity is resolved.
+for(const duplicateId of [1,"1"]){
+ const aliases={today:"2026-12-24",ledger:[],accounts:{rows:[
+  {id:1,name:"Banco A",kind:"banco",openingBalance:10,balanceToday:10},
+  {id:duplicateId,name:"Banco B",kind:"banco",openingBalance:30,balanceToday:30},
+  {id:2,name:"Banco independiente",kind:"banco",openingBalance:5,balanceToday:5}
+ ]}};
+ const checked=inspect({1:obs(1000),2:obs(500)},aliases);
+ const collided=get(checked,1);
+ assert.equal(collided.status,"incomplete","aliases cannot certify the first account");
+ assert.ok(collided.issues.some(e=>e.code==="duplicate-account-id"));
+ assert.equal(collided.differenceCents,null);
+ assert.equal(collided.expectedCents,null,"do not invent which aliased opening balance applies");
+ assert.equal(checked.accounts.length,2,"same canonical identity as bank map");
+ assert.equal(checked.comparableCount,1);
+ assert.equal(get(checked,2).status,"matched");
+ assert.equal(checked.totals.cash.expectedCents,null);
+}
 console.log("PASS statement reconciliation: exact cents, date cutoff, observed zero, cards/credits, full comparable totals, unknowns, transfers, duplicates, no model writes");
+
+{
+ const corrupted={today:"2026-12-24",accounts:{rows:[
+  {id:1,name:"Banco sano",kind:"banco",openingBalance:10,balanceToday:9},
+  {id:"legacy-account",name:"Cuenta con identidad desconocida",kind:"banco",openingBalance:20,balanceToday:20}
+ ]},ledger:[{month:{id:1,year:2026,month:12},transactions:[{id:"legacy-txn",accountId:1,section:"variable",date:"2026-12-24",amount:1}]}]};
+ const checked=inspect({1:obs(900),"legacy-account":obs(2000)},corrupted);
+ assert.equal(get(checked,1).status,"incomplete");
+ assert.ok(get(checked,1).issues.some(e=>e.code==="invalid-transaction-id"));
+ assert.equal(get(checked,1).differenceCents,null);
+ assert.equal(get(checked,"legacy-account").status,"incomplete");
+ assert.ok(get(checked,"legacy-account").issues.some(e=>e.code==="invalid-account-id"));
+ assert.equal(get(checked,"legacy-account").differenceCents,null);
+}

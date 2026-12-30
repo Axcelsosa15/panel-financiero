@@ -119,6 +119,33 @@ assert.equal(payoutUnknown.level,"caution");
 assert.equal(payoutUnknown.value,"—");
 ok("estado inicial real: Hoy, Resumen de metas, Cheque y Presupuesto reciben señales sin confundir ausencia de datos con éxito");
 
+// Racha de flujo in both linked surfaces must use the actual annual engine:
+// do not count open months, compress gaps, or include plans with bad dates.
+const rachaModel=seedToModel(initialData(new Date(2026,11,1)));
+const rachaMonths=rachaModel.months.filter(m=>m.kind==="plan");
+const rachaTxn=(i,amount,date, id=i+1)=>({id,monthId:rachaMonths[i].id,week:1,section:"ingreso",name:"Sueldo QA",amount,date,sortOrder:id});
+const rachaDay="2027-03-05";
+const observedRacha=rows=>compute({...rachaModel,txns:rows},rachaDay);
+const december=rachaTxn(0,1000,"2026-12-05"),january=rachaTxn(1,1000,"2027-01-05"),february=rachaTxn(2,1000,"2027-02-05"),march=rachaTxn(3,1000,"2027-03-04"),future=rachaTxn(4,9000,"2027-04-05");
+const cleanRacha=observedRacha([december,january,february,march,future]);
+assert.equal(cleanRacha.annual.observedStreak,3);
+assert.deepEqual([rachaFlujo(cleanRacha).value,rachaFlujo(cleanRacha).level],["3 meses","ok"],"mes abierto y plan futuro no cuentan");
+const gapRacha=observedRacha([december,january,march,future]);
+assert.equal(gapRacha.annual.observedStreak,0);
+assert.deepEqual([rachaFlujo(gapRacha).value,rachaFlujo(gapRacha).level],["—","neutral"],"un mes faltante corta la racha");
+const uncertainRacha=observedRacha([december,january,february,march,future,rachaTxn(1,10000,"2027-04-12",99)]);
+assert.equal(uncertainRacha.annual.average.provisional,true);
+assert.deepEqual([rachaFlujo(uncertainRacha).value,rachaFlujo(uncertainRacha).level],["—","caution"],"no se certifica historial provisional");
+const currentRacha=observedRacha([march,future]);
+assert.equal(currentRacha.annual.observedStreak,0);
+assert.deepEqual([rachaFlujo(currentRacha).value,rachaFlujo(currentRacha).level],["—","neutral"]);
+assert.equal(rachaFlujo({annual:{rows:[{hasData:true,flow:9000}]}}).level,"neutral","un estado legado sin evidencia no es éxito");
+const beforeRacha=JSON.stringify(uncertainRacha);
+assert.equal(senalesMetas(uncertainRacha).find(s=>s.id==="racha").level,"caution");
+assert.equal(JSON.stringify(uncertainRacha),beforeRacha);
+ok("racha de flujo: usa meses cerrados observados, huecos, fechas inciertas y estados legados sin certificarlos");
+
+
 // --- 3. Deuda atrasada y vence esta semana, con números conocidos -----------------
 
 const conDeudas = {
@@ -199,6 +226,28 @@ assert.equal(compute(model, TODAY).budgetSpent, conFondeo.budgetSpent);
 const fondeo = pagosFondeo(conFondeo);
 assert.equal(fondeo.total, 500, "solo cuentan las evaluaciones «pagada»");
 assert.equal(fondeo.total, conFondeo.propFirms.payouts, "mismo número que Fondeo");
+const incompleteModel = structuredClone(model);
+incompleteModel.propEvals.push({id:99999,firmName:"Sin importe",status:"pagada",purchaseDate:"2026-12-15",cost:null,payoutAmount:null});
+const incompleteState=compute(incompleteModel,TODAY);
+assert.equal(incompleteState.propFirms.provisional,true);
+assert.equal(incompleteState.propFirms.missingPayouts,1);
+assert.equal(incompleteState.propFirms.missingCosts,1);
+assert.equal(incompleteState.propFirms.payouts,fondeo.total);
+assert.equal(pagosFondeo(incompleteState).level,"caution");
+assert.match(pagosFondeo(incompleteState).status,/por confirmar/);
+assert.equal(costoEvaluaciones(incompleteState).level,"caution");
+assert.match(costoEvaluaciones(incompleteState).status,/costos por confirmar/);
+const datedModel=structuredClone(model);
+datedModel.propEvals.push({id:99998,firmName:"Future QA",status:"pagada",purchaseDate:"2026-12-31",cost:100.01,payoutDate:"2026-12-31",payoutAmount:5000.02});
+const datedState=compute(datedModel,TODAY);
+assert.equal(datedState.propFirms.spent,conFondeo.propFirms.spent);
+assert.equal(datedState.propFirms.payouts,conFondeo.propFirms.payouts);
+assert.equal(datedState.balance.propNet,conFondeo.balance.propNet);
+assert.equal(datedState.propFirms.costDates,1);
+assert.equal(datedState.propFirms.payoutDates,1);
+assert.equal(pagosFondeo(datedState).total,fondeo.total);assert.match(pagosFondeo(datedState).status,/fechas por confirmar/);
+assert.equal(costoEvaluaciones(datedState).total,costo.total);assert.match(costoEvaluaciones(datedState).status,/fechas por confirmar/);
+
 assert.deepEqual(normaliza(fondeo).links.map((l) => l.label), ["Balance", "Capital", "Anual"]);
 formaValida(senalesPresupuesto(conFondeo), "senalesPresupuesto(conFondeo)");
 assert.deepEqual(senalesPresupuesto(conFondeo).map((s) => s.id), ["evaluaciones"], "Presupuesto lo enseña cuando compraste evaluaciones");
@@ -238,7 +287,16 @@ assert.equal(liquidez14(cleanLiquidity).level,"ok");
 assert.equal(liquidez14(cleanLiquidity).minimum,100);
 assert.equal(venceSemana({...cleanLiquidity,upcoming:{count7:1,sum7:0,rows:[{days:3,remaining:null}]}}).level,"caution");
 assert.equal(venceSemana({...cleanLiquidity,upcoming:{count7:1,sum7:0,rows:[{days:3,remaining:null}]}}).value,"—");
-assert.equal(liquidez14({...cleanLiquidity,accounts:{rows:[...cleanLiquidity.accounts.rows,{id:2,name:"Investment",kind:"inversion",balance:0,openingBalance:null}]}}).level,"caution");
+const unknownLiquidity=liquidez14({...cleanLiquidity,accounts:{rows:[...cleanLiquidity.accounts.rows,{id:2,name:"Investment",kind:"inversion",balance:0,openingBalance:null}]}});
+assert.equal(unknownLiquidity.level,"caution");
+assert.equal(unknownLiquidity.minimum,null);
+assert.equal(unknownLiquidity.value,"—");
+assert.match(unknownLiquidity.status,/Saldo inicial sin confirmar/);
+assert.equal(liquidez14({...cleanLiquidity,accounts:{rows:[{...cleanLiquidity.accounts.rows[0],balanceToday:null}]}}).minimum,null);
+const partialRisk=liquidez14({...cleanLiquidity,accounts:{rows:[{id:1,name:"Checking",kind:"banco",balance:-0.01,openingBalance:-0.01},{id:2,name:"Unknown",kind:"banco",balance:0,openingBalance:null}]}});
+assert.equal(partialRisk.minimum,null);
+assert.equal(partialRisk.level,"warn","riesgo confirmado no se oculta por un saldo total desconocido");
+assert.match(partialRisk.status,/Cuenta en riesgo: Checking/);
 const upcomingExcluded = {...cleanLiquidity,upcoming:{count7:1,sum7:10,rows:[{date:"2026-12-20",days:2,remaining:10,status:"Pendiente"}]}};
 assert.equal(liquidez14(upcomingExcluded).level,"caution","vencimientos excluidos por Mapa no deben tranquilizar");
 assert.equal(liquidez14(upcomingExcluded).minimum,100,"cálculo no cambia");

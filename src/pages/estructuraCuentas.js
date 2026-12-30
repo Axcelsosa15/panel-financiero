@@ -1,3 +1,4 @@
+import {numericIdentityIndex,uniqueNumericIdentity,numericIdentityKey} from "../../server/debtAccountLink.js";
 import { balanceHoy } from "../cuentasStats.js";
 import { money } from "../format.js";
 
@@ -102,17 +103,28 @@ export function buildAccountTree(state) {
   const kindOf = account => account.kind || "otro";
   const disponible = accounts.filter(account => kindOf(account) !== "tarjeta");
   const tarjetas = accounts.filter(account => kindOf(account) === "tarjeta");
-  const debtItem = debt => ({ id: "debt-" + debt.id, debtId: debt.id, name: debt.name || "Deuda sin nombre", detail: debt.debtType || "Deuda", amount: debt.currentBalance ?? null, minPayment: debt.minPayment ?? null, href: "#/deudas", source: "Pasivos" });
+  const accountIndex=numericIdentityIndex(accounts),debtIndex=numericIdentityIndex(debts);
+  const accountValid=a=>uniqueNumericIdentity(accountIndex,a.id)===a;
+  const debtValid=d=>uniqueNumericIdentity(debtIndex,d.id)===d;
+  const linkAllowed=debt=>debtValid(debt)&&(!accountIndex.has(numericIdentityKey(debt.accountId))||!!uniqueNumericIdentity(accountIndex,numericIdentityKey(debt.accountId)));
+  const debtItem = debt => ({ identityValid:debtValid(debt), linkAllowed:linkAllowed(debt), id: "debt-" + debt.id, debtId: debt.id, name: debt.name || "Deuda sin nombre", detail: debt.debtType || "Deuda", amount: debt.currentBalance ?? null, minPayment: debt.minPayment ?? null, href: "#/deudas", source: "Pasivos" });
   // Solo cuenta la liga si apunta a una tarjeta que existe; si no, la deuda sale aparte como antes.
-  const cardIds = new Set(tarjetas.map(account => account.id));
+  const cardIds = new Set(tarjetas.filter(accountValid).map(account => account.id));
+  const allCardKeys=new Set(tarjetas.map(a=>numericIdentityKey(a.id)).filter(id=>id!=null));
+  const claims=new Map();for(const debt of debts){const id=numericIdentityKey(debt.accountId);if(id!=null)claims.set(id,(claims.get(id)||0)+1);}
+  let ambiguousLink=false;
   const linked = new Map(), loose = [];
   for (const debt of debts) {
-    if (cardIds.has(debt.accountId) && !linked.has(debt.accountId)) linked.set(debt.accountId, debtItem(debt));
-    else loose.push(debt);
+    if (debtValid(debt)&&cardIds.has(debt.accountId)&&claims.get(debt.accountId)===1) linked.set(debt.accountId, debtItem(debt));
+    else {loose.push(debt);if(allCardKeys.has(numericIdentityKey(debt.accountId)))ambiguousLink=true;}
   }
   const cardDebts = loose.filter(esTarjetaDeuda).map(debtItem);
-  const otherDebts = loose.filter(debt => !esTarjetaDeuda(debt)).map(debtItem);
-  const freeCards = tarjetas.filter(account => !linked.has(account.id)).map(account => ({ id: account.id, name: account.name }));
+  const otherDebtRows = loose.filter(debt => !esTarjetaDeuda(debt));
+  const otherDebts = otherDebtRows.map(debtItem);
+  // A rejected card link can leave a debt in another group. That group must
+  // not certify either duplicate identities or the same liability twice.
+  const ambiguousOtherDebt = otherDebts.some(item => !item.identityValid) || otherDebtRows.some(debt => allCardKeys.has(numericIdentityKey(debt.accountId)));
+  const freeCards = tarjetas.filter(account => accountValid(account)&&!claims.has(account.id)).map(account => ({ id: account.id, name: account.name }));
   const ahorro = [
     ...savings.map(row => ({ id: "saving-" + row.id, name: row.name || "Ahorro sin nombre", detail: "Ahorro", amount: row.balance ?? null, href: "#/equity", source: "Capital" })),
     ...invest.map(row => ({ id: "invest-" + row.id, name: row.name || "Inversión sin nombre", detail: row.count ? `Inversión · ${row.count} ${row.count === 1 ? "posición" : "posiciones"}` : "Inversión", amount: row.totalValue ?? null, href: "#/equity", source: "Capital" })),
@@ -129,17 +141,21 @@ export function buildAccountTree(state) {
   const groups = [
     build(GRUPOS[0], { banks: porBanco(disponible, dir) }),
     (() => {
-      const group = build(GRUPOS[1], { banks: porBanco(tarjetas, dir, account => linked.get(account.id) || null), items: cardDebts });
+      const group = build(GRUPOS[1], { banks: porBanco(tarjetas, dir, account => accountValid(account)?linked.get(account.id) || null:null), items: cardDebts });
+      if(ambiguousLink||tarjetas.some(a=>!accountValid(a))||cardDebts.some(item=>!item.identityValid))return {...group,total:{cents:null,partial:false},note:"Identidad de tarjeta o deuda por confirmar. No se suma ni se liga una cuenta ambigua."};
       // Una misma tarjeta puede estar como cuenta y como deuda en Pasivos.
       // Mientras quede alguna tarjeta de Cuentas sin ligar, sumar las dos podría contarla
       // dos veces. Si todas ya tienen su deuda, las deudas sueltas son tarjetas que no están
       // en Cuentas: no se repiten y sí se suman.
-      if (freeCards.length && cardDebts.length) return { ...group, total: { cents: null, partial: false }, note: "Una tarjeta puede salir dos veces: como cuenta y como deuda en Pasivos. Liga cada deuda a su tarjeta para ver el total." };
+      if (cardDebts.length && tarjetas.some(account => !linked.has(account.id))) return { ...group, total: { cents: null, partial: false }, note: "Una tarjeta puede salir dos veces: como cuenta y como deuda en Pasivos. Liga cada deuda a su tarjeta para ver el total." };
       const noCuadran = group.banks.flatMap(bank => bank.accounts).filter(account => account.debt?.cuadre).length;
       if (noCuadran) return { ...group, note: `${noCuadran === 1 ? "1 tarjeta no cuadra" : `${noCuadran} tarjetas no cuadran`} con su deuda en Pasivos. El total usa el saldo de Cuentas.` };
       return group;
     })(),
-    build(GRUPOS[2], { items: otherDebts }),
+    (() => {
+      const group = build(GRUPOS[2], { items: otherDebts });
+      return ambiguousOtherDebt ? { ...group, total: { cents: null, partial: false }, note: "Identidad de deuda o vínculo de tarjeta por confirmar. No se suma una obligación ambigua." } : group;
+    })(),
     build(GRUPOS[3], { items: ahorro }),
     { ...build(GRUPOS[4], { items: fondeo }), total: { cents: null, partial: false } },
   ];

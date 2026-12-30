@@ -327,6 +327,73 @@ async function verifyDailyExpense(width) {
   }
 }
 
+/** Independent transfers with an identical clock, amount and account pair. */
+async function verifyTransferCollision() {
+  rows.clear(); versiones.clear(); fallosSubidos.length=0;
+  const household=structuredClone(model);
+  household.txns=[];
+  household.accounts=[
+    {id:1,name:"Banco QA",kind:"banco",openingBalance:50,sortOrder:1},
+    {id:2,name:"Efectivo QA",kind:"efectivo",openingBalance:0,sortOrder:2},
+  ];
+  const first=await device(390,844,household);
+  const second=await device(1280,900,null);
+  const syncCard=page=>page.locator(".s-sync");
+  const confirmed=page=>syncCard(page).getByText("Sincronizado",{exact:true}).first().waitFor();
+  const openTransfer=async page=>{
+    await page.goto(base+"/patrimonio");
+    const panel=page.locator('[data-panel="transfer"]');
+    await panel.waitFor();
+    await page.getByRole("button",{name:"Ir a transferencia",exact:true}).click();
+    return panel;
+  };
+  const add=async (page,panel)=>{
+    await panel.getByLabel("Cuenta origen").selectOption("1");
+    await panel.getByLabel("Cuenta destino").selectOption("2");
+    await panel.getByLabel("Monto a transferir").fill("7.25");
+    await panel.getByLabel("Fecha de transferencia").fill(today);
+    await panel.getByRole("button",{name:"Transferir",exact:true}).click();
+    await waitForPageState(page,k=>JSON.parse(localStorage.getItem(k)).txns.length===2,key,"local transfer must have exactly two legs");
+    return JSON.parse(await localModel(page)).txns;
+  };
+  try{
+    await signIn(first.page); await confirmed(first.page);
+    await signIn(second.page); await confirmed(second.page);
+    const a=await openTransfer(first.page),b=await openTransfer(second.page);
+    await first.context.setOffline(true); await second.context.setOffline(true);
+    const left=await add(first.page,a),right=await add(second.page,b);
+    assert.deepEqual(left.map(t=>[t.id,t.transferGroupId]),right.map(t=>[t.id,t.transferGroupId]),"same time reproduces both numeric collisions");
+    assert.equal(new Set([...left,...right].map(t=>t.creationId)).size,4);
+    await first.context.setOffline(false); await waitForUploaded(first.page);
+    assert.equal(rows.get(userId).model.txns.length,2);
+    await second.context.setOffline(false); await waitForUploaded(second.page);
+    const cloud=rows.get(userId).model.txns;
+    assert.equal(cloud.length,4);
+    const groups=Map.groupBy(cloud,t=>t.transferGroupId);
+    assert.equal(groups.size,2);
+    for(const legs of groups.values()){
+      assert.deepEqual(legs.map(t=>[t.transferLeg,t.amount]).sort(),[["in",7.25],["out",7.25]]);
+    }
+    const check=async page=>{
+      await page.goto(base+"/cuentas");
+      await page.locator("#cuenta-1").getByText("$35.50",{exact:true}).first().waitFor();
+      await page.locator("#cuenta-2").getByText("$14.50",{exact:true}).first().waitFor();
+    };
+    await check(second.page);
+    const rev=rows.get(userId).rev;
+    await first.page.goto(base+"/mas");
+    await syncCard(first.page).getByRole("button",{name:"Sincronizar ahora"}).click();
+    await waitForPageState(first.page,k=>JSON.parse(localStorage.getItem(k)).txns.length===4,key,"first device picks up both independent transfers");
+    await check(first.page);
+    assert.equal(rows.get(userId).rev,rev,"reading/retrying the existing commit does not double transfers");
+    assert.deepEqual([...first.errors,...second.errors],[]);
+    console.log("PASS transfer collision 390/1280: two offline transfers, four legs, two groups, exact $35.50/$14.50, no retry duplicate");
+  }finally{
+    await first.context.close();await second.context.close();
+    rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
 async function quickAdd(page, amount, accountId = null) {
   await page.goto(`${base}/hoy`);
   await page.getByRole("button", { name: /Gasto rápido/ }).first().click();
@@ -487,10 +554,310 @@ async function verifyInstallmentConflict(){
   for(const d of [one,two,three]){assert.deepEqual(d.errors,[]);await d.context.close();}
   console.log("PASS sync three-device installment conflict: all proposals, cancel, resolve, exact cents, no payment creation, next cycle unchanged");
 }
-async function verifyPlanConfirmationConflict(){
-  model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
-  model.plans=[{id:1,name:"Pago previsto simultáneo QA",section:"variable",amount:100,dueDate:today,accountId:1,paidTxnId:null,paidDate:null,sortOrder:1}];
-  const a=await device(1440,900,model);await signIn(a.page);await a.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
+/** Separate user gestures may create identical planned payments on two
+ * offline devices. The forecast must include both but cash stays untouched. */
+/** The daily Pasivos screen creates a blank loose-payment row and then
+ * edits it. Two independent offline rows with equal fields must both count. */
+async function verifyManualPaymentCollision(){
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];household.plans=[];household.manualPayments=[];
+  household.debts=[{id:1,name:"Deuda QA",currentBalance:100,minPayment:10,apr:0,dueDay:15,sourceRow:18,sortOrder:1}];
+  const a=await device(390,844,household),b=await device(1280,900,null);
+  const region=page=>page.getByRole("region",{name:"Pagos sueltos",exact:true});
+  const confirmed=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  try{
+    await signIn(a.page);await confirmed(a.page);await signIn(b.page);await confirmed(b.page);
+    for(const d of [a,b]){
+      await d.page.goto(base+"/plan/pasivos");
+      const section=region(d.page);await section.waitFor();
+      await d.context.setOffline(true);
+      await section.getByRole("button",{name:"Agregar pago suelto",exact:true}).click();
+      const debt=section.getByLabel("Deuda del pago suelto",{exact:true});
+      await debt.fill("Deuda QA");await debt.press("Enter");
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).manualPayments[0]?.debtName==="Deuda QA",key,"loose payment debt saved");
+      await section.getByLabel("Fecha del pago suelto").fill(today);
+      await waitForPageState(d.page,({k,t})=>JSON.parse(localStorage.getItem(k)).manualPayments[0]?.date===t,{k:key,t:today},"loose payment date saved");
+      const amount=section.getByLabel("Monto del pago suelto");
+      await amount.fill("7.25");await amount.press("Enter");
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).manualPayments[0]?.amount===7.25,key,"loose payment amount saved");
+    }
+    const left=JSON.parse(await localModel(a.page)).manualPayments[0],right=JSON.parse(await localModel(b.page)).manualPayments[0];
+    assert.equal(left.id,right.id,"fixed clock produces same numerical ID");
+    assert.notEqual(left.creationId,right.creationId);
+    await a.context.setOffline(false);await waitForUploaded(a.page);
+    assert.equal(rows.get(userId).model.manualPayments.length,1);
+    await b.context.setOffline(false);await waitForUploaded(b.page);
+    const cloud=rows.get(userId).model;
+    assert.equal(cloud.manualPayments.length,2);
+    assert.equal(cloud.manualPayments.reduce((sum,p)=>sum+Math.round(p.amount*100),0),1450);
+    assert.equal(cloud.txns.length,0,"loose debt payments must not silently create ledger rows");
+    for(const d of [a,b]){
+      await d.page.goto(base+"/mas");await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).manualPayments.length===2,key,"both recorded debt payments");
+      await d.page.goto(base+"/plan/pasivos");
+      await region(d.page).locator(".s-pas-total strong").waitFor();
+      assert.equal((await region(d.page).locator(".s-pas-total strong").innerText()).trim(),"$14.50");
+      assert.equal(await region(d.page).getByLabel("Monto del pago suelto").count(),2);
+    }
+    assert.deepEqual([...a.errors,...b.errors],[]);
+    console.log("PASS manual-payment collision 390/1280: both independent $7.25 debt payments, $14.50 total, no extra ledger rows");
+  }finally{await a.context.close();await b.context.close();rows.clear();versiones.clear();fallosSubidos.length=0;}
+}
+
+async function verifyPlanCreationCollision() {
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];household.plans=[];
+  household.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:50,sortOrder:1}];
+  const first=await device(390,844,household),second=await device(1280,900,null);
+  const confirmed=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  try {
+    await signIn(first.page);await confirmed(first.page);
+    await signIn(second.page);await confirmed(second.page);
+    for(const d of [first,second]){
+      await d.page.goto(base+"/metas");
+      await d.page.getByRole("button",{name:"+ Planear gasto para apartar",exact:true}).waitFor();
+      await d.context.setOffline(true);
+      await d.page.getByRole("button",{name:"+ Planear gasto para apartar",exact:true}).click();
+      const form=d.page.getByRole("region",{name:"Nuevo gasto planeado",exact:true});
+      await form.getByLabel("¿Qué vas a pagar?").fill("Previsto repetido QA");
+      await form.getByLabel("Monto").fill("7.25");
+      await form.getByLabel("Fecha (opcional)").fill(today);
+      await form.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("1");
+      await form.getByRole("button",{name:"Guardar plan",exact:true}).click();
+      await form.waitFor({state:"detached"});
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).plans.length===1,key,"one local planned expense");
+    }
+    const left=JSON.parse(await localModel(first.page)).plans[0],right=JSON.parse(await localModel(second.page)).plans[0];
+    assert.equal(left.id,right.id,"fixed-clock planned id collision");
+    assert.notEqual(left.creationId,right.creationId);
+    await first.context.setOffline(false);await waitForUploaded(first.page);
+    assert.equal(rows.get(userId).model.plans.length,1);
+    await second.context.setOffline(false);await waitForUploaded(second.page);
+    const synced=rows.get(userId).model;
+    assert.equal(synced.plans.length,2);
+    assert.equal(synced.plans.reduce((sum,p)=>sum+Math.round(p.amount*100),0),1450);
+    assert.equal(synced.txns.length,0,"forecast is not a booked movement");
+    for(const d of [first,second]){
+      await d.page.goto(base+"/mas");
+      await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).plans.length===2,key,"both plans are visible on both devices");
+      await d.page.goto(base+"/metas");
+      await d.page.getByRole("listitem").filter({hasText:"Previsto repetido QA"}).nth(1).waitFor();
+      assert.equal(await d.page.getByRole("listitem").filter({hasText:"Previsto repetido QA"}).count(),2);
+      await d.page.goto(base+"/cuentas");
+      const cash=d.page.locator('[data-panel="cash-today"]');
+      await cash.locator(".aw-hero").waitFor();
+      assert.equal((await cash.locator(".aw-hero").innerText()).trim(),"$50.00","today cash is not reduced by unconfirmed plans");
+      assert.equal(JSON.parse(await localModel(d.page)).txns.length,0);
+    }
+    assert.equal(rows.get(userId).model.plans.length,2);
+    assert.deepEqual([...first.errors,...second.errors],[]);
+    console.log("PASS plan creation collision 390/1280: same clock and inputs, two plans $14.50, real cash $50.00, no booked movement");
+  } finally {
+    await first.context.close();await second.context.close();
+    rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
+async function verifyReservationCollision(width=390) {
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];
+  household.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:50,sortOrder:1}];
+  household.plans=[{id:1,name:"Apartado QA",section:"variable",amount:100,saved:0,dueDate:today,accountId:1,paidTxnId:null,paidDate:null,sortOrder:1}];
+  const mobile=await device(width,844,household),desktop=await device(1280,900,null);
+  const confirmed=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  try {
+    await signIn(mobile.page);await confirmed(mobile.page);
+    await signIn(desktop.page);await confirmed(desktop.page);
+    for(const d of [mobile,desktop]){
+      await d.page.goto(base+"/metas/apartar");
+      const card=d.page.getByRole("region",{name:"Apartado QA"});
+      const field=card.getByLabel("Otra cantidad para Apartado QA");
+      await field.waitFor();
+      assert.ok(await d.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"no horizontal overflow");
+      const target=await card.getByRole("button",{name:"Apartar",exact:true}).boundingBox();
+      assert.ok(target.width>=44&&target.height>=44,"touch target");
+      await d.context.setOffline(true);
+      await card.getByLabel("Otra cantidad para Apartado QA").fill("10.01");
+      await card.getByRole("button",{name:"Apartar",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).plans[0].saved===10.01,key,"local reservation exact");
+      assert.match(await card.locator(".s-big").innerText(),/\$10\.01/);
+    }
+    const left=JSON.parse(await localModel(mobile.page)).plans[0],right=JSON.parse(await localModel(desktop.page)).plans[0];
+    assert.notEqual(left.reservationState.ops[0].id,right.reservationState.ops[0].id);
+    await mobile.context.setOffline(false);await waitForUploaded(mobile.page);
+    assert.equal(rows.get(userId).model.plans[0].saved,10.01);
+    await desktop.context.setOffline(false);await waitForUploaded(desktop.page);
+    assert.equal(rows.get(userId).model.plans[0].saved,20.02);
+    assert.equal(rows.get(userId).model.txns.length,0);
+    for(const d of [mobile,desktop]){
+      await d.page.goto(base+"/mas");
+      await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).plans[0].saved===20.02,key,"both reservations are visible");
+      await d.page.goto(base+"/metas/apartar");
+      const card=d.page.getByRole("region",{name:"Apartado QA"});
+      assert.match(await card.locator(".s-big").innerText(),/\$20\.02/);
+      await d.page.goto(base+"/cuentas");
+      const cash=d.page.locator('[data-panel="cash-today"] .aw-hero');
+      assert.equal((await cash.innerText()).trim(),"$50.00");
+    }
+    assert.equal(rows.get(userId).model.plans[0].reservationState.ops.length,2);
+    assert.deepEqual([...mobile.errors,...desktop.errors],[]);
+    console.log("PASS two offline reservations "+width+"/1280: $20.02 exactly once each, no ledger writes, $50 cash");
+  } finally {
+    await mobile.context.close();await desktop.context.close();
+    rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
+async function verifyPatrimonyCollision() {
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];
+  for(const key of ["propEvals","investmentAccounts","investments","investmentGoals","savings"]) household[key]=[];
+  const phone=await device(390,844,household),pc=await device(1280,900,null);
+  const ready=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  const collections=["propEvals","investmentAccounts","investments","investmentGoals","savings"];
+  try{
+    await signIn(phone.page);await ready(phone.page);await signIn(pc.page);await ready(pc.page);
+    for(const [d,capital,fondeo] of [[phone,"/patrimonio/capital","/patrimonio/fondeo"],[pc,"/equity","/prop-firms"]]){
+      await d.page.goto(base+capital);
+      await d.page.getByLabel("Nombre del ahorro",{exact:true}).waitFor();
+      await d.context.setOffline(true);
+      await d.page.getByLabel("Nombre del ahorro",{exact:true}).fill("Ahorro QA");
+      await d.page.getByLabel("Balance del ahorro",{exact:true}).fill("10.01");
+      await d.page.getByRole("button",{name:"Agregar ahorro",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).savings.length===1,key,"one local saving");
+      await d.page.getByLabel("Nombre de la cuenta de inversión",{exact:true}).fill("Broker QA");
+      await d.page.getByRole("button",{name:"Agregar cuenta",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).investmentAccounts.length===1,key,"one local broker account");
+      const account=JSON.parse(await localModel(d.page)).investmentAccounts[0];
+      const position=d.page.locator("form").filter({has:d.page.getByLabel("Nombre de la inversión",{exact:true})});
+      await position.getByLabel("Nombre de la inversión").fill("Posición QA");
+      await position.getByLabel("Valor actual",{exact:true}).fill("8.03");
+      await position.getByLabel("Costo base",{exact:true}).fill("8");
+      await position.getByLabel("Cuenta de inversión",{exact:true}).selectOption(String(account.id));
+      await position.getByRole("button",{name:"Agregar",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).investments.length===1,key,"one local position");
+      const goal=d.page.locator("form").filter({has:d.page.getByLabel("Nombre de la meta",{exact:true})});
+      await goal.getByLabel("Nombre de la meta",{exact:true}).fill("Meta QA");
+      await goal.getByLabel("Monto meta",{exact:true}).fill("20.01");
+      await goal.getByLabel("Cuenta de la meta",{exact:true}).selectOption(String(account.id));
+      await goal.getByRole("button",{name:"Agregar meta",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).investmentGoals.length===1,key,"one local goal");
+      await d.page.goto(base+fondeo);
+      const firm=d.page.locator("form").filter({has:d.page.getByLabel("Nombre de la prop firm",{exact:true})});
+      await firm.getByLabel("Nombre de la prop firm").fill("Firm QA");
+      await firm.getByLabel("Costo de la compra").fill("7.25");
+      await firm.getByLabel("Fecha de compra").fill(today);
+      await firm.getByRole("button",{name:"Agregar",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).propEvals.length===1,key,"one local evaluation");
+    }
+    const a=JSON.parse(await localModel(phone.page)),b=JSON.parse(await localModel(pc.page));
+    for(const field of collections){assert.equal(a[field][0].id,b[field][0].id);assert.notEqual(a[field][0].creationId,b[field][0].creationId);}
+    await phone.context.setOffline(false);await waitForUploaded(phone.page);
+    await pc.context.setOffline(false);await waitForUploaded(pc.page);
+    const merged=rows.get(userId).model;
+    const sum=(key,field)=>merged[key].reduce((s,r)=>s+Math.round(r[field]*100),0);
+    for(const field of collections)assert.equal(merged[field].length,2);
+    assert.equal(sum("savings","balance"),2002);assert.equal(sum("propEvals","cost"),1450);
+    assert.equal(sum("investments","currentValue"),1606);assert.equal(sum("investmentGoals","targetAmount"),4002);
+    for(const original of [a,b]){
+      const account=merged.investmentAccounts.find(x=>x.creationId===original.investmentAccounts[0].creationId);
+      for(const k of ["investments","investmentGoals"])assert.equal(merged[k].find(x=>x.creationId===original[k][0].creationId).investmentAccountId,account.id);
+    }
+    assert.equal(merged.txns.length,0);
+    for(const [d,capital] of [[phone,"/patrimonio/capital"],[pc,"/equity"]]){
+      await d.page.goto(base+"/mas");await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>{const m=JSON.parse(localStorage.getItem(k));return ["propEvals","investmentAccounts","investments","investmentGoals","savings"].every(f=>m[f].length===2)},key,"both devices see all ten records");
+      await d.page.goto(base+capital);await d.page.getByLabel("Nombre del ahorro",{exact:true}).waitFor();
+      assert.ok(await d.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    }
+    assert.deepEqual([...phone.errors,...pc.errors],[]);
+    console.log("PASS patrimony sync 390/1280: identical savings, evaluations, broker accounts, positions and goals, exact values/links, no financial ledger mutation");
+  }finally{
+    await phone.context.close();await pc.context.close();
+    rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
+async function verifyTopesAccountCollision(staleEdit=false) {
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];household.accounts=[];
+  household.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:100,week:null,sortOrder:1}];
+  delete household.settings.topes;
+  const phone=await device(390,844,household),pc=await device(1280,900,null);
+  const ready=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  const add=async(d,name,balance)=>{
+    await d.page.goto(base+"/cuentas");
+    await d.page.getByLabel("Nombre de la cuenta",{exact:true}).fill(name);
+    await d.page.getByLabel("Tipo de cuenta",{exact:true}).selectOption("banco");
+    await d.page.getByLabel("Saldo inicial",{exact:true}).fill(balance);
+    await d.page.getByRole("button",{name:"Agregar cuenta",exact:true}).click();
+    await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).accounts.length===1,key,"one local account");
+    return JSON.parse(await localModel(d.page)).accounts[0].id;
+  };
+  try{
+    await signIn(phone.page);await ready(phone.page);await signIn(pc.page);await ready(pc.page);
+    await phone.context.setOffline(true);await pc.context.setOffline(true);
+    const bId=await add(phone,"Banco B QA","20.02"),aId=await add(pc,"Banco A QA","10.01");
+    assert.equal(aId,bId,"same-clock account creation must collide for this regression");
+    await phone.page.goto(base+"/plan/presupuesto");
+    await phone.page.getByRole("button",{name:"Editar límites",exact:true}).click();
+    await phone.page.getByLabel("Cuenta de donde sale Comida QA",{exact:true}).selectOption(String(bId));
+    await phone.page.getByRole("button",{name:"Guardar límites",exact:true}).click();
+    await waitForPageState(phone.page,k=>JSON.parse(localStorage.getItem(k)).settings.topes?.some(t=>t.categoria==="Comida QA"),key,"category assigned to B offline");
+    // B reaches the cloud first. A must rekey the remote B row, including
+    // the category's reference, instead of leaving it pointed to local A.
+    for(const d of [phone,pc]){
+      await d.context.setOffline(false);await d.page.goto(base+"/mas");
+      await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForUploaded(d.page);
+      if(staleEdit&&d===phone){
+        await d.context.setOffline(true);
+        await d.page.goto(base+"/cuentas");
+        const input=d.page.getByLabel("Saldo inicial de Banco B QA",{exact:true});
+        await input.fill("25.03");await input.press("Enter");
+        await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).accounts[0].openingBalance===25.03,key,"stale B edit saved locally");
+      }
+    }
+    const joined=rows.get(userId).model;
+    assert.equal(joined.accounts.length,2);assert.equal(joined.txns.length,0);
+    assert.equal(joined.accounts.reduce((sum,a)=>sum+Math.round(a.openingBalance*100),0),3003);
+    const target=joined.settings.topes.find(t=>t.categoria==="Comida QA").cuentaId;
+    assert.equal(joined.accounts.find(a=>a.id===target).name,"Banco B QA");
+    if(staleEdit){
+      await phone.context.setOffline(false);await phone.page.goto(base+"/mas");
+      await phone.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForUploaded(phone.page);
+      const edited=rows.get(userId).model;
+      assert.equal(edited.accounts.find(a=>a.name==="Banco A QA").openingBalance,10.01);
+      assert.equal(edited.accounts.find(a=>a.name==="Banco B QA").openingBalance,25.03);
+      assert.equal(edited.accounts.reduce((sum,a)=>sum+Math.round(a.openingBalance*100),0),3504);
+      assert.equal(edited.accounts.find(a=>a.id===edited.settings.topes.find(t=>t.categoria==="Comida QA").cuentaId).name,"Banco B QA");
+    }
+    for(const d of [phone,pc]){
+      await d.page.goto(base+"/mas");await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).accounts.length===2,key,"both real accounts");
+      await d.page.goto(base+"/plan/presupuesto");
+      await d.page.getByRole("button",{name:"Editar límites",exact:true}).click();
+      const select=d.page.getByLabel("Cuenta de donde sale Comida QA",{exact:true});
+      assert.equal(await select.locator("option:checked").innerText(),"Banco B QA");
+      await d.page.getByRole("button",{name:"Cancelar",exact:true}).click();
+      assert.equal(JSON.parse(await localModel(d.page)).txns.length,0);
+    }
+    assert.deepEqual([...phone.errors,...pc.errors],[]);
+    console.log(staleEdit?"PASS stale balance edit 390/1280: Banco A $10.01 preserved; Banco B $25.03; Comida correctly linked; total $35.04; no ledger rows":"PASS budget account collision 390/1280: Comida QA stays linked to Banco B $20.02; Banco A $10.01; total $30.03; no ledger rows");
+  }finally{
+    await phone.context.close();await pc.context.close();rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
+async function verifyPlanConfirmationConflict(sameAmount=false){
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];
+  household.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
+  household.plans=[{id:1,name:"Pago previsto simultáneo QA",section:"variable",amount:100,dueDate:today,accountId:1,paidTxnId:null,paidDate:null,sortOrder:1}];
+  const a=await device(1440,900,household);await signIn(a.page);await a.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
   const b=await device(390,844,null);await signIn(b.page);await b.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
   await b.context.setOffline(true);
   async function pay(p,amount){
@@ -499,17 +866,22 @@ async function verifyPlanConfirmationConflict(){
     await form.getByLabel("Monto real").fill(amount);
     await form.getByRole("button",{name:"Confirmar movimiento",exact:true}).click();await form.waitFor({state:"detached"});
   }
-  await pay(b.page,"99.99");await pay(a.page,"100");
+  await pay(b.page,sameAmount?"100":"99.99");await pay(a.page,"100");
+  const left=JSON.parse(await localModel(a.page)).txns[0],right=JSON.parse(await localModel(b.page)).txns[0];
+  assert.equal(left.id,right.id,"fixed clock gives equal numerical references");
+  assert.notEqual(left.creationId,right.creationId);
   await waitRemote(()=>rows.get(userId).model.txns.length===1,"no subió la confirmación PC");
   await b.context.setOffline(false);
   await waitRemote(()=>rows.get(userId).model.txns.length===2&&Object.keys(rows.get(userId).model.settings.planConfirmationConflicts||{}).length===1,"no se detectó confirmación simultánea");
-  const merged=structuredClone(rows.get(userId).model);assert.deepEqual(merged.txns.map(t=>Number(t.amount)).sort((a,b)=>a-b),[99.99,100]);
+  const merged=structuredClone(rows.get(userId).model);assert.deepEqual(merged.txns.map(t=>Number(t.amount)).sort((a,b)=>a-b),sameAmount?[100,100]:[99.99,100]);
   // Both remain until explicit reconciliation. A non-identical amount cannot
   // be excluded as if it were an exact duplicate.
   await b.page.goto(base+"/detalle#duplicados");await b.page.getByText("Confirmaciones simultáneas del mismo previsto",{exact:true}).waitFor();
   const section=b.page.locator(".rev-row").filter({hasText:"Confirmaciones simultáneas del mismo previsto"}).first();
-  assert.match(await section.innerText(),/99\.99/);assert.match(await section.innerText(),/\$100\.00/);
-  const buttons=section.getByRole("button",{name:/Conservar #/});assert.equal(await buttons.count(),2);for(const btn of await buttons.all())assert.equal(await btn.isDisabled(),true);
+  if(!sameAmount)assert.match(await section.innerText(),/99\.99/);
+  assert.match(await section.innerText(),/\$100\.00/);
+  const buttons=section.getByRole("button",{name:/Conservar #/});assert.equal(await buttons.count(),2);
+  if(!sameAmount)for(const btn of await buttons.all())assert.equal(await btn.isDisabled(),true);
   b.page.once("dialog",d=>d.dismiss());await section.getByRole("button",{name:"Son distintos",exact:true}).click();assert.ok(!Object.values(rows.get(userId).model.settings.reconciliationReviews||{}).some(e=>e.action==="distinct"));
   b.page.once("dialog",d=>d.accept());await section.getByRole("button",{name:"Son distintos",exact:true}).click();
   await waitRemote(()=>Object.values(rows.get(userId).model.settings.reconciliationReviews||{}).some(e=>e.action==="distinct"),"no se guardó revisión explícita");
@@ -521,7 +893,8 @@ async function verifyPlanConfirmationConflict(){
   await b.page.goto(base+"/cheque");
   await b.page.getByText(/confirmaciones simultáneas por revisar/).first().waitFor();
   for(const d of [a,b]){assert.deepEqual(d.errors,[]);await d.context.close();}
-  console.log("PASS simultaneous offline plan confirmations: both records retained, flagged, manual distinct/reopen and provisional budget");
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  console.log("PASS simultaneous offline plan confirmations",sameAmount?"identical":"different",": both records retained, flagged, manual distinct/reopen and provisional budget");
 }
 /** Full and compact sync-metadata writes can fail while the financial model
  * succeeds. A false clean bit must never suppress upload or adopt remote over it. */
@@ -619,10 +992,20 @@ async function verifyBankCollisionReview(){
       await sync.getByRole("button",{name:"Sincronizar ahora"}).click();
       await review.waitFor();
       assert.equal(await localModel(deviceQA.page),saved);assert.deepEqual(rows.get(userId),next);
+      // The mounted notice center must follow sync status independently of
+      // the financial payload. A connection retry may occur on this page.
+      await deviceQA.page.goto(`${base}/herramientas/avisos`);
+      const blocked=deviceQA.page.locator('.notice-center [data-notice-id="sync:blocked"]');
+      await blocked.waitFor();
+      assert.equal(await blocked.getAttribute("data-policy"),"never");
+      assert.match(await blocked.innerText(),/Protegido/);assert.equal(await blocked.locator("button").count(),0);
       // A verified correction on the existing record makes both classifications match.
       const corrected=JSON.parse(saved);corrected.txns[0].name="Compras";
-      await deviceQA.page.evaluate(({key,corrected})=>localStorage.setItem(key,JSON.stringify(corrected)),{key,corrected});
-      await sync.getByRole("button",{name:"Sincronizar ahora"}).click();
+      await deviceQA.page.evaluate(({key,corrected})=>{localStorage.setItem(key,JSON.stringify(corrected));window.dispatchEvent(new Event("online"));},{key,corrected});
+      await blocked.waitFor({state:"detached"});
+      await waitForUploaded(deviceQA.page);
+      assert.equal(await blocked.count(),0,"resolved connection must not reuse an older protected notice");
+      await deviceQA.page.goto(`${base}/mas`);
       await review.waitFor({state:"detached"});
       await sync.getByText("Sincronizado",{exact:true}).first().waitFor();
       const united=JSON.parse(await localModel(deviceQA.page));
@@ -635,7 +1018,21 @@ async function verifyBankCollisionReview(){
   rows.clear();versiones.clear();fallosSubidos.length=0;
 }
 
-if(process.env.QA_DAILY_EXPENSES_ONLY==="1"){
+if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
+  try{await verifyManualPaymentCollision();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_PATRIMONY_ONLY==="1"){
+  try{await verifyPatrimonyCollision();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_RESERVATION_ONLY==="1"){
+  try{for(const width of [320,390,430]) await verifyReservationCollision(width);}finally{await browser.close();}
+}else if(process.env.QA_SYNC_ACCOUNT_IDENTITIES_ONLY==="1"){
+  try{await verifyTopesAccountCollision(true);}finally{await browser.close();}
+}else if(process.env.QA_SYNC_TOPES_ONLY==="1"){
+  try{await verifyTopesAccountCollision();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_PLAN_CREATION_ONLY==="1"){
+  try{await verifyPlanCreationCollision();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_TRANSFER_ONLY==="1"){
+  try{await verifyTransferCollision();}finally{await browser.close();}
+}else if(process.env.QA_DAILY_EXPENSES_ONLY==="1"){
   try{for (const width of [320, 390, 430]) await verifyDailyExpense(width);}finally{await browser.close();}
 }else if(process.env.QA_BANK_REVIEW_ONLY==="1"){
   try{await verifyBankCollisionReview();}finally{await browser.close();}
@@ -644,12 +1041,21 @@ if(process.env.QA_DAILY_EXPENSES_ONLY==="1"){
 }else if(process.env.QA_SYNC_INSTALLMENTS_ONLY==="1"){
   try{await verifyInstallmentConflict();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_CONFIRMATION_ONLY==="1"){
-  try{await verifyPlanConfirmationConflict();}finally{await browser.close();}
+  try{await verifyPlanConfirmationConflict();await verifyPlanConfirmationConflict(true);}finally{await browser.close();}
 }else if(process.env.QA_SYNC_SIN_BASE_ONLY==="1"){
   try{await verifySinBase();}finally{await browser.close();}
 }else{
 try {
   for (const width of [320, 390, 430]) await verifyDailyExpense(width);
+  await verifyTransferCollision();
+  await verifyPlanCreationCollision();
+  await verifyTopesAccountCollision();
+  await verifyTopesAccountCollision(true);
+  await verifyReservationCollision();
+  await verifyPatrimonyCollision();
+  await verifyManualPaymentCollision();
+  await verifyPlanConfirmationConflict();
+  await verifyPlanConfirmationConflict(true);
   await verifyBankCollisionReview();
   await verifyMetadataQuotaLoss();
   await verifyInFlightTabLoss();
@@ -743,7 +1149,26 @@ try {
   const backup = await textoRespaldo(other.page);
   assert.ok(backup && backup.includes("3.1"), "lo de este aparato quedó en el respaldo");
 
-  // 4b. Al salir, lo que solo está en este aparato (el respaldo) se avisa y se puede borrar.
+  // 4b. A silent storage rejection must not acknowledge the sign-out, even
+  // where the only local evidence is a backup of the prior household.
+  await other.page.setViewportSize({width:390,height:844});
+  await other.page.goto(`${base}/mas`);
+  const beforeStashFailure = await localModel(other.page);
+  await other.page.evaluate(() => {
+    window.qaStashSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key.startsWith("panel-financiero-model-v1.pendiente.")) return;
+      return window.qaStashSetItem.call(this,key,value);
+    };
+  });
+  await other.page.locator(".s-sync").getByRole("button", { name: "Cerrar sesión" }).click();
+  await other.page.locator(".s-sync").getByRole("alert").filter({hasText:"No pude apartar los datos de esta cuenta"}).waitFor();
+  assert.equal(await other.page.getByRole("form",{name:"Entrar"}).count(),0);
+  assert.equal(await localModel(other.page),beforeStashFailure);
+  assert.equal(await textoRespaldo(other.page),backup,"the only recoverable copy remains");
+  await other.page.evaluate(() => {Storage.prototype.setItem=window.qaStashSetItem;delete window.qaStashSetItem;});
+  console.log("PASS silent stash rejection: mobile sign-out stops and keeps current household plus backup");
+  // Al salir, lo que solo está en este aparato (el respaldo) se avisa y se puede borrar.
   await signOut(other.page);
   const stashed = () => other.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("panel-financiero-model-v1.pendiente.")));
   assert.equal((await stashed()).length, 1, "el respaldo queda aparte, no se pierde sin preguntar");

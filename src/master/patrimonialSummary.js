@@ -1,26 +1,43 @@
 // Presentation only: preserve the existing balance formula and expose its completeness.
-import { calidadSaldos } from "../trazaCuentas.js";
+import { calidadSaldos, calidadPatrimonioDetalle, tarjetasPorConciliar } from "../trazaCuentas.js";
 const known=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
 export function patrimonialSummary(state = {}){
  const balance=state.balance||{},accounts=state.accounts?.rows||[],debts=state.debts?.rows||[];
  const investments=state.investments?.rows||[],savings=state.savings?.rows||[];
  const cashRows=accounts.filter(a=>a.kind!=="tarjeta");
- const cards=accounts.filter(a=>a.kind==="tarjeta");
  const missing=state.debts?.incomplete||0,unassigned=state.accounts?.withoutAccount||0;
  const missingOpening=cashRows.filter(a=>!known(a.openingBalance)).length;
  const saldoCalidad=calidadSaldos(state);
  const precisionInvalid=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("precisión"))).length;
+ const dateMissing=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("sin fecha"))).length;
+ const dateInvalid=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("fecha inválida"))).length;
+ const amountMissing=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("sin importe"))).length;
+ const transferPending=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("transferencia sin conciliar"))).length;
  const saldoProvisional=cashRows.some(a=>saldoCalidad.get(a.id)?.length);
+ // Every account reason not already classified above must reach the net
+ // summary, including legacy identity aliases and unclassified movements.
+ // Avoid treating an arithmetically consistent balance as verified evidence.
+ const categorizedReason=/saldo inicial|precisión|sin fecha|fecha inválida|sin importe|transferencia sin conciliar/i;
+ const otherEvidence=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(reason=>!categorizedReason.test(reason))).length;
  const missingInvestments=investments.filter(a=>!known(a.currentValue)).length;
  const missingSavings=savings.filter(a=>!known(a.balance)).length;
- const cardBalances=cards.filter(a=>!known(a.openingBalance)||Number(a.balance)!==0).length;
+ const calidadPatrimonio = calidadPatrimonioDetalle(state);
+ const errores = rows => rows.filter(text=>/precisión no válida|importe no válido/.test(text)).length;
+ const cardBalances=tarjetasPorConciliar(state).length;
  const warnings=[
   [missing,"deudas incompletas","/deudas"],
   [unassigned,"movimientos sin cuenta","/detalle"],
   [missingOpening,"cuentas sin saldo inicial","/cuentas"],
   [precisionInvalid,"cuentas con importes de precisión no válida","/cuentas"],
+  [dateMissing,"cuentas con movimientos sin fecha","/cuentas"],
+  [dateInvalid,"cuentas con fechas inválidas","/cuentas"],
+  [amountMissing,"cuentas con movimientos sin importe","/cuentas"],
+  [transferPending,"cuentas con transferencias sin conciliar","/cuentas"],
+  [otherEvidence,"cuentas con evidencia de identidad o clasificación por confirmar","/cuentas"],
   [missingInvestments,"inversiones sin valoración","/equity"],
   [missingSavings,"ahorros sin saldo","/equity"],
+  [errores(calidadPatrimonio.capital),"inversiones o ahorros con importes por revisar","/equity"],
+  [errores(calidadPatrimonio.deudas),"deudas con importes por revisar","/deudas"],
   [cardBalances,"tarjetas por conciliar con acreedores","/deudas"],
   [(state.planConfirmationConflicts||[]).filter(e=>e.pending).length,"confirmaciones simultáneas por revisar","/detalle#duplicados"],
  ].filter(([n])=>n>0);

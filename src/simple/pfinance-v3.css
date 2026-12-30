@@ -162,7 +162,7 @@
 .simple.s-v3-layout .s-v3-cycle-list li > div { display:grid; gap:2px; }
 .simple.s-v3-layout .s-v3-cycle-list li > div:last-child { text-align:right; }
 .simple.s-v3-layout .s-v3-move-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:0; }
-.simple.s-v3-layout .s-v3-move-kpis div { border:1px solid var(--s-line); background:#fbfcf8; border-radius:12px; padding:8px; min-width:0; }
+.simple.s-v3-layout .s-v3-move-kpis > div { border:1px solid var(--s-line); background:#fbfcf8; border-radius:12px; padding:8px; min-width:0; }
 .simple.s-v3-layout .s-v3-move-kpis dt { font-size:.8rem; color:var(--s-muted); font-weight:600; }
 .simple.s-v3-layout .s-v3-move-kpis dd { font-size:1rem; font-weight:750; margin:3px 0 0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .simple.s-v3-layout .s-v3-quick-actions button {
@@ -214,7 +214,7 @@
 .simple.s-v3-layout.s-v3-compact .s-hoy-moves-total { font-size:.85rem; margin-top:0; }
 .simple.s-v3-layout.s-v3-compact .s-legacy { --radius:16px; --ds-radius-card:16px; }
 .simple.s-v3-layout.s-v3-compact .s-conexiones { margin-top:18px; padding-top:10px; }
-.simple.s-v3-layout.s-v3-compact .s-v3-move-kpis div { padding:7px; }
+.simple.s-v3-layout.s-v3-compact .s-v3-move-kpis > div { padding:7px; }
 @media (min-width:1200px) {
   .simple.s-v3-layout.s-v3-compact .s-flows-top { padding:16px 12px; gap:3px; }
   .simple.s-v3-layout.s-v3-compact .s-v3-rail-brand { margin-bottom:18px; }
@@ -277,8 +277,16 @@
   .simple.s-v3-layout .s-v3-extra-grid :is(.s-widget,.s-topes-vacios) > .s-link:last-child { align-self:flex-start; margin-top:auto; }
   .simple.s-v3-layout .s-v3-extra-grid .s-hoy-duo { display:contents; }
   .simple.s-v3-layout .s-v3-extra-grid .s-hoy-hero .s-hero-number { font-size:clamp(1.6rem,2.8vw,2.1rem); overflow-wrap:anywhere; }
-  .simple.s-v3-layout .s-hoy-resumen > .s-note { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .simple.s-v3-layout .s-hoy-resumen > .s-note .s-actions-inline { flex:0 0 auto; margin-top:0; }
+  /* The action strip may become wider than the card at 200% text with
+     a fallback font. Reflow the whole strip instead of clipping a link. */
+  .simple.s-v3-layout .s-hoy-resumen > .s-note { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; min-width:0; }
+  .simple.s-v3-layout .s-hoy-resumen > .s-note > p { flex:1 1 16rem; min-width:0; overflow-wrap:anywhere; }
+  .simple.s-v3-layout .s-hoy-resumen > .s-note .s-actions-inline { flex:0 1 auto; min-width:0; max-width:100%; margin-top:0; }
+  .simple.s-v3-layout .s-hoy-resumen > .s-note .s-actions-inline > :is(button,a) { max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere; }
 }
 
 .simple .s-layout-picker { margin-bottom: 16px; }
+
+.simple.s-v3-layout .s-v3-move-kpis > .pf-pressable-card > dl { margin:0; }
+.simple.s-v3-layout .s-v3-move-kpis { align-items:start; }
+.simple.s-v3-layout .s-v3-move-kpis > .pf-pressable-card > .pf-card-detail-toggle { padding-inline:5px; }

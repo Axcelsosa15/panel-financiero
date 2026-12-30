@@ -38,7 +38,7 @@ Formulario (src/simple/*.jsx o src/pages/*.jsx)
 
 - **Sin internet funciona igual:** todo se guarda primero en el aparato y sube después.
 - **Conflictos:** si otro aparato guardó antes, `merge.js` une con la base guardada en `.sync`; si la base se perdió, la recupera de `panel_revisions` o pregunta (#244).
-- **Cálculos de dinero:** viven en `server/finance.js` y otros módulos de `server/`, y **el navegador los importa** (por ejemplo `clientStore.js`, `debtPayment.js`, `batch.js`). Es un solo motor para las dos versiones; la nube no recalcula.
+- **Cálculos de dinero:** `server/finance.js` conserva la entrada pública del motor y orquesta los resultados. El navegador y SQLite importan esa misma entrada; la nube no recalcula. Las reglas extraídas permanecen puras y sin acceso a almacenamiento: `financePrimitives.js` (fechas civiles y centavos), `financeBalances.js` (cuentas, transferencias, ahorro, patrimonio e inversiones), `financeSimulator.js` (orden y amortización). No deben importar `finance.js` para evitar dependencias circulares.
 - **Montos:** presupuesto y deudas suman en centavos enteros (#253, #255).
 
 ## 4. Errores y monitoreo
@@ -55,8 +55,8 @@ Casi toda la lógica de dinero y guardado está en pocos archivos. Antes de toca
 |---|---|---|
 | `src/styles.css` | 3.926 | CSS del panel completo |
 | `src/simple/simple.css` | 2.615 | CSS del diseño nuevo |
-| `src/clientStore.js` | 1.874 | Almacén del navegador |
-| `server/finance.js` | 1.576 | Motor de cálculos |
+| `src/clientStore.js` | 1.160 | Adaptador de persistencia del navegador (entidades en `clientEntityApi.js` y modelo puro en `clientModel.js`) |
+| `server/finance.js` | 1.159 | Orquestación y entrada pública (las reglas reutilizables están en tres módulos separados) |
 | `server/index.js` | 1.308 | API de la versión local |
 
 Partirlos es deuda abierta (TD10 y TD12 en [`TECH_DEBT.md`](TECH_DEBT.md)).

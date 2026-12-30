@@ -19,6 +19,7 @@ export const MODEL_VERSION = 1;
 
 /** Error de almacén con mensaje en español y una pista de qué pasó. */
 export class StorageError extends Error {
+  /** @param {string} message @param {{kind?:string,cause?:unknown}} [options] */
   constructor(message, { kind = "desconocido", cause } = {}) {
     super(message);
     this.name = "StorageError";
@@ -79,7 +80,50 @@ export function writeModel(model, { storage } = {}) {
     }
     throw new StorageError("El navegador rechazó la escritura. Lo último no se guardó.", { kind: "escritura", cause: error });
   }
+  // Un navegador puede ignorar setItem sin lanzar, o una pestaña puede
+  // cambiar el hogar antes de confirmar. No anunciar un éxito sin evidencia.
+  const noConfirmado = "No se confirmó el guardado. Recarga el panel y revisa si aparece el cambio antes de repetirlo.";
+  let actual;
+  try {
+    actual = store.getItem(STORAGE_KEY);
+  } catch (error) {
+    // La escritura pudo quedar en disco; no la rebobines ni invites a repetir.
+    throw new StorageError(noConfirmado, { kind: "lectura", cause: error });
+  }
+  if (actual !== text) throw new StorageError(noConfirmado, { kind: "escritura" });
   return model;
+}
+
+/** Confirm a small set of browser-storage changes before a session closes.
+ * Do not report completion on a rejected or silently ignored write. On failure
+ * restore previously observed values when they still match our attempted
+ * changes; never overwrite an independently changed value. */
+export function replaceStoredEntries(store, entries) {
+  const attempted = [];
+  try {
+    for (const {key,before,after} of entries) {
+      if (store.getItem(key) !== before) throw new Error("El almacenamiento cambió");
+      if (before === after) continue;
+      attempted.push({key,before,after});
+      if (after === null) store.removeItem(key);
+      else store.setItem(key,after);
+      if (store.getItem(key) !== after) throw new Error("Escritura no confirmada");
+    }
+    for (const {key,after} of entries) if (store.getItem(key) !== after) throw new Error("Confirmación falló");
+  } catch {
+    for (const {key,before,after} of attempted.reverse()) {
+      try {
+        const current = store.getItem(key);
+        if (current !== after || current === before) continue;
+        if (before === null) store.removeItem(key);
+        else store.setItem(key,before);
+      } catch {
+        // The browser may reject recovery writes too. The caller stays in
+        // the current session and can retry or export the saved copy.
+      }
+    }
+    throw new StorageError("No se confirmó que los datos de este aparato se apartaran. No se cerró la sesión: revisa el almacenamiento y vuelve a intentar.", {kind:"escritura"});
+  }
 }
 
 /**
@@ -133,14 +177,18 @@ export function isModelShape(value) {
  * Si ni la cuarentena se puede escribir, el original se queda donde está.
  */
 function quarantine(store, text, reason, cause) {
-  let saved = false;
+  let saved = false, preservedPrior = false;
   try {
-    store.setItem(QUARANTINE_KEY, text);
-    saved = true;
-  } catch {
-    saved = false;
-  }
-  const where = saved ? "El panel no lo sobrescribió y apartó una copia igual." : "El panel no lo sobrescribió; no cupo otra copia, así que no lo borres.";
+    const previous=store.getItem(QUARANTINE_KEY);
+    if(previous===text)saved=true;
+    else if(previous==null){
+      store.setItem(QUARANTINE_KEY,text);
+      saved=store.getItem(QUARANTINE_KEY)===text;
+    } else preservedPrior=true;
+  } catch { /* Never claim a second copy when the write/readback failed. */ }
+  const where = saved ? "El panel no lo sobrescribió y apartó una copia igual." : preservedPrior
+    ? "El panel no lo sobrescribió ni reemplazó otra copia dañada previa."
+    : "El panel no lo sobrescribió; no se confirmó otra copia, así que no lo borres.";
   return new StorageError(
     `${reason} ${where} Descarga la copia dañada antes de hacer nada más: es lo que hace falta para rescatar tus datos.`,
     { kind: "corrupto", cause: cause || undefined },
@@ -168,14 +216,58 @@ export function readDamagedText({ storage } = {}) {
   }
 }
 
+/** A distinct earlier quarantine can be the only recoverable version of
+ * older data. Read raw bytes without writing or interpreting either copy.
+ * @param {{storage?: Storage}} [options]
+ */
+export function readPriorDamagedText({ storage } = {}) {
+  const store=getStorage(storage);
+  if(!store)return null;
+  let prior;
+  try {prior=store.getItem(QUARANTINE_KEY);} catch {return null;}
+  if(typeof prior!=="string"||prior==="")return null;
+  try {return prior===store.getItem(STORAGE_KEY)?null:prior;} catch {return prior;}
+}
+
+/**
+ * Reemplaza una copia solo si se puede confirmar. Una lectura inicial fallida
+ * tampoco autoriza a pisar una copia que no alcanzamos a leer.
+ * Si setItem tuvo éxito pero la lectura de confirmación falló, conservamos
+ * el valor anterior (incluida una ficha de IndexedDB), sin cambiar el hogar.
+ */
+function replaceBackupText(store, text) {
+  let previous;
+  try {
+    previous = store.getItem(BACKUP_KEY);
+    store.setItem(BACKUP_KEY, text);
+  } catch {
+    return false; // setItem que lanza no modifica el valor anterior.
+  }
+  try {
+    return store.getItem(BACKUP_KEY) === text;
+  } catch {
+    if (previous !== null) {
+      // Puede haber llegado otra copia desde otra pestaña; no la pisamos
+      // si alcanzamos a leerla. Sin lectura, intentamos recuperar la anterior.
+      let current = text;
+      try { current = store.getItem(BACKUP_KEY); } catch { /* lectura incierta */ }
+      if (current === text) {
+        try { store.setItem(BACKUP_KEY, previous); } catch { /* almacén inaccesible */ }
+      }
+    }
+    // Si no había copia, dejamos la recién escrita por si es recuperable.
+    return false;
+  }
+}
+
 /** Copia recuperable antes de una operación destructiva. */
 export function writeBackup(model, { storage, label = "" } = {}) {
   const store = getStorage(storage);
   if (!store) return null;
   const entry = { savedAt: new Date().toISOString(), label, model };
   try {
-    store.setItem(BACKUP_KEY, JSON.stringify(entry));
-    return entry;
+    const text = JSON.stringify(entry);
+    return replaceBackupText(store, text) ? entry : null;
   } catch {
     // Devuelve null; quien llama decide si bloquea (requireSnapshot sí bloquea:
     // sin respaldo no se reemplaza el hogar).
@@ -201,8 +293,9 @@ export function readBackupInfo({ storage } = {}) {
 /** Deja la ficha de un respaldo que está en IndexedDB. */
 export function writeBackupInfo({ savedAt = "", label = "", db }, { storage } = {}) {
   try {
-    getStorage(storage).setItem(BACKUP_KEY, JSON.stringify({ savedAt, label, db }));
-    return true;
+    const store = getStorage(storage);
+    const text = JSON.stringify({ savedAt, label, db });
+    return replaceBackupText(store, text);
   } catch {
     return false;
   }

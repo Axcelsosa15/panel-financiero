@@ -52,6 +52,33 @@ check("un pago por debajo del mínimo no baja ningún mes", () => {
   assert.equal(mesesTrasPago(deuda(), 299), 3, "299 cubre uno entero, no dos");
 });
 
+check("los múltiplos exactos de un mínimo con centavos no pierden un mes", () => {
+  assert.equal(mesesTrasPago(deuda({ overdueMonths:8,minPayment:10.05 }),30.15),5);
+  assert.equal(mesesTrasPago(deuda({ overdueMonths:8,minPayment:10.05 }),30.14),6);
+  assert.equal(mesesTrasPago(deuda({ overdueMonths:8,minPayment:10.05 }),30.16),5);
+  for(let i=1;i<=500;i++){
+    const min=1+(i*1729)%50000;
+    for(let k=1;k<=8;k++) for(const delta of [-1,0,1]){
+      const paid=min*k+delta;
+      const expected=paid>0&&Math.floor(paid/min)>0?Math.max(0,8-Math.floor(paid/min)):null;
+      assert.equal(mesesTrasPago(deuda({overdueMonths:8,minPayment:min/100}),paid/100),expected,`min=${min}, paid=${paid}`);
+    }
+  }
+  for(const bad of [1.005, Infinity, true, [100], " "]) {
+    assert.equal(mesesTrasPago(deuda({minPayment:bad}),150),null);
+    assert.equal(mesesTrasPago(deuda(),bad),null);
+  }
+});
+
+check("solo fechas civiles exactas localizan un mes existente", () => {
+  const s={months:{plan:[{id:1,year:2027,month:1},{id:2,year:2026,month:3},{id:3,year:2028,month:2}]}};
+  assert.equal(mesDeFecha(s,"2026-12-32"),null);
+  assert.equal(mesDeFecha(s,"2026-02-29"),null);
+  assert.equal(mesDeFecha(s,"2027-01-01T00:00:00"),null);
+  assert.equal(mesDeFecha(s,"2027-01-01").id,1);
+  assert.equal(mesDeFecha(s,"2028-02-29").id,3);
+});
+
 check("sin atraso apuntado no hay nada que ajustar", () => {
   assert.equal(mesesTrasPago(deuda({ overdueMonths: null }), 150), null);
   assert.equal(mesesTrasPago(deuda({ overdueMonths: 0 }), 150), null);
@@ -92,6 +119,27 @@ check("propone lo atrasado si lo hay, si no el mínimo", () => {
   assert.equal(montoSugerido({ overdue: false, overdueAmount: null, minPayment: 150 }), "150");
   assert.equal(montoSugerido({ overdue: true, overdueAmount: null, minPayment: 150 }), "150");
   assert.equal(montoSugerido({}), "");
+});
+
+check("la propuesta de pago respeta lo pagado efectivamente y nunca vuelve a sugerir un mínimo cubierto", () => {
+  assert.equal(montoSugerido({ minPayment: 10.05, paidInCycle: 10.04 }), "0.01");
+  assert.equal(montoSugerido({ minPayment: 10.05, paidInCycle: 10.05 }), "");
+  assert.equal(montoSugerido({ minPayment: 10.05, paidInCycle: 20.10 }), "");
+  assert.equal(montoSugerido({ minPayment: 10.05, paidInCycle: null, actualPaymentThisMonth: 2.25 }), "7.8");
+  assert.equal(montoSugerido({ minPayment: 10.05, paidInCycle: 0, scheduledPaidInDueMonth: 10.05 }), "10.05", "el plan futuro no es un pago efectuado");
+  assert.equal(montoSugerido({ overdue: true, overdueAmount: .01, minPayment: 100 }), "0.01");
+  assert.equal(montoSugerido({ overdue: true, overdueAmount: 0, minPayment: 100 }), "");
+  assert.equal(montoSugerido({ minPayment: 10.05, currentBalance: 0 }), "");
+  assert.equal(montoSugerido({ minPayment: 10.05, currentBalance: -2 }), "");
+  for (const bad of [10.001, Infinity, true, [10], "1e1"]) {
+    assert.equal(montoSugerido({ minPayment: bad }), "");
+    assert.equal(montoSugerido({ minPayment: 10.05, paidInCycle: bad }), "");
+  }
+  for (let i = 1; i <= 500; i++) {
+    const min = 1 + (i * 1729) % 50000;
+    const paid = (i * 193) % (min + 1);
+    assert.equal(montoSugerido({ minPayment: min / 100, paidInCycle: paid / 100 }), min === paid ? "" : String((min - paid) / 100));
+  }
 });
 
 // --- el pago llega a todas partes, por un solo camino -----------------------

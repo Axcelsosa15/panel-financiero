@@ -1,3 +1,4 @@
+import { PressableSurface } from "./simple/PressableCard.jsx";
 /**
  * «Para gastar»: hoy, esta semana (hasta el cobro) y este mes, en una tarjeta.
  *
@@ -7,13 +8,13 @@
  *
  * Un periodo sin cifra dice qué dato falta, nunca «$0».
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { disponibilidad } from "./disponibilidad.js";
 import { paycheckDefaults } from "./paycheck.js";
 import { savedScenario } from "./paycheckScenario.js";
 import { fechaCorta, money } from "./format.js";
 import { trazarSeguro } from "./trazabilidad.js";
-import TrazaHoja from "./TrazaHoja.jsx";
+import TrazaHoja, { textoSinImportes } from "./TrazaHoja.jsx";
 import { anotarError } from "./registroErrores.js";
 
 /** Si la traza falla, la cifra se queda como texto y el error queda anotado. */
@@ -57,12 +58,17 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
   const [oculto, alternarOculto] = useOculto(ocultoFuera);
   // La cifra que se está explicando: "hoy", "semana" o "mes".
   const [abierta, setAbierta] = useState(null);
+  const origenTraza=useRef(null);
+  const desgloseRef=useRef(null);
   // Una sola vez por cálculo: la misma traza decide si la cifra se puede tocar y qué enseña la hoja.
   const trazas = useMemo(() => ({ hoy: trazarCifra(data, "hoy"), semana: trazarCifra(data, "semana"), mes: trazarCifra(data, "mes") }), [data]);
   // Si los datos cambian con la hoja abierta (sincronización, otro aparato) y
   // ese periodo se queda sin cifra, la hoja se cierra sola.
   const traza = abierta ? trazas[abierta] : null;
-  const abrir = (periodo) => (trazas[periodo] ? () => setAbierta(periodo) : null);
+  // Closing because of missing data also clears the opening intent. A later
+  // storage update must not reopen the sheet without another deliberate tap.
+  useEffect(() => { if (abierta && !traza) setAbierta(null); }, [abierta,traza]);
+  const abrir = (periodo) => (trazas[periodo] ? (event) => { origenTraza.current=event.currentTarget; setAbierta(periodo); } : null);
   // Si una cifra no cuadra con sus partes (un dato que no se lee, una diferencia
   // sin explicar), la tarjeta lo dice sin tener que abrirla.
   const noCuadra = (periodo) => Boolean(trazas[periodo]) && !(trazas[periodo].cuadra && trazas[periodo].partesCompletas !== false);
@@ -85,7 +91,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
           </svg>
         </button>
       )}
-      <p className="disp-nota">Dinero en banco y efectivo que no está reservado. No es tu presupuesto.</p>
+      <p className="disp-nota">Estimación de banco y efectivo según tus registros y reservas anotadas. No es tu presupuesto ni confirma el saldo disponible del banco.</p>
     </header>
   );
   const props = { className: `disp ${diario ? "s-card" : "pay-box"}`, "aria-labelledby": "disp-title" };
@@ -94,13 +100,13 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
     // Con el dato que falta en otra pantalla, el enlace va a esa pantalla.
     const enCuentas = faltan.some((row) => row.donde === "cuentas");
     return (
-      <section {...props}>
+      <PressableSurface {...props} action={()=>{const href=enCuentas?cuentasHref:chequeHref;if(href)window.location.hash=href;}}>
         {titulo}
         <p className="disp-nota">
           {data.error || `Para saber cuánto puedes gastar hoy, esta semana y este mes falta ${lista(faltan.map((row) => row.label))}.`}
         </p>
         <a className={link} href={enCuentas ? cuentasHref : chequeHref}>{enCuentas ? "Poner el saldo en Cuentas →" : "Completar en Cheque →"}</a>
-      </section>
+      </PressableSurface>
     );
   }
 
@@ -116,7 +122,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
     return sinContar ? `Con previstos conocidos: ${conSigno(value)}. Falta contar ${sinContar}.` : `Con previstos: ${conSigno(value)}`;
   };
   return (
-    <section {...props}>
+    <PressableSurface {...props} action={()=>{const d=desgloseRef.current;if(d)d.open=!d.open;}}>
       {titulo}
       <div className="disp-hoy">
         <span className="disp-label">Hoy</span>
@@ -134,23 +140,24 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
           sinDato={`Falta ${lista(faltan.map((row) => row.label))}`}
           nota={mes.porCobrar > 0 ? `Con ${val(mes.porCobrar)} por cobrar` : null} />
       </div>
-      <details className="disp-detalle">
+      {previstos?.tarjeta ? <p className="disp-nota" data-disp-card-plans>{previstos.tarjeta.count} {previstos.tarjeta.count === 1 ? "compra prevista" : "compras previstas"} en tarjeta. No saldrán de banco o efectivo al registrarlas; revisa el pago de la tarjeta.</p> : null}
+      <details className="disp-detalle" ref={desgloseRef} data-no-card-action="">
         <summary>Cómo sale</summary>
         <div className="disp-desgloses">
-          <Desglose titulo="Esta semana" gastos="Reservado: gastos hasta cobrar" margen="Margen hasta el cobro" datos={semana.desglose} val={val} conSigno={conSigno} />
-          {mes.desglose ? <Desglose titulo="Este mes" gastos="Reservado: gastos del mes" margen="Margen a fin de mes" datos={mes.desglose} val={val} conSigno={conSigno} /> : null}
+          <Desglose titulo="Esta semana" gastos="Reservado: gastos hasta cobrar" margen="Margen hasta el cobro" datos={semana.desglose} val={val} conSigno={conSigno} oculto={oculto} />
+          {mes.desglose ? <Desglose titulo="Este mes" gastos="Reservado: gastos del mes" margen="Margen a fin de mes" datos={mes.desglose} val={val} conSigno={conSigno} oculto={oculto} /> : null}
         </div>
         {previstos ? <Previstos datos={previstos} finMes={data.finMes} val={val} conSigno={conSigno} /> : null}
         {data.motivos.length ? (
           <>
             <p className="disp-nota">Por revisar:</p>
-            <ul className="disp-motivos">{data.motivos.map((text) => <li key={text}>{text}</li>)}</ul>
+            <ul className="disp-motivos">{data.motivos.map((text) => <li key={text}>{textoSinImportes(text, oculto)}</li>)}</ul>
           </>
         ) : null}
       </details>
       <a className={link} href={chequeHref}>{mes.monto == null ? "Completar en Cheque →" : "Ajustar en Cheque →"}</a>
-      {traza ? <TrazaHoja traza={traza} val={val} conSigno={conSigno} onClose={() => setAbierta(null)} /> : null}
-    </section>
+      {traza ? <TrazaHoja traza={traza} val={val} conSigno={conSigno} oculto={oculto} origenRef={origenTraza} onClose={() => setAbierta(null)} /> : null}
+    </PressableSurface>
   );
 }
 
@@ -215,21 +222,24 @@ function Previstos({ datos, finMes, val, conSigno }) {
   return (
     <div className="disp-previstos">
       <h3>Previstos sin pagar</h3>
-      <dl>{rows.map(([name, grupo]) => <div key={name}><dt>{name} ({grupo.count})</dt><dd>{importe(grupo)}</dd></div>)}</dl>
-      <p className="disp-nota">
+      <dl>{rows.map(([name, grupo]) => <div key={name}><dt>{name} ({grupo.count})</dt><dd>{importe(grupo)}</dd></div>)}
+        {datos.tarjeta ? <div><dt>Compras en tarjeta ({datos.tarjeta.count})</dt><dd>{importe(datos.tarjeta)}</dd></div> : null}
+      </dl>
+      {rows.length ? <p className="disp-nota">
         No están restados, porque pueden ser parte de tus gastos reservados.
         {datos.si ? ` Si van aparte, la semana quedaría en ${conSigno(datos.si.semana)}${datos.si.mes == null ? "" : ` y el mes en ${conSigno(datos.si.mes)}`}.` : ""}
         {fuera.length ? ` ${datos.si ? "Esa cuenta no incluye" : "No se puede calcular cuánto quedaría con"} ${fuera.join(" ni ")}.` : ""}
-      </p>
+      </p> : null}
+      {datos.tarjeta ? <p className="disp-nota">Aumentan la deuda de la tarjeta, no reducen el efectivo al registrarse. Su pago debe quedar reservado por separado.</p> : null}
     </div>
   );
 }
 
-function Desglose({ titulo, gastos, margen, datos, val, conSigno }) {
-  const resta = (value) => (value > 0 ? `−${val(value)}` : val(value));
+function Desglose({ titulo, gastos, margen, datos, val, conSigno, oculto }) {
+  const resta = (value) => (value > 0 && !oculto ? `−${val(value)}` : val(value));
   const rows = [
     ["Saldo real hoy", val(datos.saldo)],
-    datos.porCobrar != null ? ["Por cobrar (proyección)", `+${val(datos.porCobrar)}`] : null,
+    datos.porCobrar != null ? ["Por cobrar (proyección)", oculto ? val(datos.porCobrar) : `+${val(datos.porCobrar)}`] : null,
     ["Compromisos por vencer", resta(datos.compromisos)],
     [gastos, resta(datos.gastos)],
     ["Reservado: saldo protegido", resta(datos.protegido)],

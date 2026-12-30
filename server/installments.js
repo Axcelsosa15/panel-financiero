@@ -14,14 +14,36 @@ function cleanPart(part,fail) {
   return {date,amount,note:String(part.note??"").trim().slice(0,120)};
 }
 function templateParts(plan,month) {
-  if (!plan?.parts?.length || !MONTH.test(month)) return null;
+  if (!Array.isArray(plan?.parts) || !plan.parts.length || plan.parts.length>31 || !MONTH.test(month)) return null;
+  // A legacy malformed template is not evidence of a usable payment date.
+  try { for (const part of plan.parts) cleanPart(part,defaultFail); } catch { return null; }
   const first=plan.parts[0].date.slice(0,7);
+  if (plan.parts.some((part,i)=>part.date.slice(0,7)!==first || (i>0 && part.date<plan.parts[i-1].date))) return null;
   if (month<first || (!plan.repeat && month!==first)) return null;
   const [year,m]=month.split("-").map(Number);
   const last=new Date(year,m,0).getDate();
   return plan.parts.map((p,origin)=>({
     ...p, origin, date:month+"-"+String(Math.min(last,Number(p.date.slice(-2)))).padStart(2,"0")
   }));
+}
+
+/** Same exact cycle checks for persisted reads and writes. */
+function cleanCycle(base,month,rows,fail=defaultFail) {
+  if (!base || !Array.isArray(rows)||rows.length<1||rows.length>31) return fail("El ajuste debe conservar su ciclo.");
+  const legacy=rows.every(p=>p?.origin==null);
+  if (legacy && rows.length!==base.length) return fail("El ajuste no identifica las cuotas originales.");
+  const clean=rows.map((p,i)=>{
+    const part=cleanPart(p,fail),origin=legacy?i:p?.origin;
+    if (!Number.isInteger(origin)||origin<0||origin>=base.length||part.date.slice(0,7)!==month)
+      return fail("El ajuste debe conservar ciclo e importes.");
+    return {...part,origin};
+  });
+  if (clean.some((p,i)=>i>0&&(p.date<clean[i-1].date||p.origin<clean[i-1].origin)))
+    return fail("Mantén las cuotas en orden dentro de su ciclo.");
+  const sums=base.map(()=>0);
+  for (const p of clean) sums[p.origin]+=cents(p.amount);
+  if (sums.some((sum,i)=>sum!==cents(base[i].amount))) return fail("El ajuste debe conservar el importe de cada cuota original.");
+  return {clean,legacy};
 }
 
 export function validatePlan(plan,total,fail=defaultFail) {
@@ -37,20 +59,7 @@ export function validatePlan(plan,total,fail=defaultFail) {
     const cycles={};
     for (const [month,rows] of Object.entries(plan.cycles)) {
       const base=templateParts(result,month);
-      if (!base || !Array.isArray(rows)||rows.length<1||rows.length>31) return fail("El ajuste debe conservar su ciclo.");
-      const legacy=rows.every(p=>p?.origin==null);
-      if (legacy && rows.length!==base.length) return fail("El ajuste no identifica las cuotas originales.");
-      const clean=rows.map((p,i)=>{
-        const part=cleanPart(p,fail),origin=legacy?i:p?.origin;
-        if (!Number.isInteger(origin)||origin<0||origin>=base.length||part.date.slice(0,7)!==month)
-          return fail("El ajuste debe conservar ciclo e importes.");
-        return {...part,origin};
-      });
-      if (clean.some((p,i)=>i>0&&(p.date<clean[i-1].date||p.origin<clean[i-1].origin)))
-        return fail("Mantén las cuotas en orden dentro de su ciclo.");
-      const sums=base.map(()=>0);
-      for (const p of clean) sums[p.origin]+=cents(p.amount);
-      if (sums.some((sum,i)=>sum!==cents(base[i].amount))) return fail("El ajuste debe conservar el importe de cada cuota original.");
+      const {clean,legacy}=cleanCycle(base,month,rows,fail);
       // Keep legacy data shape if nothing was split; older exports remain readable.
       cycles[month]=legacy?clean.map(({origin,...p})=>p):clean;
     }
@@ -59,13 +68,32 @@ export function validatePlan(plan,total,fail=defaultFail) {
   return result;
 }
 
-export function partsFor(plan,month) {
+/** A valid-looking legacy template may still disagree with its parent bill. */
+export function planContractIssue(plan,expectedTotal) {
+  if (plan==null) return false;
+  const amount=Number(expectedTotal);
+  if (expectedTotal==null || expectedTotal==="" || !Number.isFinite(amount) || !(amount>0) || !Number.isSafeInteger(cents(amount)) || Math.abs(amount*100-cents(amount))>1e-6) return true;
+  const first=typeof plan?.parts?.[0]?.date==="string"?plan.parts[0].date.slice(0,7):"";
+  const base=templateParts(plan,first);
+  return !base || base.reduce((sum,p)=>sum+cents(p.amount),0)!==cents(amount);
+}
+
+export function partsFor(plan,month,expectedTotal = undefined) {
+  if (arguments.length>=3 && planContractIssue(plan,expectedTotal)) return null;
   const base=templateParts(plan,month);
   if (!base) return null;
-  const source=plan.cycles?.[month]||base;
+  const override=plan.cycles?.[month];
+  // Stored adjustments can predate validation. A wrong amount or origin
+  // is just as unsafe as an invalid date. Keep the entire valid contractual
+  // series when the override cannot establish every original cent. Read only.
+  let source=base, adjustmentFallback=false;
+  if (override!=null) {
+    try { cleanCycle(base,month,override); source=override; }
+    catch { adjustmentFallback=true; /* The malformed override remains in storage for explicit repair. */ }
+  }
   return source.map((p,i)=>{
     const origin=p.origin??i;
-    return {...p,origin,originalDate:base[origin]?.date??p.date};
+    return {...p,origin,originalDate:base[origin]?.date??p.date,...(adjustmentFallback?{adjustmentFallback:true}:{})};
   });
 }
 
@@ -81,7 +109,7 @@ export function applyCredit(parts,paid) {
 }
 
 export function revisePart(plan,index,patch,total,cycle=patch.date?.slice(0,7)) {
-  const parts=partsFor(plan,cycle);
+  const parts=partsFor(plan,cycle,total);
   if (!parts?.[index] || patch.date?.slice(0,7)!==cycle || (index&&parts[index-1].date>patch.date)||parts[index+1]?.date<patch.date)
     throw Error("Mantén la cuota entre las fechas vecinas del mismo ciclo.");
   const changed=parts.map((p,i)=>i===index?{...p,date:patch.date,note:patch.note}:p);
@@ -90,7 +118,7 @@ export function revisePart(plan,index,patch,total,cycle=patch.date?.slice(0,7)) 
 
 /** Replace only the unpaid remainder. Never move or reallocate the already credited portion. */
 export function splitRemaining(plan,cycle,index,paid,proposed,total,fail=defaultFail) {
-  const parts=partsFor(plan,cycle),part=parts?.[index];
+  const parts=partsFor(plan,cycle,total),part=parts?.[index];
   const paidCents=cents(paid);
   if (!part||!Number.isSafeInteger(paidCents)||paidCents<0||paidCents>=cents(part.amount))
     return fail("Esta cuota ya no tiene saldo pendiente.");

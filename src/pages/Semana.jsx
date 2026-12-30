@@ -1,3 +1,5 @@
+import { LedgerCardDetail } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
@@ -10,38 +12,47 @@ import { DateEdit, Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
+import SemanaSinLinea from "../SemanaSinLinea.jsx";
 import { confirmLedgerName } from "../ledgerConfirm.js";
+import { adjacentLedgerWeek, ledgerDayHref } from "../ledgerDayRoute.js";
+import { isTransfer } from "../../server/ledgerRules.js";
+import { importesPendientesHoy, importesProvisionalesHoy } from "../simple/hoyResumen.js";
 
 export default function Semana({ state, save, route }) {
-  const { current, ledger } = resolveMonth(state, route);
+  const { all, current, ledger } = resolveMonth(state, route);
   const weekNum = Number(route.split("/")[4]);
+  return <SemanaView key={`${current?.id ?? "none"}-${weekNum}`} {...{state,save,all,current,ledger,weekNum}} />;
+}
+
+function SemanaView({ state, save, all, current, ledger, weekNum }) {
+  const week = ledger?.weeks?.find((item) => item.week === weekNum);
+  const startDate = week && !(state.today >= week.from && state.today <= week.to) ? week.from : state.today || "";
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const captureLock=useSubmitLock();
   useDraftGuard(Boolean(name.trim()||String(amount).trim()||captureLock.busy));
-  const [date, setDate] = useState(state.today || "");
+  const [date, setDate] = useState(startDate);
   const [accountId, setAccountId] = useState("");
   const [query, setQuery] = useState("");
   const [filterSection, setFilterSection] = useState("all");
   const [selected, setSelected] = useState(() => clearSelection());
 
   const accounts = state.accounts?.rows || [];
-  const week = ledger?.weeks?.find((item) => item.week === weekNum);
   const weekItems = useMemo(() => week?.items || [], [week]);
   const flowItems = useMemo(
-    () => weekItems.filter((txn) => txn.section !== "transferencia" && !txn.transferGroupId),
+    () => weekItems.filter(txn => !isTransfer(txn)),
     [weekItems],
   );
   const visible = useMemo(
-    () => filterTxns(weekItems, { query, sectionId: filterSection }),
+    () => filterTxns(weekItems, { query }).filter(txn => filterSection === "all" || (isTransfer(txn) ? filterSection === "transferencia" : txn.section === filterSection)),
     [weekItems, query, filterSection],
   );
   const selectedVisible = useMemo(() => {
     const ids = new Set(visible.map((txn) => txn.id));
     return [...selected].filter((id) => ids.has(id));
   }, [selected, visible]);
-  const canMarkPaid = selectedVisible.some((id) => weekItems.find((row) => row.id === id)?.section === "fijo");
+  const canMarkPaid = selectedVisible.some((id) => flowItems.find((row) => row.id === id)?.section === "fijo");
   const filtering = Boolean(query.trim()) || filterSection !== "all";
   const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
   const methods = (state.categories || [])
@@ -115,10 +126,16 @@ export default function Semana({ state, save, route }) {
     setSelected(clearSelection());
   }
 
-  const weekSpend = week.fijo + week.variable + week.deuda;
+  const prev = adjacentLedgerWeek(all,current,week,-1);
+  const next = adjacentLedgerWeek(all,current,week,1);
+  const todayHref = ledgerDayHref(all,current,state.today);
+  const weekSpend = week.spent;
   const prevWeek = ledger.weeks?.find((item) => item.week === weekNum - 1);
-  const prevSpend = prevWeek ? prevWeek.fijo + prevWeek.variable + prevWeek.deuda : null;
-  const spendDelta = prevSpend != null && (prevSpend > 0 || weekSpend > 0) ? weekSpend - prevSpend : null;
+  const prevSpend = prevWeek?.spent ?? null;
+  const pending = importesPendientesHoy(flowItems), legacy = importesProvisionalesHoy(flowItems);
+  const provisional = pending || legacy;
+  const compareProvisional = prevWeek && (provisional || importesPendientesHoy(prevWeek.items) || importesProvisionalesHoy(prevWeek.items));
+  const spendDelta = prevSpend != null && (prevSpend > 0 || weekSpend > 0) ? (Math.round(weekSpend * 100) - Math.round(prevSpend * 100)) / 100 : null;
 
   return (
     <main className="tower semana-tower">
@@ -138,6 +155,7 @@ export default function Semana({ state, save, route }) {
 
       <DueCalendar {...{state,save,current,week}}/>
       <nav className="month-row ledger-week-nav" aria-label="Otras semanas">
+        {prev ? <a className="ledger-week-link" href={prev.href} aria-label={`Semana anterior: ${prev.week} · ${prev.month.label}`}>← Anterior</a> : null}
         {[1, 2, 3, 4].map((num) => (
           <a
             key={num}
@@ -148,47 +166,53 @@ export default function Semana({ state, save, route }) {
             Semana {num}
           </a>
         ))}
-        <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+        {next ? <a className="ledger-week-link" href={next.href} aria-label={`Semana siguiente: ${next.week} · ${next.month.label}`}>Siguiente →</a> : null}
+        {todayHref ? <a className="ledger-week-link" href={todayHref}>Hoy</a> : null}
       </nav>
 
       <PanelWorkspace page="semana" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales semanales" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales de la semana">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="ingreso semanal" summary={<>
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(week.ingreso)}</div>
           <div className="ops-meta">{cuenta(flowItems.length, "movimiento", "movimientos")}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={flowItems} groups={["ingreso"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="gastos semanales" summary={<>
           <div className="ops-label">Gastos</div>
           <div className="ops-value">{money(weekSpend)}</div>
           <div className="ops-meta">
-            {spendDelta == null
+            {compareProvisional ? "Comparación provisional" : spendDelta == null
               ? "Fijos, variables y deudas"
               : spendDelta === 0
                 ? `Igual que la semana ${weekNum - 1}`
                 : `${money(Math.abs(spendDelta))} ${spendDelta > 0 ? "más" : "menos"} que la semana ${weekNum - 1}`}
           </div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={flowItems} groups={["fijo","variable","deuda"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="ahorro semanal" summary={<>
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(week.ahorro)}</div>
           <div className="ops-meta">Guardado esta semana</div>
-        </article>
-        <article className={`ops-cell ${week.flow >= 0 ? "ops-good" : "ops-warn"}`}>
+        </>} details={<LedgerCardDetail rows={flowItems} groups={["ahorro"]}/>}/>
+        <ExpandableCard as="article" className={`ops-cell ${week.flow >= 0 && !provisional ? "ops-good" : "ops-warn"}`} label="sobrante semanal" summary={<>
           <div className="ops-label">Sobrante</div>
           <div className="ops-value">{money(week.flow)}</div>
           <div className="ops-meta">Sin contar transferencias</div>
-        </article>
+        </>} details={<LedgerCardDetail rows={flowItems} groups={["ingreso","fijo","variable","ahorro","deuda"]}/>}/>
       </section>
 
+      <SemanaSinLinea key={`${current.id}-${weekNum}`} state={state} items={weekItems} monthId={current.id} weekNum={weekNum} />
       <section className="traffic-board" aria-label="Estado de la semana">
-        <span className={`traffic-chip ${week.flow >= 0 ? "traffic-ok" : "traffic-warn"}`}>
-          {!flowItems.length ? "Sin movimientos" : week.flow > 0 ? "Sobra dinero" : week.flow < 0 ? "Sale más de lo que entra" : "Entra lo mismo que sale"}
+        <span className={`traffic-chip ${week.flow >= 0 && !provisional ? "traffic-ok" : "traffic-warn"}`}>
+          {provisional ? "Saldo provisional" : !flowItems.length ? "Sin movimientos" : week.flow > 0 ? "Sobra dinero" : week.flow < 0 ? "Sale más de lo que entra" : "Entra lo mismo que sale"}
         </span>
         <span className="traffic-chip">Semana {weekNum} de 4</span>
         {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
       </section>
+      {provisional ? <p className="hint">{[
+        pending ? (pending === 1 ? "1 importe no numérico o sin monto no incluido" : `${pending} importes no numéricos o sin monto no incluidos`) : "",
+        legacy ? (legacy === 1 ? "1 importe legado requiere revisión" : `${legacy} importes legados requieren revisión`) : "",
+      ].filter(Boolean).join(" · ")}.</p> : null}
         </WorkspacePanel>
         <WorkspacePanel id="capture" label="Agregar movimiento" minSpan={6}>
       <h2>Agregar movimiento</h2>
@@ -260,7 +284,7 @@ export default function Semana({ state, save, route }) {
         <>
           {SECTIONS.map((sec) => {
             if (filterSection !== "all" && filterSection !== sec.id) return null;
-            const rows = visible.filter((txn) => txn.section === sec.id);
+            const rows = visible.filter(txn => !isTransfer(txn) && txn.section === sec.id);
             if (!rows.length) return null;
             const listId = `sem-${sec.id}`;
             return (
@@ -349,7 +373,7 @@ export default function Semana({ state, save, route }) {
             );
           })}
           {(filterSection === "all" || filterSection === "transferencia") ? (() => {
-            const rows = visible.filter((txn) => txn.section === "transferencia" || txn.transferGroupId);
+            const rows = visible.filter(isTransfer);
             if (!rows.length) return null;
             return (
               <div className="block" key="transferencia">

@@ -61,3 +61,58 @@ assert.equal(rows.some(row=>row.name==="Sin vencimiento"),true,"undated obligati
 assert.deepEqual(obligacionesIncompletas(compute({...model,settings:{...model.settings,windowDays:45}},today)),rows,"inventory does not depend on upcoming window");
 assert.deepEqual(obligacionesIncompletas({}),[],"empty input does not fabricate missing obligations");
 console.log("PASS obligaciones incompletas: 23 comprobaciones, compute real, lectura pura; null vs cero, sin fecha, reprogramado, no duplicados y ventana independiente");
+
+// Imported legacy amounts must not certify that an obligation is closed or known.
+const legacy = {debts:{rows:[
+  {id:101,name:'Saldo texto cero',currentBalance:'0',minPayment:20,nextDue:'2026-12-25'},
+  {id:102,name:'Saldo subcentavo',currentBalance:0.001,minPayment:20,nextDue:'2026-12-25'},
+  {id:103,name:'Mínimo texto',currentBalance:100,minPayment:'20.01',nextDue:'2026-12-25'},
+  {id:104,name:'Mínimo negativo',currentBalance:100,minPayment:-0.01,nextDue:'2026-12-25'},
+  {id:105,name:'Saldo a favor',currentBalance:-12.34,minPayment:null,nextDue:null},
+  {id:106,name:'Plan desbalanceado',currentBalance:100,minPayment:20.01,nextDue:null,plan:{parts:[{date:'2026-12-25',amount:10.01}]}},
+  {id:107,name:'Cuota imposible',currentBalance:100,minPayment:20.01,nextDue:'2026-12-25',plan:{parts:[{date:'2026-12-25',amount:10},{date:'2026-12-32',amount:10.01}]}},
+]},budget:{fijo:{lines:[
+  {id:201,name:'Fijo texto cero',monthlyAmount:'0',nextDue:'2026-12-25'},
+  {id:202,name:'Fijo negativo',monthlyAmount:-0.01,nextDue:'2026-12-25'},
+  {id:203,name:'Fijo subcentavo',monthlyAmount:12.345,nextDue:'2026-12-25'},
+  {id:204,name:'Fijo cuotas mal',monthlyAmount:20.01,nextDue:null,plan:{parts:[{date:'2026-12-25',amount:20}]}},
+  {id:205,name:'Fijo cuotas bien',monthlyAmount:20.01,nextDue:null,plan:{parts:[{date:'2026-12-25',amount:10.01},{date:'2026-12-26',amount:10}]}},
+]}}};
+const legacyBefore=JSON.stringify(legacy), actual=Object.fromEntries(obligacionesIncompletas(legacy).map(r=>[r.key,r]));
+for(const [key,missing] of Object.entries({'deuda:101':['Saldo de deuda'],'deuda:102':['Saldo de deuda'],'deuda:103':['Pago mínimo'],'deuda:104':['Pago mínimo'],'deuda:106':['Plan de cuotas','Fecha de pago'],'deuda:107':['Plan de cuotas'],'fijo:201':['Monto del gasto'],'fijo:202':['Monto del gasto'],'fijo:203':['Monto del gasto'],'fijo:204':['Plan de cuotas','Fecha de pago']})) assert.deepEqual(actual[key]?.missing,missing,key);
+assert.equal(actual['deuda:105'],undefined,'genuine credit balance is not debt');
+assert.equal(actual['fijo:205'],undefined,'valid contract is not flagged');
+assert.equal(JSON.stringify(legacy),legacyBefore,'legacy values remain untouched');
+console.log('PASS legacy amounts and malformed installment contracts remain incomplete');
+
+// A valid but expired non-repeating installment template is not a due date
+// for the current cycle. These obligations still carry positive amounts.
+const rollover = seedToModel(initialData(today));
+const once = (month,amount) => ({repeat:false,parts:[{date:`${month}-10`,amount}]});
+const repeat = amount => ({repeat:true,parts:[{date:"2026-11-10",amount}]});
+rollover.debts = [
+  debt(301,"Cuota anterior deuda",500,50.01,null,{plan:once("2026-11",50.01)}),
+  debt(302,"Cuota mensual deuda",500,40.02,null,{plan:repeat(40.02)}),
+  debt(303,"Cuota actual deuda",500,30.03,null,{plan:once("2026-12",30.03)}),
+  debt(304,"Cuota futura deuda",500,20.04,null,{plan:once("2027-01",20.04)}),
+  debt(305,"Fecha contractual deuda",500,10.05,25,{plan:once("2026-11",10.05)}),
+];
+rollover.budgetLines = [
+  bill(401,"Cuota anterior fijo",25.01,null,{plan:once("2026-11",25.01)}),
+  bill(402,"Cuota mensual fijo",20.02,null,{plan:repeat(20.02)}),
+  bill(403,"Cuota actual fijo",15.03,null,{plan:once("2026-12",15.03)}),
+  bill(404,"Cuota futura fijo",10.04,null,{plan:once("2027-01",10.04)}),
+  bill(405,"Fecha contractual fijo",5.05,25,{plan:once("2026-11",5.05)}),
+];
+rollover.settings.windowDays=3;
+const december=compute(rollover,today),beforeRollover=JSON.stringify(december);
+assert.equal(december.upcoming.rows.some(r=>["Cuota anterior deuda","Cuota anterior fijo"].includes(r.name)),false,"expired templates do not supply a December occurrence");
+const expired=obligacionesIncompletas(december);
+assert.deepEqual(expired.map(r=>[r.key,r.amount,r.missing]),[
+  ["deuda:301",50.01,["Fecha de pago"]],["fijo:401",25.01,["Fecha de pago"]],
+],"expired one-time templates without contractual fallback must be repaired, not certified complete");
+assert.equal(JSON.stringify(december),beforeRollover,"inventory stays read-only");
+assert.deepEqual(obligacionesIncompletas(compute({...rollover,settings:{...rollover.settings,windowDays:90}},today)),expired,"missing-date inventory independent of display window");
+const november=compute(rollover,new Date(2026,10,30));
+assert.equal(obligacionesIncompletas(november).some(r=>r.key==="deuda:301"||r.key==="fijo:401"),false,"past day in current cycle still provides a date");
+console.log("PASS one-time installments expire at month rollover, recurring/same/future and contractual fallback kept");

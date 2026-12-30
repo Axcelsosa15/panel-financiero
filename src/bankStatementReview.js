@@ -22,6 +22,8 @@ const labels={
   "invalid-transfer":"Hay transferencias con patas, importes o fechas inconsistentes.",
   "possible-duplicate":"Hay posibles movimientos duplicados sin revisar.",
   "duplicate-transaction-id":"Hay identificadores repetidos en el libro.",
+  "invalid-account-id":"El identificador de cuenta no es válido.",
+  "invalid-transaction-id":"Hay identificadores de movimiento no válidos.",
   "duplicate-account-id":"Hay identificadores de cuenta repetidos.",
   "unassigned-account":"Hay movimientos sin cuenta que podrían afectar este saldo.",
   "orphan-account":"Hay movimientos con una cuenta no disponible.",
@@ -43,7 +45,15 @@ function aggregate(rows) {
 
 export function reviewBankStatements(state={},observations={}) {
   const today=state.today, sourceAccounts=list(state.accounts?.rows);
-  const accountsById=new Map(sourceAccounts.map(row=>[row.id,row]));
+  // Observations are keyed by account ID and the bank map indexes those IDs
+  // canonically. Numeric/string aliases cannot identify two separate
+  // statements, nor can an observation settle whichever opening came first.
+  const accountsById=new Map(), duplicateAccountIds=new Set();
+  for(const account of sourceAccounts){
+    const key=account.id==null?null:String(account.id);
+    if(accountsById.has(key))duplicateAccountIds.add(key);
+    else accountsById.set(key,account);
+  }
   const ledgerRows=list(state.ledger).flatMap(month=>list(month.transactions));
   const txnById=new Map();
   for(const txn of ledgerRows){const group=txnById.get(txn.id)||[];group.push(txn);txnById.set(txn.id,group);}
@@ -52,13 +62,17 @@ export function reviewBankStatements(state={},observations={}) {
   const flow=validDate(today)&&Array.isArray(state.ledger)?buildBankFlow(state,{}, {from:"0001-01-01",to:today}):null;
   const byAccount=new Map(list(flow?.accounts).map(row=>[row.id,row]));
   const results=[];
-  for(const account of accountsById.values()){
+  for(const [accountKey,account] of accountsById){
     const input=observations?.[account.id],row={accountId:account.id,name:account.name||"Cuenta",kind:account.kind||"otro",
       date:input?.date??null,observedCents:Number.isSafeInteger(input?.amountCents)?input.amountCents:null,
       expectedCents:null,differenceCents:null,status:"unobserved",issues:[],recordCount:0};
     results.push(row);
     if(input==null)continue;
     if(!validDate(today)||!validDate(row.date)||row.date>today||row.observedCents==null){row.status="invalid";row.issues=[makeIssue("invalid-observation")];continue;}
+    if(duplicateAccountIds.has(accountKey)){
+      row.status="incomplete";row.issues=[makeIssue("duplicate-account-id")];continue;
+    }
+    if(!Number.isSafeInteger(account.id)||account.id<=0){row.status="incomplete";row.issues=[makeIssue("invalid-account-id")];continue;}
     const issues=new Set(), relevant=txn=>!validDate(txn?.date)||txn.date<=row.date;
     const evidence=byAccount.get(account.id);
     if(!flow||!evidence){issues.add("missing-ledger");}

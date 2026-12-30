@@ -1,14 +1,15 @@
 import {useMaster,MasterPickers,tabOrder} from "../master/Master.jsx";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
 import NavIcon from "../NavIcon";
 import DayClock, { DayNotice } from "../DayClock.jsx";
 import Cheque from "./Cheque";
 import Pasivos from "./Pasivos";
 import Futuro from "./Futuro";
-import GastoRapido from "./GastoRapido";
+import GastoRapido, { borradorVigente } from "./GastoRapido";
 import { useDialogFocusTrap } from "../master/useDialogFocusTrap.js";
 import Hoy from "./Hoy";
+import { DailyNoticeIsland } from "./DailyNoticeTray.jsx";
 import Mas from "./Mas";
 import MesPlan from "./MesPlan";
 import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
@@ -23,7 +24,7 @@ import Rutina from "./Rutina";
 import Herramientas from "./Herramientas";
 import Reglas from "./Reglas";
 import FlujoDinero from "./FlujoDinero";
-import { classicHref } from "./links.js";
+import { classicHref, fullPanelLogoHref } from "./links.js";
 import { frameHref } from "./frameLinks.js";
 import { useFrameLinks } from "./useFrameLinks.js";
 import { useSalida } from "./useSalida.js";
@@ -33,12 +34,14 @@ import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
 import { contadoresPestanas } from "./contadores.js";
 import { prefillDeEnlace } from "./buscadorAcciones.js";
+import { cuentaDeCategoria } from "./topes.js";
 import Avisos from "../Avisos.jsx";
 import Gota from "../Gota.jsx";
+import { TabOrderEditor, useActiveTabVisibility, useTabOrder } from "./TabOrderEditor.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
 import { Relieve, RelieveAjuste } from "./Relieve.jsx";
 import { guardarRelieve, relieveActivo } from "./relieve.js";
-import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
+import { routeLabel, sessionTabs } from "./navMemory.js";
 import AvisoEleccion from "../sync/AvisoEleccion.jsx";
 import AvisoChoques from "../sync/AvisoChoques.jsx";
 import CopiaDanada from "../CopiaDanada.jsx";
@@ -47,6 +50,8 @@ import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 import "./pfinance-v3.css";
 import "./aspecto.css";
+import "./quickSheet.css";
+import "./mode-navigation.css";
 
 /** Deudas solo tiene una pestaña nativa: las otras dos envuelven páginas viejas. */
 function DeudasPage({ state, save }) {
@@ -56,7 +61,7 @@ function DeudasPage({ state, save }) {
 /** Hoy reparte sus pestañas nuevas aquí para no crecer Hoy.jsx. */
 function HoyPage({ tab, state, save, onQuickAdd, layoutV3 }) {
   if (tab === "patrones") return <Patrones state={state} />;
-  if (tab === "retos") return <Retos state={state} save={save} />;
+  if (tab === "retos") return <Retos state={state} save={save} onQuickAdd={onQuickAdd} />;
   return <Hoy tab={tab} state={state} save={save} onQuickAdd={onQuickAdd} layoutV3={layoutV3} />;
 }
 
@@ -90,6 +95,7 @@ export default function SimpleApp({
   state,
   save,
   route,
+  historyBack = null,
   borradorRapido,
   legacy,
   error,
@@ -99,6 +105,8 @@ export default function SimpleApp({
   dismissUndo,
   loadError,
   onRetry,
+  onDownloadBackup,
+  onPageReady,
   day = null,
 }) {
   const current = simpleRoute(route);
@@ -119,16 +127,52 @@ export default function SimpleApp({
   const [sheetKey, setSheetKey] = useState(0);
   // prefill: lo que el + trae escrito, cuando viene de una acción del buscador.
   const [sheetPrefill, setSheetPrefill] = useState(null);
-  function openQuick(direction = "variable", prefill = null) { setSheetDirection(direction); setSheetPrefill(prefill); setSheetKey((n) => n + 1); setSheetOpen(true); }
+  const openQuick = useCallback((direction = "variable", prefill = null) => {
+    // A bare /anotar link is the normal capture access, not a new draft.
+    const explicit = prefill && (prefill.amount || prefill.category || prefill.notes || prefill.direction !== "variable");
+    if (!explicit) prefill = null;
+    const retained = prefill && borradorRapido?.active && borradorRapido.isCurrent()
+      ? borradorVigente(state, borradorRapido.current) : null;
+    if (retained) {
+      const sameCategory = retained.category?.group === prefill.category?.group && retained.category?.name === prefill.category?.name;
+      const linkedAccount = prefill.category ? cuentaDeCategoria(state, prefill.category.group, prefill.category.name) : null;
+      // Compatible selections (e.g. category, with amount still empty) can
+      // continue with the shortcut. Never combine a new amount/category with
+      // an unrelated old date, account, note or movement direction silently.
+      const conflict = (retained.amount && retained.amount !== prefill.amount)
+        || (retained.category && !sameCategory) || (retained.categoryManual && !retained.category && prefill.category)
+        || (retained.notes?.trim() && retained.notes !== prefill.notes)
+        || retained.fechaTocada || retained.account?.newAccount
+        || (retained.account?.accountId && String(retained.account.accountId) !== String(linkedAccount ?? ""))
+        || retained.method?.trim() || retained.planned || retained.mood != null
+        || retained.direction !== prefill.direction;
+      if (conflict && !window.confirm("Hay un gasto rápido sin guardar. ¿Descartarlo y abrir los datos de este atajo?")) {
+        // Cancel keeps the existing draft and its original access intact.
+        return;
+      }
+    }
+    setSheetDirection(direction); setSheetPrefill(prefill); setSheetKey((n) => n + 1); setSheetOpen(true);
+  }, [state, borradorRapido]);
   const hoja = useSalida(sheetOpen);
+  // La pestaña Anotar no pinta el formulario en la página: abre esta misma
+  // hoja sobre Hoy, y al cerrarla la ruta vuelve a #/hoy.
+  const enAnotar = current?.tab?.id === "anotar";
+  const hojaDeRuta = useRef(false);
+  const notaTrasRuta = useRef("");
+  function closeSheet() {
+    setSheetOpen(false);
+  }
   // «#/anotar?monto=12…» (atajo del iPhone): se guarda lo que trae el enlace y
   // se pasa a #/hoy con replace (Atrás no vuelve a abrirlo); el + se abre al
   // llegar a Hoy, después del efecto que cierra la hoja en cada cambio de ruta.
   const enlacePendiente = useRef(null);
   const enlaceAbierto = useRef(null);
   useEffect(() => {
-    if (!state || !String(route || "").startsWith("/anotar")) return;
-    if (enlaceAbierto.current === route) return;
+    if (!String(route || "").startsWith("/anotar")) {
+      enlaceAbierto.current = null;
+      return;
+    }
+    if (!state || enlaceAbierto.current === route) return;
     const prefill = prefillDeEnlace(route, state);
     if (!prefill) return;
     enlaceAbierto.current = route;
@@ -150,7 +194,15 @@ export default function SimpleApp({
 
   useEffect(() => {
     setSheetOpen(false);
+    hojaDeRuta.current = false;
     setSavedNote("");
+    // La nota «Guardado…» de la hoja abierta desde Anotar se pide al
+    // volver a #/hoy: se repone aquí, tras limpiar la de la ruta vieja.
+    if (notaTrasRuta.current) {
+      const text = notaTrasRuta.current;
+      notaTrasRuta.current = "";
+      setSavedNote(text);
+    }
   }, [route]);
 
   // Va después del efecto de arriba a propósito: en el mismo cambio de ruta,
@@ -160,7 +212,21 @@ export default function SimpleApp({
     if (!prefill || String(route || "").startsWith("/anotar")) return;
     enlacePendiente.current = null;
     openQuick("variable", prefill);
-  }, [route]);
+  }, [route, openQuick]);
+
+  // Entrar en la pestaña Anotar abre la hoja sobre Hoy (detrás va Resumen,
+  // no el formulario en línea). También va después del efecto que cierra
+  // la hoja en cada cambio de ruta, por el mismo motivo.
+  useEffect(() => {
+    if (!enAnotar || !state || hoja.montada) return;
+    if (hojaDeRuta.current) {
+      // El formulario libera el bloqueo de navegación al desmontarse.
+      window.location.hash = "#/hoy";
+      return;
+    }
+    hojaDeRuta.current = true;
+    openQuick("variable");
+  }, [enAnotar, state, hoja.montada, openQuick]);
 
   useLayoutEffect(() => {
     setSheetOpen(false);
@@ -172,17 +238,6 @@ export default function SimpleApp({
     if (!sheetOpen) setSheetDirty(false);
   }, [sheetOpen]);
 
-  // Con 7 pestañas no caben todas en el teléfono: la activa siempre a la vista.
-  useEffect(() => {
-    const tabs = tabsRef.current;
-    const active = tabs?.querySelector('[aria-current="page"]');
-    if (!active || tabs.scrollWidth <= tabs.clientWidth) return;
-    const bar = tabs.getBoundingClientRect(), item = active.getBoundingClientRect();
-    if (item.left < bar.left || item.right > bar.right) {
-      tabs.scrollTo({ left: tabs.scrollLeft + item.left - bar.left - (bar.width - item.width) / 2, behavior: "instant" });
-    }
-  }, [route]);
-
   useFrameLinks(frameRef, route);
 
   // Cada flujo recuerda su última pestaña (Plan → vuelve a la semana que tenías abierta).
@@ -193,9 +248,16 @@ export default function SimpleApp({
   const flow = current?.flow || null;
   // Cuánto espera en Pendientes y Pagos fijos, a la vista en su pestaña.
   const contadores = useMemo(() => contadoresPestanas(state), [state]);
-  const visibleTabs = !flow ? [] : layoutV3
-    ? flow.tabs.slice().sort((a,b)=>(tabOrder[flow.id]?.indexOf(a.id)??0)-(tabOrder[flow.id]?.indexOf(b.id)??0))
+  const defaultTabs = !flow ? [] : layoutV3
+    ? flow.tabs.slice().sort((a,b)=>{
+      const order=tabOrder[flow.id] || [];
+      const ia=order.indexOf(a.id),ib=order.indexOf(b.id);
+      return (ia<0?Infinity:ia)-(ib<0?Infinity:ib);
+    })
     : flow.tabs;
+  const tabsPreference = useTabOrder({ draftScope: borradorRapido?.scope, section: flow?.id || "", tabs: defaultTabs });
+  const visibleTabs = tabsPreference.orderedTabs;
+  useActiveTabVisibility(tabsRef, current?.tab?.id, JSON.stringify([tabsPreference.order, route, layoutV3, compact]));
   const onMas = current?.page === "mas";
   const Page = flow ? PAGES[flow.id] : null;
   const title = flow ? flow.label : "Más";
@@ -218,7 +280,7 @@ export default function SimpleApp({
   // está ya a la vista en la barra de pestañas (otro flujo, una semana, un día…).
   // Cuando se pinta, las vistas completas no ponen su propio «← Volver a {pestaña}»:
   // eran dos enlaces de volver apilados, y la pestaña ya está marcada en la barra.
-  const previous = sessionTrail.previous();
+  const previous = historyBack?.path || null;
   const previousLabel = previous ? routeLabel(previous) : null;
   const fullBack = current?.full ? current.tab.path : null;
   const showBack = Boolean(
@@ -231,11 +293,11 @@ export default function SimpleApp({
 
   function goBack(event) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    // El historial del navegador ya tiene esa pantalla: volver con él deja el
-    // botón Atrás del teléfono en orden y devuelve el scroll donde estaba.
-    if (window.history.length > 1) {
+    // El enlace anuncia una pantalla, no un ancla intermedia de la misma
+    // pantalla. Traversal keeps both Back/Forward and its reading position.
+    if (historyBack?.delta < 0) {
       event.preventDefault();
-      window.history.back();
+      window.history.go(historyBack.delta);
     }
   }
 
@@ -254,8 +316,10 @@ export default function SimpleApp({
   }
 
   let body = null;
+  let awaitsLegacy = false;
   if (onMas) body = <Mas />;
   else if (current?.tab?.id === "cuentas" && current.legacy === "/cuentas") {
+    awaitsLegacy = true;
     // Patrimonio › Cuentas (fase 3): tarjetas de patrimonio arriba y la página de siempre debajo, sin cambios.
     body = (
       <div className="s-stack">
@@ -285,6 +349,7 @@ export default function SimpleApp({
     // Pasivos nativo: héroe, qué pagar primero, acreedores y pagos sueltos. La página vieja sigue en «Vista clásica».
     body = state ? <Pasivos state={state} save={save} /> : null;
   } else if (current?.legacy) {
+    awaitsLegacy = true;
     body = (
       <div className="s-legacy">
         {current.full && !showBack ? (
@@ -297,7 +362,15 @@ export default function SimpleApp({
   else if (current?.tab?.id === "todas") body = <Herramientas state={state} />;
   else if (current?.tab?.id === "reglas") body = state ? <Reglas state={state} save={save} /> : null;
   else if (current?.tab?.id === "flujo") body = state ? <FlujoDinero state={state} /> : null;
-  else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
+  // En Anotar, detrás de la hoja va Resumen: el formulario vive en la hoja.
+  else if (Page) body = <Page tab={enAnotar ? "resumen" : current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
+
+  // Some daily routes have a legacy mapping but render a native component.
+  // Readiness belongs to the actual branch, not the navigation metadata.
+  const hasState=Boolean(state);
+  useLayoutEffect(()=>{
+    if(hasState&&!awaitsLegacy) onPageReady?.(route);
+  },[hasState,awaitsLegacy,route,onPageReady]);
 
   return (
     <div className={`simple${layoutV3 ? ` s-v3-layout pf-master-design ${compact ? "s-v3-compact" : "s-v3-original"}` : ""}`} ref={frameRef} onClick={keepInFrame}>
@@ -306,10 +379,11 @@ export default function SimpleApp({
         <div className="s-top-inner">
           <a className="s-logo" href={hrefOf("/hoy")} aria-label="Inicio: Hoy">P.</a>
           {layoutV3 ? <span className="s-v3-brand-copy" aria-hidden="true"><strong>Modo diario</strong><small>Control financiero semanal</small></span> : null}
+          {state?<DailyNoticeIsland state={state} route={route}/>:null}
           <nav className="s-flows s-flows-top" aria-label="Flujos">
-            {layoutV3 ? <><div className="s-v3-rail-brand" aria-hidden="true"><span className="s-v3-mark">P.</span><div><strong>P. Finance</strong><small>Control semanal</small></div></div>
+            {layoutV3 ? <><a className="s-v3-rail-brand s-mode-switch" href={fullPanelLogoHref(current, master.actualPowerhouse)} data-salir-del-marco="" aria-label="P. Finance: abrir Panel completo" title="Abrir Panel completo"><span className="s-v3-mark" aria-hidden="true">P.</span><span><strong>P. Finance</strong><small>Panel completo</small></span></a>
             <span className="s-v3-rail-caption" aria-hidden="true">Panel</span></> : null}
-            {FLOWS.map((item) => (
+            {FLOWS.filter((item) => item.id !== "herramientas").map((item) => (
               <a
                 key={item.id}
                 href={hrefOf(sessionTabs.pathFor(item, flow?.id || null))}
@@ -319,7 +393,7 @@ export default function SimpleApp({
                 <span>{item.label}</span>
               </a>
             ))}
-            <a href={hrefOf("/mas")} aria-current={onMas ? "page" : undefined}>{layoutV3 ? <FlowGlyph id="mas" /> : null}<span>Más</span></a>
+            <a href={hrefOf("/mas")} aria-current={onMas || flow?.id === "herramientas" ? "page" : undefined}>{layoutV3 ? <FlowGlyph id="mas" /> : null}<span>Más</span></a>
             <Gota activa={flow?.id || route} />
           </nav>
           {state ? (
@@ -342,7 +416,7 @@ export default function SimpleApp({
             <h1>{title}</h1>
           </div>
           {flow ? (
-            <nav className="s-seg s-subtabs" aria-label={`Pestañas de ${flow.label}`} ref={tabsRef}>
+            <nav className="s-seg s-subtabs pf-ordered-tabs" aria-label={`Pestañas de ${flow.label}`} ref={tabsRef}>
               {visibleTabs.map((tab) => (
                 <a
                   key={tab.id}
@@ -365,6 +439,7 @@ export default function SimpleApp({
             </nav>
           ) : null}
         </div>
+        {flow ? <div className="pf-flow-order"><TabOrderEditor preference={tabsPreference} activeId={current.tab?.id} label={flow.label} /></div> : null}
 
         <DayNotice day={day?.notice} onDismiss={day?.dismiss} variant="simple" waiting={Boolean(day?.waiting)} />
 
@@ -389,7 +464,7 @@ export default function SimpleApp({
 
         {showBack ? (
           <p className="s-trail">
-            <a className="s-trail-back" href={hrefOf(previous)} onClick={goBack}>
+            <a className="s-trail-back" href={historyBack.hash} onClick={goBack}>
               <span aria-hidden="true">←</span> Volver a {previousLabel}
             </a>
           </p>
@@ -458,10 +533,10 @@ export default function SimpleApp({
         <Gota activa={flow?.id || route} />
       </nav>
 
-      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} onAccion={state ? (prefill) => openQuick(prefill.direction, prefill) : null} /> : null}
+      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} onAccion={state ? (prefill) => openQuick(prefill.direction, prefill) : null} onDownloadBackup={onDownloadBackup} /> : null}
 
       {hoja.montada && state ? (
-        <QuickSheet key={`${borradorRapido?.scope ?? "unscoped"}:${sheetKey}`} saliendo={hoja.saliendo} onClose={() => setSheetOpen(false)} keepOnBackdrop={sheetDirty}>
+        <QuickSheet key={`${borradorRapido?.scope ?? "unscoped"}:${sheetKey}`} saliendo={hoja.saliendo} onClose={closeSheet} keepOnBackdrop={sheetDirty}>
           <GastoRapido
             state={state}
             save={save}
@@ -472,8 +547,13 @@ export default function SimpleApp({
             onDirtyChange={setSheetDirty}
             onSaved={(_body, text) => {
               if (borradorRapido && (!borradorRapido.active || (borradorRapido.scope && !borradorRapido.isCurrent()))) return;
-              setSheetOpen(false);
-              if (text) setSavedNote(text);
+              const deRuta = hojaDeRuta.current;
+              closeSheet();
+              if (text) {
+                // Desde Anotar, la nota se muestra ya en Hoy, tras la ruta.
+                if (deRuta) notaTrasRuta.current = text;
+                else setSavedNote(text);
+              }
             }}
           />
         </QuickSheet>
@@ -484,25 +564,15 @@ export default function SimpleApp({
 
 function QuickSheet({ onClose, children, keepOnBackdrop = false, saliendo = false }) {
   const ref = useRef(null);
-  const cerrar = useRef(onClose);
   // Se toma al crear la hoja: después el foco ya está en el monto.
   const [antes] = useState(() => document.activeElement);
-  useDialogFocusTrap(!saliendo, ref);
+  useDialogFocusTrap(!saliendo, ref, { onEscape: onClose, returnFocus: antes });
   useArrastreHoja(ref, onClose, !saliendo);
-  useEffect(() => { cerrar.current = onClose; });
-
-  // Al empezar a salir suelta el teclado y devuelve el foco, sin esperar a irse.
-  useEffect(() => {
-    if (saliendo) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") cerrar.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      if (antes instanceof HTMLElement && antes.isConnected) antes.focus({ preventScroll: true });
-    };
-  }, [antes, saliendo]);
+  // React 18: keep the last animation frame visible, but make the closing
+  // editor unavailable to keyboard focus and assistive technologies.
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.inert = saliendo;
+  }, [saliendo]);
 
   return (
     <div
@@ -513,7 +583,7 @@ function QuickSheet({ onClose, children, keepOnBackdrop = false, saliendo = fals
         if (event.target === event.currentTarget && !keepOnBackdrop) onClose();
       }}
     >
-      <div className="s-sheet s-sheet-quick" role="dialog" aria-modal="true" aria-labelledby="s-sheet-title" ref={ref}>
+      <div className="s-sheet s-sheet-quick" role="dialog" aria-modal={saliendo ? undefined : true} aria-labelledby="s-sheet-title" ref={ref}>
         <header className="s-card-head">
           <h2 id="s-sheet-title">Gasto rápido</h2>
           <button type="button" className="s-icon" onClick={onClose} aria-label="Cerrar">×</button>

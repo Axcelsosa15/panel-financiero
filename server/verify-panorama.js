@@ -108,11 +108,46 @@ const plan = budgetPace(state);
 check("plan has id", plan.id, "plan");
 check("missing plan with no spending is neutral",budgetPace({}).level,"neutral");
 check("missing plan with spending needs attention",budgetPace({budgetSpent:20}).level,"caution");
+check("empty plan has no certified amount",panoramaKpis({}).find(k=>k.id==="plan").value,"—");
+const noPlan=panoramaKpis({budgetSpent:20.01}).find(k=>k.id==="plan");
+check("amount without a budget identified as recorded spending",[noPlan.value,noPlan.meta],["$20.01","Gastado · sin presupuesto"]);
 check("empty habit is neutral",habitSignal({}).level,"neutral");
 check("unknown signal tone is not green",signalTone("neutral"),"");
 check("empty flow does not imply surplus",panoramaKpis({}).find(k=>k.id==="flow").level,"neutral");
 // Límite 200; gastado 180 en Comida + 80 de deuda sin línea: igual que Hoy, −60.
 check("plan left cuenta el gasto sin línea", plan.left, -60);
+
+// A positive arithmetic remainder does not certify pace when the active
+// budget's evidence is damaged. Hoy and Panorama should not disagree.
+const paceModel=fixture();
+paceModel.budgetLines=[{id:1,name:"Comida",group:"variable",monthlyAmount:100,sortOrder:1}];
+paceModel.txns=[{id:1,name:"Comida",section:"variable",amount:10.01,date:"2026-12-08",monthId:1,week:2,accountId:1,sortOrder:1}];
+const knownPace=budgetPace(compute(paceModel,today));
+check("known pace verified",knownPace.level,"ok");
+for(const change of [
+  m=>m.txns.push({id:2,name:"Comida",section:"variable",amount:"1e2",date:"2026-12-09",monthId:1,week:2,accountId:1,sortOrder:2}),
+  m=>m.txns[0].date="2026-12-00",
+  m=>m.txns[0].date="2026-11-30",
+  m=>m.budgetLines[0].monthlyAmount="100",
+  m=>m.budgetLines.push({...m.budgetLines[0],id:"1",monthlyAmount:20}),
+]){
+ const broken=structuredClone(paceModel);change(broken);
+ const s=compute(broken,today), signal=budgetPace(s), card=panoramaKpis(s).find(k=>k.id==="plan");
+ check("incomplete budget pace cautious",signal.level,"caution");
+ check("incomplete pace not certified",signal.value,"—");
+ check("incomplete card no false fast-rate override",card.meta,"Presupuesto por confirmar");
+ check("incomplete card caution",card.level,"caution");
+}
+const misplaced=structuredClone(paceModel);
+misplaced.months.push({id:2,year:2026,month:11,label:"Nov-2026",kind:"plan",sortOrder:2});
+misplaced.txns.push({id:2,name:"Comida",section:"variable",amount:10.01,date:"2026-12-09",monthId:2,week:2,accountId:1,sortOrder:2});
+check("expense of current month in another book is not certified",budgetPace(compute(misplaced,today)).level,"caution");
+const doubtfulHabit=compute(paceModel,today);
+doubtfulHabit.budget.variable.lines[0].monthlyAmount="1e2";
+doubtfulHabit.budget.variable.lines[0].status="⚠ Te pasaste";
+check("habit refuses to certify malformed overspend",habitSignal(doubtfulHabit).meta,"Presupuesto por confirmar");
+
+
 
 const payday = paydayPressure(state);
 check("payday id", payday.id, "payday");
@@ -167,7 +202,20 @@ check("kpi plan pasado en rojo", [plan.level, kpis.find((k) => k.id === "plan").
 const conRitmo = (budgetSpent) => panoramaKpis({ ...state, budgetTotal: 2000, budgetSpent }).find((k) => k.id === "plan");
 check("kpi plan adelantado no es rojo", conRitmo(1800).level, "caution");
 check("kpi plan adelantado dice por qué", /^Queda, pero vas rápido: 90% gastado, \d+% del mes$/.test(conRitmo(1800).meta), true);
+check("plan adelanto conserva margen conocido positivo",conRitmo(1800).positiveRemaining,true);
+check("plan en cero confirmado",conRitmo(2000).value,"$0");
+check("plan exacto al centavo",conRitmo(1999.99).value,"$0.01");
 check("kpi plan en ritmo no avisa", [conRitmo(200).level, conRitmo(200).meta], ["ok", "Queda en plan"]);
+
+const flujoExacto=fixture();
+flujoExacto.txns=[{id:1,name:"Ingreso QA",section:"ingreso",amount:0.01,date:"2026-12-08",monthId:1,week:2,accountId:1,sortOrder:1}];
+const verFlujo=()=>panoramaKpis(compute(flujoExacto,today)).find(k=>k.id==="flow");
+check("flujo centavo no es desconocido",verFlujo().value,"$0.01");
+flujoExacto.txns[0].amount=0;
+check("flujo cero anotado",verFlujo().value,"$0");
+flujoExacto.txns[0].amount=null;
+check("flujo importe desconocido",verFlujo().value,"—");
+check("flujo incompleto no implica equilibrio",verFlujo().level,"caution");
 
 const signals = panoramaSignals(state);
 check("signals sparse", signals.length <= 4, true);

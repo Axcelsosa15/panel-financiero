@@ -52,7 +52,8 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
 
 {
   assert.equal(estrategiaElegida({ strategy: "Bola de nieve" }), "Bola de nieve");
-  assert.equal(estrategiaElegida({ strategy: "Híbrida" }), "Avalancha");
+  assert.equal(estrategiaElegida({ strategy: "Híbrida" }), "Híbrida");
+  assert.equal(estrategiaElegida({ strategy: "Desconocida" }), "Avalancha");
   assert.equal(estrategiaElegida(null), "Avalancha");
   const h = encabezadoDeudas({ ...state, settings: {} });
   assert.equal(h.estrategia, "Avalancha");
@@ -99,7 +100,7 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   // Datos tal cual (con una deuda sin APR) y con pago extra.
   model.settings.extraPayment = 150;
   let checked = 0;
-  for (const strategy of ["Avalancha", "Bola de nieve"]) {
+  for (const strategy of ["Avalancha", "Bola de nieve", "Híbrida"]) {
     model.settings.strategy = strategy;
     // El cliente pega settings al estado calculado (clientStore y server/index.js).
     const real = { ...compute(model, "2026-12-18"), settings: model.settings };
@@ -109,8 +110,8 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
     assert.equal(h.libre ?? "—", real.simulator.freeLabel, `${strategy}: misma fecha que el Simulador`);
     checked += 1;
   }
-  assert.equal(checked, 2);
-  ok("con el estado real, la fecha cuadra con el Simulador en las dos estrategias");
+  assert.equal(checked, 3);
+  ok("con el estado real, la fecha cuadra con el Simulador en las tres estrategias");
 }
 
 {
@@ -122,9 +123,14 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   assert.match(text, /Tienes \$1000 hoy\./);
   assert.match(text, /Hasta el d2026-12-24 salen \$300 en pagos y vencimientos y \$200 en gastos y pago extra, y guardas \$100\./);
   assert.match(text, /Tu margen hasta el cobro es \$400, sin descontar pagos posteriores\./);
-  assert.match(text, /Ese día entra tu cheque de \$900\./);
+  assert.match(text, /El cobro previsto es de \$900\./);
   const incomplete = resumenCheque({...plan,warnings:["sin cuenta"]},input,fmt,day);
-  assert.match(incomplete,/margen provisional/i);assert.doesNotMatch(incomplete,/para gastar/);
+  assert.match(incomplete,/margen provisional/i);assert.doesNotMatch(incomplete,/para gastar|^Tienes/);assert.match(incomplete,/saldo registrado/i);
+  const manual = resumenCheque(plan,input,fmt,day,{manualCash:true,provisional:true});
+  assert.match(manual,/^Simulas un saldo de/);
+  assert.doesNotMatch(manual,/^Tienes/);
+  assert.match(manual,/margen de la simulación/);
+  assert.match(manual,/No es dinero confirmado/);
   const unassigned = resumenCheque(plan,input,fmt,day,{provisional:true});
   assert.match(unassigned,/Revisa las alertas/);assert.doesNotMatch(unassigned,/para gastar/);
   const short = resumenCheque({ ...plan, available: 0, shortfall: 75 }, input, fmt, day);
@@ -133,7 +139,12 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   assert.equal(resumenCheque({ error: "Falta el cobro" }, input, fmt, day), null);
   assert.equal(resumenCheque(null, input), null);
   const junk = resumenCheque({ due: "x" }, {}, fmt, day);
-  assert.doesNotMatch(junk, /NaN|undefined/);
+  assert.doesNotMatch(junk, /NaN|undefined|\$0|Tienes/);assert.match(junk,/por confirmar/i);
+  const uncertainShort=resumenCheque({...plan,available:0,shortfall:75,warnings:["saldo no confirmado"]},input,fmt,day);
+  assert.match(uncertainShort,/faltante provisional/i);assert.doesNotMatch(uncertainShort,/Te faltan/);
+  const centsInput={...input,essentials:"150.01",extra:"50.02"};
+  assert.match(resumenCheque(plan,centsInput,fmt,day),/\$200\.03 en gastos/);
+  for(const malformed of [null,"", "1e3",1.005])assert.match(resumenCheque({...plan,due:malformed},input,fmt,day),/por confirmar/i);
   ok("Cheque: la frase sale del mismo plan y dice si falta o queda");
 }
 

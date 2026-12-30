@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { leerMonto, optionalUserAmount } from "../../server/fieldParsers.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
@@ -8,9 +9,12 @@ import { api } from "../api";
 import { Edit } from "../ui";
 import BotonAccion from "../BotonAccion.jsx";
 import { hrefOf } from "./routes.js";
+import { ExpandableCard } from "./PressableCard.jsx";
 import ResumenMetas from "./ResumenMetas.jsx";
+import GoalLinkMarker from "./GoalLinkMarker.jsx";
+import { DebtExitPlan } from "../PaymentPlan";
 import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
-import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
+import { automaticBillSummary, expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 import { hora12 } from "../format";
 import "../pages/proximos.css";
 import "./metas.css";
@@ -20,6 +24,7 @@ const STATUS = {
   listo: { label: "Listo", tone: "is-good" },
   parcial: { label: "Parcial", tone: "is-warn" },
   por_apartar: { label: "Por apartar", tone: "" },
+  por_confirmar: { label: "Por confirmar", tone: "is-warn" },
 };
 
 function usePlanFocus(plans) {
@@ -47,7 +52,12 @@ function usePlanFocus(plans) {
 }
 
 export default function Futuro({ tab, state, save }) {
-  if (tab === "resumen-metas") return <ResumenMetas state={state} save={save} />;
+  if (tab === "resumen-metas") return (
+    <>
+      <ResumenMetas state={state} save={save} />
+      <DebtExitPlan state={state} compact />
+    </>
+  );
   if (tab === "apartar") return <Apartar state={state} save={save} />;
   if (tab === "ideas") return <Ideas state={state} save={save} />;
   return <Proximos state={state} save={save} />;
@@ -66,6 +76,18 @@ async function run(save, action, setBusy) {
 }
 
 const montoExacto = (valor) => money(valor, { cents: !Number.isInteger(Number(valor)) });
+const resumenMonto = (valor, unknown = 0) => unknown > 0 ? (valor > 0 ? `Al menos ${money(valor)}` : "Por confirmar") : money(valor);
+const textoImportes = (count) => `${count} ${count === 1 ? "importe por confirmar" : "importes por confirmar"}`;
+
+function PlannedStatsDetail({plans,field}) {
+  const dated=field==="saved"?[...(plans.dated || []),...(plans.undated || [])]:plans.dated || [];
+  return <div className="pf-inline-trace">
+    {dated.length ? <dl>{dated.slice(0,12).map(plan=><div key={plan.id}><dt>{plan.name} · {plan.dueDate?shortDate(plan.dueDate):"Sin fecha"}</dt><dd>{plan[field]==null?"Sin confirmar":money(plan[field])}</dd></div>)}</dl> : <p className="s-muted">No hay gastos previstos {field==="saved"?"sin pagar":"con fecha"}.</p>}
+    {dated.length>12?<p className="s-muted">Mostrando 12 de {dated.length}; el total incluye todos. Consulta el listado por mes abajo.</p>:null}
+    {field==="saved"?<p className="s-muted">Lo apartado no se registra como gasto pagado.</p>:null}
+  </div>;
+}
+
 
 /** La cuenta del último gasto planeado, si todavía existe. Se ve en el formulario antes de guardar. */
 function cuentaDelUltimoPlan(state) {
@@ -83,20 +105,34 @@ function PlanForm({ state, save, undated = false, onDone }) {
   const conFecha = !undated && Boolean(form.dueDate);
   const [busy, setBusy] = useState(false);
   const busyRef=useRef(false);
+  const [problem,setProblem]=useState(null);
+  const problemId=useId();
+  const amountRef=useRef(null),savedRef=useRef(null);
   useDraftGuard(Boolean(form.name.trim() || String(form.amount).trim()));
-  const set = (patch) => setForm((current) => ({ ...current, ...patch }));
+  const set = (patch) => {
+    setForm((current) => ({ ...current, ...patch }));
+    setProblem(current => current && Object.hasOwn(patch,current.field) ? null : current);
+  };
 
   const submit = async (event) => {
     event.preventDefault();
     if (busyRef.current||!form.name.trim()) return;
+    const amount=leerMonto(form.amount),saved=leerMonto(form.saved);
+    if(amount.error||saved.error){
+      const field=amount.error?"amount":"saved";
+      setProblem({field,message:amount.error||saved.error});
+      (amount.error?amountRef:savedRef).current?.focus();
+      return;
+    }
+    setProblem(null);
     busyRef.current=true;
     const picked = categories.find((option) => `${option.group}:${option.name}` === form.category) || null;
     try{
     const ok = await run(save, () => api.createPlan({
       name: form.name,
-      amount: form.amount,
+      amount: amount.value,
       dueDate: undated ? null : form.dueDate || null,
-      saved: form.saved,
+      saved: saved.value,
       section: picked?.group || "variable",
       category: picked?.name || null,
       // Sin cuenta, un plan con fecha no baja el saldo en Liquidez diaria.
@@ -117,8 +153,9 @@ function PlanForm({ state, save, undated = false, onDone }) {
       </label>
       <label className="s-field">
         <span>Monto{undated ? " (si lo sabes)" : ""}</span>
-        <input inputMode="decimal" value={form.amount} onChange={(event) => set({ amount: event.target.value.replace(/[^0-9.,]/g, "") })} placeholder="0" />
+        <input ref={amountRef} inputMode="decimal" value={form.amount} aria-invalid={problem?.field==="amount"} aria-describedby={problem?.field==="amount"?problemId:undefined} onChange={(event) => set({ amount: event.target.value })} placeholder="0" />
       </label>
+      {problem?.field==="amount" ? <p id={problemId} className="s-problem" role="alert">{problem.message}</p> : null}
       {undated ? null : (
         <>
           <label className="s-field">
@@ -128,8 +165,9 @@ function PlanForm({ state, save, undated = false, onDone }) {
           {conFecha ? <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} /> : null}
           <label className="s-field">
             <span>Ya apartaste</span>
-            <input inputMode="decimal" value={form.saved} onChange={(event) => set({ saved: event.target.value.replace(/[^0-9.,]/g, "") })} placeholder="0" />
+            <input ref={savedRef} inputMode="decimal" value={form.saved} aria-invalid={problem?.field==="saved"} aria-describedby={problem?.field==="saved"?problemId:undefined} onChange={(event) => set({ saved: event.target.value })} placeholder="0" />
           </label>
+          {problem?.field==="saved" ? <p id={problemId} className="s-problem" role="alert">{problem.message}</p> : null}
           <label className="s-field">
             <span>Categoría (opcional)</span>
             <select value={form.category} onChange={(event) => set({ category: event.target.value })}>
@@ -167,7 +205,7 @@ function PlanEdit({ plan, state, save, undated = false, onClose }) {
       </label>
       <label>
         <span>Monto</span>
-        <Edit kind="number" label="Monto" placeholder="0" value={plan.amount} onSave={(value) => patch({ amount: value })} />
+        {plan.originalAmount!=null?<span>{money(plan.originalAmount)} · pendiente {plan.amount==null?"por confirmar":money(plan.amount)}. Revisa los vínculos en Planificar antes de cambiar el monto original.</span>:<Edit kind="number" label="Monto" placeholder="0" value={plan.amount} onSave={(value) => patch({ amount: value })} />}
       </label>
       {undated ? null : (
         <>
@@ -221,7 +259,9 @@ function Proximos({ state, save }) {
   const [confirmPlan, setConfirmPlan] = useState(null);
   const groups = plansByMonth(plans);
   const bills = upcomingBills(state, 45);
-  const visibleBills = bills.slice(0, 8);
+  const automatic = automaticBillSummary(bills);
+  const [showAllBills, setShowAllBills] = useState(false);
+  const visibleBills = showAllBills ? bills : bills.slice(0, 8);
   const billHorizon = Math.min(45, Number(state.settings?.windowDays) || 45);
   const isLateBill = (bill) => bill.overdue || bill.contractualLate;
   const billGroups = [
@@ -271,32 +311,36 @@ function Proximos({ state, save }) {
       ) : null}
 
       <ObligacionesIncompletas state={state} inFrame />
+      {plans.transfers?.unavailable?<p className="s-note">Transferencias previstas por revisar; no se sumaron al gasto.</p>:null}
+      {plans.transfers?.pending?.length?<section className="s-card" aria-label="Transferencias previstas"><div className="s-card-head"><h3>Transferencias previstas</h3><span>{plans.transfers.pending.length}</span></div><p className="s-hint">No son gastos ni reservas; revisa origen y destino antes de registrarlas.</p><ul className="s-recurring-list">{plans.transfers.pending.map(t=><li className="s-recurring-row" key={t.id}><div><strong>{t.name}</strong><span className="s-muted"> · {shortDate(t.dueDate)} · {money(t.amount)}</span><small>{t.sourceName} → {t.destinationName}{t.uncertain?" · Por revisar":""}</small></div></li>)}</ul><a className="s-link" href="#/plan/mes#planificador">Abrir Planificar →</a></section>:null}
 
       {plans.dated.length || (plans.incoming || []).length ? (
       <div className="s-stats s-stats-main">
-        <div className={plans.totalMissing > 0 ? "s-stat is-warn is-main" : "s-stat is-good is-main"}>
+        <ExpandableCard as="div" label="falta apartar" className={plans.totalMissing > 0 || plans.unknownDatedMissing > 0 ? "s-stat is-warn is-main" : "s-stat is-good is-main"} summary={<>
           <span>Falta apartar</span>
-          <strong>{money(plans.totalMissing)}</strong>
-        </div>
-        <div className="s-stat">
+          <strong>{resumenMonto(plans.totalMissing, plans.unknownDatedMissing)}</strong>
+          {plans.unknownDatedMissing > 0 ? <small>{textoImportes(plans.unknownDatedMissing)}</small> : null}
+        </>} details={<PlannedStatsDetail plans={plans} field="missing"/>}/>
+        <ExpandableCard as="div" label="gasto previsto" className="s-stat" summary={<>
           <span>Previsto</span>
-          <strong>{money(plans.totalPlanned)}</strong>
-          <small>{plans.dated.length} {plans.dated.length === 1 ? "gasto" : "gastos"} con fecha</small>
-        </div>
-        <div className="s-stat">
+          <strong>{resumenMonto(plans.totalPlanned, plans.unknownDatedAmounts)}</strong>
+          <small>{plans.dated.length} {plans.dated.length === 1 ? "gasto" : "gastos"} con fecha{plans.unknownDatedAmounts > 0 ? ` · ${textoImportes(plans.unknownDatedAmounts)}` : ""}</small>
+        </>} details={<PlannedStatsDetail plans={plans} field="amount"/>}/>
+        <ExpandableCard as="div" label="ya apartado" className="s-stat" summary={<>
           <span>Ya apartado</span>
-          <strong>{money(plans.totalSaved)}</strong>
-          <small>No cuenta como gasto</small>
-        </div>
+          <strong>{resumenMonto(plans.totalSaved, plans.unknownSaved)}</strong>
+          <small>No cuenta como gasto{plans.unknownSaved > 0 ? ` · ${textoImportes(plans.unknownSaved)}` : ""}</small>
+        </>} details={<PlannedStatsDetail plans={plans} field="saved"/>}/>
       </div>
       ) : null}
 
       <section className="s-card" aria-label="Ingresos esperados">
-        <header className="s-card-head"><h2>Entradas esperadas</h2><strong className="s-amount-in">{money(plans.totalExpectedIncome || 0)}</strong></header>
+        <header className="s-card-head"><h2>Entradas esperadas</h2><strong className="s-amount-in">{resumenMonto(plans.totalExpectedIncome || 0, plans.unknownExpectedIncomeAmounts)}</strong></header>
+        {plans.unknownExpectedIncomeAmounts > 0 ? <p className="s-muted">{textoImportes(plans.unknownExpectedIncomeAmounts)}.</p> : null}
         {(plans.incoming || []).length ? <ul className="s-list">{plans.incoming.map((plan) => <li key={plan.id} id={`plan-${plan.id}`}>
           <span className="s-date-chip">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
-          <span className="s-list-main"><strong>{plan.name}</strong><small>{hora12(plan.dueTime) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small></span>
-          <strong className="s-amount-in">+{money(plan.amount)}</strong>
+          <span className="s-list-main"><strong>{plan.name}</strong><small>{hora12(plan.dueTime) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small><GoalLinkMarker plan={plan} state={state}/></span>
+          <strong className="s-amount-in">{plan.amount == null ? "Sin monto" : `+${money(plan.amount)}`}</strong>
           <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={(event) => pay(plan, event)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
           {editId === plan.id ? <PlanEdit key={plan.id} plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
         </li>)}</ul> : (
@@ -310,8 +354,8 @@ function Proximos({ state, save }) {
         <section className="s-hero is-compact" aria-labelledby="s-first-title">
           <p className="s-eyebrow" id="s-first-title">Primero en la lista</p>
           <p className="s-big">{next.name}</p>
-          <p>Faltan {money(next.missing)} por apartar antes del {shortDate(next.dueDate)}{next.overdue ? " (ya pasó la fecha)" : ""}.</p>
-          <a href={hrefOf("/metas/apartar")}>Apartar ahora →</a>
+          <p>{next.missing == null ? "Falta confirmar el importe por apartar" : `Faltan ${money(next.missing)} por apartar`} antes del {shortDate(next.dueDate)}{next.overdue ? " (ya pasó la fecha)" : ""}.</p>
+          {next.missing == null ? <a className="s-link" href={`${hrefOf("/metas")}#plan-${next.id}`}>Completar previsto →</a> : <a className="s-link" href={hrefOf("/metas/apartar")}>Apartar ahora →</a>}
         </section>
       ) : null}
 
@@ -325,7 +369,7 @@ function Proximos({ state, save }) {
         {groups.length ? groups.map((group) => (
           <div key={group.key} className="s-month-group">
             <h3>
-              {group.label} <span className="s-muted">· {money(group.total)}{group.missing > 0 ? ` · faltan ${money(group.missing)}` : ""}</span>
+              {group.label} <span className="s-muted">· {resumenMonto(group.total, group.unknownAmounts)}{group.missing > 0 || group.unknownMissing > 0 ? ` · ${group.unknownMissing > 0 ? "pendiente: " + resumenMonto(group.missing, group.unknownMissing) : "faltan " + money(group.missing)}` : ""}{group.unknownAmounts > 0 ? ` · ${textoImportes(group.unknownAmounts)}` : ""}</span>
             </h3>
             <ul className="s-list">
               {group.rows.map((plan) => {
@@ -335,7 +379,8 @@ function Proximos({ state, save }) {
                     <span className="s-date-chip">{shortDate(plan.dueDate)}</span>
                     <span className="s-list-main">
                       <strong>{plan.name}</strong>
-                      <small>{plan.amount != null ? `${money(plan.saved)} de ${money(plan.amount)} apartado` : "Sin monto"}{plan.category ? ` · ${plan.category}` : ""} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.dueTime ? ` · ${hora12(plan.dueTime)}` : ""}</small>
+                      <small>{plan.amount == null ? "Sin monto" : plan.saved == null ? `Apartado sin confirmar de ${money(plan.amount)}` : `${money(plan.saved)} de ${money(plan.amount)} apartado`}{plan.category ? ` · ${plan.category}` : ""} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.dueTime ? ` · ${hora12(plan.dueTime)}` : ""}</small>
+                      <GoalLinkMarker plan={plan} state={state}/>
                     </span>
                     <span className={`s-pill ${status.tone}`}>{status.label}</span>
                     <span className="s-row-actions">
@@ -363,7 +408,12 @@ function Proximos({ state, save }) {
             <h2 id="s-bills-title">Pagos que vienen</h2>
             <span className="s-muted">Próximos {billHorizon} días</span>
           </header>
-          <p className="s-muted">Deudas y gastos fijos con saldo pendiente registrado. Incluye atrasos y vencimientos hasta {billHorizon} días.</p>
+          <p className="s-muted">Previstos automáticos a partir de tus fijos y deudas. Incluye atrasos y vencimientos hasta {billHorizon} días. No necesitas copiarlos a los gastos previstos manuales ni volver a reservar el mismo pago.</p>
+          <dl className="s-auto-obligation-summary" aria-label="Total de previstos automáticos por fecha">
+            <div><dt>Total pendiente automático</dt><dd>{automatic.total == null ? "Por confirmar" : money(automatic.total, { cents: true })}</dd></div>
+            {automatic.months.map(month => <div key={month.key}><dt>{month.label} · {month.count} {month.count === 1 ? "cuota" : "cuotas"}</dt><dd>{month.amount == null ? "Por confirmar" : money(month.amount, { cents: true })}</dd></div>)}
+          </dl>
+          {automatic.provisional ? <p className="s-muted" role="status">Hay obligaciones que necesitan revisión; el total no está confirmado.</p> : null}
           {billGroups.map((group) => (
             <section key={group.id} className="s-month-group" aria-labelledby={`s-bills-${group.id}`}>
               <h3 id={`s-bills-${group.id}`}>{group.label}</h3>
@@ -375,8 +425,9 @@ function Proximos({ state, save }) {
                       <strong>{bill.name}</strong>
                       {bill.type ? <small>{bill.type}</small> : null}
                       {bill.contractualLate && bill.contractualDate && bill.contractualDate !== bill.date ? <small>Fecha contractual: {shortDate(bill.contractualDate)}</small> : null}
+                      {bill.planIssue ? <small className="s-problem-text">Plan no cuadra · importe contractual</small> : bill.adjustmentFallback ? <small className="s-problem-text">Ajuste por revisar · serie contractual</small> : null}
                     </span>
-                    <span className="s-amount-out">{money(bill.amount)}</span>
+                    <span className="s-amount-out">{money(bill.amount, { cents: true })}</span>
                     {bill.contractualLate && !bill.overdue ? <span className="s-pill is-bad">Vencido contractual</span> : bill.overdue ? <span className="s-pill is-bad">Vencido</span> : bill.days === 0 ? <span className="s-pill is-warn">Vence hoy</span> : null}
                   </li>
                 ))}
@@ -384,7 +435,11 @@ function Proximos({ state, save }) {
             </section>
           ))}
           {visibleBills.length < bills.length ? <p className="s-muted">Mostrando {visibleBills.length} de {bills.length} obligaciones pendientes.</p> : null}
-          <a className="s-link" href={hrefOf("/metas/proximos")}>Ver calendario completo →</a>
+          {bills.length > 8 ? <button type="button" className="s-ghost s-auto-obligation-more" aria-expanded={showAllBills} onClick={() => setShowAllBills(open => !open)}>{showAllBills ? "Mostrar menos" : `Mostrar las ${bills.length} obligaciones`}</button> : null}
+          <div className="s-auto-obligation-links">
+            <a className="s-link" href={hrefOf("/metas/proximos")}>Ver calendario completo →</a>
+            <a className="s-link" href={hrefOf("/plan/pagos-fijos")}>Gestionar pagos fijos →</a>
+          </div>
         </section>
       ) : null}
 
@@ -398,8 +453,8 @@ function Proximos({ state, save }) {
               {plans.paid.map((plan) => (
                 <li key={plan.id} id={`plan-${plan.id}`}>
                   <span className="s-date-chip">{shortDate(plan.paidDate)}</span>
-                  <span className="s-list-main"><strong>{plan.name}</strong><small>Ya está en Movimientos</small></span>
-                  <span className="s-amount-out">{money(plan.amount)}</span>
+                  <span className="s-list-main"><strong>{plan.name}</strong><small>Ya está en Movimientos</small><GoalLinkMarker plan={plan} state={state}/></span>
+                  <span className="s-amount-out">{plan.amount == null ? "Sin monto previsto" : money(plan.amount)}</span>
                 </li>
               ))}
             </ul>
@@ -411,15 +466,27 @@ function Proximos({ state, save }) {
 }
 
 function Apartar({ state, save }) {
-  const plans = (state.plans?.pending || []).filter((plan) => plan.section !== "ingreso" && plan.amount != null);
+  const outgoing = (state.plans?.pending || []).filter((plan) => plan.section !== "ingreso");
+  const pendingData = outgoing.filter(plan => plan.amount == null || plan.missing == null);
+  const plans = outgoing.filter(plan => plan.amount != null && plan.missing != null);
   const [custom, setCustom] = useState({});
-  const [busy, setBusy] = useState(false);
+  const [customErrors,setCustomErrors]=useState({});
+  const asideErrorId=useId();
+  // El ocupado es por plan, como en Pendientes: guardar un apartado no
+  // bloquea los botones de las demás tarjetas mientras tanto.
+  const [busyIds, setBusyIds] = useState(() => new Set());
   const [hecho, setHecho] = useState(null);
   const [corregirId, setCorregirId] = useState(null);
   const [confirmId, setConfirmId] = useState(null);
+  const busySetter = (id) => (value) => setBusyIds((current) => {
+    const next = new Set(current);
+    if (value) next.add(id); else next.delete(id);
+    return next;
+  });
   const aside = async (plan, amount) => {
+    setCustomErrors(current=>({...current,[plan.id]:""}));
     setHecho(null);
-    const ok = await run(save, () => api.setAsidePlan(plan.id, amount), setBusy);
+    const ok = await run(save, () => api.setAsidePlan(plan.id, amount), busySetter(plan.id));
     if (ok) setHecho({ id: plan.id, antes: Number(plan.saved) || 0 });
     return ok;
   };
@@ -431,6 +498,7 @@ function Apartar({ state, save }) {
   return (
     <div className="s-stack s-narrow s-apartar">
       <p className="s-muted">Apartar no mueve dinero: solo anota cuánto separaste para cada cosa, para que sepas cuánto te falta.</p>
+      {pendingData.length ? <p className="s-muted">{pendingData.length} {pendingData.length === 1 ? "previsto necesita" : "previstos necesitan"} confirmar importes antes de apartar. {pendingData.some(p => p.dueDate) ? <a href={hrefOf("/metas")}>Completar en Próximos →</a> : null}{pendingData.some(p => !p.dueDate) ? <> <a href={hrefOf("/metas/ideas")}>Completar en Ideas →</a></> : null}</p> : null}
       {plans.length ? plans.map((plan) => {
         const pct = plan.amount > 0 ? Math.min(100, Math.round((plan.saved / plan.amount) * 100)) : 0;
         const completo = !(plan.missing > 0);
@@ -443,6 +511,7 @@ function Apartar({ state, save }) {
               <h2 id={`s-apartar-${plan.id}`} tabIndex={-1}>{plan.name}</h2>
               <span className="s-muted">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
             </header>
+            <GoalLinkMarker plan={plan} state={state}/>
             <p className="s-big">{money(plan.saved)} <span className="s-muted">de {money(plan.amount)}</span></p>
             <div className="s-bar is-thin"><span style={{ "--llena": `${pct}%` }} /></div>
             <p className="s-muted">{plan.missing > 0 ? `Faltan ${money(plan.missing)}.` : "Ya tienes todo apartado."}</p>
@@ -455,16 +524,16 @@ function Apartar({ state, save }) {
             {completo ? (
               confirmId === plan.id ? null : (
                 <div className="s-actions-inline">
-                  <button type="button" className="s-primary" disabled={busy} onClick={() => setConfirmId(plan.id)}>Listo · confirmar pago</button>
+                  <button type="button" className="s-primary" disabled={busyIds.has(plan.id)} onClick={() => setConfirmId(plan.id)}>Listo · confirmar pago</button>
                   <button type="button" className="s-ghost" aria-expanded={corrigiendo} onClick={() => setCorregirId(corrigiendo ? null : plan.id)}>Corregir lo apartado</button>
                 </div>
               )
             ) : (
               <div className="s-actions-inline">
                 {[10, 25, 50].filter((step) => step < plan.missing).map((step) => (
-                  <button type="button" key={step} className="s-chip" disabled={busy} onClick={() => aside(plan, step)}>+{money(step)}</button>
+                  <button type="button" key={step} className="s-chip" disabled={busyIds.has(plan.id)} onClick={() => aside(plan, step)}>+{money(step)}</button>
                 ))}
-                <button type="button" className="s-chip" disabled={busy} onClick={() => aside(plan, plan.missing)}>Todo lo que falta</button>
+                <button type="button" className="s-chip" disabled={busyIds.has(plan.id)} onClick={() => aside(plan, plan.missing)}>Todo lo que falta</button>
               </div>
             )}
             {completo && confirmId === plan.id ? <ConfirmPlan plan={plan} state={state} save={save} onClose={() => cerrarConfirmar(plan)} /> : null}
@@ -472,8 +541,16 @@ function Apartar({ state, save }) {
               className="s-add-line"
               onSubmit={(event) => {
                 event.preventDefault();
-                const value = custom[plan.id];
-                if (!value) return;
+                const raw = custom[plan.id];
+                let value;
+                try {
+                  value=optionalUserAmount(raw,message=>{throw new Error(message);},{allowNegative:true});
+                  if(value==null||value===0)throw new Error("Indica cuánto apartar");
+                } catch(error) {
+                  setCustomErrors(current=>({...current,[plan.id]:error.message}));
+                  event.currentTarget.querySelector("input")?.focus();
+                  return;
+                }
                 aside(plan, value).then((ok) => ok && setCustom((current) => ({ ...current, [plan.id]: "" })));
               }}
             >
@@ -482,9 +559,16 @@ function Apartar({ state, save }) {
                 inputMode="decimal"
                 placeholder="Otra cantidad (usa - para quitar)"
                 value={custom[plan.id] || ""}
-                onChange={(event) => setCustom((current) => ({ ...current, [plan.id]: event.target.value.replace(/[^0-9.,-]/g, "") }))}
+                aria-invalid={Boolean(customErrors[plan.id])}
+                aria-describedby={customErrors[plan.id]?`${asideErrorId}-${plan.id}`:undefined}
+                onChange={(event) => {
+                  const value=event.target.value;
+                  setCustom((current) => ({ ...current, [plan.id]: value }));
+                  setCustomErrors(current=>({...current,[plan.id]:""}));
+                }}
               />
-              <button type="submit" className="s-ghost" disabled={busy || !custom[plan.id]}>Apartar</button>
+              <button type="submit" className="s-ghost" disabled={busyIds.has(plan.id) || !custom[plan.id]}>Apartar</button>
+              {customErrors[plan.id] ? <p id={`${asideErrorId}-${plan.id}`} className="s-problem" role="alert" style={{flexBasis:"100%"}}>{customErrors[plan.id]}</p> : null}
             </form>}
           </section>
         );

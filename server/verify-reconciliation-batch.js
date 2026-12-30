@@ -27,6 +27,12 @@ const model={txns:structuredClone(txns),accounts},inverse=assignBatch(model,expe
 assert.deepEqual(verifyAssignmentUndo(state(model.txns),inverse),inverse);
 assert.throws(()=>verifyAssignmentUndo(state(model.txns.filter(t=>t.id!==1)),inverse),/grupo cambió/,"excluded ledger row cannot be undone");
 assert.equal(signature(model.txns[0]),inverse[0].signature);
+const subset=makeAssignmentPreview(findings,accounts[0],new Set([1,3,4,5,6]));
+assert.deepEqual(subset.rows.map(t=>t.id),[1],"ledger selection excludes ineligible rows and other unselected rows");
+assert.ok(subset.rows[0].duplicate,"a duplicate outside the selected scope still requires review");
+assert.deepEqual(verifyAssignmentPreview(initial,subset,new Set([1])),[{id:1,signature:subset.rows[0].signature}]);
+assert.throws(()=>verifyAssignmentPreview(initial,subset,new Set([1,2])),/selección ya no es válida/);
+assert.throws(()=>verifyAssignmentPreview(state(newDuplicate),subset,new Set([1])),/coincidencias cambiaron/);
 console.log("PASS eligibility excludes dangling IDs, cents, own sequential writes, full evidence and effective undo");
 
 // A successful scoped assignment must invalidate a prior global deletion
@@ -117,3 +123,47 @@ try {
  assert.equal((await api.state()).undo,null);
  console.log("PASS Pages actual bank link prevents stale account inverse, global import undo preserved, safe inverse after explicit rollback");
 } finally {globalThis.Date=RealDate;}
+
+// Legacy records can persist even when modern imports reject them. A matching
+// preview signature is not authorization to edit an ambiguous or transfer row.
+for(const suspect of [
+ row(1,10.25,null,{name:"Duplicate ID"}),
+ row("1",10.25,null,{name:"Alias ID"}),
+ row("01",10.25,null,{name:"Another alias"}),
+]){
+ const duplicateModel={accounts,txns:[row(1,10.25),suspect,row(99,7.25)]};
+ const expected=[{id:99,signature:signature(duplicateModel.txns[2])},{id:1,signature:signature(duplicateModel.txns[0])}];
+ const old=structuredClone(duplicateModel);
+ assert.throws(()=>assignBatch(duplicateModel,expected,1),/grupo cambió/,"cannot assign ambiguous transaction");
+ assert.deepEqual(duplicateModel,old,"unambiguous rows cannot be partially assigned");
+}
+for(const suspect of [
+ row(9,5,null,{transfer_group_id:22}), row(9,5,null,{transfer_leg:"out"}),
+ row(9,"7.25"),row(9,1.005),row(9,7.25,null,{account_id:2})
+]){
+ const malformed={accounts,txns:[row(1,10.25),suspect]};
+ const old=structuredClone(malformed);
+ assert.throws(()=>assignBatch(malformed,malformed.txns.map(t=>({id:t.id,signature:signature(t)})),1),/grupo cambió/);
+ assert.deepEqual(malformed,old);
+}
+for(const alias of [1,"1","01"]){
+ const malformed={accounts:[...accounts,{id:alias,name:"Ambiguous"}],txns:[row(1,10.25)]};
+ const old=structuredClone(malformed);
+ assert.throws(()=>assignBatch(malformed,[{id:1,signature:signature(malformed.txns[0])}],1),/cuenta inválida/);
+ assert.deepEqual(malformed,old);
+}
+console.log("PASS no batch assignment to ambiguous IDs, account aliases, uncertain amounts or legacy transfers");
+const suspectRows=[row(1,7.25),row("01",7.25,null,{name:"Alias"}),row(2,5,null,{transfer_leg:"out"}),row(3,"10"),row(4,1.005),row(7,2.5)];
+const safePreview=makeAssignmentPreview(reconciliationFindings(state(suspectRows)),accounts[0]);
+assert.deepEqual(safePreview.rows.map(t=>t.id),[7]);
+assert.throws(()=>verifyAssignmentPreview(state([...suspectRows,row(7,2.5,null,{name:"Duplicate"})]),safePreview,new Set([7])),/grupo cambió/);
+const badAccountState={...state(suspectRows),accounts:{rows:[...accounts,{...accounts[0],id:"01"}]}};
+assert.throws(()=>makeAssignmentPreview(reconciliationFindings(badAccountState),accounts[0]),/cuenta cambió/);
+console.log("PASS preview, stale confirmation and account selection reject ambiguous evidence before fallback");
+
+{
+ const shared="a".repeat(32),m={accounts,txns:[row(1,10.25,null,{creationId:shared}),row(2,10.25,null,{creationId:shared}),row(3,.01)]};
+ const before=JSON.stringify(m),expected=[m.txns[0],m.txns[2]].map(t=>({id:t.id,signature:signature(t)}));
+ assert.throws(()=>assignBatch(m,expected,1),/grupo cambió/);
+ assert.equal(JSON.stringify(m),before);
+}

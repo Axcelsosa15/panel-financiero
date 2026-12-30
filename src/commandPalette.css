@@ -1,0 +1,51 @@
+/* Global-search pagination controls match touch targets in the daily search. */
+.cmd-result-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px 4px;
+  color: var(--muted);
+  font-size: .85rem;
+}
+.cmd-result-controls select {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.cmd-show-more {
+  display: block;
+  width: calc(100% - 24px);
+  min-height: 44px;
+  margin: 4px 12px 8px;
+  flex-shrink: 0;
+}
+
+/* Landscape, software-keyboard-sized windows, and enlarged text: a result
+   list must never collapse to its padding while fixed controls fill the
+   dialog. Keep the dialog itself scrollable as a fallback for large text. */
+@media (max-height: 520px) {
+  .cmd-overlay[role="presentation"] {
+    padding: 8px 10px max(8px, env(safe-area-inset-bottom, 0px));
+    align-items: flex-start;
+  }
+  .cmd-overlay .cmd-dialog {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 8px - max(8px, env(safe-area-inset-bottom, 0px)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .cmd-overlay .cmd-search-head,
+  .cmd-overlay .cmd-result-controls,
+  .cmd-overlay .cmd-footer {
+    flex-shrink: 0;
+  }
+  .cmd-overlay .cmd-list {
+    flex: 1 0 auto;
+    min-height: min(144px, 45dvh);
+    max-height: min(420px, 50dvh);
+  }
+}

@@ -25,12 +25,15 @@ const MOSTRAR_SEMANA_Y_MES = true;
 const MOSTRAR_RACHA = true;
 const MOSTRAR_META = false;
 
+// En Editar widget → Parámetro, escribe "privado" para ocultar importes.
+const OCULTAR_IMPORTES = typeof args !== "undefined" && String(args.widgetParameter || "").trim().toLowerCase() === "privado";
+
 const URL_PANEL = "https://axcelsosa15.github.io/panel-financiero/#hoy";
 
 const dinero = (n) =>
   n == null
     ? "—"
-    : (n < 0 ? "−$" : "$") +
+    : OCULTAR_IMPORTES ? "••••" : (n < 0 ? "−$" : "$") +
       Math.abs(n).toLocaleString("en-US", {
         minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
         maximumFractionDigits: 2,

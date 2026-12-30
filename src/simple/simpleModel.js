@@ -6,6 +6,12 @@
  * para poder probarlas en Node (server/verify-simple.js).
  */
 
+import { isTransfer } from "../../server/ledgerRules.js";
+import { sumCents, centsOf, num as montoRegistro } from "../../server/financePrimitives.js";
+import { validDate } from "../financialMap.js";
+import { exactTransferCents } from "../transferEvidence.js";
+import { budgetLineEvidence, budgetNameUncertain, budgetLineDisplay } from "../presupuestoStats.js";
+
 const SPENDING = ["fijo", "variable", "ahorro", "deuda"];
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -40,7 +46,8 @@ export function longDate(iso) {
 
 /** «17 dic» */
 export function shortDate(iso) {
-  if (!iso) return "Sin fecha";
+  if (iso == null || iso === "") return "Sin fecha";
+  if (!validDate(iso)) return "Fecha inválida";
   const date = parseIso(iso);
   return `${date.getDate()} ${MONTHS[date.getMonth()].slice(0, 3)}`;
 }
@@ -56,7 +63,7 @@ export function activeLedger(state) {
 
 /** Movimientos reales (sin las patas de transferencias). */
 function realTxns(rows) {
-  return (rows || []).filter((txn) => txn.transferGroupId == null);
+  return (rows || []).filter((txn) => !isTransfer(txn));
 }
 
 /**
@@ -74,7 +81,7 @@ export function simpleSummary(state) {
     budget,
     spent,
     left,
-    usedPct: budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0,
+    usedPct: budget > 0 ? Math.round((spent / budget) * 100) : null,
     over: left < 0,
     income: ledger ? num(ledger.ingreso) : 0,
   };
@@ -122,7 +129,7 @@ export function categoriasFrecuentes(state, opciones, cuantas = 4) {
   for (const row of state?.ledger || []) {
     if (!planIds.has(row.month.id)) continue;
     for (const txn of realTxns(row.transactions)) {
-      if (!txn.name || !txn.date || txn.date > state.today || parseIso(txn.date) < desde) continue;
+      if (!txn.name || !validDate(txn.date) || txn.date > state.today || parseIso(txn.date) < desde) continue;
       const clave = `${txn.section}:${txn.name}`;
       veces.set(clave, (veces.get(clave) || 0) + 1);
     }
@@ -148,10 +155,11 @@ export function plantillasFrecuentes(state, opciones, cuantas = 3) {
   for (const row of state?.ledger || []) {
     if (!planIds.has(row.month.id)) continue;
     for (const txn of realTxns(row.transactions)) {
-      if (!txn.name || !txn.date || txn.date > state.today || parseIso(txn.date) < desde) continue;
+      if (!txn.name || !validDate(txn.date) || txn.date > state.today || parseIso(txn.date) < desde) continue;
       const category = porClave.get(`${txn.section}:${txn.name}`);
-      const amount = Math.round(num(txn.amount) * 100) / 100;
-      if (!category || !(amount > 0)) continue;
+      const exact = exactTransferCents(txn.amount);
+      if (!category || exact == null || exact <= 0) continue;
+      const amount = exact / 100;
       const notes = String(txn.notes || "").trim();
       const clave = `${txn.section}:${txn.name}:${amount}:${notes.toLowerCase()}`;
       const previa = vistas.get(clave);
@@ -178,22 +186,30 @@ export function plantillasFrecuentes(state, opciones, cuantas = 3) {
 export function categoryBars(state, scope = "monthly") {
   const groups = ["variable", "fijo"];
   const bars = [];
+  const identityUncertain = budgetLineEvidence(state);
   for (const group of groups) {
     for (const line of state?.budget?.[group]?.lines || []) {
       const week = line.week == null || line.week === "" ? null : Number(line.week);
       if ((scope === "monthly" && week != null) || (scope === "weekly" && week == null)) continue;
-      const limit = num(line.monthlyAmount);
-      const spent = num(line.spent);
+      const limit = centsOf(montoRegistro(line.monthlyAmount)) / 100;
+      const spent = centsOf(montoRegistro(line.spent)) / 100;
+      const identityProvisional = identityUncertain(line);
+      const nameProvisional = budgetNameUncertain(line);
+      const provisional = identityProvisional || nameProvisional || (line.monthlyAmount != null && line.monthlyAmount !== "" &&
+        (exactTransferCents(line.monthlyAmount) == null || line.monthlyAmount < 0));
       bars.push({
         id: line.id,
         group,
-        name: line.name,
+        name: budgetLineDisplay(line),
         week,
         limit,
         spent,
+        ...(provisional ? { limitProvisional: true } : {}),
+        ...(identityProvisional ? { identityProvisional: true } : {}),
+        ...(nameProvisional ? { nameProvisional: true } : {}),
         left: Math.round((limit - spent) * 100) / 100,
         pct: limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0,
-        over: limit > 0 && spent > limit,
+        over: !provisional && limit > 0 && spent > limit,
       });
     }
   }
@@ -213,9 +229,45 @@ export function upcomingBills(state, days = 45) {
       overdue: row.days < 0,
       contractualLate: Boolean(row.contractualLate),
       contractualDate: row.contractualDate || null,
+      ...(row.planIssue?{planIssue:true}:{}), ...(row.adjustmentFallback?{adjustmentFallback:true}:{}),
       // «Deuda» o «Gasto fijo»: Hoy enlaza cada uno a su pestaña.
       type: row.type || null,
     }));
+}
+
+/** Previsión derivada de las obligaciones canónicas, no de plans ni de movimientos.
+ * La clave de cada cuota distingue homónimos y cuotas parciales. Agrupa por
+ * fecha del próximo desembolso (no por el mes del contrato). Nunca escribe.
+ */
+export function automaticBillSummary(bills) {
+  const months = new Map();
+  const seen = new Set();
+  let total = 0, provisional = false;
+  for (const bill of bills || []) {
+    const month = typeof bill.date === "string" && /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(bill.date)
+      && isoOf(parseIso(bill.date)) === bill.date ? bill.date.slice(0, 7) : null;
+    const cents = Math.round(Number(bill.amount) * 100);
+    if (!month || !bill.key || seen.has(bill.key) || typeof bill.amount !== "number"
+      || !Number.isSafeInteger(cents) || cents <= 0 || Math.abs(bill.amount * 100 - cents) > 1e-6) {
+      provisional = true;
+      continue;
+    }
+    seen.add(bill.key);
+    const group = months.get(month) || { key: month, cents: 0, count: 0 };
+    group.cents += cents;
+    total += cents;
+    if (!Number.isSafeInteger(total) || !Number.isSafeInteger(group.cents)) provisional = true;
+    group.count += 1;
+    months.set(month, group);
+  }
+  return {
+    total: provisional ? null : total / 100,
+    provisional,
+    months: [...months.values()].sort((a, b) => a.key.localeCompare(b.key)).map(group => ({
+      key: group.key, label: `${monthName(Number(group.key.slice(5)))} ${group.key.slice(0, 4)}`,
+      count: group.count, amount: provisional ? null : group.cents / 100,
+    })),
+  };
 }
 
 /** Los planes pendientes agrupados por mes («enero 2027»), en orden. */
@@ -225,12 +277,14 @@ export function plansByMonth(plans) {
     const date = parseIso(plan.dueDate);
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
     if (!groups.has(key)) {
-      groups.set(key, { key, label: `${MONTHS[date.getMonth()]} ${date.getFullYear()}`, rows: [], total: 0, missing: 0 });
+      groups.set(key, { key, label: `${MONTHS[date.getMonth()]} ${date.getFullYear()}`, rows: [], total: 0, missing: 0, unknownAmounts: 0, unknownMissing: 0 });
     }
     const group = groups.get(key);
     group.rows.push(plan);
-    group.total += num(plan.amount);
-    group.missing += num(plan.missing);
+    if (plan.amount == null) group.unknownAmounts++;
+    else group.total = (Math.round(group.total * 100) + Math.round(plan.amount * 100)) / 100;
+    if (plan.missing == null) group.unknownMissing++;
+    else group.missing = (Math.round(group.missing * 100) + Math.round(plan.missing * 100)) / 100;
   }
   return [...groups.values()];
 }
@@ -241,9 +295,10 @@ export function weekReview(state) {
   const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
   const fromIso = isoOf(from);
   const txns = (state.ledger || [])
+    .filter(row => row.month.kind === "plan")
     .flatMap((row) => realTxns(row.transactions))
-    .filter((txn) => txn.date && txn.date >= fromIso && txn.date <= state.today && txn.section !== "ingreso");
-  const total = txns.reduce((sum, txn) => sum + num(txn.amount), 0);
+    .filter((txn) => validDate(txn.date) && txn.date >= fromIso && txn.date <= state.today && txn.section !== "ingreso");
+  const total = sumCents(txns, txn => txn.amount);
   const week = state.journal?.week || [];
   return {
     count: txns.length,

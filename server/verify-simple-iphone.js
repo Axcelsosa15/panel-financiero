@@ -128,7 +128,24 @@ ok("logo, pestañas, conexiones y enlaces con toque cómodo");
 // --- Tercera ronda: letra chica legible -------------------------------------
 assert.ok(!/font-size:\s*0\.72rem/.test(css), "ningún texto del modo simple por debajo de 0.78rem");
 assert.match(css, /\.day-clock-left \{ font-size: 0\.8rem/, "la cuenta regresiva del cierre debe leerse (0.8rem)");
+// La etiqueta unificada de tarjeta (aspecto.css) no puede bajar de la base
+// .s-eyebrow de simple.css (0.8rem): a 0.78rem medía 12.48px en el iPhone,
+// bajo el piso de 12.5px que el resto del modo simple ya respeta.
+const aspecto = readFileSync(new URL("../src/simple/aspecto.css", import.meta.url), "utf8");
+assert.match(aspecto, /\.s-card \.s-eyebrow \{\s+font-size: 0\.8rem;/, "la etiqueta unificada de tarjeta debe ir a 0.8rem como la base");
 ok("sin letra por debajo de 0.78rem en el modo simple");
+
+// --- Movimiento reducido: las hojas genéricas tampoco se animan -------------
+// La hoja rápida (quickSheet.css) ya apaga su animación con movimiento
+// reducido; las demás hojas de simple.css (búsqueda y compañía) deben hacer
+// lo mismo: medido en el navegador, la hoja de búsqueda entraba con
+// «s-hoja-asoma» también con reduced-motion activo.
+const reduceBlocks = css.match(/@media \(prefers-reduced-motion: reduce\) \{[^}]*\{[^}]*\}[^}]*\}/g) || [];
+assert.ok(
+  reduceBlocks.some((b) => b.includes(".s-sheet") && b.includes("animation: none")),
+  "las hojas del modo simple deben quedarse quietas con movimiento reducido",
+);
+ok("hojas quietas con movimiento reducido");
 
 // --- Cuarta ronda: casillas y campos del marco ------------------------------
 assert.match(css, /\.simple input\[type="checkbox"\] \{[^}]*width:\s*20px/, "las casillas deben poder tocarse (20px)");
@@ -138,5 +155,15 @@ assert.match(css, /\.s-conexiones-label \{ font-size: 0\.8rem/, "CONEXIONES debe
 assert.match(css, /\.s-flows-bottom a \{ font-size: 0\.8rem/, "la barra inferior debe leerse (0.8rem)");
 assert.match(css, /conexiones-search input \{ min-height:\s*44px/, "buscar atajo debe poder tocarse (44px)");
 ok("casillas y campos del marco con tamaño de dedo");
+
+// --- Héroe: el sobrante y los ajustes ocupan todo el ancho ------------------
+// La rejilla del ritmo (.s-hero-ritmo) es de dos columnas para las cifras de
+// día y semana. La nota ya cruzaba completa (grid-column: 1 / -1), pero el
+// sobrante y «Ajustes del ritmo» caían en celdas sueltas: la frase quedaba
+// aplastada en media columna (152 de 362px medidos a 390) junto al enlace.
+assert.match(rule(".s-hero-ritmo-nota"), /grid-column:\s*1 \/ -1/, "la nota del ritmo debe cruzar la rejilla completa");
+assert.match(rule(".s-hero-sobrante"), /grid-column:\s*1 \/ -1/, "el sobrante debe cruzar la rejilla completa, no media columna");
+assert.match(rule(".s-control-ajustes"), /grid-column:\s*1 \/ -1/, "los ajustes del ritmo deben cruzar la rejilla completa, no media columna");
+ok("sobrante y ajustes del héroe a ancho completo, como la nota del ritmo");
 
 console.log("\n✓ verify-simple-iphone en verde.");

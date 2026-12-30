@@ -1,7 +1,9 @@
+import { CardDetailRows } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
 import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
 import { senalesPatrones } from "./senales.js";
-import { MIN_DIAS_PATRONES, habito, patrones } from "./conducta.js";
+import { MIN_DIAS_PATRONES, habito, patrones, marcas, sumaDias } from "./conducta.js";
 import { money } from "./simpleModel.js";
 
 /**
@@ -11,6 +13,8 @@ import { money } from "./simpleModel.js";
 export default function Patrones({ state }) {
   const h = habito(state);
   const p = patrones(state);
+  const moodText={planeado:"Planeado",impulsivo:"Impulsivo",ambos:"Ambos"};
+  const habitRows=[...marcas(state)].filter(([date])=>date>=sumaDias(state.today,-29)&&date<=state.today).sort(([a],[b])=>b.localeCompare(a)).map(([date,mood])=>[date,moodText[mood]]);
   const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
 
   return (
@@ -25,26 +29,33 @@ export default function Patrones({ state }) {
           {h.racha ? <span className="s-muted">{h.racha} {h.racha === 1 ? "día seguido" : "días seguidos"} cerrando</span> : null}
         </header>
         <div className="s-stats">
-          <div className="s-stat">
+          <ExpandableCard as="div" className="s-stat" label="días registrados" summary={<>
             <span>Días registrados</span>
             <strong>{h.registrados}</strong>
             <small>de 30</small>
-          </div>
-          <div className={h.impulsivos ? "s-stat is-warn" : "s-stat"}>
+          </>} details={<CardDetailRows rows={habitRows} empty="No hay cierres registrados en los últimos 30 días." href={hrefOf("/hoy/cierre")} link="Cerrar el día →"/>}/>
+          <ExpandableCard as="div" className={h.impulsivos ? "s-stat is-warn" : "s-stat"} label="días con gasto impulsivo" summary={<>
             <span>Con gasto impulsivo</span>
             <strong>{h.impulsivos}</strong>
             <small>{h.registrados ? `${pct(h.impulsivos, h.registrados)}% de los registrados` : "Sin registros"}</small>
-          </div>
-          <div className="s-stat">
+          </>} details={<CardDetailRows rows={habitRows.filter(([,mood])=>mood==="Impulsivo"||mood==="Ambos")} empty="No hay días marcados como impulsivos." href={hrefOf("/hoy/cierre")}/>}/>
+          <ExpandableCard as="div" className="s-stat" label="días planeados" summary={<>
             <span>Planeados</span>
             <strong>{h.planeados}</strong>
             <small>{h.registrados ? `${pct(h.planeados, h.registrados)}% de los registrados` : "Sin registros"}</small>
-          </div>
+          </>} details={<CardDetailRows rows={habitRows.filter(([,mood])=>mood==="Planeado")} empty="No hay días marcados como planeados." href={hrefOf("/hoy/cierre")}/>}/>
         </div>
         <a className="s-link" href={hrefOf("/hoy/cierre")}>Cerrar el día →</a>
       </section>
 
       <Senales state={state} title="Conexiones" signals={senalesPatrones(state)} here="#/hoy/patrones" />
+
+      {p.gastosIncompletos ? (
+        <section className="s-card" aria-label="Gastos por confirmar">
+          <p className="s-muted">{p.gastosIncompletos} {p.gastosIncompletos===1?"gasto por confirmar":"gastos por confirmar"} en los últimos 90 días. Las cifras muestran solo registros confirmados; no prueban el patrón completo.</p>
+          <a className="s-link" href={hrefOf("/plan/mes")}>Revisar movimientos →</a>
+        </section>
+      ) : null}
 
       {p.visible ? (
         <>
@@ -75,7 +86,7 @@ export default function Patrones({ state }) {
             <header className="s-card-head">
               <h2 id="s-pat-cat">En qué se va los días impulsivos</h2>
             </header>
-            {p.promedio?.impulsivo != null && p.promedio?.planeado != null ? (
+            {!p.gastosIncompletos && p.promedio?.impulsivo != null && p.promedio?.planeado != null ? (
               <p>Un día impulsivo gastas en promedio <strong>{money(p.promedio.impulsivo)}</strong>; uno planeado, {money(p.promedio.planeado)}.</p>
             ) : null}
             {p.categorias.length ? (
@@ -88,7 +99,7 @@ export default function Patrones({ state }) {
                 ))}
               </ul>
             ) : (
-              <p className="s-empty">No hay gastos anotados en tus días impulsivos.</p>
+              <p className="s-empty">{p.gastosIncompletos ? "No hay gastos confirmados en tus días impulsivos." : "No hay gastos anotados en tus días impulsivos."}</p>
             )}
             {p.franjas.length ? (
               <>
@@ -115,13 +126,13 @@ export default function Patrones({ state }) {
               <ul className="s-list">
                 {p.emociones.map((row) => (
                   <li key={row.id}>
-                    <span className="s-list-main"><strong>{row.label}</strong><small>{row.count} {row.count === 1 ? "gasto" : "gastos"} · promedio {money(row.promedio)}{row.categoria ? ` · más en ${row.categoria}` : ""}</small></span>
+                    <span className="s-list-main"><strong>{row.label}</strong><small>{row.count} {row.count === 1 ? "gasto" : "gastos"} · promedio {money(row.promedio)}{!p.gastosIncompletos && row.categoria ? ` · más en ${row.categoria}` : ""}</small></span>
                     <span className="s-amount-out">{money(row.total)}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="s-empty">Todavía no anotas cómo te sentías en ningún gasto. Al guardar uno en Anotar, toca la emoción; es opcional.</p>
+              <p className="s-empty">{p.gastosIncompletos ? "No hay emociones asociadas a gastos confirmados." : "Todavía no anotas cómo te sentías en ningún gasto. Al guardar uno en Anotar, toca la emoción; es opcional."}</p>
             )}
             {p.porRespaldo ? (
               <p className="s-muted">{p.porRespaldo} {p.porRespaldo === 1 ? "gasto sin emoción cuenta" : "gastos sin emoción cuentan"} como impulso por la marca de su día en Cierre.</p>

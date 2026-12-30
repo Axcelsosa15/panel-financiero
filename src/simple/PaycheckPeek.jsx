@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef } from "react";
+import { ExpandableCard, PressableSurface } from "./PressableCard.jsx";
 import { paycheckDefaults, planPaycheck } from "../paycheck.js";
+import { paycheckCashConfidence } from "../paycheckConfidence.js";
 import { savedScenario } from "../paycheckScenario.js";
 import { money, fechaCorta } from "../format.js";
 import { hrefOf } from "./routes.js";
@@ -17,26 +19,30 @@ export function usePaycheckPeek(state, enabled) {
     const input = { ...paycheckDefaults(state), ...savedScenario(state) };
     const complete = ["cash", "net", "essentials", "weekly"].every(key => String(input[key] ?? "").trim() !== "");
     const plan = complete ? planPaycheck(state, input) : null;
-    return { input, plan, state, today: state.today, provisional: Boolean(plan?.warnings?.length || state.accounts?.withoutAccount) };
+    const cashConfidence=paycheckCashConfidence(state);
+    return { input, plan, state, today: state.today, cashConfidence, provisional: Boolean(plan?.warnings?.length || state.accounts?.withoutAccount || cashConfidence.provisional || cashConfidence.projectionProvisional) };
   }, [state, enabled]);
 }
 
 export default function PaycheckPeek({ data, showBalance, onToggleBalance }) {
-  const { input, plan, provisional, state } = data;
+  const { input, plan, provisional, state, cashConfidence } = data;
+  const setupAction = useRef(null);
   if (!plan || plan.error) {
     return (
-      <section className="s-card s-v3-paycheck s-v3-paycheck-empty" aria-labelledby="s-v3-paycheck-title">
+      <PressableSurface className="s-card s-v3-paycheck s-v3-paycheck-empty" aria-labelledby="s-v3-paycheck-title" action={() => setupAction.current?.click()}>
         <div><p className="s-eyebrow">Tu ciclo de pago</p><h2 id="s-v3-paycheck-title">Margen hasta el cobro</h2></div>
         <p className="s-muted">Completa saldo, cheque y gastos para calcular tu margen.</p>
-        <a className="s-link" href={hrefOf("/plan/cheque")}>Abrir Cheque →</a>
-      </section>
+        <a ref={setupAction} className="s-link" href={hrefOf("/plan/cheque")}>Abrir Cheque →</a>
+      </PressableSurface>
     );
   }
   const shortage = plan.shortfall > 0;
-  const label = shortage ? "Falta para cubrir el plan" : provisional ? (plan.pendingPlans?.count ? "Margen provisional sin previstos pendientes" : "Margen provisional hasta el cobro") : "Margen estimado hasta el cobro";
+  const label = shortage ? (cashConfidence?.provisional?"Falta provisional para cubrir el plan":"Falta para cubrir el plan") : provisional ? (plan.pendingPlans?.count ? "Margen provisional sin previstos pendientes" : "Margen provisional hasta el cobro") : "Margen estimado hasta el cobro";
   const val = v => showBalance ? usd(v) : "••••";
   return (
-    <section className={`s-hero s-v3-paycheck${shortage ? " is-over" : ""}`} aria-labelledby="s-v3-paycheck-title">
+    <ExpandableCard className={`s-hero s-v3-paycheck${shortage ? " is-over" : ""}`} aria-labelledby="s-v3-paycheck-title"
+      label="margen hasta el cobro"
+      summary={<>
       <div className="s-v3-hero-top">
         <div><h2 id="s-v3-paycheck-title">{label}</h2>
           <p className="s-hero-number">{val(shortage ? plan.shortfall : plan.available)}</p>
@@ -52,16 +58,26 @@ export default function PaycheckPeek({ data, showBalance, onToggleBalance }) {
         <div><span>Próximo cheque</span><strong>{val(plan.nextDeposit)}</strong></div>
       </div>
       <PendingPlansNotice plan={plan} state={state} payday={input.payday} showBalance={showBalance}/>
-      {provisional ? <p className="s-hero-foot">Hay datos incompletos o sin cuenta: revísalos antes de gastar.</p> : null}
+      {provisional ? <p className="s-hero-foot">{cashConfidence?.provisional?"Saldo de banco y efectivo registrado provisional. ":""}Hay datos incompletos o sin cuenta: revísalos antes de gastar.</p> : null}
       <a className="s-v3-hero-link" href={hrefOf("/plan/cheque")}>Ver el plan del cheque →</a>
-    </section>
+      </>}
+      details={<div className="pf-paycheck-card-detail">
+        <dl>
+          <div><dt>{cashConfidence?.provisional ? "Saldo registrado provisional" : "Banco y efectivo hoy"}</dt><dd>{val(Number(input.cash))}</dd></div>
+          <div><dt>Vencimientos hasta cobrar</dt><dd>{val(-plan.due)}</dd></div>
+          <div><dt>Gastos y pago extra</dt><dd>{val(-(Number(input.essentials) + Number(input.extra)))}</dd></div>
+          <div><dt>Saldo mínimo protegido</dt><dd>{val(-Number(input.floor))}</dd></div>
+        </dl>
+        <p className="s-hero-foot">Este desglose usa el mismo escenario guardado de Cheque. {provisional ? "Hay datos por confirmar." : "Es una proyección, no un movimiento registrado."}</p>
+      </div>}
+    />
   );
 }
 
 /** Desglose factual del mismo plan, distinto del presupuesto mensual.
  * No inventa días de pago, saldos ni depósitos. Solo muestra eventos conocidos. */
 export function PaycheckDetails({ data, showBalance }) {
-  const { input, plan, provisional, today } = data;
+  const { input, plan, provisional, today, cashConfidence } = data;
   if (!plan || plan.error) return null;
   const val = v => showBalance ? usd(v) : "••••";
   const untilPayday = (plan.timeline || []).filter(row => row.date <= input.payday);
@@ -77,7 +93,7 @@ export function PaycheckDetails({ data, showBalance }) {
   }).filter(day=>day.iso<=input.payday);
   const maxCost = Math.max(1,...calendar.map(day=>day.cost));
   const rows = [
-    ["Banco y efectivo hoy", Number(input.cash)],
+    [cashConfidence?.provisional?"Saldo registrado provisional":"Banco y efectivo hoy", Number(input.cash)],
     ["Vencimientos hasta cobrar", -plan.due],
     ["Gastos y pago extra", -(Number(input.essentials) + Number(input.extra))],
     ["Saldo mínimo protegido", -Number(input.floor)],

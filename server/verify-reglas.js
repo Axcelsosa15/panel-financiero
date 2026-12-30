@@ -10,8 +10,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { leerReglas, normalizeReglas, reglaPara, renameReglas, textoRegla } from "./reglasSettings.js";
+import { leerReglas, normalizeReglas, reglaPara, reglaParaCaptura, reglaParaPendiente, renameReglas, textoRegla } from "./reglasSettings.js";
 import { normalizeImportModel } from "./importModel.js";
+import { initialData } from "./initial.js";
 import { loadModel, openDb, replaceModel } from "./db.js";
 
 const almacen = () => {
@@ -24,7 +25,7 @@ const RealDate = Date;
 const AHORA = new RealDate(2026, 11, 24, 12).getTime();
 globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [AHORA])); } static now() { return AHORA; } };
 
-const { clientApi: api } = await import("../src/clientStore.js");
+const { clientApi: api, seedToModel, isBlankHousehold } = await import("../src/clientStore.js");
 const { leerCsv, leerFilas, ordenFechas, reconocer } = await import("../src/banco/csv.js");
 const { clasificar } = await import("../src/banco/clasificar.js");
 const { agregarRegla, destinosRegla, porOrdenar, textoSugerido } = await import("../src/simple/reglas.js");
@@ -36,6 +37,12 @@ const fail = (message) => { throw new Error(message); };
 const UBER = { texto: "Uber", seccion: "variable", categoria: "Transporte" };
 const UBER_EATS = { texto: "uber eats", seccion: "variable", categoria: "Comida" };
 const NOMINA = { texto: "Nómina Acme", seccion: "ingreso", categoria: "Sueldo" };
+const soloRegla=seedToModel(initialData(new Date(2026,11,24)));
+assert.equal(isBlankHousehold(soloRegla),true);
+soloRegla.settings.reglas=[UBER];
+assert.equal(isBlankHousehold(soloRegla),false,"una regla guardada sola es dato del usuario");
+delete soloRegla.settings.reglas;
+assert.equal(isBlankHousehold(soloRegla),true);
 assert.deepEqual(normalizeReglas([{ ...UBER, texto: "  Uber  " }, NOMINA], fail), [UBER, NOMINA], "recorta espacios y conserva el orden");
 assert.equal(normalizeReglas(null, fail), null);
 assert.equal(normalizeReglas([], fail), null, "sin reglas no se guarda una lista vacía");
@@ -58,6 +65,23 @@ assert.equal(reglaPara("NOMINA ACME 0012", 150000, reglas), NOMINA, "sin acentos
 assert.equal(reglaPara("NOMINA ACME", -150000, reglas), null, "un gasto no toma una regla de ingreso");
 assert.equal(reglaPara("UBER", 1500, reglas), null, "un ingreso no toma una regla de gasto");
 assert.equal(reglaPara("", -100, reglas), null);
+
+// The same rules suggest category in capture, but only for matching direction
+// and an existing category; never guess an account or debt.
+const captureCats = [{group:"variable",name:"Transporte"},{group:"variable",name:"Comida"},{group:"ingreso",name:"Sueldo"}];
+assert.deepEqual(reglaParaCaptura("UBER EATS 77", "variable", reglas, captureCats), {group:"variable",name:"Comida"});
+assert.equal(reglaParaCaptura("UBERX", "variable", reglas, captureCats), null);
+assert.equal(reglaParaCaptura("UBER", "ingreso", reglas, captureCats), null);
+assert.equal(reglaParaCaptura("UBER", "deuda", reglas, captureCats), null);
+assert.deepEqual(reglaParaCaptura("NOMINA ACME", "ingreso", reglas, captureCats), {group:"ingreso",name:"Sueldo"});
+assert.equal(reglaParaCaptura("UBER", "variable", reglas, []), null, "category deleted: do not recreate it");
+// The pending ledger keeps its section and amount, and only proposes a
+// matching current user-authored rule. No inference from arbitrary history.
+const p = {section:"variable",name:null,amount:0.01,notes:"UBER EATS 77"};
+assert.deepEqual(reglaParaPendiente(p, reglas, captureCats), {name:"Comida", clave:"variable:uber eats"});
+assert.deepEqual(reglaParaPendiente({...p,bank:{text:"UBER 222"}}, reglas,captureCats), {name:"Transporte",clave:"variable:uber"});
+for (const bad of [{...p,section:"fijo"},{...p,name:"Ya asignado"},{...p,transferGroupId:10},{...p,amount:null},{...p,amount:0.001},{...p,notes:"UBERX"}]) assert.equal(reglaParaPendiente(bad,reglas,captureCats),null);
+assert.equal(reglaParaPendiente(p,reglas,[]),null,"regla de categoría eliminada no es sugerencia");
 assert.deepEqual(renameReglas(reglas, "Transporte", "Viajes", "variable")[0], { ...UBER, categoria: "Viajes" });
 assert.deepEqual(renameReglas(reglas, "Transporte", "Viajes", "fijo"), reglas, "otro tipo no se toca");
 assert.equal(textoSugerido("SUPER NORTE S.A. 0123 MEXICO"), "super norte s");

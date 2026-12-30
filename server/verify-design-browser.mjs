@@ -79,7 +79,14 @@ try {
   await p.reload();
   await p.getByText("Contraste insuficiente",{exact:true}).waitFor();
   assert.equal((await tokens(p)).primary,"#EEEEEE");
-  await p.getByRole("button",{name:"Restablecer colores"}).click();
+  const resetPalette=p.getByRole("button",{name:"Restablecer colores"});
+  let resetPrompt="";
+  p.once("dialog",async dialog=>{resetPrompt=dialog.message();await dialog.dismiss();});
+  await resetPalette.click();
+  assert.match(resetPrompt,/Restablecer.*colores.*color.*cambiado/i);
+  assert.equal((await tokens(p)).primary,"#EEEEEE","Cancelar conserva la paleta personalizada");
+  p.once("dialog",async dialog=>{await dialog.accept();});
+  await resetPalette.click();
   assert.deepEqual(await tokens(p),DEFAULT_TOKENS);
   await p.goto(base+"/balance");
   await p.getByRole("heading",{name:"Balance",exact:true}).waitFor();

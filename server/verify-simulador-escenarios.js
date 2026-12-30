@@ -66,6 +66,28 @@ check("pagar más: el mismo motor, y el extra sale el día 1 mientras quede deud
   assert.equal(salidasDelExtra(state, 0, 5).length, 0);
 });
 
+check("APR sin confirmar no se confunde con 0% confirmado en las columnas", () => {
+  const debts = [
+    {id:1,name:"Sin APR QA",currentBalance:100,minPayment:10,apr:null,dueDay:18,sortOrder:1},
+    {id:2,name:"APR cero QA",currentBalance:100,minPayment:10,apr:0,dueDay:18,sortOrder:2},
+    {id:3,name:"APR positivo QA",currentBalance:1,minPayment:2,apr:.06,dueDay:18,sortOrder:3},
+    {id:4,name:"Saldada sin APR QA",currentBalance:0,minPayment:10,apr:null,dueDay:18,sortOrder:4}
+  ];
+  for (const known of [false,true]) {
+    const {state,cheque}=leer(hogar({debts:debts.map(d=>known&&d.id===1?{...d,apr:0}:d)}));
+    for (const cambios of [[],[{tipo:"deuda",monto:"100",estrategia:"Avalancha"}]]) {
+      const r=evaluar(state,cheque,cambios);
+      assert.equal(r.deuda.calidad.provisional,!known);
+      assert.deepEqual(r.deuda.calidad.noApr,known?[]:["Sin APR QA"]);
+      assert.deepEqual(r.deuda.calidad.closed,["Saldada sin APR QA"]);
+      assert.equal(state.debts.rows[0].monthlyInterest,known?0:null);
+      assert.equal(state.debts.rows[1].monthlyInterest,0);
+      assert.equal(state.debts.rows[2].monthlyInterest,.01);
+      assert.equal(state.debts.rows[3].monthlyInterest,0);
+    }
+  }
+});
+
 check("cada cambio mueve el saldo justo lo suyo, desde su día", () => {
   const { state, cheque } = leer();
   const cierre = (r, fecha) => r.curva.filter((p) => p.date <= fecha).at(-1).close;
@@ -100,7 +122,7 @@ check("las salidas aguantan, y un paso más no", () => {
   const fecha = lista.find((s) => s.clase === "fecha"), monto = lista.find((s) => s.clase === "monto" && s.index === 0);
   const con = (cambio) => [cambio, cara[1]];
   assert.ok(aguanta(con(fecha.cambio)) && !aguanta(con({ ...fecha.cambio, fecha: masDias(fecha.cambio.fecha, -1) })), `primera fecha: ${fecha.cambio.fecha}`);
-  assert.ok(aguanta(con(monto.cambio)) && !aguanta(con({ ...monto.cambio, monto: String(Number(monto.cambio.monto) + 1) })), `máximo: ${monto.cambio.monto}`);
+  assert.ok(aguanta(con(monto.cambio)) && !aguanta(con({ ...monto.cambio, monto: String((c(monto.cambio.monto) + 1) / 100) })), `máximo: ${monto.cambio.monto}`);
   const parado = [{ tipo: "sinCobro", semanas: 12, fecha: "2027-01-04" }];
   const semanas = salidasPosibles(state, cheque, parado)[0];
   assert.ok(aguanta([semanas.cambio]) && !aguanta([{ ...semanas.cambio, semanas: semanas.cambio.semanas + 1 }]), `semanas: ${semanas.cambio.semanas}`);
@@ -123,15 +145,37 @@ check("sin datos de Cheque no se inventa un día; sin deudas queda el efectivo",
   assert.equal(typeof sinDeuda.bajo, "number");
 });
 
+check("el simulador no oculta los avisos del mismo Cheque cuando el total alcanza", () => {
+  const { state, cheque } = leer(hogar({
+    debts: [], budgetLines: [],
+    accounts: [{ id: 1, kind: "banco", name: "Débito QA", openingBalance: 25, sortOrder: 1 }, { id: 2, kind: "banco", name: "Reserva QA", openingBalance: 225, sortOrder: 2 }],
+    txns: [{ id: 1, monthId: 1, week: 1, date: "2026-12-03", section: "variable", name: "Pago próximo", amount: 80, accountId: 1, sortOrder: 1 }],
+  }), { net: "0", weekly: "0", essentials: "0", floor: "0" });
+  const directo = planPaycheck(state, cheque);
+  assert.equal(directo.available, 170);
+  assert.ok(directo.warnings.some(w => w.includes("Débito QA") && w.includes("$55.00")));
+  for (const cambios of [[], [compra(10, "2026-12-03")]]) {
+    const r = evaluar(state, cheque, cambios);
+    assert.equal(r.falta, null, "la proyección total no implica que cada cuenta tenga fondos");
+    assert.deepEqual(r.warnings, directo.warnings, "la misma advertencia al usuario");
+  }
+});
+
 check("montos y fechas raras se dicen; no se calculan a medias", () => {
   const { state, cheque } = leer();
-  for (const malo of [compra("abc", "2027-01-10"), compra("-5", "2027-01-10"), compra("2000000", "2027-01-10"), compra(5, "2026-12-01"), compra(5, "2027-12-02"), compra(5, "")]) {
+  for (const malo of [compra("1.005", "2027-01-10"), compra("0x20", "2027-01-10"), compra("1e2", "2027-01-10"), compra("5$2", "2027-01-10"), compra("abc", "2027-01-10"), compra("-5", "2027-01-10"), compra("2000000", "2027-01-10"), compra(5, "2026-12-01"), compra(5, "2027-12-02"), compra(5, "")]) {
     assert.ok(problemaDe(state, malo), JSON.stringify(malo));
     assert.deepEqual(evaluar(state, cheque, [malo]), { problema: true });
     assert.deepEqual(salidasPosibles(state, cheque, [malo]), []);
   }
   assert.equal(problemaDe(state, compra("", limitesFecha(state).max)), null, "vacío cuenta como $0");
   assert.deepEqual([montoDe("$1,250.50"), montoDe("75,5"), montoDe("")], [125050, 7550, 0]);
+  const centavo = leer(hogar({ accounts: [{ id: 1, name: "Banco", kind: "banco", openingBalance: 1200.43, sortOrder: 1 }] }));
+  const cambio = compra(1500, "2026-12-20");
+  const sugerencia = salidasPosibles(centavo.state, centavo.cheque, [cambio]).find(s => s.clase === "monto");
+  assert.ok(sugerencia, "hay un máximo asequible");
+  assert.equal(evaluar(centavo.state, centavo.cheque, [sugerencia.cambio]).falta, null);
+  assert.ok(evaluar(centavo.state, centavo.cheque, [{ ...sugerencia.cambio, monto: String((c(sugerencia.cambio.monto) + 1) / 100) }]).falta, "un centavo más no aguanta");
   for (const tipo of TIPOS) assert.equal(problemaDe(state, cambioNuevo(state, tipo)), null, tipo);
 });
 
@@ -261,6 +305,40 @@ check("volatilidad: datos insuficientes, subcentavos, semanas sin evidencia y du
   // Una semana cruza noviembre ausente y dos transacciones se refieren a la misma semana.
   assert.equal(weeklySpendDeviation(constant).sigmaCents,null);
 });
+check("volatilidad: cero explícito no invalida la semana y cantidades fuera del límite no alteran sigma", () => {
+  const state=sigmaFixture();
+  // A recorded zero in an otherwise observed week does not corrupt the
+  // sample; it is different from a missing, negative or fractional amount.
+  state.ledger[1].transactions.push({id:901,date:"2026-12-07",amount:0,section:"variable"});
+  const zero=weeklySpendDeviation(state);
+  assert.equal(zero.n,4);
+  assert.equal(zero.invalidRows,0);
+  assert.equal(zero.sigmaCents,2582);
+  for (const amount of [100_000_000.01, 1_000_000_000, "12.34", -0.01, 1.005]) {
+    const broken=sigmaFixture();
+    broken.ledger[1].transactions.push({id:902,date:"2026-12-07",amount,section:"variable"});
+    const result=weeklySpendDeviation(broken);
+    assert.equal(result.n,3, "monto inválido no da evidencia: "+amount);
+    assert.equal(result.invalidWeeks,1);
+    assert.equal(result.invalidRows,1);
+    assert.equal(result.sigmaCents,null);
+  }
+  for (const id of [0,-1,"900",true,{},1.5,Infinity]) {
+    const broken=sigmaFixture();
+    broken.ledger[1].transactions.push({id,date:"2026-12-07",amount:123.45,section:"variable"});
+    const result=weeklySpendDeviation(broken);
+    assert.equal(result.n,3,"identidad inválida no da evidencia: "+String(id));
+    assert.equal(result.invalidWeeks,1);
+    assert.equal(result.sigmaCents,null);
+  }
+  const duplicateAlias=sigmaFixture();
+  const first=duplicateAlias.ledger[0].transactions[0];
+  duplicateAlias.ledger[1].transactions.push({...first,id:String(first.id),date:"2026-12-07"});
+  const alias=weeklySpendDeviation(duplicateAlias);
+  assert.equal(alias.duplicateRows,1);
+  assert.equal(alias.invalidWeeks,2,"numeric/string ID aliases invalidate both affected weeks");
+});
+
 check("volatilidad: escenarios sobre el gasto semanal de Cheque; mismo motor y cero escrituras", () => {
   const {state,cheque}=leer(hogar(),CHEQUE,new Date(2026,11,25));
   const sample=weeklySpendDeviation(sigmaFixture());

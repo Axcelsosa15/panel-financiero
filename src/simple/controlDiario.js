@@ -11,8 +11,12 @@
  * 7 días y tono suave. Viven en localStorage, como los widgets de Hoy.
  * Probado en server/verify-control-diario.js.
  */
-import { esGastoVariable, presupuestoRitmo, ritmoDisponible } from "./hoyResumen.js";
+import { estadoRitmoHoy, presupuestoRitmo, ritmoDisponible, textoRitmoPorConfirmar } from "./hoyResumen.js";
 import { metaPrincipal } from "../ritmoSnapshot.js";
+import { validDate } from "../financialMap.js";
+import { ledgerAmountCents } from "../ledgerFilter.js";
+import { transferEvidenceLookups } from "../transferEvidence.js";
+import { isTransfer } from "../../server/ledgerRules.js";
 
 export const PREFS_CONTROL_DEFECTO = Object.freeze({
   sobrante: "repartir", // "repartir" | "meta"
@@ -64,21 +68,42 @@ export function diasVentanaSemana(today, modo, diasMes) {
   return Math.min(hastaDomingo, diasMes);
 }
 
-/** Gasto variable desde el lunes de esta semana hasta hoy. */
+/** Known calendar-week spend; uncertain prior-month records must not
+ * certify the percentage. The remaining allocation begins today and is
+ * independent from money spent before the current month. */
 function gastadoSemanaCalendario(state) {
-  const [y, m, d] = String(state?.today || "").slice(0, 10).split("-").map(Number);
-  if (!y || !m || !d) return 0;
-  const dow = new Date(y, m - 1, d).getDay();
-  const lunes = new Date(y, m - 1, d - (dow === 0 ? 6 : dow - 1));
-  const desde = [lunes.getFullYear(), String(lunes.getMonth() + 1).padStart(2, "0"), String(lunes.getDate()).padStart(2, "0")].join("-");
-  let total = 0;
-  for (const row of Array.isArray(state?.ledger) ? state.ledger : []) {
-    if (row?.month?.kind !== "plan") continue;
-    for (const txn of Array.isArray(row.transactions) ? row.transactions : []) {
-      if (txn?.date >= desde && txn.date <= state.today && esGastoVariable(txn)) total += Math.round(num(txn.amount) * 100);
+  const today=state?.today;
+  if (!validDate(today)) return { total:0, incompleta:true };
+  const [y,m,d] = today.split("-").map(Number);
+  const dow = new Date(y,m-1,d).getDay();
+  const lunes = new Date(y,m-1,d-(dow===0?6:dow-1));
+  const desde = [lunes.getFullYear(), String(lunes.getMonth()+1).padStart(2,"0"), String(lunes.getDate()).padStart(2,"0")].join("-");
+  const ledger=Array.isArray(state?.ledger)?state.ledger:[];
+  const all=ledger.flatMap(row=>Array.isArray(row?.transactions)?row.transactions:[]);
+  const {duplicateTxn}=transferEvidenceLookups([],all);
+  let total=0,incompleta=false;
+  for(const row of ledger){
+    if(row?.month?.kind!=="plan")continue;
+    const {year,month}=row.month;
+    const monthKey=Number.isInteger(year)&&Number.isInteger(month)&&month>=1&&month<=12?`${year}-${String(month).padStart(2,"0")}`:null;
+    const relevant=!monthKey||(monthKey>=desde.slice(0,7)&&monthKey<=today.slice(0,7));
+    for(const txn of Array.isArray(row.transactions)?row.transactions:[]){
+      if(!txn||txn.section!=="variable"||isTransfer(txn)||txn.transferLeg!=null||txn.transfer_leg!=null)continue;
+      if(!txn.name&&txn.amount==null&&!txn.notes)continue;
+      if(!validDate(txn.date)){
+        if(relevant)incompleta=true;
+        continue;
+      }
+      if(txn.date<desde||txn.date>today)continue;
+      const amount=ledgerAmountCents(txn);
+      if(amount==null||duplicateTxn(txn)||!Number.isSafeInteger(total+amount)){
+        incompleta=true;
+        continue;
+      }
+      total+=amount;
     }
   }
-  return total / 100;
+  return {total:total/100,incompleta};
 }
 
 function baseRitmo(state, prefs) {
@@ -86,15 +111,16 @@ function baseRitmo(state, prefs) {
   const dias = diasRestantesMes(state?.today);
   const diasSemana = diasVentanaSemana(state?.today, prefs.semana, dias);
   const ritmo = presupuestoRitmo({ budget: datos.budget, left: datos.left }, dias, datos.gastadoHoy, diasSemana);
-  if (!ritmo) return { datos, dias, ritmo: null };
-  const gastadoSemana = prefs.semana === "lunes-domingo"
+  if (!ritmo || datos.porConfirmar > 0) return { datos, dias, ritmo: null };
+  const semana = prefs.semana === "lunes-domingo"
     ? gastadoSemanaCalendario(state)
-    : datos.gastadoHoy;
+    : {total:datos.gastadoHoy,incompleta:false};
+  const gastadoSemana=semana.total;
   // El reparto de los días restantes (incluido hoy) ya descuenta lo de ayer.
   // En la barra calendario sumamos lo gastado antes de hoy a lo asignado
   // para mostrar la semana completa sin volver a restarlo del saldo futuro.
   const presupuestoSemana = cents(ritmo.porSemana + gastadoSemana - datos.gastadoHoy);
-  return { datos, dias, ritmo, diasSemana, presupuestoSemana, gastadoSemana };
+  return { datos, dias, ritmo, diasSemana, presupuestoSemana, gastadoSemana, semanaIncompleta:semana.incompleta };
 }
 
 const pct = (parte, total) => (total > 0 ? Math.round((parte / total) * 100) : null);
@@ -107,8 +133,12 @@ const pct = (parte, total) => (total > 0 ? Math.round((parte / total) * 100) : n
 export function veredictoGasto(state, monto, prefsCrudas) {
   const prefs = normalizarPrefsControl(prefsCrudas);
   const gasto = cents(monto);
-  const { datos, dias, ritmo, diasSemana, presupuestoSemana, gastadoSemana } = baseRitmo(state, prefs);
+  const { datos, dias, ritmo, diasSemana, presupuestoSemana, gastadoSemana, semanaIncompleta } = baseRitmo(state, prefs);
   if (!ritmo) {
+    if (datos.porConfirmar > 0) return {
+      sinLimites: true, nivel: null, titulo: "Presupuesto por confirmar",
+      texto: `${textoRitmoPorConfirmar(datos)} pendientes en Presupuesto y Movimientos antes de decidir cuánto puedes gastar.`,
+    };
     return {
       sinLimites: true,
       nivel: null,
@@ -120,8 +150,10 @@ export function veredictoGasto(state, monto, prefsCrudas) {
   const quedaSemana = cents(presupuestoSemana - gastadoSemana);
   const quedaMes = cents(datos.left);
   const despuesHoy = cents(quedaHoy - gasto);
-  const nivel = ritmo.exceso > 0 || despuesHoy < 0 ? "pasado"
-    : ritmo.porDia > 0 && (datos.gastadoHoy + gasto) / ritmo.porDia >= 0.8 ? "apretado" : "bien";
+  // The proposed spend is compared with the exact same state classifier as
+  // Hoy and the widget, including the rounded visible 80% boundary.
+  const estado = estadoRitmoHoy(ritmo, cents(datos.gastadoHoy + gasto));
+  const nivel = estado.nivel;
   const titulos = {
     suave: { bien: "Sí, cabe en tu día", apretado: "Cabe, pero te deja apretado", pasado: "Hoy no cabe sin pasarte" },
     directo: { bien: "Sí. Gástalo", apretado: "Cabe justo. Nada más hoy", pasado: "No. Te pasas del día" },
@@ -137,10 +169,13 @@ export function veredictoGasto(state, monto, prefsCrudas) {
     despuesMes: cents(quedaMes - gasto),
     barras: [
       { id: "hoy", etiqueta: "Hoy", pct: pct(datos.gastadoHoy + gasto, ritmo.porDia) },
-      { id: "semana", etiqueta: prefs.semana === "lunes-domingo" ? "Semana (lun–dom)" : "Próximos 7 días", pct: pct(gastadoSemana + gasto, presupuestoSemana) },
+      { id: "semana", etiqueta: prefs.semana === "lunes-domingo" ? "Semana (lun–dom)" : "Próximos 7 días",
+        pct:semanaIncompleta?null:pct(gastadoSemana + gasto, presupuestoSemana),
+        ...(semanaIncompleta?{provisional:true}:{}) },
       { id: "mes", etiqueta: "Mes", pct: pct(datos.gastadoMes + datos.reservado + gasto, datos.budget) },
     ],
     diasSemana,
+    semanaIncompleta,
     alternativa: nivel === "pasado" && manana != null
       ? { manana, texto: `Si gastas eso hoy, mañana tu presupuesto baja a ese ritmo por día.` }
       : null,

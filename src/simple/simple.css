@@ -371,6 +371,7 @@
   text-decoration: none;
   white-space: nowrap;
 }
+a.s-tag { min-height: 44px; }
 .s-badge { background: var(--s-warn-bg); color: var(--s-warn); }
 .s-pill.is-good { background: var(--s-good-bg); color: var(--s-good); }
 .s-pill.is-warn { background: var(--s-warn-bg); color: var(--s-warn); }
@@ -549,6 +550,12 @@
   .s-keypad button { min-height: 48px; }
   .s-quick-cats .s-chips:not(.is-todas), .s-quick .s-mood .s-chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -20px; padding-inline: 20px; scrollbar-width: none; }
   .s-quick-cats .s-chip, .s-quick .s-mood .s-chip { flex: none; }
+}
+/* Las sugerencias pueden ser muchas y largas, pero no deben desplazar el monto,
+   la primera categoría ni la emoción detrás del botón fijo. */
+@media (max-width: 760px) {
+  .s-quick-plantillas .s-chips { flex-wrap: nowrap; overflow-x: auto; }
+  .s-quick-plantillas .s-chip { flex: none; max-width: 100%; min-width: 44px; overflow-wrap: anywhere; }
 }
 @media (pointer: fine) and (min-width: 760px) {
   .s-keypad { display: none; }
@@ -1207,7 +1214,7 @@
 .s-mrow.is-paid { background: #f7faf3; }
 .s-mrow-main {
   display: grid;
-  grid-template-columns: 28px minmax(140px, 1fr) 150px 120px 92px 64px;
+  grid-template-columns: 44px minmax(140px, 1fr) 150px 120px 92px 64px;
   align-items: center;
   gap: 8px;
 }
@@ -1220,8 +1227,48 @@
 .simple .s-mrow-name input { font-weight: 650; width: 100%; }
 .simple .s-mrow-amount input { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; width: 100%; }
 .simple .s-mrow-date { width: 100%; color: var(--s-muted); }
-.s-mrow-check { display: grid; place-items: center; }
-.s-mrow-check input, .s-mrow-paid input { width: 18px; height: 18px; accent-color: var(--s-green); }
+.s-mrow-check { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+/* Casillas de la fila (auditoría visual): zona de toque de 44px y caja
+   visible de 23px, dibujada sobre el propio input. */
+.simple .s-mrow-check input[type="checkbox"], .simple .s-mrow-paid input[type="checkbox"] {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.simple .s-mrow-check input[type="checkbox"]::before, .simple .s-mrow-paid input[type="checkbox"]::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 23px;
+  height: 23px;
+  border: 2px solid color-mix(in srgb, var(--s-green) 40%, var(--s-line));
+  border-radius: 6px;
+  background: var(--s-card);
+}
+.simple .s-mrow-check input[type="checkbox"]::after, .simple .s-mrow-paid input[type="checkbox"]::after {
+  content: "✓";
+  grid-area: 1 / 1;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  opacity: 0;
+}
+.simple .s-mrow-check input[type="checkbox"]:checked::before, .simple .s-mrow-paid input[type="checkbox"]:checked::before {
+  background: var(--s-green);
+  border-color: var(--s-green);
+}
+.simple .s-mrow-check input[type="checkbox"]:checked::after, .simple .s-mrow-paid input[type="checkbox"]:checked::after { opacity: 1; }
+.simple .s-mrow-check input[type="checkbox"]:focus-visible, .simple .s-mrow-paid input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--s-green);
+  outline-offset: 2px;
+}
 .s-mrow-paid { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--s-muted); cursor: pointer; }
 .s-mrow.is-paid .s-mrow-paid { color: var(--s-good); }
 .simple .s-mrow-more {
@@ -1283,7 +1330,7 @@
   .s-mes-week-head > a { width: 100%; }
   .s-mes-block { padding-left: 8px; }
   .s-mrow { padding: 8px; }
-  .s-mrow-main { grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-areas: "check name more" ". date amount" ". paid paid"; }
+  .s-mrow-main { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "check name more" ". date amount" ". paid paid"; }
   .s-mrow-check { grid-area: check; }
   .s-mrow-name { grid-area: name; }
   .s-mrow-more { grid-area: more; }
@@ -1669,6 +1716,14 @@
   .is-saliendo > .s-sheet { animation: s-hoja-baja var(--t-hoja-sale) ease-in forwards; }
 }
 
+/* Con movimiento reducido las hojas no cruzan la pantalla: aparecen en su
+   sitio. La hoja rápida ya tenía su propio bloque (quickSheet.css); estas
+   son las demás hojas del modo simple. */
+@media (prefers-reduced-motion: reduce) {
+  .simple .s-sheet-backdrop,
+  .simple .s-sheet { animation: none !important; }
+}
+
 /* La hoja se baja con el dedo desde su cabecera: la rayita lo dice. */
 @media (max-width: 760px) {
   .s-sheet-backdrop > .s-sheet:not(.s-search) > .s-card-head { position: relative; margin: -20px -20px 0; padding: 20px 20px 0; touch-action: none; cursor: grab; }
@@ -1779,7 +1834,7 @@
 .s-reto-form .s-seg button { min-height: 40px; }
 .s-reto-dejar { min-height: 40px; }
 .s-espera-actions { flex-wrap: wrap; justify-content: flex-end; }
-.s-espera-actions .s-small { min-height: 40px; }
+.s-espera-actions .s-small, .s-espera-actions .s-espera-cambiar { min-height: 44px; }
 .s-espera-anotar { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
 .s-espera-cambiar { min-height: 44px; min-width: 44px; }
 .s-espera-list > li.is-no .s-list-main strong { color: var(--s-muted); }
@@ -2516,7 +2571,7 @@
 }
 @media (max-width: 760px) {
   .simple:not(.s-v3-layout) .s-mrow:not(.is-open):not(.is-transfer):not([data-long-note="true"]) { contain-intrinsic-size: auto 137px; }
-  .simple:not(.s-v3-layout) .s-mrow[data-section="fijo"]:not(.is-open):not([data-long-note="true"]) { contain-intrinsic-size: auto 163px; }
+  .simple:not(.s-v3-layout) .s-mrow[data-section="fijo"]:not(.is-open):not([data-long-note="true"]) { contain-intrinsic-size: auto 181px; }
 }
 
 /* V3 monthly ledger: defer offscreen rows, not their DOM or controls.
@@ -2528,13 +2583,13 @@
 }
 @media(max-width:760px){
   .simple.s-v3-layout .s-mrow:not(.is-open):not(.is-transfer){contain-intrinsic-size:auto 132px}
-  .simple.s-v3-layout .s-mrow[data-section="fijo"]:not(.is-open){contain-intrinsic-size:auto 158px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"]:not(.is-open){contain-intrinsic-size:auto 176px}
   .simple.s-v3-layout .s-mrow[data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 194px}
-  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 220px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 238px}
 }
 @media(max-width:360px){
   .simple.s-v3-layout .s-mrow[data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 212px}
-  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 238px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 256px}
 }
 
 /* Cheque: ir al dato que falta, con una sola acción y sin recorrido largo. */
@@ -2691,10 +2746,33 @@
 .s-veredicto-barras { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .s-veredicto-barras li { display: grid; min-width: 0; gap: 2px; font-size: .75rem; overflow-wrap: anywhere; }
 .s-veredicto .s-muted { margin: 0; }
-.s-hero-sobrante { margin: 6px 0 0; font-size: 13px; }
-.s-control-ajustes { margin-top: 8px; font-size: 13px; }
+/* Sobrante y ajustes van a ancho completo de la rejilla del ritmo, como la
+   nota: sin esto caían en celdas sueltas de media columna y la frase del
+   sobrante se aplastaba junto al enlace de ajustes (medido: 152 de 362px). */
+.s-hero-sobrante { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; }
+.s-control-ajustes { grid-column: 1 / -1; margin-top: 8px; font-size: 13px; }
 .s-control-ajustes summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .s-control-ajustes label { display: grid; gap: 4px; margin: 8px 0; }
-.s-control-ajustes select { min-height: 44px; border-radius: 10px; padding: 8px; font: inherit; }
+/* Use the form surface and ink instead of inheriting the dark hero's
+   white text on the native light selector (V3). */
+.simple .s-control-ajustes select { min-height: 44px; border-radius: 10px; padding: 8px; font: inherit; color: var(--s-ink); background: var(--s-card); }
 
 .s-veredicto summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
+
+.s-recurring-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.s-recurring-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.s-recurring-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-recurring-summary { min-height: 44px; align-content: center; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.s-recurring-row > div { min-width: 0; overflow-wrap: anywhere; }
+.s-recurring-actions .s-primary,
+.s-recurring-actions .s-ghost { min-height: 44px; min-width: 44px; }
+
+/* Mobile daily shell: native inertia remains, but programmatic focus/scroll
+   must settle before the next tap. Reserve the fixed bottom nav; the
+   existing anchor code already accounts for the sticky header offset. */
+@media (max-width: 760px) {
+  html:has(.simple .s-flows-bottom) {
+    scroll-behavior: auto;
+    scroll-padding-block-end: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}

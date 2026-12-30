@@ -5,9 +5,9 @@
  *  - Rastro: las rutas por las que pasaste. Si la ruta nueva es la anterior,
  *    fue un «volver» (botón Atrás del navegador o el chip «← Volver a…»), y la
  *    pantalla vuelve al punto donde la dejaste.
- *  - Última pestaña de cada flujo: al tocar «Plan» desde otro flujo vuelves a
- *    la pestaña de Plan en la que estabas (p. ej. la semana 2 de Mes). Tocar el
- *    flujo en el que ya estás lleva a su primera pestaña, como siempre.
+ *  - Última pestaña de cada flujo: al tocar el flujo desde otro flujo vuelves a
+ *    su pestaña anterior. Presupuesto es la excepción: el menú principal abre
+ *    Mes siempre, independientemente de la memoria o del orden de pestañas.
  *
  * Vive fuera de React (módulo) porque SimpleApp se desmonta al ir al panel
  * completo y el rastro tiene que sobrevivir a ese viaje de ida y vuelta.
@@ -28,6 +28,7 @@ export function createTrail() {
   const trail = [];
   const scroll = new Map();
   let back = false;
+  let historyTarget = null;
 
   return {
     /** Anota una ruta nueva. Devuelve true si fue un «volver» a la anterior. */
@@ -35,6 +36,7 @@ export function createTrail() {
       const path = clean(route);
       const size = trail.length;
       if (size && trail[size - 1] === path) return back;
+      historyTarget = null;
       if (size >= 2 && trail[size - 2] === path) {
         trail.pop();
         back = true;
@@ -58,6 +60,14 @@ export function createTrail() {
     },
     scrollOf(route) {
       return scroll.get(clean(route)) ?? null;
+    },
+    /** Exact per-history-entry target takes priority, even when it is zero. */
+    setHistoryTarget(y) {
+      historyTarget = y == null ? null : Math.max(0, Math.round(y));
+    },
+    /** Target that App will restore; a new/top route need not render all rows. */
+    restorationScroll() {
+      return historyTarget ?? (back ? scroll.get(trail.at(-1)) ?? null : null);
     },
     size() {
       return trail.length;
@@ -122,6 +132,8 @@ export function createTabMemory(store = safeSession()) {
      * @param {string|null} currentFlowId  flujo abierto ahora
      */
     pathFor(flow, currentFlowId) {
+      // Es un destino del menú, no un cambio de la ruta /plan (Varios gastos).
+      if (flow.id === "plan") return "/plan/mes";
       const first = flow.tabs[0].path;
       if (flow.id === currentFlowId) return first;
       const saved = read()[flow.id];

@@ -13,7 +13,8 @@ import { waitForPageState } from "./browserWait.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const url = "http://127.0.0.1:4173/panel-financiero/#/hoy";
+const base = (process.env.QUICK_PREVIEW_ORIGIN || "http://127.0.0.1:4173") + "/panel-financiero/";
+const url = base + "#/hoy";
 const key = "panel-financiero-model-v1";
 const raw = initialData();
 const month = raw.months[0];
@@ -25,9 +26,9 @@ const model = seedToModel(raw);
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open(width, height, daily) {
+async function open(width, height, daily, fixture = model, reducedMotion = "reduce") {
   const movil = width < 700;
-  const context = await browser.newContext({ viewport: { width, height }, isMobile: movil, hasTouch: movil, reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport: { width, height }, isMobile: movil, hasTouch: movil, reducedMotion });
   const page = await context.newPage();
   const errores = [];
   page.on("pageerror", (error) => errores.push(String(error)));
@@ -36,8 +37,26 @@ async function open(width, height, daily) {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
     localStorage.setItem("panel-financiero-layout-version", daily);
     localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
-  }, { key, model, daily });
+  }, { key, model: fixture, daily });
   await page.goto(url);
+  // Observe the genuine entrance before opening; never force a finished
+  // sheet to replay an animation solely to inspect its opacity.
+  await page.evaluate(() => {
+    window.__quickEntrySamples = [];
+    document.addEventListener("animationstart", (event) => {
+      const node = event.target;
+      if (!event.isTrusted || event.animationName !== "s-hoja-crece" || !node.matches?.(".s-sheet-quick")) return;
+      const animation = node.getAnimations().find(item => item.animationName === event.animationName);
+      if (!animation) {
+        window.__quickEntrySamples.push(null);
+        return;
+      }
+      animation.pause();
+      animation.currentTime = 1;
+      window.__quickEntrySamples.push(getComputedStyle(node).opacity);
+      animation.play();
+    });
+  });
   const abrir = page.locator(movil ? ".s-bottom-add" : ".s-quick-btn");
   await abrir.click();
   const hoja = page.getByRole("dialog", { name: "Gasto rápido" });
@@ -56,21 +75,25 @@ try {
       const { context, page, abrir, hoja, monto, errores } = await open(width, height, daily);
       const movil = width < 700;
       if (!movil) {
+        // Turning motion back on must NOT animate an already-open sheet.
         await page.emulateMedia({ reducedMotion: "no-preference" });
-        const opacity = await hoja.evaluate((node) => {
-          node.style.animation = "none";
-          void node.offsetWidth;
-          node.style.animation = "";
-          node.style.animationDuration = "10s";
-          const a = node.getAnimations().find((item) => item.animationName === "s-hoja-crece");
-          if (!a) throw new Error("Falta animación de entrada");
-          a.pause();
-          a.currentTime = 1;
-          return getComputedStyle(node).opacity;
-        });
-        assert.equal(opacity, "1", `${label}: la hoja entra opaca`);
+        await page.waitForTimeout(300);
+        assert.deepEqual(await page.evaluate(() => window.__quickEntrySamples), [], `${label}: sin reentrada al cambiar preferencia`);
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await hoja.evaluate((node) => { node.style.animationDuration = ""; });
+
+        // A new opening with normal motion must still animate and enter
+        // opaque, as the original assertion required.
+        const fresh = await open(width, height, daily, model, "no-preference");
+        try {
+          for (let i = 0; i < 40; i++) {
+            if (await fresh.page.evaluate(() => window.__quickEntrySamples.length > 0)) break;
+            await fresh.page.waitForTimeout(25);
+          }
+          assert.deepEqual(await fresh.page.evaluate(() => window.__quickEntrySamples), ["1"], `${label}: una entrada real, opaca`);
+          assert.deepEqual(fresh.errores, []);
+        } finally {
+          await fresh.context.close();
+        }
       }
       if (movil) {
         const checks = await hoja.getByRole("group", { name: "Dirección del movimiento" }).locator("button").evaluateAll((buttons) => buttons.map((button) => {
@@ -193,6 +216,247 @@ try {
       console.log(`ok  ${label}`);
     }
   }
+  // Seis sugerencias guardadas, incluso una larga, no deben empujar el
+  // monto ni la primera categoría detrás de Guardar. El último chip sigue
+  // accesible, rellena el monto y devuelve el foco sin escribir movimientos.
+  for (const daily of ["actual", "v3"]) {
+    for (const [width, height] of [[320, 568], [390, 844], [430, 932]]) {
+      const label = `Repetir ${daily} ${width}px`;
+      const fixture = structuredClone(model);
+      fixture.recurring = Array.from({length:6}, (_,i) => ({
+        id:9901+i, kind:"template", name:`QA plantilla ${i+1}${i===2 ? "Larga".repeat(36) : ""}`,
+        amount:20.01+i, section:"variable", category:"Gasolina", active:true, sortOrder:i+1,
+      }));
+      const {context,page,hoja,monto,errores} = await open(width,height,daily,fixture);
+      try {
+        const category = hoja.getByRole("group", {name:"Categoría"}).getByRole("button").first();
+        assert.equal(await category.innerText(), "Gasolina");
+        assert.ok(await category.evaluate(n => {
+          const r=n.getBoundingClientRect();
+          return n.contains(document.elementFromPoint(r.left+r.width/2,r.bottom-3));
+        }), `${label}: categoría accesible sin deslizar`);
+        const repeats = hoja.getByRole("group", {name:/^Repetir/});
+        const chips = repeats.getByRole("button");
+        assert.equal(await chips.count(),6,`${label}: seis sugerencias visibles en el carrusel`);
+        assert.ok(await repeats.evaluate(n=>n.scrollWidth>n.clientWidth && [...n.children].every(b=>{
+          const r=b.getBoundingClientRect();
+          return r.height>=44 && r.width>=44 && r.width<=n.clientWidth+1 && b.scrollWidth<=b.clientWidth+1;
+        })),`${label}: área táctil y textos contenidos`);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${label}: sin desborde horizontal`);
+        const before=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+        const last=chips.last();
+        await last.scrollIntoViewIfNeeded();
+        await last.click();
+        assert.equal(await monto.inputValue(),"25.01",`${label}: rellena monto exacto`);
+        assert.equal(await category.getAttribute("aria-pressed"),"true",`${label}: rellena categoría`);
+        assert.ok(await monto.evaluate(n=>{
+          const r=n.getBoundingClientRect();
+          return document.activeElement===n && n.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+        }),`${label}: foco vuelve al monto visible`);
+        assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),before,`${label}: sugerir no modifica datos`);
+        assert.deepEqual(errores,[]);
+        console.log(`ok  ${label}`);
+      } finally { await context.close(); }
+    }
+  }
+
+  // Same name in different sections must not change the actual ledger kind.
+  for(const [width,height,daily] of [[320,568,"actual"],[390,844,"v3"],[430,932,"actual"]]){
+    const fixture=structuredClone(model),debt={id:9902,name:"Visa homónima QA",currentBalance:500,minPayment:50,apr:.1,dueDay:25,sortOrder:1};
+    fixture.debts=[debt];
+    fixture.categories.push({id:9901,name:debt.name,group:"variable",sortOrder:1});
+    fixture.recurring=[{id:9901,kind:"recurring",cadence:"monthly",name:"QA deuda homónima",amount:42.01,section:"deuda",category:debt.name,startDate:today,active:true,sortOrder:1}];
+    const {context,page,hoja,monto,errores}=await open(width,height,daily,fixture);
+    try{
+      page.on("dialog",d=>d.accept());
+      await hoja.getByRole("group",{name:/^Repetir/}).getByRole("button",{name:/^QA deuda homónima/}).click();
+      assert.equal(await monto.inputValue(),"42.01");
+      assert.equal(await hoja.getByRole("group",{name:"Dirección del movimiento"}).getByRole("button",{name:"Deuda",exact:true}).getAttribute("aria-pressed"),"true");
+      await hoja.locator("form > .s-primary").click();await hoja.waitFor({state:"detached"});
+      const actual=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns.at(-1),key);
+      assert.equal(actual.section,"deuda");assert.equal(actual.name,debt.name);assert.equal(actual.amount,42.01);
+      assert.deepEqual(errores,[]);console.log(`ok  Repetir deuda homónima ${daily} ${width}px`);
+    }finally{await context.close();}
+  }
+
+  // Reutilizar no duplica reglas. Un gasto con cuenta nueva + repetición
+  // crea las cuatro referencias de una vez. Pausa/reanuda/elimina la regla
+  // sin alterar los movimientos, y el mismo mes no propone otra ocurrencia.
+  for (const [width,height,daily] of [[320,568,"actual"],[390,844,"v3"],[430,932,"actual"]]) {
+    const label=`Recurrentes ${daily} ${width}px`;
+    const fixture=structuredClone(model);
+    fixture.recurring=[{id:9901,kind:"recurring",cadence:"monthly",name:"QA mensual original",amount:23.45,section:"variable",category:"Gasolina",startDate:today,dayOfMonth:15,active:true,sortOrder:1}];
+    const {context,page,hoja,abrir,monto,errores}=await open(width,height,daily,fixture);
+    const stored=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    const noOverflow=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1);
+    try {
+      page.on("dialog",d=>d.accept());
+      const initial=await stored();
+      const repeat=hoja.getByRole("group",{name:/^Repetir/}).getByRole("button",{name:/^QA mensual original/});
+      await repeat.click();
+      assert.equal(await monto.inputValue(),"23.45",`${label}: importe de la sugerencia`);
+      await hoja.getByRole("button",{name:/Añadir detalles/}).click();
+      assert.equal(await hoja.getByRole("button",{name:"Solo esta vez",exact:true}).getAttribute("aria-pressed"),"true",`${label}: reutilizar no preselecciona recurrencia`);
+      await hoja.locator("form > .s-primary").click();
+      await hoja.waitFor({state:"detached"});
+      const reused=await stored();
+      assert.equal(reused.txns.length,initial.txns.length+1,`${label}: un movimiento de sugerencia`);
+      assert.deepEqual(reused.recurring,initial.recurring,`${label}: ninguna regla duplicada`);
+      assert.equal(reused.txns.at(-1).amount,23.45);
+      assert.equal(reused.txns.at(-1).name,"Gasolina");
+
+      await abrir.click();
+      await monto.fill("34.56");
+      const category=hoja.getByRole("button",{name:"Suscripciones",exact:true});
+      if(!await category.count())await hoja.getByRole("button",{name:/^Todas/}).click();
+      await category.click();
+      await hoja.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("new");
+      await hoja.getByPlaceholder("Ej. Chase Visa").fill("Banco recurrente QA");
+      await hoja.getByPlaceholder("0.00").fill("100.00");
+      await hoja.getByRole("button",{name:/Añadir detalles/}).click();
+      await hoja.getByRole("button",{name:"Mensual",exact:true}).click();
+      assert.ok(await noOverflow(),`${label}: formulario sin desborde`);
+      await page.evaluate(k=>{
+        const original=Storage.prototype.setItem;window.__qaRecurrenceWrites=[];
+        Storage.prototype.setItem=function(name,value){
+          if(this===localStorage&&name===k)window.__qaRecurrenceWrites.push(JSON.parse(value));
+          return original.call(this,name,value);
+        };
+      },key);
+      await hoja.locator("form > .s-primary").click();
+      await hoja.waitFor({state:"detached"});
+      const created=await stored();
+      assert.equal(created.accounts.length,reused.accounts.length+1);
+      assert.equal(created.txns.length,reused.txns.length+1);
+      assert.equal(created.recurring.length,reused.recurring.length+1);
+      const txn=created.txns.at(-1),rule=created.recurring.find(r=>r.id!==9901),account=created.accounts.find(a=>a.name==="Banco recurrente QA");
+      assert.equal(txn.amount,34.56);assert.equal(account.openingBalance,100);
+      assert.equal(txn.accountId,account.id);assert.equal(rule.accountId,account.id);
+      assert.equal(rule.amount,txn.amount);assert.equal(rule.cadence,"monthly");
+      const linked=created.recurringDrafts.filter(d=>d.recurringId===rule.id);
+      assert.equal(linked.length,1);assert.equal(linked[0].txnId,txn.id);assert.equal(linked[0].status,"confirmed");
+      const writes=await page.evaluate(()=>window.__qaRecurrenceWrites);
+      const relevant=writes.filter(m=>m.accounts.some(a=>a.id===account.id)||m.txns.some(t=>t.id===txn.id)||m.recurring.some(r=>r.id===rule.id));
+      assert.ok(relevant.length>=1,`${label}: escritura observada`);
+      for(const m of relevant){
+        assert.ok(m.accounts.some(a=>a.id===account.id)&&m.txns.some(t=>t.id===txn.id&&t.accountId===account.id)&&m.recurring.some(r=>r.id===rule.id&&r.accountId===account.id)&&m.recurringDrafts.some(d=>d.recurringId===rule.id&&d.txnId===txn.id&&d.status==="confirmed"),`${label}: ninguna escritura parcialmente vinculada`);
+      }
+
+      await page.goto(`${base}#/plan/mes/${txn.monthId}`);
+      const manage=page.locator("details.s-recurring-drafts");await manage.locator("summary").click();
+      const row=manage.getByRole("listitem").filter({has:page.getByText("Suscripciones",{exact:true})});
+      await row.getByRole("button",{name:"Pausar",exact:true}).click();
+      await row.getByRole("button",{name:"Reactivar",exact:true}).waitFor();
+      const paused=await stored();assert.equal(paused.recurring.find(r=>r.id===rule.id).active,false);
+      assert.deepEqual(paused.txns,created.txns);
+      assert.equal(paused.recurringDrafts.filter(d=>d.recurringId===rule.id).length,1,`${label}: no duplica la primera ocurrencia`);
+      const following=created.months.filter(m=>m.kind==="plan"&&m.sortOrder>created.months.find(x=>x.id===txn.monthId).sortOrder).sort((a,b)=>a.sortOrder-b.sortOrder)[0];
+      assert.ok(following);
+      await page.goto(`${base}#/plan/mes/${following.id}`);
+      await manage.locator("summary").waitFor();
+      if(!await manage.evaluate(n=>n.open))await manage.locator("summary").click();
+      // Espera la propuesta de la otra regla, que sigue activa, como señal
+      // de que concluyó el procesamiento del mes con la nueva regla pausada.
+      await waitForPageState(page,({key,monthId})=>JSON.parse(localStorage.getItem(key)).recurringDrafts.some(d=>d.monthId===monthId&&d.recurringId===9901),{key,monthId:following.id},10000);
+      assert.ok(!(await stored()).recurringDrafts.some(d=>d.monthId===following.id&&d.recurringId===rule.id),`${label}: pausada no propone`);
+      await row.getByRole("button",{name:"Reactivar",exact:true}).click();
+      await row.getByRole("button",{name:"Pausar",exact:true}).waitFor();
+      await waitForPageState(page,({key,monthId,ruleId})=>JSON.parse(localStorage.getItem(key)).recurringDrafts.some(d=>d.monthId===monthId&&d.recurringId===ruleId&&d.status==="pending"),{key,monthId:following.id,ruleId:rule.id},10000);
+      assert.deepEqual((await stored()).txns,created.txns,`${label}: propuesta no cambia movimientos`);
+      assert.ok(await manage.evaluate(n=>n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll("button")].every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44;})),`${label}: gestión de reglas contenida y táctil`);
+      assert.ok(await noOverflow(),`${label}: Mes sin desborde`);
+      await row.getByRole("button",{name:"Eliminar regla",exact:true}).click();
+      await row.waitFor({state:"detached"});
+      const deleted=await stored();
+      assert.deepEqual(deleted.recurring,initial.recurring,`${label}: elimina solo la nueva regla`);
+      assert.ok(!deleted.recurringDrafts.some(d=>d.recurringId===rule.id),`${label}: elimina referencias de la regla`);
+      assert.deepEqual(deleted.txns,created.txns,`${label}: conserva exactamente ambos movimientos`);
+      assert.deepEqual(deleted.accounts,created.accounts,`${label}: conserva cuenta`);
+      assert.deepEqual(errores,[]);
+      console.log(`ok  ${label}: reutilizar, escritura atómica, pausar, reactivar y eliminar`);
+    } finally {await context.close();}
+  }
+  // Una coincidencia de importe, fecha y cuenta no identifica la obligación.
+  // Dos reglas independientes siguen por confirmar; la advertencia exige
+  // decidir explícitamente y cancelar jamás registra un gasto nuevo.
+  for(const [width,height,daily] of [[320,568,"actual"],[390,844,"v3"],[430,932,"actual"]]){
+    const label=`Coincidencia recurrente ${daily} ${width}px`;
+    const fixture=structuredClone(model),monthId=fixture.months.find(m=>m.kind==="plan").id,accountId=9901;
+    fixture.accounts=[{id:accountId,name:"Banco coincidencia QA",kind:"banco",openingBalance:1000,sortOrder:1}];
+    fixture.txns=[{id:9901,creationId:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",monthId,week:3,section:"variable",name:"Gasolina",date:today,amount:90,sortOrder:1,accountId}];
+    fixture.recurring=["11111111111111111111111111111111","22222222222222222222222222222222"].map((creationId,i)=>({
+      id:8801+i,creationId,kind:"recurring",cadence:"monthly",name:"Gasolina",category:"Gasolina",amount:90,section:"variable",accountId,startDate:today,dayOfMonth:15,active:true,sortOrder:i+1,
+    }));
+    fixture.recurringDrafts=[];
+    const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await context.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+    const page=await context.newPage(),errors=[],dialogs=[];let accept=false;
+    page.on("pageerror",error=>errors.push(String(error)));
+    page.on("dialog",async d=>{dialogs.push({type:d.type(),message:d.message()});if(accept)await d.accept();else await d.dismiss();});
+    await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+    await page.addInitScript(({key,fixture,daily})=>{
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));
+      localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));
+    },{key,fixture,daily});
+    const stored=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    try{
+      await page.goto(`${base}#/plan/mes/${monthId}`);
+      const panel=page.getByRole("region",{name:"Recurrentes por confirmar"});
+      const rows=panel.getByRole("listitem"),warning=/Hay un movimiento parecido ya registrado/;
+      const total=page.getByRole("region",{name:"Totales del mes"}).locator(".s-hero-foot");
+      await panel.waitFor();
+      assert.equal(await rows.count(),2,`${label}: dos propuestas independientes`);
+      assert.equal(await panel.getByText(warning).count(),2,`${label}: aviso en las dos propuestas`);
+      assert.match(await total.innerText(),/sale \$90(?:\.00)?$/);
+      assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll("button")].every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44;})),`${label}: avisos contenidos, controles táctiles`);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${label}: sin desborde horizontal`);
+      const proposed=await stored();
+      assert.equal(proposed.txns.length,1);assert.equal(proposed.txns[0].amount,90);assert.equal(proposed.recurringDrafts.length,2);
+      assert.ok(proposed.recurringDrafts.every(d=>d.status==="pending"));
+      await panel.screenshot({path:`qa-screenshots/recurrentes-coincidencia-${daily}-${width}.png`});
+      const confirm=rows.first().getByRole("button",{name:"Confirmar",exact:true});
+      await confirm.click();
+      assert.equal(dialogs.length,1);assert.equal(dialogs[0].type,"confirm");assert.match(dialogs[0].message,/movimiento adicional/);
+      assert.deepEqual(await stored(),proposed,`${label}: cancelar no guarda nada ni resuelve borradores`);
+      assert.equal(await rows.count(),2);assert.match(await total.innerText(),/sale \$90(?:\.00)?$/);
+
+      accept=true;await confirm.click();
+      await waitForPageState(page,k=>JSON.parse(localStorage.getItem(k)).txns.length===2,key,10000);
+      const confirmed=await stored();
+      assert.equal(dialogs.length,2);assert.deepEqual(confirmed.txns[0],proposed.txns[0]);
+      assert.equal(confirmed.txns[1].accountId,accountId);assert.equal(confirmed.txns[1].amount,90);assert.ok(confirmed.txns[1].creationId);
+      assert.equal(confirmed.recurringDrafts.filter(d=>d.status==="confirmed"&&d.txnId===confirmed.txns[1].id).length,1);
+      assert.equal(confirmed.recurringDrafts.filter(d=>d.status==="pending").length,1,`${label}: otra obligación queda pendiente`);
+      await rows.nth(1).waitFor({state:"detached"});assert.equal(await rows.count(),1);assert.equal(await panel.getByText(warning).count(),1);
+      assert.match(await total.innerText(),/sale \$180(?:\.00)?$/);
+      await page.reload();await panel.waitFor();assert.equal(await rows.count(),1);
+      assert.equal(await panel.getByText(warning).count(),1);assert.equal((await stored()).txns.length,2);
+      assert.deepEqual(errors,[]);console.log(`ok  ${label}: dos pendientes, cancelar no escribe, confirmar solo agrega uno`);
+    }finally{await context.close();}
+  }
+
+  // Unclassified recurrence has a display label, not an invented category.
+  for(const [width,height,daily] of [[320,568,"actual"],[390,844,"v3"],[430,932,"actual"]]){
+    const fixture=structuredClone(model),monthId=fixture.months.find(m=>m.kind==="plan").id;
+    fixture.recurring=[{id:9901,creationId:"11111111111111111111111111111111",kind:"recurring",cadence:"monthly",name:"Netflix QA",category:null,amount:42.01,section:"variable",notes:"Netflix QA",accountId:null,startDate:today,dayOfMonth:15,active:true,sortOrder:1}];fixture.recurringDrafts=[];fixture.txns=[];
+    const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await context.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+    const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+    await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+    await page.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{key,fixture,daily});
+    try{
+      await page.goto(base+"#/plan/mes/"+monthId);
+      const panel=page.getByRole("region",{name:"Recurrentes por confirmar"});await panel.waitFor();
+      assert.match(await panel.innerText(),/Netflix QA[\s\S]*Sin categoría/);
+      await panel.getByRole("button",{name:"Confirmar",exact:true}).click();await panel.waitFor({state:"detached"});
+      const persisted=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+      assert.equal(persisted.txns.length,1);assert.equal(persisted.txns[0].name,null);assert.equal(persisted.txns[0].notes,"Netflix QA");assert.equal(persisted.txns[0].amount,42.01);
+      await page.goto(base+"#/plan/pendientes");
+      await page.locator(".s-pendientes").getByText("Netflix QA",{exact:true}).waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+      console.log("PASS uncategorized recurring visible in Pendientes",daily,width);
+    }finally{await context.close();}
+  }
   // Borrar la cuenta y la categoría elegidas con un borrador pendiente: el
   // borrador vuelve sin ellas y se puede guardar (antes: «Cuenta no válida»).
   {
@@ -206,7 +470,7 @@ try {
       if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
       localStorage.setItem("panel-financiero-vidrio", "on");
     }, { key, model: conCuenta });
-    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/hoy`);
+    await page.goto(`${base}#/hoy`);
     const hoja = page.getByRole("dialog", { name: "Gasto rápido" });
     const abrir = page.getByRole("button", { name: "Gasto rápido", exact: true });
     await abrir.click();
@@ -216,11 +480,11 @@ try {
     assert.notEqual(await hoja.locator(".s-primary").evaluate((n) => getComputedStyle(n, "::after").backgroundColor), "rgb(255, 255, 255)", "sin franja blanca bajo Guardar con el vidrio encendido");
     await page.screenshot({ path: "qa-screenshots/66-gasto-rapido-vidrio.png" });
     await page.keyboard.press("Escape");
-    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/patrimonio/cuentas`);
+    await page.goto(`${base}#/patrimonio/cuentas`);
     await page.getByRole("button", { name: "Quitar Cuenta QA" }).click();
-    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/herramientas/categorias`);
+    await page.goto(`${base}#/herramientas/categorias`);
     await page.getByRole("button", { name: /^(Quitar|Borrar|Eliminar).*Gasolina/ }).first().click();
-    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/hoy`);
+    await page.goto(`${base}#/hoy`);
     await abrir.click();
     await hoja.getByText("Seguimos donde lo dejaste.").waitFor();
     await hoja.getByRole("button", { name: "Guardar gasto · $45", exact: true }).click();
@@ -340,6 +604,42 @@ try {
     assert.deepEqual(errores, [], `${label}: sin errores`);
     await context.close();
     console.log(`ok  ${label}`);
+  }
+  // A rounded/textual opening balance does not become available cash just
+  // because the existing aggregate has already converted it to a number.
+  for(const width of [320,390,430]) for(const daily of ["actual","v3"]){
+    const fixture=structuredClone(model);
+    fixture.accounts=[
+      {id:1,name:"Saldo legado QA",kind:"banco",openingBalance:"100.01",sortOrder:1},
+      {id:2,name:"Saldo exacto QA",kind:"banco",openingBalance:100.01,sortOrder:2},
+      {id:3,name:"Saldo subcentavo QA",kind:"efectivo",openingBalance:100.005,sortOrder:3}
+    ];
+    const live=fixture.months.find(m=>m.kind==="plan" && m.year===month.year && m.month===month.month);
+    fixture.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:3100,sortOrder:1}];
+    fixture.txns=[{id:1,monthId:live.id,week:3,date:today,section:"variable",name:"Comida QA",amount:0,accountId:2,sortOrder:1}];
+    const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+    const origin=new URL(url).origin;
+    await context.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+    const page=await context.newPage();
+    await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+    await page.addInitScript(({fixture,key,daily})=>{
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));
+      localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));
+    },{fixture,key,daily});
+    await page.goto(url);await page.locator(".s-bottom-add").click();
+    const sheet=page.getByRole("dialog",{name:"Gasto rápido"});await sheet.waitFor();
+    const before=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    const amount=sheet.locator("#s-quick-amount"),account=sheet.getByRole("combobox",{name:"Cuenta",exact:true});
+    const warn=sheet.locator("[data-gasto-cash-warning]");
+    await amount.fill("1");await account.selectOption("1");
+    await warn.waitFor();assert.equal(await warn.innerText(),"Saldo legado QA: saldo sin confirmar");
+    await account.selectOption("3");await warn.waitFor();assert.equal(await warn.innerText(),"Saldo subcentavo QA: saldo sin confirmar");
+    await account.selectOption("2");await warn.waitFor({state:"hidden"});
+    await amount.fill("100.02");await warn.waitFor();assert.match(await warn.innerText(),/Saldo exacto QA: faltarían \$0\.01/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    const after=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.deepEqual(after.accounts,before.accounts);assert.deepEqual(after.txns,before.txns);
+    await context.close();console.log("PASS selected cash account exact opening evidence",width,daily);
   }
   console.log("\nPASS hoja de Gasto rápido");
 } finally {

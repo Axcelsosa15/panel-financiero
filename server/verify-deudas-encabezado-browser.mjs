@@ -4,6 +4,7 @@
 // pantalla; todo se toca con 44 px; las tarjetas van una por fila en el
 // teléfono; con «reducir movimiento» no se anima nada.
 import "./browserFailureAnnotation.mjs";
+import {waitForPageState} from "./browserWait.mjs";
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {mkdirSync} from "node:fs";
@@ -17,7 +18,8 @@ const model=seedToModel(raw);
 const month=model.months.find(m=>m.kind==="plan")||model.months[0];
 const today=`${month.year}-${String(month.month).padStart(2,"0")}-15`;
 const key="panel-financiero-model-v1";
-const base="http://127.0.0.1:4173/panel-financiero/#";
+const origin=process.env.DEBT_BROWSER_ORIGIN || "http://127.0.0.1:4173/";
+const base=origin+"panel-financiero/#";
 mkdirSync("qa-screenshots",{recursive:true});
 
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
@@ -26,7 +28,7 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  const label=`${daily} ${width} ${reducedMotion}`;
  const movil=width<700;
  const cx=await browser.newContext({viewport:{width,height},isMobile:movil,hasTouch:movil,serviceWorkers:"block",reducedMotion});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(new Date(today+"T12:00:00"));
  const errores=[];p.on("pageerror",e=>errores.push(e.message));
  await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{model,key,daily});
@@ -36,7 +38,7 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  const avalancha=heroe.getByRole("button",{name:/^Avalancha/});
  await avalancha.waitFor();
  assert.equal(await heroe.getByRole("button",{name:/^Bola de nieve · la tuya/}).getAttribute("aria-pressed"),"true",label);
- assert.equal(await heroe.getByRole("button",{name:/^Híbrida/}).count(),0,label+": Híbrida solo compara");
+ assert.equal(await heroe.getByRole("button",{name:/^Híbrida/}).getAttribute("aria-pressed"),"false",label+": Híbrida seleccionable");
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": no se sale");
 
  // Lo que se toca mide al menos 44 px de alto.
@@ -54,10 +56,37 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  const transicion=await avalancha.evaluate(e=>getComputedStyle(e.closest("li")).transitionProperty);
  if(reducedMotion==="reduce")assert.equal(transicion,"none",label+": quieto con reducir movimiento");else assert.match(transicion,/background-color/,label);
 
+ // P19-7: Híbrida es elegible, no solo una vista comparativa. Persistir
+ // cambia únicamente estrategia, nunca los movimientos ni las deudas.
+ const datos=()=>p.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));return {txns:m.txns,debts:m.debts};},key);
+ const beforeHybrid=await datos();
+ const hybrid=heroe.getByRole("button",{name:/^Híbrida/});
+ await (movil?hybrid.tap():hybrid.click());
+ await heroe.getByRole("button",{name:/^Híbrida · la tuya/}).waitFor();
+ assert.equal((await ajustes()).strategy,"Híbrida",label);
+ assert.equal(await heroe.getByLabel("Tu estrategia").inputValue(),"Híbrida");
+ assert.equal(await hybrid.getAttribute("aria-pressed"),"true");
+ assert.match(await p.getByRole("region",{name:"Qué pagar primero"}).innerText(),/Híbrida[\s\S]*primero el saldo más chico; luego, el APR más alto/);
+ assert.deepEqual(await datos(),beforeHybrid);
+ await p.reload();await hybrid.waitFor();
+ assert.equal(await hybrid.getAttribute("aria-pressed"),"true");
+ await p.goto(base+"/plan/simulador");
+ const sim=p.locator(".simulador-tower");await sim.waitFor();
+ assert.equal(await sim.getByLabel("Estrategia",{exact:true}).inputValue(),"Híbrida");
+ assert.equal(await sim.locator(".debt-exit").getByRole("button",{name:"Híbrida",exact:true}).getAttribute("aria-pressed"),"true");
+ assert.deepEqual(await datos(),beforeHybrid);
+ await p.goto(base+"/plan/pasivos");await hybrid.waitFor();
+ assert.equal(await hybrid.getAttribute("aria-pressed"),"true");
+ if(width===390||width===1280)await heroe.screenshot({path:`qa-screenshots/p19-hibrida-${daily}-${width}-${reducedMotion}.png`});
+ const nieve=heroe.getByRole("button",{name:/^Bola de nieve/});await (movil?nieve.tap():nieve.click());
+ await heroe.getByRole("button",{name:/^Bola de nieve · la tuya/}).waitFor();
+ assert.deepEqual(await datos(),beforeHybrid);
+
  // Tocar Avalancha la elige, dice el antes y el después, y Deshacer vuelve.
  const libre=()=>heroe.locator(".s-deudas-num").nth(2).innerText(),antes=await libre();
  await (movil?avalancha.tap():avalancha.click());
  const deshacer=heroe.getByRole("button",{name:"Deshacer",exact:true});await deshacer.waitFor();
+ if(movil)await waitForPageState(p,()=>{const e=document.querySelector(".s-deudas-cambio button"),r=e?.getBoundingClientRect(),nav=document.querySelector(".s-flows-bottom")?.getBoundingClientRect(),header=document.querySelector(".s-top")?.getBoundingClientRect();return r&&r.top>=(header?.bottom||0)&&r.bottom<=(nav?.top||innerHeight);},undefined,10000);
  assert.equal((await ajustes()).strategy,"Avalancha",label);
  assert.equal(await heroe.getByRole("button",{name:/^Avalancha · la tuya/}).getAttribute("aria-pressed"),"true",label);
  assert.equal((await heroe.getByRole("status").innerText()).trim(),`Guardado: Avalancha · libre en ${await libre()} (antes ${antes})`,label);
@@ -80,5 +109,196 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  assert.deepEqual(errores,[],label);
  await cx.close();
  console.log("PASS encabezado de Deudas vivo",label);
+}
+// Both Pasivos experiences must use the same next pending installment and
+// preserve a cent. Earlier fully paid creditor and future recorded payment
+// are not candidates; navigating to the full view leaves the model untouched.
+for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
+ const testDate="2026-12-16", data=seedToModel(initialData(new Date(2026,11,16)));
+ const mid=data.months.find(row=>row.year===2026&&row.month===12).id;
+ data.debts=[
+  {id:1,name:"Cubierta QA",currentBalance:500,minPayment:35,apr:.1,dueDay:17,sortOrder:1},
+  {id:2,name:"Dividida QA",currentBalance:1000,minPayment:100.05,apr:.2,dueDay:21,sortOrder:2,
+   plan:{repeat:false,parts:[{date:"2026-12-18",amount:40.02},{date:"2026-12-21",amount:60.03}]}},
+  {id:3,name:"Posterior QA",currentBalance:400,minPayment:25,apr:.1,dueDay:20,sortOrder:3},
+  {id:4,name:"Liquidada QA",currentBalance:0,minPayment:10,apr:.1,dueDay:19,sortOrder:4},
+ ];
+ data.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:500,sortOrder:1}];data.budgetLines=[];
+ data.txns=[["Cubierta QA","2026-12-10",35],["Dividida QA","2026-12-11",40.01],["Dividida QA","2026-12-21",60.03]].map(([name,date,amount],i)=>({id:i+1,monthId:mid,week:2,section:"deuda",name,date,amount,accountId:1,sortOrder:i+1}));
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(new Date(testDate+"T12:00:00-05:00"));
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
+ await p.goto(base+"/plan/pasivos");
+ const tile=p.locator(".s-stat").filter({hasText:"Próximo pago pendiente"});await tile.waitFor();
+ assert.match(await tile.innerText(),/Dividida QA · \$0\.01/);assert.doesNotMatch(await tile.innerText(),/Cubierta QA|100\.05/);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ const read=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key), before=await read();
+ await p.goto(base+"/deudas");
+ const metric=p.locator(".liability-stats > div").filter({hasText:"Próximo pago pendiente"});await metric.waitFor();
+ assert.match(await metric.innerText(),/Dividida QA · \$0\.01/);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ // Patrimonial uses a separate selected-creditor inspector. Keep the
+ // contractual date under its original label, but the pending date must be
+ // the same split installment used by the header, even with a future payment.
+ await p.evaluate(()=>{const k="panel-financiero-layout-prefs-v1";const prefs=JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify({...prefs,full:"patrimonial"}));});
+ await p.reload();
+ await p.getByRole("button",{name:"Detalle de Dividida QA",exact:true}).click();
+ const inspector=p.getByRole("complementary",{name:"Detalle seleccionado: Dividida QA"});await inspector.waitFor();
+ const pending=inspector.locator(".pat-inspector-summary > div").filter({hasText:"Próximo pago pendiente"});
+ assert.equal(await pending.locator("b").innerText(),"18/12/2026", "El inspector no confunde la próxima cuota con el vencimiento contractual");
+ await p.getByRole("button",{name:"Detalle de Posterior QA",exact:true}).click();
+ const later=p.getByRole("complementary",{name:"Detalle seleccionado: Posterior QA"});await later.waitFor();
+ assert.equal(await later.locator(".pat-inspector-summary > div").filter({hasText:"Próximo pago pendiente"}).locator("b").innerText(),"20/12/2026","El inspector se limita al acreedor seleccionado");
+ await p.getByRole("button",{name:"Detalle de Liquidada QA",exact:true}).click();
+ const settled=p.getByRole("complementary",{name:"Detalle seleccionado: Liquidada QA"});await settled.waitFor();
+ assert.equal(await settled.locator(".pat-inspector-summary > div").filter({hasText:"Próximo pago pendiente"}).locator("b").innerText(),"—","No inventa un pago pendiente de una deuda liquidada");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ assert.deepEqual(await read(),before);assert.deepEqual(errors,[]);
+ await cx.close();console.log("PASS próximo pago pendiente en ambas vistas e inspector patrimonial",daily,width);
+}
+// A missing APR is not a recorded zero in either Pasivos or Movimientos.
+for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
+ const data=seedToModel(initialData(new Date(2026,11,16)));
+ data.debts=[
+  {id:1,name:"APR sin dato QA",currentBalance:100,minPayment:10,apr:null,dueDay:18,sortOrder:1},
+  {id:2,name:"APR conocido QA",currentBalance:1,minPayment:1,apr:.06,dueDay:19,sortOrder:2},
+  {id:3,name:"APR cero QA",currentBalance:100,minPayment:10,apr:0,dueDay:20,sortOrder:3},
+ ];
+ data.txns=[];data.budgetLines=[];data.manualPayments=[];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(new Date("2026-12-16T12:00:00-05:00"));
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
+ await p.goto(base+"/plan/pasivos");
+ const simpleMetric=p.locator(".s-stats").getByText(/Interés al mes \$0\.01 conocidos · por confirmar/);await simpleMetric.waitFor();
+ await p.getByRole("button",{name:"Detalle de APR sin dato QA"}).tap();
+ const missing=p.getByRole("group",{name:"Detalle de APR sin dato QA"});await missing.getByText("Plazo por confirmar",{exact:true}).waitFor();
+ assert.equal(await missing.locator(".s-pas-datos>div").filter({hasText:"Interés al mes"}).locator("dd").innerText(),"Por confirmar");
+ await p.getByRole("button",{name:"Detalle de APR cero QA"}).tap();
+ const zero=p.getByRole("group",{name:"Detalle de APR cero QA"});
+ assert.equal(await zero.locator(".s-pas-datos>div").filter({hasText:"Interés al mes"}).locator("dd").innerText(),"$0.00");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await p.goto(base+"/deudas");
+ await p.locator(".liability-stats>div").filter({hasText:"Interés al mes"}).getByText("$0.01 conocidos · por confirmar",{exact:true}).waitFor();
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await p.goto(base+"/detalle");
+ await p.locator(".ops-cell").filter({hasText:"Interés / mes"}).getByText("$0.01 conocidos · por confirmar",{exact:true}).waitFor();
+ await p.getByText(/Al ritmo de pago actual terminas tus deudas en:/).getByText("Por confirmar",{exact:true}).waitFor();
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+ await cx.close();console.log("PASS APR desconocido distinto de cero en Pasivos y Movimientos",daily,width);
+}
+// The real early payment's attribution is visible and reaches the source row.
+for (const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
+ const data=seedToModel(initialData(new Date(2026,11,24)));
+ const dec=data.months.find(m=>m.year===2026&&m.month===12);
+ data.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:500,sortOrder:1}];
+ data.debts=[{id:1,name:"Anticipada QA",currentBalance:500,minPayment:50,apr:.1,dueDay:1,sortOrder:1},{id:2,name:"Futura QA",currentBalance:400,minPayment:50,apr:.1,dueDay:1,sortOrder:2}];
+ data.txns=[{id:1,monthId:dec.id,week:1,section:"deuda",name:"Anticipada QA",date:"2026-12-01",amount:50,paid:1,accountId:1,sortOrder:1},{id:2,monthId:dec.id,week:4,section:"deuda",name:"Anticipada QA",date:"2026-12-29",amount:49.99,paid:1,accountId:1,sortOrder:2},{id:3,monthId:dec.id,week:4,section:"deuda",name:"Futura QA",date:"2026-12-31",amount:50,paid:1,accountId:1,sortOrder:3}];
+ data.budgetLines=[];data.manualPayments=[];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+ await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+ const p=await cx.newPage();await p.clock.setFixedTime(new Date("2026-12-30T12:00:00-05:00"));
+ await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
+ await p.goto(base+"/plan/pasivos");await p.getByRole("button",{name:"Detalle de Futura QA"}).click();
+ assert.equal(await p.getByRole("group",{name:"Detalle de Futura QA"}).getByRole("link",{name:"Ver movimiento →"}).count(),0,"el pago futuro sigue sin confirmar");
+ await p.getByRole("button",{name:"Detalle de Anticipada QA"}).click();
+ const detail=p.getByRole("group",{name:"Detalle de Anticipada QA"});
+ const link=detail.getByRole("link",{name:"Ver movimiento →"});
+ await link.waitFor();assert.match(await detail.innerText(),/Pago del 29 dic: \$49\.99 aplicado al vencimiento del 1 ene/);
+ assert.equal(await link.getAttribute("href"),`#/plan/mes/${dec.id}#mov-2`);
+ assert.ok(await link.evaluate(e=>e.getBoundingClientRect().height>=43.5));
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ const stored=await p.evaluate(k=>localStorage.getItem(k),key);
+ await link.click();await p.locator("#mov-2").waitFor();
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),stored,"la evidencia es solo lectura");
+ await cx.close();console.log("PASS evidencia de pago anticipado",daily,width);
+}
+// Saldo sugerido: confirmación real explícita, sin aplicar estimaciones de
+// deuda legada; el saldo de otra deuda no cambia.
+for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
+ const data=seedToModel(initialData(new Date(2026,11,28,12)));
+ const dec=data.months.find(m=>m.year===2026&&m.month===12);
+ data.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
+ data.debts=[
+   {id:1,name:"Sin ancla QA",currentBalance:1000,apr:0,minPayment:100,dueDay:28,sortOrder:1},
+   {id:2,name:"Con ancla QA",currentBalance:1000,apr:0,minPayment:100,dueDay:28,sortOrder:2,balanceConfirmedAt:"2026-11-30",balanceConfirmedTxnKeys:[],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:100000,interestStart:"2026-11-30"}},
+   {id:5,name:"Compartida QA",currentBalance:1000,apr:.24,minPayment:100,dueDay:10,sortOrder:5},
+   {id:6,name:"Compartida QA",currentBalance:1000,apr:.24,minPayment:10,dueDay:28,sortOrder:6},
+   {id:4,name:"Editada QA",currentBalance:900,apr:0,minPayment:100,dueDay:28,sortOrder:4,balanceConfirmedAt:"2026-12-25",balanceConfirmedTxnKeys:["v2:5|2026-12-20|100","c:10000000000000000000000000000001","c3:10000000000000000000000000000001|2026-12-20|100"],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:90000,interestStart:"2026-11-30",estimated:true}},
+   {id:3,name:"Retroactiva QA",currentBalance:900,apr:0,minPayment:100,dueDay:28,sortOrder:3,balanceConfirmedAt:"2026-12-25",balanceConfirmedTxnKeys:["v2:3|2026-12-20|100"],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:90000,interestStart:"2026-11-30"}},
+ ];
+ data.txns=[
+   {id:1,monthId:dec.id,week:3,section:"deuda",name:"Sin ancla QA",date:"2026-12-20",amount:100,accountId:1,sortOrder:1},
+   {id:2,monthId:dec.id,week:3,section:"deuda",name:"Con ancla QA",date:"2026-12-20",amount:150,accountId:1,sortOrder:2},
+   {id:3,monthId:dec.id,week:3,section:"deuda",name:"Retroactiva QA",date:"2026-12-20",amount:100,accountId:1,sortOrder:3},
+   {id:4,monthId:dec.id,week:4,section:"deuda",name:"Retroactiva QA",date:"2026-12-24",amount:50,accountId:1,sortOrder:4},
+   {id:5,creationId:"10000000000000000000000000000001",monthId:dec.id,week:3,section:"deuda",name:"Editada QA",date:"2026-12-20",amount:150,accountId:1,sortOrder:5},
+   {id:6,monthId:dec.id,week:2,section:"deuda",name:"Compartida QA",date:"2026-12-10",amount:100,accountId:1,sortOrder:6},
+ ];
+ data.manualPayments=[];data.budgetLines=[];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+ try {
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);
+  await p.clock.setFixedTime(new Date("2026-12-28T12:00:00-05:00"));
+  await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
+  await p.goto(base+"/plan/pasivos");
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  const raw=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  await p.getByRole("button",{name:"Detalle de Sin ancla QA"}).tap();
+  const old=p.getByRole("group",{name:"Saldo sugerido de Sin ancla QA"});
+  await old.waitFor();
+  assert.match(await old.innerText(),/sin fecha confirmada/);
+  assert.equal(await old.getByRole("button",{name:"Usar este saldo"}).count(),0);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"visualizar nunca guarda");
+  const confirm=old.getByRole("button",{name:"El saldo guardado coincide con mi estado de cuenta"});
+  assert.ok((await confirm.boundingBox()).height>=43.5);
+  await confirm.tap();
+  await confirm.waitFor({state:"detached"});
+  assert.equal((await raw()).debts[0].currentBalance,1000);
+  assert.equal((await raw()).debts[0].balanceConfirmedAt,"2026-12-28");
+  await p.getByRole("button",{name:"Detalle de Con ancla QA"}).tap();
+  const checked=p.getByRole("group",{name:"Saldo sugerido de Con ancla QA"});
+  await checked.waitFor();assert.match(await checked.innerText(),/Saldo sugerido[\s\S]*\$850\.00/);
+  const apply=checked.getByRole("button",{name:"Usar este saldo"});assert.ok((await apply.boundingBox()).height>=43.5);
+  assert.equal((await raw()).debts[1].currentBalance,1000);
+  await apply.tap();await apply.waitFor({state:"detached"});
+  assert.equal((await raw()).debts[1].currentBalance,850);
+  const saldoTrasPago=p.getByRole("group",{name:"Detalle de Con ancla QA"}).locator("dl > div").filter({hasText:"Saldo tras el pago del mes"});
+  assert.match(await saldoTrasPago.innerText(),/Saldo tras el pago del mes[\s\S]*\$850/);
+  assert.doesNotMatch(await saldoTrasPago.innerText(),/\$700/);
+  assert.equal((await raw()).debts[0].currentBalance,1000);
+  assert.equal((await raw()).txns.length,6);
+  const beforeRetro=await p.evaluate(k=>localStorage.getItem(k),key);
+  await p.getByRole("button",{name:"Detalle de Retroactiva QA"}).tap();
+  const retro=p.getByRole("group",{name:"Detalle de Retroactiva QA"});
+  await retro.getByText(/No se puede confirmar el cálculo/).waitFor();
+  assert.equal(await retro.getByRole("button",{name:"Usar este saldo"}).count(),0);
+  const reconfirm=retro.getByRole("button",{name:"El saldo guardado coincide con mi estado de cuenta"});
+  assert.ok((await reconfirm.boundingBox()).height>=43.5);
+  const retroSaldo=retro.locator("dl > div").filter({hasText:"Saldo tras el pago del mes"});
+  assert.match(await retroSaldo.innerText(),/Saldo tras el pago del mes[\s\S]*—/);
+  assert.equal((await raw()).debts.find(d=>d.id===3).currentBalance,900);
+  assert.equal((await raw()).txns[3].amount,50);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeRetro,"visitar el caso retroactivo no modifica datos");
+  await p.getByRole("button",{name:"Detalle de Editada QA"}).tap();
+  const edited=p.getByRole("group",{name:"Detalle de Editada QA"});
+  await edited.getByText(/No se puede confirmar el cálculo/).waitFor();
+  assert.equal(await edited.getByRole("button",{name:"Usar este saldo"}).count(),0);
+  assert.match(await edited.locator("dl > div").filter({hasText:"Saldo tras el pago del mes"}).innerText(),/Saldo tras el pago del mes[\s\S]*—/);
+  assert.equal((await raw()).debts.find(d=>d.id===4).currentBalance,900);
+  assert.equal((await raw()).txns.find(t=>t.id===5).amount,150);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeRetro);
+  const shared=p.getByRole("region",{name:"Intereses estimados"}).getByRole("listitem").filter({hasText:"Compartida QA"});
+  assert.equal(await shared.count(),2);
+  assert.equal(await shared.getByText("Cobertura del interés por confirmar",{exact:true}).count(),2);
+  assert.equal(await shared.getByText("No cubre el interés",{exact:true}).count(),0);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),daily+" "+width);
+  assert.deepEqual(errors,[]);
+ } finally { await cx.close(); }
+ console.log("PASS saldo sugerido explícito y al centavo",daily,width);
 }
 }finally{await browser.close();}

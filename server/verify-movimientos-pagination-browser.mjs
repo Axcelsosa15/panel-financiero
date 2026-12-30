@@ -1,3 +1,4 @@
+import { waitForPageState } from "./browserWait.mjs";
 /** Daily movements: all pages reachable, explicit scoped batch + protected account draft. */
 import './browserFailureAnnotation.mjs';
 import assert from 'node:assert/strict';import {chromium} from 'playwright';import {initialData} from './initial.js';import {seedToModel} from '../src/clientStore.js';
@@ -14,6 +15,95 @@ const batch=card.getByRole('region',{name:'Editar movimientos en grupo'});await 
 await batch.getByRole('button',{name:'Deshacer métodos (40)'}).click();await batch.getByText('Métodos restaurados.').waitFor();assert.deepEqual((await read()).txns,before.txns);assert.equal(await writes(),w0+2);await batch.getByRole('button',{name:'Cerrar edición en grupo'}).click();await next.click();assert.deepEqual(await ids(),Array.from({length:40},(_,i)=>41-i));await bottom.getByRole('button',{name:'Siguiente'}).click();assert.deepEqual(await ids(),[1]);assert.match(await top.innerText(),/Página 4 de 4/);assert.ok(await next.isDisabled());
 await list.locator('#mov-1 button.s-txn-row').click();await list.getByRole('combobox',{name:'Cuenta',exact:true}).selectOption('2');p.once('dialog',async d=>d.dismiss());await list.getByRole('button',{name:'Listo'}).click();assert.equal(await list.getByRole('combobox',{name:'Cuenta',exact:true}).inputValue(),'2');await list.getByRole('button',{name:'Guardar cuenta'}).click();await list.getByRole('button',{name:'Guardar cuenta'}).waitFor({state:'detached'});assert.equal((await read()).txns.find(t=>t.id===1).accountId,2);assert.equal(await writes(),w0+3);
 // A confirmed deletion must clamp from a now-empty last page to the preceding page.
-p.once('dialog',async d=>d.accept());await list.getByRole('button',{name:'Quitar',exact:true}).click();await p.waitForFunction(()=>document.querySelector('.s-moves-scope')?.textContent.includes('81–120 de 120'));assert.match(await top.innerText(),/Página 3 de 3/);assert.deepEqual(await ids(),Array.from({length:40},(_,i)=>41-i).filter(id=>id!==1));assert.equal(await writes(),w0+4);
-assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(await card.locator('.s-moves-paging button').evaluateAll(els=>els.filter(e=>e.getBoundingClientRect().height<44).map(e=>e.textContent)),[]);assert.deepEqual(errors,[]);if(process.env.EVIDENCE_DIR)await p.screenshot({path:process.env.EVIDENCE_DIR+`/daily-page-${width}.png`,fullPage:false});await cx.close();console.log('PASS daily movements pagination',width,daily,'121 rows, account draft cancel, scoped 40 batch/undo, single save, clamp, exact cents');}}
+p.once('dialog',async d=>d.accept());await list.getByRole('button',{name:'Quitar',exact:true}).click();await waitForPageState(p,()=>document.querySelector('.s-moves-scope')?.textContent.includes('81–120 de 120'));assert.match(await top.innerText(),/Página 3 de 3/);assert.deepEqual(await ids(),Array.from({length:40},(_,i)=>41-i).filter(id=>id!==1));assert.equal(await writes(),w0+4);
+assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(await card.locator('.s-moves-paging button').evaluateAll(els=>els.filter(e=>e.getBoundingClientRect().height<44).map(e=>e.textContent)),[]);assert.deepEqual(errors,[]);if(process.env.EVIDENCE_DIR)await p.screenshot({path:process.env.EVIDENCE_DIR+`/daily-page-${width}.png`,fullPage:false});await cx.close();console.log('PASS daily movements pagination',width,daily,'121 rows, account draft cancel, scoped 40 batch/undo, single save, clamp, exact cents');}
+// A draft belongs to one transaction, not whichever editor happens to be
+// open. Hoy's period and list controls must honor the same draft guard as
+// the paginated Movimientos editor.
+for(const [width,daily] of [[320,'v3'],[390,'actual'],[430,'v3']]){
+ const local=structuredClone(m);
+ local.accounts.push({id:3,name:'Tercera cuenta QA',kind:'banco',openingBalance:50,sortOrder:3});
+ local.txns=Array.from({length:9},(_,i)=>({id:i+1,monthId:1,week:4,section:'variable',name:'Gastos QA',notes:`Fila QA ${i+1}`,date:i===8?'2026-12-23':'2026-12-24',amount:(i+1)/100,accountId:1,method:null,sortOrder:i+1}));
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,reducedMotion:'reduce',serviceWorkers:'block',timezoneId:'America/New_York'});
+ await cx.route('**/*',r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ await cx.addInitScript(({key,m,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem('panel-financiero-layout-prefs-v1',JSON.stringify({full:'actual',daily}));}window.qaWrites=0;const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return original.call(this,k,v)};},{key,m:local,daily});
+ const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);const errors=[],prompts=[];let accept=false;
+ p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>{prompts.push(d.message());return accept?d.accept():d.dismiss()});
+ const row=id=>p.locator('#mov-'+id),account=id=>row(id).getByRole('combobox',{name:'Cuenta',exact:true}),save=id=>row(id).getByRole('button',{name:'Guardar cuenta'});
+ const read=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),writes=()=>p.evaluate(()=>window.qaWrites);
+ await p.goto(root+'#/hoy#mov-8');await account(8).waitFor();const before=await read(),w0=await writes();
+ await account(8).selectOption('2');assert.equal(await account(8).inputValue(),'2');
+ await p.goto(root+'#/hoy#mov-7');await p.waitForURL(root+'#/hoy#mov-8');assert.equal(await account(8).inputValue(),'2');
+ assert.equal(prompts.length,1);assert.equal(await account(7).count(),0);assert.deepEqual(await read(),before);assert.equal(await writes(),w0);
+ accept=true;await p.goto(root+'#/hoy#mov-7');await account(7).waitFor();assert.equal(prompts.length,2);
+ assert.equal(await account(7).inputValue(),'1','accepted navigation must not copy account draft to another movement');assert.equal(await save(7).count(),0);assert.deepEqual(await read(),before);
+ await account(7).selectOption('2');await save(7).evaluate(el=>{el.click();el.click()});await save(7).waitFor({state:'detached'});
+ assert.equal(await writes(),w0+1);assert.deepEqual((await read()).txns.map(t=>[t.id,t.accountId]),before.txns.map(t=>[t.id,t.id===7?2:t.accountId]));
+ // Opening another row and saving its emotion must not be hijacked by the
+ // old URL anchor when the list refreshes.
+ await row(8).locator('button.s-txn-row').click();await account(8).selectOption('2');
+ await row(8).getByRole('button',{name:'Feliz',exact:true}).click();
+ await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===8).mood==='feliz',key);
+ assert.equal(await account(8).inputValue(),'2');assert.equal(await account(7).count(),0);assert.equal(await save(8).count(),1);
+ const afterEmotion=await read(),wEmotion=await writes();
+ if(daily==='v3'){
+  const week=p.getByRole('group',{name:'Período de movimientos'}).getByRole('button',{name:'Semana',exact:true});
+  accept=false;const n=prompts.length;await week.click();assert.equal(prompts.length,n+1);assert.equal(await week.getAttribute('aria-pressed'),'false');assert.equal(await account(8).inputValue(),'2');
+  accept=true;await week.click();assert.equal(prompts.length,n+2);assert.equal(await week.getAttribute('aria-pressed'),'true');assert.equal(await save(8).count(),0);
+ }else{accept=true;await row(8).getByRole('button',{name:'Listo',exact:true}).click();}
+ assert.deepEqual(await read(),afterEmotion);assert.equal(await writes(),wEmotion);
+ const more=p.getByRole('button',{name:/Ver .* más/});await more.click();await row(1).locator('button.s-txn-row').click();await account(1).selectOption('2');
+ const less=p.getByRole('button',{name:/Ver menos/});accept=false;const n=prompts.length;await less.click();assert.equal(prompts.length,n+1);assert.equal(await account(1).inputValue(),'2');
+ accept=true;await less.click();assert.equal(prompts.length,n+2);assert.equal(await row(1).count(),0);
+ assert.deepEqual(await read(),afterEmotion);assert.equal(await writes(),wEmotion);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ // Removing the movement widget also changes scope. Do not create a
+ // layout undo or hide its draft when the user declines.
+ await row(8).locator('button.s-txn-row').click();await account(8).selectOption('2');
+ await p.getByRole('button',{name:/Editar widgets/}).click();
+ const hide=p.getByRole('button',{name:/Movimientos.*tocar para (ocultar|mostrar)/i});
+ await hide.waitFor();accept=false;const removalPrompts=prompts.length;await hide.click();assert.equal(prompts.length,removalPrompts+1);
+ assert.equal(await hide.getAttribute('aria-pressed'),'true');assert.equal(await account(8).inputValue(),'2');assert.equal(await writes(),wEmotion);
+ // A concurrent account edit must not be overwritten by a stale draft.
+ if(width===390){
+  const other=await cx.newPage();await other.clock.setFixedTime(today);await other.goto(root+'#/hoy');await other.locator('h1').first().waitFor();
+  const changed=await other.evaluate(k=>{const model=JSON.parse(localStorage.getItem(k));model.txns.find(t=>t.id===8).accountId=3;localStorage.setItem(k,JSON.stringify(model));return model.txns;},key);
+  await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===8).accountId===3,key);
+  await save(8).click();await p.getByText(/La cuenta del movimiento cambió/).first().waitFor();
+  assert.deepEqual((await read()).txns,changed);assert.equal(await writes(),wEmotion);assert.equal(await account(8).inputValue(),'2');await other.close();
+ }
+ accept=true;await hide.click();assert.equal(await hide.getAttribute('aria-pressed'),'false');assert.equal(await row(8).count(),0);assert.equal(await writes(),wEmotion);
+ assert.deepEqual(errors,[]);await cx.close();console.log('PASS account draft identity and Hoy controls',width,daily);
+}
+// Legacy transfer aliases and a duplicate history book must never appear
+// as ordinary spending in Hoy/Pendientes or the last-7-days review.
+for(const [width,daily] of [[320,"v3"],[390,"actual"],[430,"v3"]]){
+ const date=new Date("2026-12-02T12:00:00-05:00"),fixture=seedToModel(initialData(date));
+ fixture.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic-2026",sortOrder:1},{id:2,year:2026,month:12,kind:"history",label:"Hist Dic-2026",sortOrder:2}];
+ fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+ const txn=(id,amount,date,extra={})=>({id,monthId:1,week:1,section:"variable",name:null,notes:"QA "+id,amount,date,accountId:1,sortOrder:id,...extra});
+ fixture.txns=[txn(1,5.02,"2026-12-02"),txn(2,80.01,"2026-12-02",{transfer_group_id:99}),txn(3,90.03,"2026-12-02",{section:"transferencia"}),txn(4,99.99,"2026-12-00",{name:"Fecha inválida QA"}),txn(5,7.25,"2026-12-02",{section:"fijo",transfer_group_id:44}),txn(6,0.01,"2026-12-01",{name:"Comida"}),txn(7,5.02,"2026-12-02",{monthId:2})];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(date);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+  await p.goto(root+"#/hoy");const list=p.getByRole("list",{name:"Movimientos de hoy"});await list.waitFor();
+  assert.deepEqual(await list.locator(".s-txn").evaluateAll(els=>els.map(el=>Number(el.id.slice(4)))),[1]);
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  if(daily==="v3"){
+   await p.getByRole("group",{name:"Período de movimientos"}).getByRole("button",{name:"Semana"}).click();
+   const week=p.getByRole("list",{name:"Movimientos de los últimos 7 días"});await week.waitFor();
+   assert.deepEqual(await week.locator(".s-txn").evaluateAll(els=>els.map(el=>Number(el.id.slice(4)))),[1,6]);
+  }
+  await p.goto(root+"#/plan");
+  await p.getByText(/Anotaste 2 gastos por \$5\.03 en los últimos 7 días/).waitFor();
+  await p.goto(root+"#/plan/pendientes");const pendientes=p.locator(".s-pending");await pendientes.waitFor();
+  assert.equal(await pendientes.locator("li").count(),1);
+  assert.match(await pendientes.innerText(),/QA 1/);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  console.log("PASS Hoy/Pendientes/revisión sin transferencias ni historial duplicado",width,daily);
+ }finally{await cx.close();}
+}
+}
 finally{await b.close()}

@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { compute } from "./finance.js";
 import { resumenPatrimonio } from "../src/simple/patrimonioResumen.js";
-import { trazaPatrimonio } from "../src/trazaCuentas.js";
+import { trazaCapital, trazaDeudas, trazaPatrimonio, trazaLiquido } from "../src/trazaCuentas.js";
 
 const c = (n) => Math.round(n * 100);
 const base = (extra = {}) => ({
@@ -25,7 +25,7 @@ const base = (extra = {}) => ({
   investments: [], investmentAccounts: [], investmentGoals: [], savings: [], propFirms: [], plans: [], ...extra,
 });
 const leer = (model, hoy = new Date(2026, 11, 14)) => compute(model, hoy);
-const cifra = (state) => resumenPatrimonio(state).find((row) => row.id === "neto").value;
+const cifra = (state, id = "neto") => resumenPatrimonio(state).find((row) => row.id === id).value;
 const deuda = (id, name, currentBalance) => ({ id, name, currentBalance, minPayment: 25, dueDay: 10, apr: 0, sortOrder: id });
 
 function cuadra(t, total, donde) {
@@ -51,12 +51,34 @@ check("neto: cuentas sin tarjeta + inversiones + ahorro − deudas, cada parte c
   // 1650 + 250 + 1200.55 + 800 − 3000 = 900.55
   assert.equal(c(cifra(state)), c(900.55));
   cuadra(t, 900.55, "a mano");
-  assert.equal(t.cuadra, true);
+  assert.equal(t.cuadra, false,"tarjeta de $400 sin vínculo impide certificar el neto");
+  assert.equal(t.cuadraRegistro,true,"aritmética del registro permanece exacta");
+  assert.ok(t.provisional.some(reason=>reason.includes("Tarjeta: tarjeta por conciliar")));
   assert.deepEqual(t.filas.map((row) => [row.label, row.monto]), [["Cuentas sin tarjeta", 1900], ["Inversiones", 1200.55], ["Ahorro registrado", 800], ["Menos lo que debes", -3000]]);
   assert.deepEqual(t.filas[0].hijos.map((h) => h.label), ["Banco", "Efectivo"], "la tarjeta no entra en las cuentas");
   const auto = t.filas[3].hijos.find((h) => h.label === "Auto");
   assert.equal(auto.href, "#/deudas#deuda-1");
   assert.equal(t.filas[3].hijos.find((h) => h.label === "Saldada").nota, "Saldada");
+});
+
+check("inversiones y ahorro, y deudas: cada una con sus partes y la cifra de su tarjeta", () => {
+  const state = leer(base({
+    investments: [{ id: 1, name: "Índice", currentValue: 1200.55, costBasis: 1000, sortOrder: 1 }, { id: 2, name: "Bonos", currentValue: 99.45, costBasis: 90, sortOrder: 2 }],
+    savings: [{ id: 1, name: "Colchón", balance: 800, apr: 4, sortOrder: 1 }],
+    debts: [deuda(1, "Auto", 3000), deuda(2, "Tarjeta tienda", 412.3), deuda(3, "Saldada", -5)],
+  }));
+  const capital = trazaCapital(state, cifra(state, "capital"));
+  cuadra(capital, 2100, "capital");
+  assert.equal(capital.cuadra, true);
+  assert.deepEqual(capital.filas.map((row) => [row.label, row.monto]), [["Inversiones", 1300], ["Ahorro registrado", 800]]);
+  const deudas = trazaDeudas(state, cifra(state, "deudas"));
+  cuadra(deudas, 3412.3, "deudas");
+  assert.equal(deudas.cuadra, true);
+  assert.deepEqual(deudas.filas[0].hijos.map((h) => [h.label, h.monto, h.href]), [["Auto", 3000, "#/deudas#deuda-1"], ["Tarjeta tienda", 412.3, "#/deudas#deuda-2"], ["Saldada", 0, "#/deudas#deuda-3"]]);
+  // Sin filas, no hay traza.
+  const vacio = leer(base());
+  assert.equal(trazaCapital(vacio, cifra(vacio, "capital")), null);
+  assert.equal(trazaDeudas(vacio, cifra(vacio, "deudas")), null);
 });
 
 check("lo que falta no es cero: sin valor, sin saldo o deuda sin saldo quitan el visto", () => {
@@ -69,9 +91,63 @@ check("lo que falta no es cero: sin valor, sin saldo o deuda sin saldo quitan el
   cuadra(t, cifra(state), "incompleto");
   assert.equal(t.cuadra, false, "sin visto");
   assert.equal(t.cuadraRegistro, true, "aunque lo registrado sí suma");
-  assert.ok(t.provisional.includes("1 inversión sin valor de hoy: no entra"), t.provisional.join(" | "));
-  assert.ok(t.provisional.includes("1 ahorro sin saldo: no entra"));
+  assert.ok(t.provisional.includes("1 inversión sin valor de hoy: no entra · Cripto"), t.provisional.join(" | "));
+  assert.ok(t.provisional.includes("1 ahorro sin saldo: no entra · Vacaciones"));
   assert.ok(t.provisional.includes("Préstamo: falta lo que debes; no se resta"));
+});
+
+check("todas las cifras pendientes explican lo que falta, sin presentar cero", () => {
+  const state=leer(base({
+    accounts:[{id:1,name:"Banco pendiente",kind:"banco",openingBalance:null,sortOrder:1}],
+    investments:[{id:1,name:"Cripto pendiente",currentValue:null,sortOrder:1}],
+    savings:[{id:2,name:"Fondo pendiente",balance:null,sortOrder:1}],
+    debts:[deuda(3,"Préstamo pendiente",null)],
+  }));
+  const before=JSON.stringify(state);
+  for(const [id,fn,text] of [
+    ["neto",trazaPatrimonio,"Banco pendiente"],["efectivo",trazaLiquido,"saldo inicial"],
+    ["capital",trazaCapital,"Cripto pendiente"],["deudas",trazaDeudas,"Préstamo pendiente"],
+  ]){
+    const card=resumenPatrimonio(state).find(c=>c.id===id);
+    assert.equal(card.value,null,id);
+    assert.equal(card.inspectable,true,id);
+    assert.equal(card.warn,true,id);
+    const t=fn(state,card.value);
+    assert.ok(t.sinDatos,id);
+    assert.equal(t.total,null);
+    assert.equal(t.cuadra,false);
+    assert.ok(t.provisional.some(m=>m.includes(text)),JSON.stringify(t));
+  }
+  assert.equal(JSON.stringify(state),before);
+});
+
+check("capital y deudas parciales conservan centavos, señalan precisión y no inventan un importe legado", () => {
+  const state=leer(base({
+    investments:[
+      {id:1,name:"Índice",currentValue:100,sortOrder:1},
+      {id:2,name:"Pendiente",currentValue:null,sortOrder:2},
+      {id:3,name:"Fracción",currentValue:1.005,sortOrder:3},
+      {id:4,name:"Cadena antigua",currentValue:"99",sortOrder:4},
+    ],
+    savings:[{id:1,name:"Fondo pendiente",balance:null,sortOrder:1}],
+    debts:[deuda(1,"Auto",10.005),deuda(2,"Pendiente",null)],
+  }));
+  const before=JSON.stringify(state);
+  for(const [id,fn,expected] of [["capital",trazaCapital,state.balance.investments],["deudas",trazaDeudas,state.balance.debts]]){
+    const card=resumenPatrimonio(state).find(c=>c.id===id);
+    assert.equal(card.warn,true,id);assert.match(card.note,/Provisional/);
+    const t=fn(state,card.value);
+    cuadra(t,expected,id);
+    assert.equal(t.cuadra,false);
+    assert.equal(t.cuadraRegistro,true);
+    assert.ok(t.provisional.some(m=>m.includes("precisión no válida")));
+    assert.ok(t.provisional.some(m=>m.includes("Pendiente")));
+    if(id==="capital"){assert.ok(t.provisional.some(m=>m.includes("Cadena antigua")));assert.ok(!t.filas.flatMap(r=>r.hijos).some(h=>h.label==="Cadena antigua"));}
+  }
+  const patrimonio=trazaPatrimonio(state);
+  cuadra(patrimonio,cifra(state),"neto parcial");
+  assert.equal(patrimonio.cuadra,false);
+  assert.equal(JSON.stringify(state),before);
 });
 
 check("sin datos de patrimonio: no hay traza, no una de ceros", () => {
@@ -97,6 +173,13 @@ check("300 hogares al azar: el neto cuadra al centavo con la cifra de Patrimonio
     if (neto == null) continue;
     vistos += 1;
     cuadra(t, neto, `hogar ${i}`);
+    for (const [id, traza] of [["capital", trazaCapital], ["deudas", trazaDeudas]]) {
+      const valor = cifra(state, id);
+      const t2 = traza(state, valor);
+      if (valor == null) continue;
+      if (!t2) { assert.equal(valor, 0, `hogar ${i} ${id}: sin filas solo si es cero`); continue; }
+      cuadra(t2, valor, `hogar ${i} ${id}`);
+    }
     const falta = investments.some((r) => r.currentValue == null) || savings.some((r) => r.balance == null) || debts.some((r) => r.currentBalance == null);
     if (falta) assert.equal(t.cuadra, false, `hogar ${i}: con datos que faltan no hay visto`);
     for (const h of t.filas.flatMap((row) => row.hijos)) assert.ok(Number.isFinite(h.monto), `hogar ${i}: ${h.label} con importe`);
@@ -107,3 +190,14 @@ check("300 hogares al azar: el neto cuadra al centavo con la cifra de Patrimonio
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("verify-traza-patrimonio: FALLÓ");
 else console.log("PASS el patrimonio neto dice de dónde sale");
+
+// Una tarjeta explícitamente conciliada se resta una sola vez, y una discrepancia de un centavo bloquea certeza.
+{
+  const exact=leer(base({debts:[{...deuda(1,"Tarjeta",400),accountId:3}]}));
+  assert.equal(trazaPatrimonio(exact).total,1500);
+  assert.equal(trazaPatrimonio(exact).cuadra,true);
+  const diff=leer(base({debts:[{...deuda(1,"Tarjeta",399.99),accountId:3}]}));
+  assert.equal(trazaPatrimonio(diff).total,1500.01);
+  assert.equal(trazaPatrimonio(diff).cuadra,false);
+  assert.ok(trazaPatrimonio(diff).provisional.some(reason=>reason.includes("tarjeta por conciliar")));
+}

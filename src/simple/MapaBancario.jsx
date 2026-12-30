@@ -3,12 +3,13 @@ import { api } from "../api";
 import { useDraftGuard } from "../draftGuard.js";
 import { markInlineError } from "../inlineError.js";
 import BotonAccion from "../BotonAccion.jsx";
-import { normalizeBankDirectory, bankDirectorySignature } from "../../server/bankDirectory.js";
+import { normalizeBankDirectory, bankDirectorySignature, saveBankDirectory as validateDirectoryWrite } from "../../server/bankDirectory.js";
 import { buildBankFlow } from "../bankFlow.js";
 import { createBankFlowTrace, movementHref } from "../bankFlowTrace.js";
 import { reviewBankStatements } from "../bankStatementReview.js";
 import BankStatementCheck from "./BankStatementCheck.jsx";
 import { validDate } from "../financialMap.js";
+import { transferEvidenceLookups } from "../transferEvidence.js";
 import { money, shortDate } from "./simpleModel.js";
 import { hrefOf } from "./routes.js";
 import "./mapa-bancario.css";
@@ -94,9 +95,9 @@ const ISSUE = {
   "incomplete-transfer": "Transferencia incompleta", "invalid-transfer": "Transferencia por revisar",
   "transfer-mismatch": "Transferencia no cuadra", "duplicate": "Posible duplicado",
   "unknown-opening-balance": "Saldo inicial por confirmar", "invalid-opening-balance": "Saldo inicial no válido",
-  "unassigned-institution": "Sin institución asignada", "orphan-assignment": "Asociación sin cuenta o institución", "duplicate-assignment": "Asociación duplicada", "orphan-card": "Alias sin cuenta", "duplicate-account-id": "Cuenta duplicada",
+  "unassigned-institution": "Sin institución asignada", "orphan-assignment": "Asociación sin cuenta o institución", "duplicate-assignment": "Asociación duplicada", "orphan-card": "Alias sin cuenta", "duplicate-account-id": "Cuenta duplicada", "duplicate-account-label": "Nombre de cuenta repetido",
   "possible-duplicate": "Posible duplicado", "reviewed-duplicate": "Coincidencia revisada", "excluded-duplicate": "Excluido del libro", "stale-exclusion": "Exclusión por revisar", "balance-mismatch": "Saldo registrado no cuadra", "overflow": "Importe fuera del rango válido",
-  "duplicate-transaction-id": "Identificador de movimiento duplicado", "unknown-section": "Tipo de movimiento no válido", "invalid-institution": "Institución no válida",
+  "duplicate-transaction-id": "Identificador de movimiento duplicado", "invalid-transaction-id":"Identificador de movimiento no válido", "invalid-account-id":"Identificador de cuenta no válido", "unknown-section": "Tipo de movimiento no válido", "invalid-institution": "Institución no válida",
 };
 const issueLabel = item => item.label || item.message || ISSUE[item.type] || "Registro por revisar";
 
@@ -151,13 +152,13 @@ function EdgeTrace({edge,mode,period,trace}) {
     <div id={id} hidden={!open} className="mb-edge-trace">{open?<MovementList rows={trace.edge(edge,mode,period)}/>:null}</div></div>;
 }
 
-function Account({ account, cards, busy, edit, remove, rows, trace, today, draft, review, onDraft, onCompare, onReset }) {
+function Account({ account, cards, busy, identityAllowed, edit, remove, rows, trace, today, draft, review, onDraft, onCompare, onReset }) {
   const [balanceOpen,setBalanceOpen]=useState(false),balanceButton=useRef(null);
   const showBalance=()=>{setBalanceOpen(true);requestAnimationFrame(()=>balanceButton.current?.focus());};
   return <li className="mb-account">
     <header className="mb-account-head">
       <div className="mb-account-identity"><span className="mb-account-mark" aria-hidden="true">{account.kind === "tarjeta" ? <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg> : <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M14 10h7v5h-7a2.5 2.5 0 010-5Z"/></svg>}</span>
-        <div><h3>{account.name}</h3><p>{KIND[account.kind] || account.kind || "Cuenta"} · {count(account.count || 0, "registro")}</p></div>
+        <div><h3>{account.name}</h3><p>{KIND[account.kind] || account.kind || "Cuenta"} · {count(account.count || 0, "registro incluido en flujo", "registros incluidos en flujo")}</p>{!identityAllowed?<small className="mb-warning">Identidad de cuenta por confirmar · asociaciones bloqueadas</small>:null}</div>
       </div>
       <div className="mb-account-balance"><span>{account.kind === "tarjeta" ? (account.balanceTodayCents < 0 ? "Saldo a favor hoy" : "Deuda registrada hoy") : "Saldo registrado hoy"}</span>
         <strong>{fmt(account.kind === "tarjeta" ? cardBalance(account.balanceTodayCents) : account.balanceTodayCents)}</strong>
@@ -167,11 +168,11 @@ function Account({ account, cards, busy, edit, remove, rows, trace, today, draft
     <BankStatementCheck account={account} today={today} draft={draft} result={review} onDraft={onDraft} onCompare={onCompare} onReset={onReset} onTrace={showBalance}/><BalanceTrace account={account} open={balanceOpen} setOpen={setBalanceOpen} buttonRef={balanceButton}/><FlowDisclosure data={account} heading={`Flujo de ${account.name}`} trace={trace} accountIds={[account.id]} />
     <div className="mb-aliases">
       <header><h4>Tarjetas vinculadas <span>{cards.length}</span></h4>
-        <button type="button" className="s-ghost ghost" disabled={busy} onClick={event => edit("card", {accountId: account.id}, event.currentTarget)} aria-label={`Agregar tarjeta a ${account.name}`}>+ Tarjeta</button></header>
-      {cards.length ? <ul>{cards.map(card => <li key={card.id}><span className="mb-alias-icon" aria-hidden="true">▰</span><strong>{card.name}</strong><button type="button" className="s-ghost ghost" disabled={busy} onClick={event => edit("card", card, event.currentTarget)} aria-label={`Editar tarjeta ${card.name}`}>Editar</button><button type="button" className="s-ghost ghost mb-delete" disabled={busy} onClick={event => remove("card", card, event.currentTarget)} aria-label={`Quitar tarjeta ${card.name}`}>Quitar</button></li>)}</ul> : <p className="s-muted">Sin alias de tarjeta. Vincular un nombre no crea una cuenta ni un saldo.</p>}
+        <button type="button" className="s-ghost ghost" disabled={busy||!identityAllowed} onClick={event => edit("card", {accountId: account.id}, event.currentTarget)} aria-label={`Agregar tarjeta a ${account.name}`}>+ Tarjeta</button></header>
+      {cards.length ? <ul>{cards.map(card => <li key={card.id}><span className="mb-alias-icon" aria-hidden="true">▰</span><strong>{card.name}</strong><button type="button" className="s-ghost ghost" disabled={busy||!identityAllowed} onClick={event => edit("card", card, event.currentTarget)} aria-label={`Editar tarjeta ${card.name}`}>Editar</button><button type="button" className="s-ghost ghost mb-delete" disabled={busy} onClick={event => remove("card", card, event.currentTarget)} aria-label={`Quitar tarjeta ${card.name}`}>Quitar</button></li>)}</ul> : <p className="s-muted">Sin alias de tarjeta. Vincular un nombre no crea una cuenta ni un saldo.</p>}
     </div>
     <div className="mb-account-actions">
-      <button type="button" className="s-ghost ghost" disabled={busy} onClick={event => edit("assignment", account, event.currentTarget)} aria-label={`Cambiar institución de ${account.name}`}>{account.institutionId ? "Cambiar institución" : "Asignar institución"}</button>
+      <button type="button" className="s-ghost ghost" disabled={busy||!identityAllowed} onClick={event => edit("assignment", account, event.currentTarget)} aria-label={`Cambiar institución de ${account.name}`}>{account.institutionId ? "Cambiar institución" : "Asignar institución"}</button>
       <a className="s-link" href={hrefOf("/patrimonio")}>Ver cuentas →</a>
     </div>
     <details className="mb-movement-details"><summary><span className="mb-movement-title">Movimientos del periodo</span><span>{rows?.length || 0}</span></summary><MovementList rows={trace.scope({accountIds:[account.id]})} /></details>
@@ -207,6 +208,8 @@ export default function MapaBancario({state, save}) {
     catch (error) { return {value: EMPTY, error: error.message || "Directorio inválido"}; }
   }, [state.settings?.bankDirectory]);
   const directory = directoryResult.value;
+  const accountEvidence=useMemo(()=>transferEvidenceLookups(state.accounts?.rows||[],[]),[state.accounts?.rows]);
+  const identityAllowed=id=>Boolean(accountEvidence.accountFor({accountId:id}));
   const validRange = validDate(range.from) && validDate(range.to) && range.from <= range.to;
   const appliedRange = validRange ? range : lastValidRange;
   const changeRange = next => {
@@ -240,6 +243,8 @@ export default function MapaBancario({state, save}) {
   };
   const edit = (type, row, button) => {
     if (lock.current || directoryResult.error) return;
+    const target=type==="assignment"?row?.id:type==="card"?row?.accountId:null;
+    if(target!=null&&!identityAllowed(target)){setProblem("Confirma la identidad de la cuenta antes de cambiar su institución o alias de tarjeta.");return;}
     if (dirty && !window.confirm("¿Descartar los cambios sin guardar?")) return;
     opener.current = button;setProblem("");setStatus("");
     const name = row?.name || "";
@@ -255,7 +260,7 @@ export default function MapaBancario({state, save}) {
     lock.current = true;setBusy(true);setProblem("");setStatus("");
     try {
       // Local validation should not trigger a second global save error.
-      const directory = normalizeBankDirectory(next, state.accounts?.rows || []);
+      const directory = validateDirectoryWrite(directoryResult.value,{expected,directory:next},state.accounts?.rows||[]);
       await save(() => api.saveBankDirectory({expected, directory}));
       if (mounted.current) { setStatus(message);after?.(); }
     } catch(error) {
@@ -339,7 +344,7 @@ export default function MapaBancario({state, save}) {
       {editor.expected !== currentSig ? <p role="alert" className="s-problem">El directorio cambió mientras editabas. Cancela y vuelve a abrir para no sobrescribir cambios.</p> : null}
       {editor.type !== "assignment" ? <label>{editor.type === "institution" ? "Nombre de la institución" : "Nombre de la tarjeta (alias)"}<input value={editor.name} onChange={e => set({name:e.target.value})} maxLength={80} required disabled={busy} placeholder={editor.type === "institution" ? "Ej. Cooperativa local" : "Ej. Débito personal"} autoComplete="off" /></label> : null}
       {editor.type === "card" ? <label>Cuenta vinculada<select value={editor.accountId} required onChange={e=>set({accountId:Number(e.target.value)})} disabled={busy}>
-        <option value="">Escoge una cuenta existente</option>{(state.accounts?.rows || []).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+        <option value="">Escoge una cuenta existente</option>{(state.accounts?.rows || []).map((a,index)=><option key={`${a.id}-${index}`} value={a.id} disabled={!identityAllowed(a.id)}>{a.name}{!identityAllowed(a.id)?" · identidad por confirmar":""}</option>)}
       </select></label> : null}
       {editor.type === "assignment" ? <><p className="s-muted">Cuenta: <strong>{(state.accounts?.rows || []).find(a=>a.id===editor.accountId)?.name || "No disponible"}</strong></p><label>Institución<select value={editor.institutionId} onChange={e=>set({institutionId:e.target.value})} disabled={busy}>
         <option value="">Sin institución</option>{directory.institutions.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}
@@ -386,7 +391,7 @@ export default function MapaBancario({state, save}) {
               </div> : null}
               {group.allCount > 0 ? <FlowDisclosure data={group} heading={`Flujo de ${group.name}`} trace={trace} accountIds={group.accountIds}/> : null}
               {!unassigned ? <div className="mb-group-actions"><button type="button" className="s-ghost ghost" disabled={busy} onClick={event=>edit("institution",group,event.currentTarget)} aria-label={`Editar institución ${group.name}`}>Editar institución</button><button type="button" disabled={busy} className="s-ghost ghost mb-delete" onClick={event=>remove("institution",group,event.currentTarget)} aria-label={`Quitar institución ${group.name}`}>Quitar</button></div> : <p className="s-muted">Asigna estas cuentas a una institución sin cambiar su saldo ni sus movimientos.</p>}
-              {group.children.length ? <ul className="mb-accounts">{group.children.map(a=><Account key={a.id} account={a} cards={directory.cards.filter(c=>c.accountId===a.id)} edit={edit} remove={remove} busy={busy} rows={rowFor(a)} trace={trace} today={today} draft={observationDrafts[a.id]} review={reviewRows.get(a.id)} onDraft={value=>changeDraft(a.id,value)} onCompare={value=>compare(a.id,value)} onReset={()=>resetComparison(a.id)}/>)}</ul> : <p className="s-empty">{filterQuery ? "No hay cuentas que coincidan." : "Todavía no hay cuentas aquí."}</p>}
+              {group.children.length ? <ul className="mb-accounts">{group.children.map(a=><Account key={a.id} account={a} identityAllowed={identityAllowed(a.id)} cards={directory.cards.filter(c=>c.accountId===a.id)} edit={edit} remove={remove} busy={busy} rows={rowFor(a)} trace={trace} today={today} draft={observationDrafts[a.id]} review={reviewRows.get(a.id)} onDraft={value=>changeDraft(a.id,value)} onCompare={value=>compare(a.id,value)} onReset={()=>resetComparison(a.id)}/>)}</ul> : <p className="s-empty">{filterQuery ? "No hay cuentas que coincidan." : "Todavía no hay cuentas aquí."}</p>}
             </> : null}</div>
           </section>;
         })}</div>

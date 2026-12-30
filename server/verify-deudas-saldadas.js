@@ -81,7 +81,46 @@ sinApr.debts = [
 const sa = compute(sinApr, today).debts;
 assert.ok(Math.abs(sa.weightedApr - 0.12) < 1e-9, `solo promedia las que tienen APR (0% anotado sí cuenta): ${sa.weightedApr}`);
 assert.equal(sa.weightedAprMissing, 1, "una deuda con saldo no tiene APR; la saldada no cuenta");
+assert.equal(sa.rows[1].monthlyInterest,null,"APR desconocido no da interés cero");
+assert.equal(sa.rows[1].monthsToPayoff,null,"sin APR no hay plazo de liquidación confirmado");
+assert.equal(sa.rows[1].projectedInterest,null,"sin APR no hay total de interés confirmado");
+assert.equal(sa.rows[2].monthlyInterest,0,"APR 0% anotado sí es conocido");
+assert.equal(sa.rows[3].monthlyInterest,0,"saldada no genera interés incluso sin APR");
+assert.equal(sa.rows[2].projectedInterest,0);
+assert.equal(sa.interestMonth,20,"subtotal de tasas conocidas");
+assert.equal(sa.interestMonthMissing,1);
+assert.equal(compute(sinApr,today).dashboard.interestMonthMissing,1);
+
 const ninguna = structuredClone(m);
 ninguna.debts = [{ id: 1, name: "Sin APR", currentBalance: 500, minPayment: 20, apr: null, dueDay: 10, sortOrder: 1 }];
 assert.equal(compute(ninguna, today).debts.weightedApr, null, "sin ningún APR no hay promedio");
 console.log("PASS APR ponderado sin contar deudas sin APR como 0%");
+
+// El total mensual redondea cada acreedor al centavo igual que el simulador,
+// no una segunda fórmula continua que contradiga las cifras de las tarjetas.
+const interestCase = structuredClone(m);
+interestCase.txns = [];
+interestCase.debts = Array.from({length:3},(_,i)=>({id:i+1,name:`QA centavo ${i}`,currentBalance:1,apr:.06,minPayment:1,dueDay:15,sortOrder:i+1}));
+const interestState = compute(interestCase, today);
+assert.deepEqual(interestState.debts.rows.map(d=>d.monthlyInterest),[.01,.01,.01]);
+assert.equal(interestState.debts.interestMonth,.03);
+assert.equal(interestState.dashboard.interestMonth,.03);
+assert.equal(interestState.simulator.projection[0].interest,.03);
+
+let verified=0;
+for(let i=1;i<=40;i++) {
+ const data=structuredClone(interestCase);
+ data.debts=Array.from({length:1+i%16},(_,j)=>{
+  const cents=1+(i*1729+j*139)%100000, rate=(i*613+j*41)%10001;
+  return {id:j+1,name:`QA ${j}`,currentBalance:cents/100,apr:rate/10000,minPayment:100,dueDay:20,sortOrder:j+1};
+ });
+ // Independent integer reference: APR = rate / 10000, fee = cents*rate/120000.
+ const expected=data.debts.map(d=>Number((2n*BigInt(Math.round(d.currentBalance*100))*BigInt(Math.round(d.apr*10000))+120000n)/240000n));
+ const read=compute(data,today), total=expected.reduce((sum,c)=>sum+c,0)/100;
+ assert.deepEqual(read.debts.rows.map(d=>d.monthlyInterest),expected.map(c=>c/100));
+ assert.equal(read.debts.interestMonth,total);
+ assert.equal(read.dashboard.interestMonth,total);
+ assert.equal(read.simulator.projection[0].interest,total);
+ verified+=expected.length;
+}
+console.log(`PASS ${verified} monthly interest fees, per creditor and total agree with the simulation to the cent`);

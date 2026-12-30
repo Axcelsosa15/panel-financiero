@@ -15,8 +15,10 @@
 | Exportar CSV | Celdas que empiezan con `= + - @` llevan un apóstrofo para que la hoja no las ejecute | `server/verify-csv.js` |
 | Fallos | `src/registroErrores.js` tapa montos, correos, claves y lo que va tras «?» antes de guardar o subir un fallo | `server/verify-registro-errores.js` |
 | Cerrar sesión | Saca el hogar del aparato; lo que no subió queda aparte a nombre de esa cuenta | `server/verify-retained-owner-browser.mjs` |
-| Versión local | Escucha solo en `127.0.0.1` salvo que se pida `PANEL_HOST`; la API no tiene contraseña y no es un servidor para varias personas | `server/index.js` (sin prueba propia) |
+| Versión local | Escucha solo en `127.0.0.1` salvo que se pida `PANEL_HOST`; la API no tiene contraseña y no es un servidor para varias personas; valida Host, Origin y Fetch Metadata antes de procesar peticiones | `server/verify-local-api-guard.js` y `server/verify-http-finance-safety.js` |
 | Cambios a la base | Unir una migración cambia el Supabase real: `migration-guard` exige la etiqueta `migracion-aprobada` con el sí de Axcel | `server/verify-migration-guard.js` |
+
+Modo LAN explícito: se permiten IP privadas; para un nombre de host local propio, configura `PANEL_ALLOWED_HOSTS` con nombres exactos separados por comas. No expongas la API sin autenticación a una red pública. En Codespaces solo se aceptan los nombres de este Codespace.
 
 ## 2. Riesgos abiertos y aceptados
 

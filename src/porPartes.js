@@ -9,20 +9,22 @@ const TANDAS = [14, 80, 160, 260, Infinity];
 const ENTRADA_MS = 180;
 const TODAS = TANDAS.length - 1;
 
-const tandaInicial = () => (anchorRecordId("mov") != null || sessionTrail.cameBack() || recargaPendiente() ? TODAS : 0);
+const tandaInicial = () => (anchorRecordId("mov") != null || sessionTrail.restorationScroll() > 0 || recargaPendiente() ? TODAS : 0);
 
 /**
  * Cuántas filas pintar ya. Un mes de 360 movimientos son 2,500 campos: pintarlos
  * de una vez congelaba la pantalla al abrirlo. Primero sale lo que se ve y el
  * resto entra por tandas, en transiciones que React corta si tocas algo.
  *
- * Con un sitio exacto al que ir (enlace a un movimiento, volver atrás o recargar)
- * se pintan todas de una vez: si faltan filas, no hay adónde bajar.
+ * Con un sitio profundo al que ir (enlace a un movimiento, posición de
+ * historial mayor que cero o recarga con scroll) se pintan todas de una vez:
+ * si faltan filas, no hay adónde bajar. Volver al inicio conserva las tandas.
  */
 export function useFilasPorPartes(clave) {
   const [avance, setAvance] = useState(() => ({ clave, tanda: tandaInicial() }));
   // Otro mes en la misma pantalla: se empieza de nuevo antes de pintar.
   if (avance.clave !== clave) setAvance({ clave, tanda: tandaInicial() });
+  else if (avance.tanda !== TODAS && tandaInicial() === TODAS) setAvance({ clave, tanda: TODAS });
   const { tanda } = avance;
   useEffect(() => {
     if (tanda === TODAS) return undefined;

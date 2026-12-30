@@ -263,7 +263,10 @@ a { color: var(--blue); }
   top: calc(100% + 6px);
   right: 0;
   z-index: 60;
-  min-width: 14rem;
+  /* Cap against the actual viewport: 14rem becomes 448px at 200% text. */
+  min-width: min(14rem, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  width: max-content;
   padding: 6px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
@@ -281,6 +284,7 @@ a { color: var(--blue); }
   font-size: 0.82rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
 }
 .shell-menu-item {
   display: flex;
@@ -302,10 +306,14 @@ a { color: var(--blue); }
 .shell-menu-item:focus-visible {
   background: color-mix(in srgb, var(--blue) 10%, transparent);
 }
+.shell-menu-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .shell-menu-value {
   color: var(--muted);
   font-size: 0.88rem;
-  white-space: nowrap;
+  text-align: right;
 }
 .cmd-kbd {
   display: inline-block;
@@ -1944,6 +1952,7 @@ details.block[open] summary { margin-bottom: 8px; }
   border-radius: 2px;
   animation: skel-pulse 1.4s ease-in-out infinite;
 }
+.loading-skeleton.is-static .skel { animation: none; }
 .skel-title {
   height: 20px;
   width: 38%;
@@ -2676,6 +2685,54 @@ details.block[open] summary { margin-bottom: 8px; }
   align-items: center;
 }
 
+/* Casilla de selección (auditoría visual): la zona de toque es de 44px y la
+   caja visible de 23px, dibujada sobre el propio input. */
+.txn-select input[type="checkbox"],
+main.mes-tower .check input[type="checkbox"] {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.txn-select input[type="checkbox"]::before,
+main.mes-tower .check input[type="checkbox"]::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 23px;
+  height: 23px;
+  border: 2px solid color-mix(in srgb, var(--primary) 40%, var(--border));
+  border-radius: 6px;
+  background: var(--surface);
+}
+.txn-select input[type="checkbox"]::after,
+main.mes-tower .check input[type="checkbox"]::after {
+  content: "✓";
+  grid-area: 1 / 1;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  opacity: 0;
+}
+.txn-select input[type="checkbox"]:checked::before,
+main.mes-tower .check input[type="checkbox"]:checked::before {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.txn-select input[type="checkbox"]:checked::after,
+main.mes-tower .check input[type="checkbox"]:checked::after { opacity: 1; }
+.txn-select input[type="checkbox"]:focus-visible,
+main.mes-tower .check input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 /* has-select desktop grids must not undo the ≤700px 1-col stack */
 @media (max-width: 700px) {
   .txn, .txn.fijo,
@@ -2853,7 +2910,7 @@ kbd.kbd {
 .cmd-list > li { margin: 0; }
 .cmd-group {
   padding: 10px 10px 4px;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 750;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2876,7 +2933,8 @@ kbd.kbd {
 }
 .cmd-item:hover,
 .cmd-item.is-active {
-  background: var(--card);
+  background: var(--primary-subtle);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 22%, transparent);
   color: var(--blue-deep);
 }
 .cmd-item-hint {
@@ -2936,9 +2994,16 @@ kbd.kbd {
   z-index: 85;
   align-items: flex-end;
   padding: 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
 }
 .fab-sheet {
   width: min(480px, 100%);
+  box-sizing: border-box;
+  min-height: 0;
+  max-height: calc(100% - 72px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 4.5rem 12px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -2948,11 +3013,20 @@ kbd.kbd {
   animation: cmd-in 140ms ease-out;
 }
 .fab-sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 4px;
+}
+/* Cover the inner top padding while the sticky header is scrolled;
+   otherwise the edge of the focused field peeks above it. */
+.fab-sheet:not(.pat-capture-editor,.pat-payment-editor) .fab-sheet-head {
+  box-shadow: 0 -16px 0 5px var(--surface), 0 4px 0 5px var(--surface);
 }
 .fab-sheet-head h2 {
   margin: 0;
@@ -2960,6 +3034,13 @@ kbd.kbd {
 }
 .fab-form {
   margin-top: 8px;
+}
+.fab-sheet > .fab-planned-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
 }
 
 .empty-state {

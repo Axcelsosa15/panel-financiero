@@ -12,11 +12,13 @@
  * localStorage, Supabase ni logs.
  */
 
+import { preferenciasHorario } from "../supabase/functions/ritmo-push/horarioCierre.js";
+
 export const REGLAS = [
-  { id: "manana", label: "Resumen de mañana (8:00 AM)", defecto: true },
+  { id: "manana", label: "Resumen de mañana", defecto: true },
   { id: "umbral-80", label: "Al llegar al 80% de tu día", defecto: true },
   { id: "umbral-100", label: "Al pasarte de tu día", defecto: true },
-  { id: "manana-baja", label: "Cierre 9:00 PM si mañana tu día baja mucho", defecto: true },
+  { id: "manana-baja", label: "Recordatorio de cierre en la hora elegida", defecto: true },
   { id: "mes-exceso", label: "Si el mes se pasa de presupuesto", defecto: true },
   { id: "gasto-grande", label: "Gasto grande (80% de tu día en un gasto)", defecto: true },
   { id: "meta-cerca", label: "Meta cerca de cumplirse (90%)", defecto: true },
@@ -142,7 +144,7 @@ export async function suscripcionActual() {
  * Activa las notificaciones en este aparato y guarda la suscripción.
  * Debe llamarse desde un toque del usuario (iOS lo exige para el permiso).
  */
-export async function activarNotificaciones(supabase, ownerId, vapidPublicKey) {
+export async function activarNotificaciones(supabase, ownerId, vapidPublicKey, initialRules = null) {
   if (!supabase || !ownerId) return { ok: false, motivo: "sin-sesion" };
   if (!vapidPublicKey) return { ok: false, motivo: "sin-clave" };
   const permiso = await Notification.requestPermission();
@@ -186,53 +188,59 @@ export async function activarNotificaciones(supabase, ownerId, vapidPublicKey) {
       auth: json.keys.auth,
       zona_horaria: Intl.DateTimeFormat().resolvedOptions().timeZone,
       aparato: navigator.userAgent.slice(0, 200),
-      reglas: existente?.reglas || reglasPorDefecto(),
+      reglas: existente?.reglas || { ...reglasPorDefecto(), ...Object.fromEntries(REGLAS.filter(r => typeof initialRules?.[r.id] === "boolean").map(r => [r.id,initialRules[r.id]])), ...preferenciasHorario(initialRules) },
       vapid_public_key: vapidPublicKey,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "endpoint" },
   );
-  if (error) return { ok: false, motivo: error.message };
+  if (error) return { ok: false, motivo: "base-sin-respuesta" };
   guardarClavePublica(vapidPublicKey);
   return { ok: true };
 }
 
 export async function desactivarNotificaciones(supabase) {
-  const suscripcion = await suscripcionActual();
+  let suscripcion;
+  try { suscripcion = await suscripcionActual(); }
+  catch { return { ok: false, motivo: "desactivacion-sin-confirmar" }; }
   if (!suscripcion) return { ok: true };
   if (supabase) {
-    await supabase.from("push_subscriptions").delete().eq("endpoint", suscripcion.endpoint);
+    try { await supabase.from("push_subscriptions").delete().eq("endpoint", suscripcion.endpoint); }
+    catch { /* Desactivar el aparato aunque no responda la base. */ }
   }
-  await suscripcion.unsubscribe().catch(() => {});
-  return { ok: true };
+  try {
+    const desactivada = await suscripcion.unsubscribe();
+    if (desactivada || !(await suscripcionActual())) return { ok: true };
+  } catch {
+    try { if (!(await suscripcionActual())) return { ok: true }; } catch { /* No se confirmó el estado. */ }
+  }
+  return { ok: false, motivo: "desactivacion-sin-confirmar" };
 }
 
-/**
- * Reglas guardadas para este aparato (o los defectos si aún no hay fila).
- * Si no se pueden leer, falla: enseñar los defectos haría que el siguiente
- * toque guardara encima y volviera a encender lo apagado.
- */
+/** Reglas confirmadas por la base; sin fila no hay registro, no preferencias. */
 export async function leerReglas(supabase) {
   const suscripcion = await suscripcionActual();
-  if (!supabase || !suscripcion) return reglasPorDefecto();
+  if (!supabase || !suscripcion) return null;
   const { data, error } = await supabase
     .from("push_subscriptions")
     .select("reglas, vapid_public_key")
     .eq("endpoint", suscripcion.endpoint)
     .maybeSingle();
-  if (error) throw new Error(error.message);
-  return { ...reglasPorDefecto(), ...(data?.reglas || {}) };
+  if (error) throw new Error("base-sin-respuesta");
+  if (!data) return null;
+  const guardadas=data.reglas&&typeof data.reglas==="object"&&!Array.isArray(data.reglas)?data.reglas:{};
+  return { ...reglasPorDefecto(), ...guardadas, ...Object.fromEntries(REGLAS.filter(r=>Object.hasOwn(guardadas,r.id)).map(r=>[r.id,guardadas[r.id]===true])) };
 }
 
-export async function guardarReglas(supabase, reglas) {
+export async function guardarReglas(supabase, reglas, ownerId = null) {
   const suscripcion = await suscripcionActual();
   if (!supabase || !suscripcion) return { ok: false, motivo: "sin-suscripcion" };
-  const { data, error } = await supabase
-    .from("push_subscriptions")
-    .update({ reglas, updated_at: new Date().toISOString() })
-    .eq("endpoint", suscripcion.endpoint)
-    .select("endpoint");
-  if (error) return { ok: false, motivo: error.message };
+  let query = supabase.from("push_subscriptions")
+    .update({ reglas, zona_horaria: Intl.DateTimeFormat().resolvedOptions().timeZone, updated_at: new Date().toISOString() })
+    .eq("endpoint", suscripcion.endpoint);
+  if(ownerId)query=query.eq("user_id",ownerId);
+  const {data,error}=await query.select("endpoint");
+  if (error) return { ok: false, motivo: "base-sin-respuesta" };
   // Un update que no encuentra la fila no es un error para la base.
   return data?.length ? { ok: true } : { ok: false, motivo: "aparato-sin-registro" };
 }
@@ -278,17 +286,32 @@ export async function extraerMotivoFuncion(error, data) {
   };
 }
 
-/** Pide a la Edge Function una notificación de prueba para este usuario. */
-export async function enviarPrueba(supabase, ownerId) {
+/** Pide una prueba y nunca interpreta aceptación del servicio como entrega. */
+async function pedirPrueba(supabase, ownerId, body) {
   if (!supabase || !ownerId) return { ok: false, motivo: "sin-sesion" };
   const { data, error } = await supabase.functions.invoke("ritmo-push", {
-    body: { modo: "prueba", user_id: ownerId },
+    body: { ...body, user_id: ownerId },
   });
   // Éxito real manda: si la función confirmó envíos, un error de lectura
   // de la respuesta (CORS/red) no convierte la prueba en fallo.
   if (data?.enviadas >= 1) return { ok: true, enviadas: data.enviadas };
   if (error || data?.error) return extraerMotivoFuncion(error, data);
   return { ok: true, enviadas: data?.enviadas ?? 0 };
+}
+
+/** Compatibilidad con el servicio anterior; no se usa desde el botón por dispositivo. */
+export async function enviarPrueba(supabase, ownerId) {
+  return pedirPrueba(supabase, ownerId, {modo:"prueba"});
+}
+/** The new mode must fail closed on an old Edge Function instead of silently
+ * broadcasting to every registered device. The endpoint is never displayed. */
+export async function enviarPruebaAparato(supabase, ownerId) {
+  if (!supabase || !ownerId) return {ok:false,motivo:"sin-sesion"};
+  let subscription;
+  try{subscription=await suscripcionActual();}catch{return {ok:false,motivo:"base-sin-respuesta"};}
+  const endpoint=subscription?.endpoint;
+  if(typeof endpoint!=="string"||!endpoint||endpoint.length>4096)return {ok:false,motivo:"sin-suscripcion"};
+  return pedirPrueba(supabase,ownerId,{modo:"prueba-aparato",endpoint});
 }
 
 /* ---------- token del widget de Scriptable ---------- */
@@ -310,14 +333,14 @@ export async function generarTokenWidget(supabase, ownerId) {
     { user_id: ownerId, token_hash: await sha256Hex(token), created_at: new Date().toISOString() },
     { onConflict: "user_id" },
   );
-  if (error) return { ok: false, motivo: error.message };
+  if (error) return { ok: false, motivo: "base-sin-respuesta" };
   return { ok: true, token };
 }
 
 export async function revocarTokenWidget(supabase, ownerId) {
   if (!supabase || !ownerId) return { ok: false, motivo: "sin-sesion" };
   const { error } = await supabase.from("ritmo_tokens").delete().eq("user_id", ownerId);
-  return error ? { ok: false, motivo: error.message } : { ok: true };
+  return error ? { ok: false, motivo: "base-sin-respuesta" } : { ok: true };
 }
 
 export async function hayTokenWidget(supabase, ownerId) {

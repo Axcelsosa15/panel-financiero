@@ -11,6 +11,7 @@
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { mkdir } from "node:fs/promises";
 import { waitForPageState } from "./browserWait.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
@@ -45,6 +46,34 @@ const centavos = (texto) => {
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
+  await mkdir("qa-screenshots",{recursive:true});
+  // When the daily budget-settings disclosure is open, the native option
+  // must remain readable; scrollWidth alone does not detect clipped labels.
+  for(const daily of ["actual","v3"])for(const width of [320,390,430])for(const glass of daily==="v3"?[false,true]:[false]){
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE)?r.continue():r.abort());
+    await cx.addInitScript(({KEY,model,daily,glass})=>{localStorage.setItem(KEY,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));if(glass)localStorage.setItem("panel-financiero-vidrio","on");},{KEY,model:hogar(),daily,glass});
+    const p=await cx.newPage();await p.clock.setFixedTime(new Date("2026-12-16T12:00:00-05:00"));await p.goto(BASE+"#/hoy");
+    if(glass)await p.locator("html[data-vidrio]").waitFor();
+    const details=p.locator(".s-control-ajustes");await details.locator("summary").click();
+    const control=details.locator("select").first();await control.waitFor();
+    const before=await p.evaluate(KEY=>localStorage.getItem(KEY),KEY),measure=()=>control.evaluate(s=>{const c=document.createElement("canvas").getContext("2d"),st=getComputedStyle(s);c.font=st.fontWeight+" "+st.fontSize+" "+st.fontFamily;const labels=Array.from(s.options,o=>o.text), widths=[st.fontFamily,"Arial","DejaVu Sans","system-ui"].flatMap(family=>{c.font=st.fontWeight+" "+st.fontSize+" "+family;return labels.map(label=>c.measureText(label).width);});return {width:s.clientWidth,required:Math.ceil(Math.max(...widths)+40),labels};});
+    for(const zoom of width===320?[100,200]:[100]){
+      await p.evaluate(z=>document.documentElement.style.fontSize=z+"%",zoom);
+      const m=await measure();assert.ok(m.width>=m.required,`${daily} ${width} texto ${zoom}: opciones del sobrante deben caber ${JSON.stringify(m)}`);
+      const contrasts=await details.locator("select").evaluateAll(controls=>controls.map(s=>{
+        const style=getComputedStyle(s),luminance=color=>color.match(/[\d.]+/g).slice(0,3).map(Number).map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
+        const fg=luminance(style.color),bg=luminance(style.backgroundColor);return {fg:style.color,bg:style.backgroundColor,ratio:(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)};
+      }));
+      assert.ok(contrasts.every(c=>c.ratio>=4.5),`${daily} ${width} texto ${zoom}: texto de los tres selectores visible ${JSON.stringify(contrasts)}`);
+      await control.selectOption("meta");assert.equal(await control.inputValue(),"meta");await control.selectOption("repartir");assert.equal(await control.inputValue(),"repartir");
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      await details.screenshot({path:`qa-screenshots/ritmo-ajustes-${daily}-${width}-${zoom}${glass?"-vidrio":""}.png`});
+    }
+    assert.equal(await p.evaluate(KEY=>localStorage.getItem(KEY),KEY),before);
+    await cx.close();console.log("PASS readable daily-budget settings",daily,width,glass);
+  }
+
   await Promise.all(["actual", "v3"].map(async (daily) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", timezoneId: "America/New_York" });
     // Sin context.route: interceptar la red se salta el service worker y sin internet la app no abriría.
@@ -131,6 +160,45 @@ try {
     await page.goto(`${BASE}#/hoy/cierre`);
     const dias = await page.locator(".s-cierre").getByLabel("Día del cierre").locator("option").allInnerTexts();
     assert.equal(dias.filter((texto) => texto.endsWith("· cerrado")).length, 3, `${daily}: los 3 días quedaron cerrados`);
+    // Un recorrido diario no termina al capturar. Desde Herramientas,
+    // encuentra la cuenta, sigue la cifra exacta, encuentra el mismo ID por
+    // monto, vuelve a la lectura anterior y abre Simulador sin editar nada.
+    const ultimo = final.txns.at(-1);
+    await page.goto(`${BASE}#/herramientas/todas`);
+    const herramientas = page.locator(".s-herr");
+    await herramientas.waitFor();
+    const buscar = herramientas.getByRole("searchbox", { name: "Buscar herramienta" });
+    await buscar.fill("saldo bancos");
+    await herramientas.getByRole("link", { name: /Cuentas/ }).click();
+    await page.waitForURL(url => url.hash === "#/patrimonio");
+    const saldo = page.locator("#cuenta-1 .cifra-traza");
+    await saldo.waitFor();
+    assert.equal(centavos(await saldo.innerText()), 140000 - suma, `${daily}: saldo de cuenta al centavo`);
+    await saldo.click();
+    const traza = page.getByRole("dialog");
+    await traza.waitFor();
+    assert.ok((await traza.innerText()).includes((1400 - suma / 100).toLocaleString("en-US", {minimumFractionDigits:2,maximumFractionDigits:2})), `${daily}: la misma cifra en traza`);
+    await page.keyboard.press("Escape");
+    await traza.waitFor({state:"detached"});
+    await page.keyboard.press("Control+k");
+    const global = page.getByRole("dialog", { name: "Buscar en el panel" });
+    await global.getByLabel("Buscar una pantalla").fill(ultimo.amount.toFixed(2));
+    const resultado = global.getByRole("link", { name: /0\.20/ });
+    await resultado.click();
+    await global.waitFor({state:"detached"});
+    await page.waitForURL(url=>url.hash.endsWith(`#mov-${ultimo.id}`));
+    await page.goBack();
+    await page.waitForURL(url=>url.hash==="#/patrimonio");
+    await saldo.waitFor();
+    assert.equal(centavos(await saldo.innerText()), 140000-suma);
+    await page.goto(`${BASE}#/herramientas/todas`);
+    await buscar.fill("avalancha");
+    await herramientas.getByRole("link", { name: /Simulador/ }).click();
+    await page.waitForURL(url=>url.hash==="#/plan/simulador");
+    await page.locator(".sim-esc").waitFor();
+    assert.deepEqual((await modelo(page)).txns, final.txns, `${daily}: buscar, volver, trazar y simular no escriben movimientos`);
+    assert.deepEqual((await modelo(page)).accounts, final.accounts, `${daily}: mismas cuentas y saldo inicial`);
+    console.log(`PASS ${daily}: herramientas → cuenta exacta → mismo movimiento → atrás → simulador, sin escrituras`);
     assert.deepEqual(errores, [], `${daily}: sin errores de JavaScript`);
     assert.deepEqual(afuera, [], `${daily}: nada sale a otro sitio`);
     await context.close();

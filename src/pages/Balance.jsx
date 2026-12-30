@@ -1,3 +1,6 @@
+import { propCashEvidence, propEvidenceReason } from "../propFirmsStats.js";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import { trazaPatrimonio, trazaLiquido, trazaCapital, trazaDeudas } from "../trazaCuentas.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import {patrimonialSummary} from "../master/patrimonialSummary.js";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
@@ -41,6 +44,32 @@ function groupAccountsByKind(accounts) {
   return [...map.values()].sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
 }
 
+/** Inline metrics use the existing exact traces. This is presentation only:
+ * the complete Balance and its workspace panels stay unchanged. */
+function BalanceCardDetail({state,kind,quality,fundEvidence}) {
+  if(kind==="fondeo"){
+    if(!state.propFirms?.rows?.length)return <p className="hint">No hay evaluaciones de fondeo registradas.</p>;
+    return <div className="pf-inline-trace"><dl>
+      <div><dt>Pagos registrados</dt><dd>{fundEvidence?.payoutsKnown?money(fundEvidence.payouts):"Sin confirmar"}</dd></div>
+      <div><dt>Costos registrados</dt><dd>{fundEvidence?.spentKnown?money(fundEvidence.spent):"Sin confirmar"}</dd></div>
+    </dl>{fundEvidence?.provisional?<p className="hint">Parcial · {propEvidenceReason(fundEvidence)}</p>:null}</div>;
+  }
+  const individual=kind==="inversiones"||kind==="ahorros";
+  let trace=null;
+  try{
+    trace=kind==="neto"?trazaPatrimonio(state,quality.net):kind==="liquido"?trazaLiquido(state,quality.liquid):kind==="deudas"?trazaDeudas(state,quality.debt):trazaCapital(state);
+  }catch{/* Preserve original summary even when trace evidence is unreadable. */}
+  if(!trace||trace.sinDatos)return <div className="pf-inline-trace"><p className="hint">Sin datos suficientes para confirmar un desglose.</p>{trace?.provisional?.map(reason=><p className="hint" key={reason}>{reason}</p>)}</div>;
+  const rows=individual?(trace.filas||[]).filter(row=>row.clave===kind).flatMap(row=>row.hijos || []):(trace.filas || []);
+  return <div className="pf-inline-trace">
+    <dl>{rows.slice(0,12).map((row,i)=><div key={row.clave||i}><dt>{row.label}</dt><dd>{row.monto==null?"Sin confirmar":money(row.monto)}</dd></div>)}</dl>
+    {rows.length>12?<p className="hint">Mostrando 12 de {rows.length}; el total incluye todas las partidas.</p>:null}
+    {!rows.length?<p className="hint">No hay partidas registradas para este indicador.</p>:null}
+    {trace.provisional?.length?<p className="hint">Por confirmar: {trace.provisional.join(" · ")}</p>:null}
+    {!individual&&trace.cuadra&&trace.partesCompletas!==false?<p className="hint">Cuadra al centavo.</p>:null}
+  </div>;
+}
+
 export default function Balance({ state }) {
   const bal = state.balance || {
     liquid: state.accounts?.totalLiquid || 0,
@@ -51,6 +80,7 @@ export default function Balance({ state }) {
     netWorth: 0,
     withoutAccount: state.accounts?.withoutAccount || 0,
   };
+  const fundEvidence = Array.isArray(state.propFirms?.rows) ? propCashEvidence(state.propFirms.rows,state.today) : null;
   const accounts = state.accounts?.rows || [];
   const investments = state.investments?.rows || [];
   const savingsRows = state.savings?.rows || [];
@@ -144,7 +174,7 @@ export default function Balance({ state }) {
       <PanelWorkspace page="balance" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Patrimonio" minSpan={4}>
       <section className="ops-strip" aria-label="Patrimonio">
-        <article className={`ops-cell ${quality.net == null || provisional ? "" : quality.net >= 0 ? "ops-good" : "ops-warn"}`}>
+        <ExpandableCard as="article" className={`ops-cell ${quality.net == null || provisional ? "" : quality.net >= 0 ? "ops-good" : "ops-warn"}`} label="patrimonio neto" summary={<>
           <div className="ops-label">Patrimonio neto</div>
           <div className="ops-value">{money(quality.net)}</div>
           <div className="ops-meta">
@@ -159,23 +189,23 @@ export default function Balance({ state }) {
               </span>
             ) : null}
           </div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<BalanceCardDetail state={state} quality={quality} kind="neto" fundEvidence={fundEvidence}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="líquido" summary={<>
           <div className="ops-label">Líquido</div>
           <div className="ops-value">{money(quality.liquid)}</div>
           <div className="ops-meta"><a href="#/cuentas">Cuentas</a>{quality.saldoProvisional ? " · registrado provisional" : ""}{quality.liquidExpected == null ? "" : ` · previsto ${money(quality.liquidExpected)} con ${cuenta(quality.futureCount, "movimiento futuro", "movimientos futuros")}`}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<BalanceCardDetail state={state} quality={quality} kind="liquido" fundEvidence={fundEvidence}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="inversiones" summary={<>
           <div className="ops-label">Inversiones</div>
           <div className="ops-value">{money(quality.investments)}</div>
           <div className="ops-meta"><a href="#/equity">{cuenta(investments.length, "posición", "posiciones")} en Capital</a></div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<BalanceCardDetail state={state} quality={quality} kind="inversiones" fundEvidence={fundEvidence}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="ahorros" summary={<>
           <div className="ops-label">Ahorros</div>
           <div className="ops-value">{money(quality.savings)}</div>
           <div className="ops-meta"><a href="#/equity">{cuenta(savingsRows.length, "fondo", "fondos")} en Capital</a></div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<BalanceCardDetail state={state} quality={quality} kind="ahorros" fundEvidence={fundEvidence}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="pasivos" summary={<>
           <div className="ops-label">Pasivos</div>
           <div className="ops-value">{money(quality.debt)}</div>
           <div className="ops-meta">
@@ -186,12 +216,12 @@ export default function Balance({ state }) {
               </span>
             ) : null}
           </div>
-        </article>
-        <article className={`ops-cell ${bal.propNet >= 0 ? "ops-good" : ""}`}>
+        </>} details={<BalanceCardDetail state={state} quality={quality} kind="deudas" fundEvidence={fundEvidence}/>}/>
+        <ExpandableCard as="article" className={`ops-cell ${fundEvidence?.provisional ? "ops-warn" : bal.propNet >= 0 ? "ops-good" : ""}`} label="fondeo neto" summary={<>
           <div className="ops-label">Fondeo neto</div>
-          <div className="ops-value">{money(bal.propNet)}</div>
-          <div className="ops-meta"><a href="#/prop-firms">Pagos recibidos menos lo gastado</a></div>
-        </article>
+          <div className="ops-value">{money(fundEvidence && !fundEvidence.netKnown ? null : bal.propNet)}</div>
+          <div className="ops-meta"><a href="#/prop-firms">{fundEvidence?.provisional ? fundEvidence.netKnown ? `Neto parcial · ${propEvidenceReason(fundEvidence)}` : "Neto por confirmar" : "Pagos recibidos menos lo gastado"}</a></div>
+        </>} details={<BalanceCardDetail state={state} quality={quality} kind="fondeo" fundEvidence={fundEvidence}/>}/>
       </section>
 
       <section className="traffic-board" aria-label="Estado de patrimonio">
@@ -316,12 +346,12 @@ export default function Balance({ state }) {
         </WorkspacePanel>
         <WorkspacePanel id="additional" label="Otros indicadores" minSpan={4}>
       <section className="stats">
-        <article className="kpi">
+        <ExpandableCard as="article" className="kpi" label="fondeo neto" summary={<>
           <div className="label">Fondeo (neto)</div>
-          <div className="value">{money(bal.propNet)}</div>
-          <p className="sub"><a href="#/prop-firms">Pagos recibidos menos lo gastado</a></p>
-        </article>
-        <article className="kpi">
+          <div className="value">{money(fundEvidence && !fundEvidence.netKnown ? null : bal.propNet)}</div>
+          <p className="sub"><a href="#/prop-firms">{fundEvidence?.provisional ? fundEvidence.netKnown ? `Neto parcial · ${propEvidenceReason(fundEvidence)}` : "Neto por confirmar" : "Pagos recibidos menos lo gastado"}</a></p>
+        </>} details={<BalanceCardDetail state={state} quality={quality} kind="fondeo" fundEvidence={fundEvidence}/>}/>
+        <ExpandableCard as="article" className="kpi" label="movimientos sin cuenta" summary={<>
           <div className="label">Movimientos sin cuenta</div>
           <div className="value">{bal.withoutAccount}</div>
           <p className="sub">
@@ -329,13 +359,13 @@ export default function Balance({ state }) {
               ? <a href="#/detalle#sin-cuenta">Asígnales una cuenta para que cuenten en tus saldos</a>
               : "Todos tienen cuenta"}
           </p>
-        </article>
+        </>} details={<p className="hint">{bal.withoutAccount?<>Hay movimientos sin cuenta; asígnalos para confirmar su efecto. <a href="#/detalle#sin-cuenta">Revisar movimientos →</a></>:"No hay movimientos pendientes de asignación."}</p>}/>
         {invAccounts.length ? (
-          <article className="kpi">
+          <ExpandableCard as="article" className="kpi" label="cuentas de inversión" summary={<>
             <div className="label">Cuentas de inversión</div>
             <div className="value">{invAccounts.length}</div>
             <p className="sub">{moneyWhole(invAccounts.reduce((sum, row) => sum + (Number(row.totalValue) || 0), 0))} a valor de hoy</p>
-          </article>
+          </>} details={<div className="pf-inline-trace"><dl>{invAccounts.slice(0,12).map((row,i)=><div key={row.id||i}><dt>{row.name||"Cuenta sin nombre"}</dt><dd>{row.totalValue==null?"Sin confirmar":money(row.totalValue)}</dd></div>)}</dl>{invAccounts.length>12?<p className="hint">Mostrando 12 de {invAccounts.length}. <a href="#/equity">Ver Capital →</a></p>:null}</div>}/>
         ) : null}
       </section>
         </WorkspacePanel>
@@ -406,7 +436,7 @@ export default function Balance({ state }) {
                   <td className="muted">{CLASS_LABEL[row.assetClass] || row.assetClass}</td>
                   <td className="num">{money(row.currentValue)}</td>
                   <td className={`num ${row.gain != null && row.gain >= 0 ? "ok-text" : row.gain != null ? "warn-text" : "muted"}`}>
-                    {row.gain == null ? "—" : money(row.gain)}
+                    {row.gain == null ? "Por confirmar" : money(row.gain)}
                   </td>
                 </tr>
               ))}
@@ -416,7 +446,7 @@ export default function Balance({ state }) {
                   <td />
                   <td />
                   <td className="num">{money(state.investments?.totalValue)}</td>
-                  <td className="num">{state.investments?.totalGain == null ? "—" : money(state.investments.totalGain)}</td>
+                  <td className="num">{state.investments?.totalGain == null ? "—" : money(state.investments.totalGain)}{state.investments?.withoutGain > 0 ? <div className="muted">{cuenta(state.investments.withoutGain, "posición", "posiciones")} por confirmar</div> : null}</td>
                 </tr>
               ) : null}
             </tbody>

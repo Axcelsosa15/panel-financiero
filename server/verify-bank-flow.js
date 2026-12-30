@@ -127,6 +127,22 @@ assert.equal(result.allLedgerExternal.outCents,result.totals.outCents+29);
 assert.ok(result.futureEdges.some(e=>e.fromAccountId===2&&e.toAccountId===1&&e.count>=1));
 assert.throws(()=>buildBankFlow(state,directory,{from:"2026-02-30",to:day(30)}),RangeError);
 
+// Both amounts and endpoints can match while a leg declares an ordinary
+// ledger section. A bank edge must not certify that contradictory group.
+const mixedBook=structuredClone(state);
+const [source,destination]=transfers.find(pair=>actual(pair[0])&&pair[0].accountId===1);
+for(const [leg,section] of [[source,"variable"],[destination,"ingreso"]]){
+ const mixed=structuredClone(mixedBook);
+ mixed.ledger.flatMap(m=>m.transactions).find(t=>t.id===leg.id).section=section;
+ const snapshot=JSON.stringify(mixed),checked=buildBankFlow(mixed,directory,range);
+ assert.equal(checked.exceptionCounts["invalid-transfer"],result.exceptionCounts["invalid-transfer"]+1);
+ const edge=result.edges.find(e=>e.fromAccountId===source.accountId&&e.toAccountId===destination.accountId);
+ const changed=checked.edges.find(e=>e.fromAccountId===source.accountId&&e.toAccountId===destination.accountId);
+ assert.equal(changed.count,edge.count-1);
+ assert.equal(changed.cents,edge.cents-c(source.amount));
+ assert.equal(JSON.stringify(mixed),snapshot);
+}
+
 // Invalid and conflicting directory inputs fail closed, rather than inferring
 // a bank based on the account or card name.
 const badDir={...directory,assignments:[...directory.assignments,{accountId:1,institutionId:"b"},{accountId:999,institutionId:"a"}],cards:[...directory.cards,{id:"bad",name:"Orphan QA",accountId:999}]};
@@ -160,3 +176,125 @@ assert.ok(overflow.exceptionCounts.overflow>0);
 assert.equal(overflow.incomplete,true);
 assert.doesNotThrow(()=>JSON.stringify(result),"read-only view exposes plain cent integers, not BigInt or Map");
 console.log("PASS bank flow: "+model.txns.length+" deterministic ledger rows, exact cents, transfer groups, institution/card balances, effective ledger and explicit incomplete evidence.");
+
+// A matching calculated amount is only arithmetic. A malformed date or
+// unknown section cannot certify the individual balance merely because its
+// recorded effect happened to match. Independent accounts remain known.
+{
+ const make=()=>({today:day(24),accounts:{rows:[
+  {id:1,name:"Banco QA",kind:"banco",openingBalance:100,balanceToday:99.99},
+  {id:2,name:"Banco independiente",kind:"banco",openingBalance:20,balanceToday:20}
+ ]},ledger:[{month:{id:1,year:2026,month:12},transactions:[{id:101,accountId:1,section:"variable",name:"Gasto QA",amount:0.01,date:null}]}]});
+ const s=make(),r=buildBankFlow(s,{},range);
+ assert.equal(r.accounts[0].reconciliation.reconciled,true);
+ assert.equal(r.accounts[0].balanceKnown,false,"undated ledger effect does not certify today's balance");
+ assert.equal(r.accounts[1].balanceKnown,true);
+ assert.equal(r.totals.unknownBalanceCount,1);
+ assert.equal(r.accounts[0].balanceTodayCents,9999);
+ const invalid=make();invalid.ledger[0].transactions[0].date="2026-12-00";
+ assert.equal(buildBankFlow(invalid,{},range).accounts[0].balanceKnown,false);
+ const other=make();other.ledger[0].transactions[0].section="desconocido";other.ledger[0].transactions[0].date=day(23);other.accounts.rows[0].balanceToday=100;
+ const classified=buildBankFlow(other,{},range);
+ assert.equal(classified.accounts[0].reconciliation.reconciled,true);
+ assert.equal(classified.accounts[0].balanceKnown,false,"unknown section must not be certified as a zero effect");
+ assert.equal(classified.accounts[1].balanceKnown,true);
+ const repeated=make();repeated.ledger[0].transactions=[];repeated.accounts.rows[0].balanceToday=100;repeated.accounts.rows[1].name="Banco QA";
+ assert.ok(buildBankFlow(repeated,{},range).accounts.every(a=>!a.balanceKnown),"repeated account labels require confirmation without deduplicating balances");
+}
+// A uniquely malformed record ID is not meaningful evidence just because
+// no other row shares it. Keep authoritative registered balance provisional.
+{
+ const s={today:day(24),accounts:{rows:[
+  {id:1,name:"Banco sano",kind:"banco",openingBalance:100,balanceToday:99},
+  {id:"legacy-account",name:"Identificador de cuenta inválido",kind:"banco",openingBalance:20,balanceToday:20}
+ ]},ledger:[{month:{id:1,year:2026,month:12},transactions:[
+  {id:"legacy-txn",accountId:1,section:"variable",name:"Gasto QA",amount:1,date:day(24)}
+ ]}]};
+ const d={institutions:[{id:"a",name:"Banco QA"}],assignments:[{accountId:"legacy-account",institutionId:"a"}],cards:[{id:"alias",accountId:"legacy-account",name:"Alias QA"}]};
+ const r=buildBankFlow(s,d,range);
+ assert.equal(r.accounts[0].outCents,0,"invalid transaction ID cannot contribute to verified period");
+ assert.equal(r.accounts[0].balanceKnown,false);
+ assert.ok(r.exceptions.some(e=>e.type==="invalid-transaction-id"));
+ const affected=r.accounts[1];
+ assert.equal(affected.balanceKnown,false);
+ assert.equal(affected.institutionId,null);assert.equal(affected.cards.length,0);
+ assert.ok(r.exceptions.some(e=>e.type==="invalid-account-id"));
+ assert.equal(affected.balanceTodayCents,2000);
+}
+
+// A third legacy alias or contradictory secondary group reference must not
+// certify the first apparent pair. Keep all original rows and unrelated cents.
+{
+ const {transferEvidenceGroups,transferEvidenceLookups,verifiedTransferPair}=await import("../src/transferEvidence.js");
+ const {isTransfer}=await import("./ledgerRules.js");
+ const {validDate}=await import("../src/financialMap.js");
+ const {accountActivityDetails}=await import("../src/accountActivityDetails.js");
+ const accounts=[1,2,3].map(id=>({id,name:"Banco "+id,kind:"banco",openingBalance:100,balanceToday:100}));
+ const leg=(id,g,side,accountId,amount=7.25,extra={})=>({id,transferGroupId:g,transferLeg:side,section:"transferencia",amount,accountId,date:day(24),...extra});
+ const pair=[leg(101,1,"out",1),leg(102,1,"in",2)];
+ const independent=[leg(201,3,"out",2,0.01),leg(202,3,"in",3,0.01)];
+ for(const rows of [[...pair,leg(103,null,"out",1,0.01,{transfer_group_id:1}),...independent],
+  [leg(101,1,"out",1,7.25,{transfer_group_id:2}),pair[1],leg(111,2,"out",2,8.25),leg(112,2,"in",3,8.25),...independent],
+  [leg(101,1,"out",1,7.25,{transfer_group_id:"1"}),pair[1],...independent]]){
+  const snapshot=JSON.stringify(rows),groups=transferEvidenceGroups(rows,isTransfer),lookup=transferEvidenceLookups(accounts,rows);
+  assert.deepEqual([...groups.values()].flat().map(x=>x.id).sort((a,b)=>a-b),rows.map(x=>x.id).sort((a,b)=>a-b),"every original leg appears exactly once");
+  const known=[...groups.values()].map(legs=>verifiedTransferPair(legs,{...lookup,validDate})).filter(Boolean);
+  assert.deepEqual(known.map(x=>x.amount),[1],"only independent cent pair is verified");
+  const s={today:day(24),accounts:{rows:accounts},ledger:[{month:{id:1},transactions:rows}]};const bank=buildBankFlow(s,{},range);
+  const activity=accountActivityDetails(s);assert.equal(activity.totals.transfers.knownCount,1);assert.equal(activity.totals.transfers.amount,0.01);assert.equal(activity.provisional,true);
+  assert.deepEqual(bank.edges.map(e=>e.cents),[1]);assert.equal(bank.totals.transferOutCents,1);assert.equal(bank.totals.transferInCents,1);
+  assert.deepEqual(bank.exceptions.filter(e=>e.type==="invalid-transfer").flatMap(e=>e.txnIds).sort((a,b)=>a-b),rows.filter(t=>t.transferGroupId!==3).map(t=>t.id).sort((a,b)=>a-b));
+  assert.equal(JSON.stringify(rows),snapshot);
+ }
+ const rows=[...pair,...independent];const s={today:day(24),accounts:{rows:accounts},ledger:[{month:{id:1},transactions:rows}]};
+ assert.equal(buildBankFlow(s,{},range).totals.transferOutCents,726);
+}
+
+// Numeric-looking aliases contaminate a canonical ID but never become valid
+// evidence themselves. A malformed object is not coerced into group/account 1.
+{
+ const {transferEvidenceGroups,transferEvidenceLookups,verifiedTransferPair}=await import("../src/transferEvidence.js");
+ const {isTransfer}=await import("./ledgerRules.js"),{validDate}=await import("../src/financialMap.js");
+ const accounts=[1,2,3,4].map(id=>({id,name:"Banco alias "+id,kind:"banco",openingBalance:100,balanceToday:100}));
+ const leg=(id,g,side,accountId,amount=7.25,extra={})=>({id,transferGroupId:g,transferLeg:side,section:"transferencia",amount,accountId,date:day(24),...extra});
+ const pair=[leg(101,1,"out",1),leg(102,1,"in",2)],clean=[leg(201,3,"out",3,0.01),leg(202,3,"in",4,0.01)];
+ const check=(rows,acc=accounts)=>{
+  const before=JSON.stringify([rows,acc]),lookup=transferEvidenceLookups(acc,rows),groups=transferEvidenceGroups(rows,isTransfer);
+  assert.equal([...groups.values()].flat().length,rows.filter(isTransfer).length);
+  assert.deepEqual([...groups.values()].map(legs=>verifiedTransferPair(legs,{...lookup,validDate})).filter(Boolean).map(x=>x.amount),[1]);
+  const result=buildBankFlow({today:day(24),accounts:{rows:acc},ledger:[{month:{id:1},transactions:rows}]},{},range);
+  assert.deepEqual(result.edges.map(e=>e.cents),[1]);assert.equal(result.totals.transferOutCents,1);assert.equal(result.totals.transferInCents,1);
+  assert.equal(JSON.stringify([rows,acc]),before);
+ };
+ for(const alias of ["01","1e0"," 1 ","+1","0x1"]){
+  check([...pair,leg(103,null,"out",1,0.01,{transfer_group_id:alias}),...clean]);
+  check([...pair,...clean],[...accounts,{...accounts[0],id:alias,name:"Alias de cuenta"}]);
+ }
+ for(const alias of ["0101","101e0"," 101 "])check([...pair,{id:alias,accountId:1,section:"variable",amount:0.01,date:day(24)},...clean]);
+ const lookup=transferEvidenceLookups([...accounts,{...accounts[0],id:[1]}],[...pair,...clean]);
+ assert.equal(lookup.accountFor({accountId:"01"}),null);assert.equal(lookup.accountFor({accountId:[1]}),null);assert.equal(lookup.accountFor({accountId:1})?.id,1);
+ assert.equal(transferEvidenceGroups([...pair,leg(103,null,"out",1,0.01,{transfer_group_id:[1]})],isTransfer).size,2);
+}
+
+// Repeated immutable creation identities are uncertain operations even when
+// numeric ledger IDs differ. Keep registered arithmetic; don't certify flow.
+{
+ const accounts=[1,2,3,4].map(id=>({id,name:"Creation QA "+id,kind:"banco",openingBalance:100,balanceToday:100}));
+ const txn=(id,accountId,amount,creationId,extra={})=>({id,accountId,amount,creationId,section:"variable",date:day(24),...extra});
+ const repeated='a'.repeat(32),independent1='b'.repeat(32),independent2='c'.repeat(32);
+ const ordinary=[txn(101,1,7.25,repeated),txn(102,1,7.25,repeated.toUpperCase()),txn(201,3,0.01,independent1),txn(202,3,0.01,independent2)];
+ const a={today:day(24),accounts:{rows:structuredClone(accounts)},ledger:[{month:{id:1},transactions:ordinary}]};
+ a.accounts.rows[0].balanceToday=85.50;a.accounts.rows[2].balanceToday=99.98;
+ const snap=JSON.stringify(a),r=buildBankFlow(a,{},range);
+ assert.equal(r.accounts[0].outCents,0);assert.equal(r.accounts[0].balanceTodayCents,8550);assert.equal(r.accounts[0].balanceKnown,false);
+ assert.equal(r.accounts[0].reconciliation.calculatedTodayCents,8550);assert.deepEqual(r.accounts[0].balanceTransactions.map(t=>t.id).sort(),[101,102]);assert.ok(r.accounts[0].balanceTransactions.every(t=>!t.monthLinkAvailable));
+ assert.equal(r.accounts[2].outCents,2);assert.equal(r.accounts[2].balanceKnown,true);assert.equal(r.totals.outCents,2);
+ const {accountActivityDetails}=await import('../src/accountActivityDetails.js');const {accountWidgets}=await import('../src/accountWidgets.js');
+ const detail=accountActivityDetails(a);assert.equal(detail.totals.ledger.expense,0.02);assert.ok(detail.rows.filter(row=>[101,102].includes(row.entityId)).every(row=>row.amount===null&&row.href==="#/detalle"));
+ const widgets=accountWidgets(a);assert.equal(widgets.activity.expense,0.02);assert.equal(widgets.cash.amount,null);
+ assert.deepEqual(r.exceptions.filter(e=>e.type==='duplicate-transaction-id').map(e=>e.txnId).sort(),[101,102]);assert.equal(JSON.stringify(a),snap);
+ const pair=[txn(101,1,7.25,repeated,{section:'transferencia',transferGroupId:1,transferLeg:'out'}),txn(102,2,7.25,repeated,{section:'transferencia',transferGroupId:1,transferLeg:'in'}),txn(201,3,0.01,independent1,{section:'transferencia',transferGroupId:2,transferLeg:'out'}),txn(202,4,0.01,independent2,{section:'transferencia',transferGroupId:2,transferLeg:'in'})];
+ const s={...a,ledger:[{month:{id:1},transactions:pair}]};const bank=buildBankFlow(s,{},range);
+ assert.deepEqual(bank.edges.map(e=>e.cents),[1]);assert.equal(bank.totals.transferInCents,1);assert.equal(bank.totals.transferOutCents,1);
+ assert.equal(accountActivityDetails(s).totals.transfers.amount,0.01);
+}

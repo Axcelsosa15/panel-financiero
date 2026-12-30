@@ -85,6 +85,110 @@ try {
     await context.close();
   }
 
+  // Probar una copia usa sus datos, no la ficha; nunca restaura el hogar.
+  for (const ancho of [320, 390, 430]) {
+    const actual = hogar(8), vieja = hogar(3);
+    const { context, page, errores } = await abrir({ ancho, datos: {
+      [key]: JSON.stringify(actual),
+      [`${key}.historial`]: JSON.stringify({ copies: [{ id: "2026-12-20", day: "2026-12-20", savedAt: "2026-12-20T15:00:00.000Z", txnCount: 3, model: vieja }] }),
+      [`${key}.respaldo`]: JSON.stringify({ savedAt: "2026-12-19T15:00:00.000Z", label: "antes de importar JSON", model: vieja }),
+    } });
+    await page.goto(`${base}/ajustes`);
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(`${k}.respaldo`) || "null")?.db, "respaldo migrado", key);
+    const snapshot = await vivo(page);
+    const respaldo = await textoRespaldo(page);
+    await page.getByRole("button", { name: "Probar respaldo" }).click();
+    await page.getByText(/Lectura y cálculo verificados · 3 movimientos/).waitFor();
+    assert.deepEqual(await vivo(page), snapshot);
+    assert.equal(await textoRespaldo(page), respaldo);
+    await page.getByRole("button", { name: "Probar copia" }).click();
+    await page.getByText(/Lectura y cálculo verificados · 3 movimientos/).waitFor();
+    assert.deepEqual(await vivo(page), snapshot);
+    assert.equal(await textoRespaldo(page), respaldo);
+    assert.ok(await cabe(page));
+    assert.deepEqual(errores, []);
+    await context.close();
+    console.log(`ok  probar respaldo y última copia, sin escritura, ${ancho}px`);
+  }
+
+  // En móvil, un rechazo silencioso al guardar la nueva ficha del respaldo
+  // debe bloquear Restaurar sin alterar el hogar ni perder la copia anterior.
+  {
+    const actual = hogar(8, "Hogar actual");
+    const vieja = hogar(3, "Respaldo anterior");
+    const { context, page, errores } = await abrir({ datos: {
+      [key]: JSON.stringify(actual),
+      [`${key}.respaldo`]: JSON.stringify({ savedAt: "2026-12-19T15:00:00.000Z", label: "antes de importar JSON", model: vieja }),
+    } });
+    await page.goto(`${base}/ajustes`);
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(`${k}.respaldo`) || "null")?.db, "respaldo migrado", key);
+    const respaldo = await textoRespaldo(page);
+    await page.evaluate((backupKey) => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(k, value) {
+        if (k !== backupKey) original.call(this, k, value);
+      };
+    }, `${key}.respaldo`);
+    const aviso = page.locator(".backup-notice");
+    await aviso.getByRole("button", { name: "Deshacer" }).click();
+    await page.getByText(/almacenamiento del navegador está lleno/).first().waitFor();
+    assert.equal((await vivo(page)).txns.length, 8);
+    assert.equal(await textoRespaldo(page), respaldo);
+    assert.ok(await cabe(page));
+    await page.reload(); // La escritura del navegador funciona otra vez.
+    await page.locator(".backup-notice").getByRole("button", { name: "Deshacer" }).click();
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(k)).txns.length === 3, "se restaura al reintentar", key);
+    assert.deepEqual(errores, []);
+    console.log("ok  móvil: el respaldo no confirmado bloquea la restauración y permite reintentar");
+    await context.close();
+  }
+
+  // La ficha puede haberse escrito correctamente y fallar justo al leerla.
+  // La restauración abortada no debe convertir el respaldo en una copia de lo
+  // que ya está vivo (perdiendo el hogar que se quería recuperar).
+  {
+    const actual = hogar(8, "Hogar actual");
+    const vieja = hogar(3, "Respaldo anterior");
+    const { context, page, errores } = await abrir({ datos: {
+      [key]: JSON.stringify(actual),
+      [`${key}.respaldo`]: JSON.stringify({ savedAt: "2026-12-19T15:00:00.000Z", label: "antes de importar JSON", model: vieja }),
+    } });
+    await page.goto(`${base}/ajustes`);
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(`${k}.respaldo`) || "null")?.db, "respaldo migrado", key);
+    const respaldo = await textoRespaldo(page);
+    await page.evaluate((backupKey) => {
+      const set = Storage.prototype.setItem;
+      const get = Storage.prototype.getItem;
+      let fallarLectura = false;
+      Storage.prototype.setItem = function(k, value) {
+        set.call(this, k, value);
+        if (k === backupKey) fallarLectura = true;
+      };
+      Storage.prototype.getItem = function(k) {
+        if (k === backupKey && fallarLectura) {
+          fallarLectura = false;
+          throw new Error("lectura de respaldo falló");
+        }
+        return get.call(this, k);
+      };
+    }, `${key}.respaldo`);
+    await page.locator(".backup-notice").getByRole("button", { name: "Deshacer" }).click();
+    await page.getByText(/almacenamiento del navegador está lleno/).first().waitFor();
+    assert.equal((await vivo(page)).txns.length, 8);
+    // Recargamos para recuperar acceso normal al storage, no para restaurar
+    // la copia anterior: esta ya debe haber quedado conservada en el disco.
+    await page.reload();
+    assert.equal(await textoRespaldo(page), respaldo);
+    assert.ok(await cabe(page));
+    await page.locator(".backup-notice").getByRole("button", { name: "Deshacer" }).click();
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(k)).txns.length === 3, "se restaura al reintentar", key);
+    await page.locator(".backup-notice").getByRole("button", { name: "Deshacer" }).click();
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(k)).txns.length === 8, "se puede deshacer el reintento", key);
+    assert.deepEqual(errores, []);
+    console.log("ok  móvil: falló la lectura de confirmación, se conserva el respaldo anterior y vuelve al reintentar");
+    await context.close();
+  }
+
   // 3. Aviso de choques, en los dos diseños y dos anchos.
   const conChoques = guardarChoques(hogar(3), [
     { lista: "txns", fila: 1, nombre: "Compra 1", ruta: ["amount"], queda: 10, descartado: 45.5 },
@@ -126,6 +230,56 @@ try {
     await page.screenshot({ path: `qa-screenshots/69-danado${ruta.replace("/", "-")}.png` });
     console.log(`ok  copia dañada ${ruta}`);
     await context.close();
+  }
+  // A previous damaged snapshot may be the only recoverable copy of older
+  // data. Never replace it or claim that an ignored setItem saved a copy.
+  for(const mode of ["prior","ignored"]){
+    const current=JSON.stringify(hogar(4,"Nueva copia QA")).slice(0,-36),prior=JSON.stringify(hogar(7,"Copia previa QA")).slice(0,-23);
+    const qkey=`${key}.cuarentena`,data={[key]:current};
+    if(mode==="prior")data[qkey]=prior;
+    const {context,page}=await abrir({datos:data});
+    if(mode==="ignored")await page.addInitScript(qkey=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===qkey)return;return original.call(this,k,v);};},qkey);
+    try{
+      await page.goto(`${base}/hoy`);await page.getByRole("heading",{name:"No se pudo cargar el panel"}).waitFor();
+      const text=await page.locator(".app-main").innerText();
+      if(mode==="prior")assert.match(text,/no lo sobrescribió ni reemplazó otra copia dañada previa/i);
+      else assert.match(text,/no se confirmó otra copia/i);
+      assert.doesNotMatch(text,/apartó una copia igual/i);
+      const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar copia dañada"}).click()]);
+      assert.equal(fs.readFileSync(await download.path(),"utf8"),current);
+      const earlier=page.getByRole("button",{name:"Descargar copia anterior apartada",exact:true});
+      if(mode==="prior"){
+        await earlier.waitFor({timeout:3000});
+        const [old]=await Promise.all([page.waitForEvent("download"),earlier.click()]);
+        assert.equal(fs.readFileSync(await old.path(),"utf8"),prior);
+        assert.match(old.suggestedFilename(),/-danado-anterior\.json$/);
+      }else assert.equal(await earlier.count(),0);
+
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),current);
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),qkey),mode==="prior"?prior:null);
+      assert.ok(await cabe(page));console.log("PASS prior quarantine retained and readback honest",mode);
+    }finally{await context.close();}
+  }
+  // Both layouts and narrow displays offer both exact originals without
+  // ever restarting, replacing, or silently restoring either payload.
+  for(const [ancho,ruta] of [[320,"/hoy"],[390,"/panorama"],[430,"/hoy"]]){
+    const current=JSON.stringify(hogar(4,"Actual QA")).slice(0,-32),prior=JSON.stringify(hogar(7,"Anterior QA")).slice(0,-24);
+    const qkey=`${key}.cuarentena`,{context,page}=await abrir({ancho,datos:{[key]:current,[qkey]:prior}});
+    try{
+      await page.goto(base+ruta);await page.getByRole("heading",{name:"No se pudo cargar el panel"}).waitFor();
+      for(const [label,raw] of [["Descargar copia dañada",current],["Descargar copia anterior apartada",prior]]){
+        const [file]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:label,exact:true}).click()]);
+        assert.equal(fs.readFileSync(await file.path(),"utf8"),raw);
+      }
+      assert.deepEqual(await page.evaluate(({key,qkey})=>[localStorage.getItem(key),localStorage.getItem(qkey)],{key,qkey}),[current,prior]);
+      assert.ok(await cabe(page));
+      // Another tab may have removed the earlier copy since the error opened.
+      await page.evaluate(({key,qkey})=>localStorage.setItem(qkey,localStorage.getItem(key)),{key,qkey});
+      const dialog=page.waitForEvent("dialog");const click=page.getByRole("button",{name:"Descargar copia anterior apartada",exact:true}).click();
+      const alert=await dialog;assert.match(alert.message(),/ya no está disponible como archivo distinto/);await click; // abrir() handles the alert.
+      assert.deepEqual(await page.evaluate(({key,qkey})=>[localStorage.getItem(key),localStorage.getItem(qkey)],{key,qkey}),[current,current]);
+      console.log("PASS both quarantined originals downloadable and stale prior handled",ancho,ruta);
+    }finally{await context.close();}
   }
 } finally {
   await browser.close();

@@ -57,14 +57,14 @@ const model=seedToModel(initialData(date));
 model.debts=debts;
 model.settings={...model.settings,strategy:"Avalancha",extraPayment:25};
 const real=compute(model,date);
-for(const strategy of ["Avalancha","Bola de nieve"])for(const extraPayment of [null,0,125.5,100000000]){
+for(const strategy of ["Avalancha","Bola de nieve","Híbrida"])for(const extraPayment of [null,0,125.5,100000000]){
   const preview=previewSimulation(real,{strategy,extraPayment});
   const committed=compute({...model,settings:{...model.settings,strategy,extraPayment}},date);
   assert.deepEqual(preview,committed.simulator,"preview equals saved simulation calculation");
 }
 assert.deepEqual(parseDraftExtra("$1,250.05"),{value:1250.05,error:""});
 assert.deepEqual(parseDraftExtra(""),{value:null,error:""});
-for(const bad of ["100.1234","100000000.01","-1","abc"]){assert.ok(parseDraftExtra(bad).error,bad);}
+for(const bad of ["100.1234","100000000.01","-1","abc","0x10","1e2","1,2,3","5$2","$","$$25","1.005"]){assert.ok(parseDraftExtra(bad).error,bad);}
 console.log("PASS precise scenario projection matches saved engine, including empty, cents and max amount");
 
 // L1-9: independent monthly-cent example: 24% APR, $1,000 principal, $50/min.
@@ -82,3 +82,52 @@ assert.deepEqual(simulatorOrderTotals([{balance:.1,minPayment:.1,interest:.1,pay
 const extreme=simulate({debts:[{id:1,name:"No liquidable",currentBalance:100000000,apr:1,minPayment:0}],strategy:"Avalancha",extra:0,start:new Date(2027,0,1)});
 assert.equal(extreme.months,null);assert.equal(extreme.centPrecisionLimited,true);assert.ok(Number.isFinite(extreme.interest));
 console.log("PASS exact monthly cents, half-cent rounding, daily/weekly flow, transfer exclusion, table total and extreme projection flag");
+
+// P19-7: persistent Híbrida reuses the exact current-snapshot strategy,
+// not Avalanche under a different label. The existing two are unchanged.
+{
+  const { orderDebts } = await import("./finance.js");
+  const { normalizeImportModel } = await import("./importModel.js");
+  const { clientApi } = await import("../src/clientStore.js");
+  const { encabezadoDeudas } = await import("../src/simple/deudasEncabezado.js");
+  const { payoffCalendar } = await import("../src/debtScenarios.js");
+  const items = [
+    {id:1,name:"Chica QA",currentBalance:100.01,apr:.05,minPayment:10.01,sortOrder:1},
+    {id:2,name:"Mediana QA",currentBalance:500.03,apr:.10,minPayment:20.03,sortOrder:2},
+    {id:3,name:"Cara QA",currentBalance:1000.05,apr:.30,minPayment:40.05,sortOrder:3},
+  ];
+  const expected = {"Avalancha":[3,2,1],"Bola de nieve":[1,2,3],"Híbrida":[1,3,2]};
+  const data=seedToModel(initialData(date));data.debts=items;data.settings.extraPayment=35.07;
+  for(const [strategy,order] of Object.entries(expected)){
+    const input={...data,settings:{...data.settings,strategy}};
+    const computed=compute(input,date);
+    const savedState={...computed,settings:input.settings};
+    const direct=simulate({debts:items,strategy,extra:35.07,start:new Date(2027,0,1)});
+    const calendar=payoffCalendar(items,{strategy,extra:35.07,start:new Date(2027,0,1)});
+    assert.deepEqual(orderDebts(items,strategy).map(x=>x.id),order);
+    assert.equal(computed.simulator.strategy,strategy);
+    assert.deepEqual(computed.simulator,direct);
+    assert.deepEqual(calendar.creditors.map(x=>x.id),order);
+    const hero=encabezadoDeudas(savedState);
+    assert.equal(hero.estrategia,strategy);assert.equal(hero.meses,direct.months);
+    assert.equal(hero.opciones.find(x=>x.elegida).interes,direct.interest);
+    assert.equal(normalizeImportModel(input).settings.strategy,strategy);
+    assert.equal(extraScenarios(savedState)[0].interest,simulate({debts:items,strategy,extra:85.07,start:new Date(2027,0,1)}).interest);
+  }
+  const ties=items.map(item=>({...item,currentBalance:100.01,apr:.05}));
+  for(const strategy of Object.keys(expected))assert.deepEqual(orderDebts(ties,strategy).map(x=>x.id),[1,2,3]);
+  const uncertain=encabezadoDeudas({today:"2026-11-22",settings:{strategy:"Híbrida"},debts:{rows:[{...items[0],apr:null},items[1]]}});
+  assert.equal(uncertain.estrategia,"Híbrida");assert.equal(uncertain.provisional,true);
+  const memory=new Map();
+  globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,String(v)),removeItem:k=>memory.delete(k)};
+  localStorage.setItem("panel-financiero-model-v1",JSON.stringify(data));
+  const updated=await clientApi.patchSettings({strategy:"Híbrida"});
+  assert.equal(updated.settings.strategy,"Híbrida");assert.equal(updated.simulator.strategy,"Híbrida");
+  assert.equal(clientApi.exportModel().settings.strategy,"Híbrida");
+  assert.equal(JSON.parse(localStorage.getItem("panel-financiero-model-v1")).settings.strategy,"Híbrida");
+  assert.deepEqual(clientApi.exportModel().debts.map(x=>[x.id,x.currentBalance]),items.map(x=>[x.id,x.currentBalance]));
+  assert.throws(()=>clientApi.patchSettings({strategy:"No válida"}),/Estrategia no válida/);
+  assert.equal(clientApi.exportModel().settings.strategy,"Híbrida");
+  delete globalThis.localStorage;
+  console.log("PASS Híbrida persistente: orden, centavos, calendario, importación, incertidumbre y guardado sin alterar saldos");
+}

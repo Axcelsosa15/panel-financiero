@@ -148,18 +148,22 @@ export function reglaManana(ultimo, fechaLocal) {
   };
 }
 
-/** Cierre 9:00 PM: mañana baja ≥ 20 % frente a lo que podías gastar hoy. */
+export { horaCierrePorDia, normalizarHorarioCierre, horaMananaAparato, horaCierreAparato } from "./horarioCierre.js";
+
+/** Reminder at the configured hour. A verified closed entry suppresses
+ * the reminder. Old snapshots lack journal evidence and keep the original
+ * conditional pace warning; never invent that a legacy day is unfinished. */
 export function reglaCierre(snapshot, fechaLocal) {
-  if (!snapshot || snapshot.estado === "sin-presupuesto") return null;
-  if (snapshot.fecha !== fechaLocal) return null;
+  if (!snapshot || snapshot.fecha !== fechaLocal || snapshot.cierreCompletado === true) return null;
+  const pendiente = snapshot.cierreCompletado === false;
   const hoy = snapshot.hoy?.presupuesto;
   const manana = snapshot.manana?.presupuesto;
-  if (hoy == null || manana == null || hoy <= 0) return null;
-  if (manana >= hoy * 0.8) return null;
-  return {
+  const baja = snapshot.estado !== "sin-presupuesto" && hoy != null && manana != null && hoy > 0 && manana < hoy * 0.8;
+  if (baja) return {
     regla: "manana-baja",
-    body: `Mañana tu día baja a ${dinero(manana)} (hoy era ${dinero(hoy)}) por lo gastado hoy.`,
+    body: `Mañana tu día baja a ${dinero(manana)} (hoy era ${dinero(hoy)}) por lo gastado hoy.${pendiente?" Puedes cerrar tu día cuando estés listo.":""}`,
   };
+  return pendiente ? {regla:"manana-baja",body:"Tu cierre de hoy está pendiente. Repasa tu día cuando estés listo."}:null;
 }
 
 /**
@@ -191,16 +195,31 @@ export function horaYFechaEnZona(zonaHoraria, ahora = new Date()) {
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
       hourCycle: "h23",
     }).formatToParts(ahora);
     const get = (tipo) => partes.find((parte) => parte.type === tipo)?.value;
     return {
       fecha: `${get("year")}-${get("month")}-${get("day")}`,
       hora: Number(get("hour")) % 24,
+      segundoDeHora: Number(get("minute")) * 60 + Number(get("second")),
+      zonaValida: true,
     };
   } catch {
-    return { fecha: ahora.toISOString().slice(0, 10), hora: ahora.getUTCHours() };
+    return { fecha: ahora.toISOString().slice(0, 10), hora: ahora.getUTCHours(), segundoDeHora: ahora.getUTCMinutes()*60+ahora.getUTCSeconds(), zonaValida:false };
   }
+}
+
+/** Limit provider retention to the current useful local window; accepted
+ * delivery is not confirmed. Morning/debt can remain for at most 2 hours,
+ * closure expires at the end of its chosen hour; other alerts expire before
+ * quiet hours and no later than six hours after the request. */
+export function ttlAviso(regla, hora, segundoDeHora) {
+  const elapsed=Number.isInteger(segundoDeHora)&&segundoDeHora>=0&&segundoDeHora<3600?segundoDeHora:3599;
+  if(regla==="manana-baja")return Math.max(0,3600-elapsed-1);
+  const limite=Math.max(0,(22-hora)*3600-elapsed-1);
+  return Math.min(limite,regla==="manana"||regla==="deuda-vence"?7200:21600);
 }
 
 /** Ordena candidatas por prioridad y corta al cupo que quede hoy. */
@@ -212,7 +231,7 @@ export function ordenarPorPrioridad(candidatas, cupoRestante) {
 
 /** ¿La regla está encendida en esta suscripción? */
 export function reglaEncendida(reglas, regla) {
-  if (reglas && typeof reglas === "object" && regla in reglas) return Boolean(reglas[regla]);
+  if (reglas && typeof reglas === "object" && Object.hasOwn(reglas,regla)) return reglas[regla] === true;
   return Boolean(REGLAS_DEFECTO[regla]);
 }
 

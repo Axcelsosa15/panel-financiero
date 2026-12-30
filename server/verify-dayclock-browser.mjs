@@ -18,7 +18,8 @@ import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+const origin = `http://127.0.0.1:${process.env.PF_PREVIEW_PORT || "4173"}/`;
+const base = origin + "panel-financiero/#";
 const key = "panel-financiero-model-v1";
 const model = seedToModel(initialData());
 const ny = (text) => new Date(`${text}-05:00`);
@@ -61,8 +62,9 @@ try {
   const eyebrow = p.locator(".s-page-head .s-eyebrow");
   assert.match(await text(eyebrow), /viernes 18 de diciembre/, "antes de medianoche el panel dice viernes 18");
   assert.match(await text(clock), /11:59:\d\d PM/, "el reloj muestra la hora");
-  assert.match(await text(clock), /Cierre en \d\ds/, "cuenta regresiva a las 12:00 AM");
-  assert.match(await clock.getAttribute("aria-label"), /para el cierre del día/, "lector de pantalla");
+  assert.match(await text(clock), /12 AM · \d\ds/, "cuenta regresiva a las 12:00 AM");
+  assert.match(await clock.getAttribute("aria-label"), /cambio de fecha a medianoche/);
+
 
   // El reloj cabe en la barra del iPhone, junto a la «P.», sin dar otra fila.
   const box = await clock.boundingBox();
@@ -86,7 +88,7 @@ try {
   assert.match(await text(notice), /Lo que estás escribiendo sigue ahí/, "el aviso dice que el formulario espera");
   assert.equal(await p.locator("#s-quick-amount").inputValue(), "7", "a medianoche no se borra lo que escribías");
   assert.match(await text(clock), /12:00:\d\d AM/);
-  assert.match(await text(clock), /Cierre en 23h 59m \d\ds/, "la cuenta empieza el día nuevo");
+  assert.match(await text(clock), /12 AM · 23h 59m \d\ds/, "la cuenta empieza el día nuevo");
 
   // Al dejar el formulario, las pestañas pasan al día nuevo.
   await p.keyboard.press("Escape");
@@ -106,6 +108,123 @@ try {
   assert.deepEqual(phone.errors, []);
   await phone.context.close();
 
+  // A full overnight session: precise day/week amount and closure refresh
+  // independently at midnight and at the 05:00 cutoff, without navigation.
+  const nocheModel = seedToModel(initialData(ny("2026-12-18T22:00:00")));
+  nocheModel.months = [{ id: 1, year: 2026, month: 12, kind: "plan", label: "Dic 2026", sortOrder: 1 }];
+  nocheModel.settings.monthChoice = "Dic 2026";
+  nocheModel.debts = [];
+  nocheModel.plans = [];
+  nocheModel.accounts = [{ id: 1, kind: "banco", name: "QA", openingBalance: 100, sortOrder: 1 }];
+  nocheModel.budgetLines = [{ id: 1, group: "variable", name: "Comida", monthlyAmount: 310, sortOrder: 1 }];
+  nocheModel.categories = [{ id: 1, name: "Comida", group: "variable", sortOrder: 1 }];
+  nocheModel.txns = [18, 19].map((day, i) => ({
+    id: i + 1, monthId: 1, week: 3, date: "2026-12-" + day, section: "variable",
+    name: "Comida", amount: i ? 5.02 : 10.01, accountId: 1, time: null, mood: null,
+    transferGroupId: null, transferLeg: null, sortOrder: i + 1,
+  }));
+  nocheModel.journal = [{ id: 1, date: "2026-12-18", mood: "planeado", note: "QA cierre" }];
+  for (const [width, daily] of [[320, "actual"], [390, "v3"], [430, "actual"]]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", timezoneId: "America/New_York", serviceWorkers: "block" });
+    await context.route("**/*", route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
+    const page = await context.newPage(), errors = [];
+    let navigations = 0;
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("framenavigated", frame => { if (frame === page.mainFrame()) navigations++; });
+    await page.addInitScript(({ key, nocheModel, daily }) => {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, JSON.stringify(nocheModel));
+      localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ full: "actual", daily }));
+    }, { key, nocheModel, daily });
+    await page.clock.install({ time: ny("2026-12-18T23:59:40") });
+    await page.goto(`${base}/hoy`);
+    const cifras = page.locator(".s-hero-ritmo-cifra strong"), moves = page.locator(".s-hoy-moves-total"), cierre = page.locator(".s-widget-cierre");
+    await cifras.first().waitFor();
+    const rowsBefore = await page.evaluate(k => JSON.parse(localStorage.getItem(k)).txns, key);
+    const navsBefore = navigations;
+    assert.deepEqual(await cifras.allTextContents(), ["$21.78", "$152.49"]);
+    assert.match(await moves.innerText(), /\$10\.01/);
+    assert.match(await cierre.innerText(), /Hoy:/);
+    await page.clock.runFor(30_000);
+    await page.locator(".day-notice").filter({ hasText: "sábado 19 de diciembre" }).waitFor();
+    assert.deepEqual(await cifras.allTextContents(), ["$23.08", "$161.53"]);
+    assert.match(await moves.innerText(), /\$5\.02/);
+    assert.doesNotMatch(await moves.innerText(), /\$10\.01|\$15\.03/);
+    assert.match(await cierre.innerText(), /Anoche: Planeado/);
+
+    await page.clock.setSystemTime(ny("2026-12-19T04:59:40"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    if (daily === "v3") {
+      await page.getByRole("button", { name: "Gasto rápido" }).last().click();
+      await page.locator("#s-quick-amount").fill("7.25");
+    }
+    await page.clock.runFor(42_000); // periodic fallback also fires when iPhone slept
+    if (daily === "v3") {
+      assert.equal(await page.locator("#s-quick-amount").inputValue(), "7.25", "el corte no borra el borrador");
+      await page.keyboard.press("Escape");
+    }
+    await cierre.getByText("Hacer el cierre →").waitFor();
+    assert.doesNotMatch(await cierre.innerText(), /Anoche:/);
+    assert.deepEqual(await cifras.allTextContents(), ["$23.08", "$161.53"]);
+    assert.equal(navigations, navsBefore);
+    assert.deepEqual(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).txns, key), rowsBefore);
+    await noOverflow(page, `corte de cierre ${width}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+    console.log(`ok  ritmo exacto y Cierre 00:00/05:00 sin recargar, ${width}px ${daily}`);
+  }
+
+  // Recuperar un cierre omitido después del corte sin cambiar el cierre de hoy.
+  for (const [width, daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]) {
+    const missed={...nocheModel, txns:nocheModel.txns.filter(t=>t.date==="2026-12-18"), journal:[]};
+    const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",timezoneId:"America/New_York",serviceWorkers:"block"});
+    await context.route("**/*", route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+    const page=await context.newPage(), errors=[];
+    page.on("pageerror", error=>errors.push(error.message));
+    await page.addInitScript(({key,missed,daily})=>{
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(missed));
+      localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));
+    },{key,missed,daily});
+    await page.clock.install({time:ny("2026-12-19T04:59:40")});
+    await page.goto(base+"/hoy");
+    const card=page.locator(".s-widget-cierre");
+    await card.getByText("Cerrar ayer →").waitFor();
+    assert.equal(await card.getByText("Ayer quedó sin cerrar").count(),0);
+    const before=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    await page.clock.runFor(42_000);
+    await card.getByText("Ayer quedó sin cerrar").waitFor();
+    await card.getByText("Hacer el cierre →").waitFor();
+    assert.equal(await page.getByText("Ayer quedó sin cerrar").count(),1);
+    await noOverflow(page,`recuperar cierre ${width}`);
+    await card.getByText("Cerrar ayer →").click();
+    const date=page.getByLabel("Día del cierre");
+    assert.equal(await date.inputValue(),"2026-12-18");
+    assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).journal,key),before.journal);
+    await page.getByRole("button",{name:"Planeados",exact:true}).click();
+    await page.getByRole("button",{name:"+ Escribir una nota",exact:true}).click();
+    await page.getByLabel("Nota", {exact:true}).fill("Cierre omitido QA");
+    const reject=dialog=>dialog.dismiss();
+    page.once("dialog",reject);
+    await date.selectOption("2026-12-19");
+    assert.equal(await date.inputValue(),"2026-12-18","cancelar mantiene fecha");
+    assert.equal(await page.locator(".s-cierre textarea").inputValue(),"Cierre omitido QA","cancelar mantiene borrador");
+    await page.getByRole("button",{name:"Guardar cierre",exact:true}).click();
+    await page.getByText("Cierre omitido QA",{exact:true}).waitFor();
+    const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.deepEqual(saved.txns,before.txns);
+    assert.deepEqual(saved.journal.map(({date,mood,note})=>({date,mood,note})),[{date:"2026-12-18",mood:"planeado",note:"Cierre omitido QA"}]);
+    await page.goto(base+"/hoy");
+    await card.getByText("Hacer el cierre →").waitFor();
+    assert.equal(await card.getByText("Ayer quedó sin cerrar").count(),0);
+    await card.getByText("Hacer el cierre →").click();
+    assert.equal(await date.inputValue(),"2026-12-19");
+    assert.equal(await page.getByRole("button",{name:"Planeados",exact:true}).getAttribute("aria-pressed"),"false");
+    await noOverflow(page,`cierre recuperado ${width}`);
+    assert.deepEqual(errors,[]);
+    await context.close();
+    console.log("PASS recuperar cierre omitido",width,daily);
+  }
+
   // 2) Escritorio, panel completo, con los temporizadores dormidos.
   const desk = await open({ viewport: { width: 1440, height: 900 } }, ny("2026-12-18T22:00:00"));
   const d = desk.page;
@@ -115,7 +234,7 @@ try {
   const today = d.locator(".shell-today");
   assert.match(await text(today), /Hoy 18\/12\/2026/);
   assert.match(await text(deskClock), /10:00:\d\d PM/);
-  assert.match(await text(deskClock), /Cierre en 1h 59m \d\ds|Cierre en 2h 00m 00s/);
+  assert.match(await text(deskClock), /12 AM · 1h 59m \d\ds|12 AM · 2h 00m 00s/);
   await d.locator(".shell-context").screenshot({ path: "qa-screenshots/72-reloj-escritorio.png" });
 
   // La hora salta (pantalla apagada toda la noche) y la app vuelve a primer plano.
@@ -125,7 +244,7 @@ try {
   assert.match(await text(today), /Hoy 19\/12\/2026/, "el panel completo también pasó al día nuevo");
   await d.clock.runFor(2_000);
   assert.match(await text(deskClock), /7:00:\d\d AM/);
-  assert.match(await text(deskClock), /Cierre en 1[67]h \d\dm \d\ds/);
+  assert.match(await text(deskClock), /12 AM · 1[67]h \d\dm \d\ds/);
   await noOverflow(d, "escritorio");
   assert.deepEqual(desk.errors, []);
   await desk.context.close();
@@ -150,6 +269,20 @@ try {
   assert.deepEqual(classic.errors, []);
   await classic.context.close();
 
+  for (const width of [320, 430]) {
+    const compact = await open({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true }, ny("2026-12-18T13:00:00"));
+    // This case checks compact layout at exactly 13:00, not timer progression.
+    // Freeze Date before navigation so runner load cannot tick into 10h59m.
+    await compact.page.clock.setFixedTime(ny("2026-12-18T13:00:00"));
+    await compact.page.goto(`${base}/herramientas/todas`);
+    const timer = compact.page.locator(".s-top .day-clock");
+    await timer.waitFor();
+    assert.match(await text(timer), /12 AM · 11h 00m/);
+    assert.match(await timer.getAttribute("aria-label"), /medianoche/);
+    await noOverflow(compact.page, `reloj ${width}`);
+    assert.deepEqual(compact.errors, []);
+    await compact.context.close();
+  }
   console.log("verify-dayclock-browser: ok");
 } finally {
   await browser.close();

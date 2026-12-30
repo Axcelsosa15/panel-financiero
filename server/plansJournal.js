@@ -9,6 +9,7 @@
  * en ningún total del mes hasta que se marca como pagado; en ese momento se
  * crea UN movimiento normal y el plan queda enlazado a él.
  */
+import { projectPartialPlans, activePartialEntries } from "./partialPlanLinks.js";
 import { optionalUserAmount as optionalAmount, optionalDate, optionalNumber, optionalText, optionalTime } from "./fieldParsers.js";
 
 export const PLAN_SECTIONS = new Set(["fijo", "variable", "ahorro", "deuda", "ingreso"]);
@@ -40,6 +41,9 @@ function cents(value) {
 export function normalizePlan(item, index = 0) {
   return {
     id: Number(item.id ?? index + 1),
+    ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
+     ...(item.partialLinks != null ? {partialLinks:item.partialLinks} : {}),
+    ...(item.investmentGoalId != null ? { investmentGoalId: item.investmentGoalId } : {}),
     name: String(item.name || "").trim(),
     amount: item.amount ?? null,
     dueDate: item.dueDate ?? null,
@@ -64,6 +68,11 @@ export function normalizeJournalEntry(item, index = 0) {
   };
 }
 
+export function validatePlanGoal(model,body,fail) {
+  if(!Object.hasOwn(body,"investmentGoalId")||body.investmentGoalId==null)return;
+  const id=body.investmentGoalId;
+  if(!Number.isSafeInteger(id)||id<=0||(model.investmentGoals||[]).filter(goal=>goal.id===id).length!==1)fail("Meta de inversión no válida");
+}
 function readPlanFields(body, fail, current = {}) {
   const has = (key) => key in body;
   const name = has("name") ? String(body.name || "").trim() : current.name;
@@ -76,6 +85,7 @@ function readPlanFields(body, fail, current = {}) {
   if (!PLAN_SECTIONS.has(section)) fail("Tipo de movimiento no válido");
   if (section === "ingreso" && saved > 0) fail("Un ingreso esperado no se puede apartar antes de recibirlo");
   return {
+    ...(has("investmentGoalId") ? {investmentGoalId:body.investmentGoalId??null}:{}),
     name,
     amount,
     saved,
@@ -95,16 +105,22 @@ export function addPlan(plans, body = {}, fail) {
   return [...plans, { id: nextId(plans), ...fields, paidTxnId: null, paidDate: null, sortOrder }];
 }
 
-export function updatePlan(plans, id, body = {}, fail) {
+export function updatePlan(plans, id, body = {}, fail, {txns=[],today=null} = {}) {
   const index = plans.findIndex((row) => row.id === Number(id));
   if (index < 0) fail("No encontré ese gasto planeado");
   const current = plans[index];
+  if(Object.hasOwn(body,"expectedInvestmentGoalId")&&(current.investmentGoalId??null)!==(body.expectedInvestmentGoalId??null))fail("Cambió el vínculo de meta; vuelve a revisar.");
+  if(activePartialEntries(current).length&&["amount","section","accountId","name","category"].some(key=>Object.hasOwn(body,key)&&body[key]!==current[key]))fail("Este previsto tiene vínculos de pago. Corrige primero el vínculo antes de modificar el importe, cuenta o concepto original.");
   // Calendar moves carry the displayed due date as a precondition. An already
   // confirmed or newly rescheduled plan cannot be moved by a stale drag.
   if (Object.prototype.hasOwnProperty.call(body,"expectedDueDate")) {
     if (current.paidTxnId!=null) fail("Este previsto ya fue confirmado; no se cambió la fecha.");
     if ((current.dueDate??null)!==(body.expectedDueDate??null)) fail("La fecha del previsto cambió. Actualiza el calendario antes de moverlo.");
     if(Object.prototype.hasOwnProperty.call(body,"expectedAmount")&&(current.amount??null)!==(body.expectedAmount??null))fail("El importe del previsto cambió. Actualiza el calendario antes de moverlo.");
+    if(Object.hasOwn(body,"expectedProjectedAmount")){
+      const projected=projectPartialPlans(plans,txns,today)[index];
+      if(projected.partialComplete||projected.partialUncertain||(projected.amount??null)!==(body.expectedProjectedAmount??null))fail("Los abonos o el importe pendiente del previsto cambiaron. Actualiza el calendario antes de moverlo.");
+    }
   }
   const next = [...plans];
   next[index] = { ...current, ...readPlanFields(body, fail, current) };
@@ -120,7 +136,10 @@ export function setAsidePlan(plans, id, delta, fail) {
   const current = plans[index];
   if (current.section === "ingreso") fail("No puedes apartar un ingreso que aún no recibiste");
   const next = [...plans];
-  next[index] = { ...current, saved: Math.max(0, cents((current.saved || 0) + step)) };
+  const before = optionalAmount(current.saved, fail) ?? 0;
+  const nextCents = Math.max(0, Math.round(before * 100) + Math.round(step * 100));
+  // The resulting balance must remain importable in both stores.
+  next[index] = { ...current, saved: optionalAmount(nextCents / 100, fail) };
   return next;
 }
 
@@ -138,6 +157,7 @@ export function planPayment(plans, id, body = {}, fail) {
   const plan = plans.find((row) => row.id === Number(id));
   if (!plan) fail("No encontré ese gasto planeado");
   if (plan.paidTxnId != null) fail("Ese gasto ya está marcado como pagado");
+  if (activePartialEntries(plan).length) fail("Este previsto tiene pagos vinculados. Registra el nuevo movimiento y vincúlalo desde Planificar.");
   const amount = "amount" in body ? optionalAmount(body.amount, fail) : plan.amount;
   if (amount == null || amount <= 0) fail("Pon el monto que pagaste");
   const date = optionalDate(body.date, fail);
@@ -205,17 +225,25 @@ function parseIso(text) {
  * Bloque `plans` del estado: lo planeado sin pagar, ordenado por fecha, con lo
  * que falta apartar. Lo ya pagado se queda aparte para no ensuciar la lista.
  */
-export function buildPlans(plans, today) {
+export function buildPlans(plans, today, txns = []) {
   const todayIso = isoOf(today);
-  const rows = (plans || []).map((plan) => {
-    const amount = plan.amount == null ? null : Number(plan.amount);
-    const saved = Number(plan.saved) || 0;
-    const missing = plan.section === "ingreso" ? 0 : amount == null ? null : Math.max(0, cents(amount - saved));
-    const paid = plan.paidTxnId != null;
+  // Legacy/imported values that are not executable cent amounts remain
+  // unknown in the summary, not a zero valued or fully funded commitment.
+  const knownAmount = value => {
+    try { return optionalAmount(value, message => { throw new Error(message); }); }
+    catch { return null; }
+  };
+  const rows = projectPartialPlans(plans || [],txns,todayIso).map((plan) => {
+    const amount = knownAmount(plan.amount);
+    const savedBlank = plan.saved == null || (typeof plan.saved === "string" && !plan.saved.trim());
+    const saved = savedBlank ? 0 : knownAmount(plan.saved);
+    const missing = plan.section === "ingreso" ? 0 : amount == null || saved == null ? null : Math.max(0, cents(amount - saved));
+    const paid = plan.paidTxnId != null || plan.partialComplete===true;
     let status = "por_apartar";
     if (paid) status = "pagado";
     else if (plan.section === "ingreso") status = "esperado";
-    else if (amount != null && saved >= amount) status = "listo";
+    else if (missing == null) status = "por_confirmar";
+    else if (saved >= amount) status = "listo";
     else if (saved > 0) status = "parcial";
     const days = plan.dueDate ? Math.round((parseIso(plan.dueDate) - parseIso(todayIso)) / 86400000) : null;
     return { ...plan, amount, saved, missing, paid, status, days, overdue: !paid && days != null && days < 0 };
@@ -232,19 +260,23 @@ export function buildPlans(plans, today) {
   const outgoing = pending.filter((row) => row.section !== "ingreso");
   const dated = outgoing.filter((row) => row.dueDate);
   const undated = outgoing.filter((row) => !row.dueDate);
-  const sum = (list, key) => cents(list.reduce((total, row) => total + (Number(row[key]) || 0), 0));
-  const firstMissing = dated.find((row) => (row.missing ?? 0) > 0) || null;
+  const sum = (list, key) => list.reduce((total, row) => total + Math.round((row[key] ?? 0) * 100), 0) / 100;
+  const firstMissing = dated.find((row) => row.missing == null || row.missing > 0) || null;
   return {
     rows,
     pending,
     incoming,
     totalExpectedIncome: sum(incoming, "amount"),
+    unknownExpectedIncomeAmounts: incoming.filter(row => row.amount == null).length,
     dated,
     undated,
     paid: rows.filter((row) => row.paid).sort((a, b) => String(b.paidDate).localeCompare(String(a.paidDate))),
     totalPlanned: sum(dated, "amount"),
     totalSaved: sum(outgoing, "saved"),
     totalMissing: sum(dated, "missing"),
+    unknownDatedAmounts: dated.filter(row => row.amount == null).length,
+    unknownDatedMissing: dated.filter(row => row.missing == null).length,
+    unknownSaved: outgoing.filter(row => row.saved == null).length,
     next: firstMissing,
     overdue: dated.filter((row) => row.overdue).length,
   };
@@ -291,6 +323,11 @@ export function buildJournal(entries, today) {
     .sort((a, b) => a.date.localeCompare(b.date));
   return {
     today: byDate.get(isoOf(today)) || null,
+    // Unlike week/history, the monthly report must include all dated notes.
+    reportNotes: [...byDate.values()].filter(row => typeof row.note === "string" && row.note.trim() &&
+      typeof row.date === "string" && row.date.length === 10 && row.date <= isoOf(today) &&
+      isoOf(parseIso(row.date)) === row.date)
+      .map(row => ({date:row.date,note:row.note})).sort((a,b)=>a.date.localeCompare(b.date)),
     week,
     streak,
     last30: counts,

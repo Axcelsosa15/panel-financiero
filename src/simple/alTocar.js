@@ -14,6 +14,9 @@ export function cambiarAlTocar(nav) {
 
   const alApoyar = (event) => {
     if (event.pointerType !== "touch" || !event.isPrimary || event.button > 0) return;
+    // Horizontally scrollable bars must let the browser distinguish a swipe
+    // from a tap. A touch-down route change would turn a scroll into navigation.
+    if (nav.classList.contains("pf-ordered-tabs") && nav.scrollWidth > nav.clientWidth + 1) return;
     const link = event.target.closest?.("a[href]");
     if (!link || !nav.contains(link) || link.getAttribute("aria-current") === "page") return;
     ya = null;

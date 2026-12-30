@@ -4,7 +4,8 @@
  * día, sin límites y día de renta (fijo grande hoy no salta el %).
  */
 import assert from "node:assert/strict";
-import { presupuestoRitmo } from "../src/simple/hoyResumen.js";
+import { gastoCashProjection, gastoCashRisk } from "../src/simple/gastoLiquidity.js";
+import { presupuestoRitmo, estadoRitmoHoy, ritmoDisponible } from "../src/simple/hoyResumen.js";
 import {
   cargarPrefsControl, diasVentanaSemana, guardarPrefsControl,
   normalizarPrefsControl, sobranteHoy, veredictoGasto,
@@ -24,7 +25,7 @@ function estado({ today = "2026-12-20", budgetTotal = 3100, txns = [], budget = 
     ledger: [{
       month: { kind: "plan", year, month },
       fijo: suma("fijo"), deuda: suma("deuda"), ahorro: suma("ahorro"), variable: suma("variable"),
-      transactions: txns,
+      transactions: txns.map((t,i)=>Object.hasOwn(t,"id")?t:{...t,id:i+1}),
     }],
     investments: { goals: { rows: goals } },
   };
@@ -50,6 +51,42 @@ check("normal: cabe y barras hoy/semana/mes", () => {
   assert.equal(v.alternativa, null);
 });
 
+check("Gasto rápido: riesgo de saldo de esa cuenta sin contar entradas futuras", () => {
+  const s=estado({today:"2026-12-20",txns:[
+    {id:1,section:"variable",amount:40.02,date:"2026-12-22",accountId:1},
+    {id:2,section:"ingreso",amount:100,date:"2026-12-21",accountId:1},
+    {id:3,section:"variable",amount:90,date:"2026-12-22",accountId:2},
+    {id:4,section:"variable",amount:100,date:"2027-01-03",accountId:1},
+  ]});
+  s.accounts={rows:[{id:1,name:"Débito QA",kind:"banco",balanceToday:100.01,openingBalance:100.01},
+    {id:2,name:"Reserva QA",kind:"banco",balanceToday:200,openingBalance:200},
+    {id:3,name:"Crédito QA",kind:"tarjeta",balanceToday:0,openingBalance:0}]};
+  // Pending could describe the same future booked debit: never count both in
+  // the conservative recorded-only stress, and never credit a planned income.
+  s.plans={pending:[{id:9,section:"variable",amount:40.02,dueDate:"2026-12-22",accountId:1},
+    {id:10,section:"ingreso",amount:500,dueDate:"2026-12-21",accountId:1}]};
+  const before=JSON.stringify(s);
+  const p=gastoCashProjection(s,"1");
+  assert.equal(gastoCashRisk(p,59.99),null,"zero is not a deficit");
+  assert.deepEqual(gastoCashRisk(p,60),{kind:"deficit",account:"Débito QA",date:"2026-12-22",missing:0.01,existing:false});
+  assert.deepEqual(gastoCashRisk(p,100.02),{kind:"deficit",account:"Débito QA",date:"2026-12-20",missing:0.01,existing:false});
+  assert.equal(gastoCashRisk(gastoCashProjection(s,"2"),60),null,"never use another account's debit or credit");
+  assert.equal(gastoCashProjection(s,"3"),null,"card purchase is not a cash debit");
+  assert.equal(gastoCashProjection(s,""),null);assert.equal(gastoCashProjection(s,"99"),null);
+  assert.equal(JSON.stringify(s),before);
+  const unknown=structuredClone(s);unknown.accounts.rows[0].balanceToday=null;
+  assert.deepEqual(gastoCashRisk(gastoCashProjection(unknown,"1"),60),{kind:"unknown",account:"Débito QA"});
+  const invalid=structuredClone(s);invalid.ledger[0].transactions[0].amount=40.005;
+  assert.deepEqual(gastoCashRisk(gastoCashProjection(invalid,"1"),60),{kind:"unknown",account:"Débito QA"});
+  assert.equal(gastoCashRisk(gastoCashProjection(s,"2"),60),null);
+  assert.equal(gastoCashRisk(p,60.005),null,"no subcent hypothesis");
+  const orphan=structuredClone(s);orphan.ledger[0].transactions.push({id:99,section:"transferencia",date:"2026-12-21",accountId:1,transferGroupId:8,transferLeg:"in",amount:200});
+  assert.deepEqual(gastoCashRisk(gastoCashProjection(orphan,"1"),60),{kind:"unknown",account:"Débito QA"});
+  assert.equal(gastoCashRisk(gastoCashProjection(orphan,"2"),60),null,"unverified transfer does not contaminate a known unrelated account");
+  const existing=structuredClone(s);existing.accounts.rows[0].balanceToday=20;
+  assert.deepEqual(gastoCashRisk(gastoCashProjection(existing,"1"),1),{kind:"deficit",account:"Débito QA",date:"2026-12-22",missing:21.02,existing:true});
+});
+
 check("mes apretado: pasado con alternativa de mañana", () => {
   const txns = [{ section: "variable", amount: 2900, date: "2026-12-10", name: "x" }];
   const v = veredictoGasto(estado({ txns }), 100);
@@ -63,6 +100,23 @@ check("primer día del mes", () => {
   const v = veredictoGasto(estado({ today: "2026-12-01" }), 100);
   assert.equal(v.quedaHoy, 100); // 3100/31
   assert.equal(v.nivel, "apretado"); // justo el día completo
+});
+
+check("Hoy y Gasto rápido comparten el umbral visible y nunca inventan exceso mensual", () => {
+  const near80=estado({today:"2026-12-01",budgetTotal:6200});
+  const before=veredictoGasto(near80,159);
+  const view=estadoRitmoHoy(presupuestoRitmo(ritmoDisponible(near80),31),159);
+  assert.equal(view.pct,80);
+  assert.equal(before.nivel,view.nivel);
+  assert.equal(before.nivel,"apretado");
+  assert.equal(veredictoGasto(near80,158.99).nivel,"bien");
+  const tiny=estado({today:"2026-12-01",budgetTotal:.01});
+  const r=presupuestoRitmo(ritmoDisponible(tiny),31);
+  const zero=estadoRitmoHoy(r,0);
+  assert.equal(r.exceso,0);assert.equal(zero.etiqueta,"Sin margen hoy");
+  assert.equal(zero.nivel,"apretado");assert.equal(zero.pct,null);
+  assert.equal(veredictoGasto(tiny,0).nivel,zero.nivel);
+  assert.equal(veredictoGasto(tiny,.01).nivel,"pasado");
 });
 
 check("sin límites no inventa cifras", () => {
@@ -130,7 +184,7 @@ check("semana calendario cruza mes sin restar gastos del mes anterior", () => {
     txns: [{ section: "variable", amount: 2, date: "2026-12-01", name: "Café" }] });
   state.ledger.push({
     month: { kind: "plan", year: 2026, month: 11 },
-    variable: 10, transactions: [{ section: "variable", amount: 10, date: "2026-11-30", name: "Comida" }],
+    variable: 10, transactions: [{ id: 2, section: "variable", amount: 10, date: "2026-11-30", name: "Comida" }],
   });
   const v = veredictoGasto(state, 1, { semana: "lunes-domingo" });
   assert.equal(v.quedaHoy, 8);
@@ -140,6 +194,34 @@ check("semana calendario cruza mes sin restar gastos del mes anterior", () => {
   assert.equal(v.barras[1].pct, 19); // $13 de $70 (10 anteriores y 60 disponibles al amanecer).
 });
 
+
+check("semana calendario: un gasto anterior incierto no certifica porcentaje ni cambia el disponible", () => {
+  const current = estado({today:"2026-12-01",budgetTotal:310,txns:[{id:1,section:"variable",amount:2,date:"2026-12-01",name:"Café"}]});
+  const previous={month:{kind:"plan",year:2026,month:11},variable:10,transactions:[{id:2,section:"variable",amount:10,date:"2026-11-30",name:"Comida"}]};
+  current.ledger.push(previous);
+  const prefs={semana:"lunes-domingo"};
+  const known=veredictoGasto(current,1,prefs);
+  assert.equal(known.barras[1].pct,19);
+  for(const broken of [
+    {id:3,section:"variable",amount:100,date:"2026-11-31",name:"Fecha imposible"},
+    {id:3,section:"variable",amount:100,date:null,name:"Sin fecha"},
+    {id:3,section:"variable",amount:"1e2",date:"2026-11-30",name:"Importe legado"},
+    {id:3,section:"variable",amount:.001,date:"2026-11-30",name:"Subcentavo"},
+    {id:"2",section:"variable",amount:10,date:"2026-11-30",name:"Identidad"},
+  ]){
+    const partial=structuredClone(current);
+    partial.ledger[1].transactions.push(broken);
+    const v=veredictoGasto(partial,1,prefs);
+    assert.deepEqual([v.quedaHoy,v.quedaSemana,v.despuesSemana,v.quedaMes],[8,58,57,308]);
+    assert.equal(v.barras[1].pct,null,"el porcentaje semanal no es verificable");
+    assert.equal(v.barras[1].provisional,true);
+    assert.equal(v.semanaIncompleta,true);
+    assert.equal(veredictoGasto(partial,1,{semana:"proximos7"}).semanaIncompleta,false,"la ventana futura no incluye el mes anterior");
+  }
+  const unrelated=structuredClone(current);
+  unrelated.ledger.push({month:{kind:"plan",year:2026,month:10},transactions:[{id:91,section:"variable",amount:100,date:null,name:"Mes ajeno"}]});
+  assert.equal(veredictoGasto(unrelated,1,prefs).barras[1].pct,19);
+});
 check("domingo: quedan exactamente los mismos centavos en día y semana", () => {
   const txns = [
     { section: "variable", amount: 10, date: "2026-12-19", name: "Comida" },
@@ -151,6 +233,82 @@ check("domingo: quedan exactamente los mismos centavos en día y semana", () => 
   assert.equal(v.despuesSemana, v.despuesHoy);
 });
 
+check("un importe sin confirmar no inventa una reserva ni autoriza gasto", () => {
+  const base = estado({today:"2026-12-22",budgetTotal:100.02,txns:[
+    {section:"variable",name:"Comida",amount:5.04,date:"2026-12-21"},
+  ],budget:{fijo:{amount:0,lines:[{name:"Renta",monthlyAmount:"80.01",week:null}]},
+    variable:{amount:100.02,lines:[{name:"Comida",monthlyAmount:100.02,week:null}]}}});
+  const data = ritmoDisponible(base);
+  assert.equal(data.reservado,0,"el motor no suma ese importe textual a su presupuesto");
+  assert.equal(data.left,94.98);
+  assert.equal(data.porConfirmar,1);
+  const verdict=veredictoGasto(base,.01,{tono:"directo"});
+  assert.equal(verdict.nivel,null);
+  assert.match(verdict.titulo,/por confirmar/i);
+  assert.equal(sobranteHoy(base),null);
+  base.budget.fijo.lines[0].monthlyAmount=0;
+  assert.equal(ritmoDisponible(base).porConfirmar,0,"cero explícito es conocido");
+  assert.equal(veredictoGasto(base,.01).nivel,"bien");
+  base.ledger[0].transactions.push({id:2,section:"variable",name:"Gasto por revisar",amount:"7.25",date:"2026-12-22"});
+  assert.equal(ritmoDisponible(base).porConfirmar,1);
+  assert.equal(veredictoGasto(base,.01).nivel,null);
+  base.ledger[0].transactions[1].amount=7.25;
+  base.ledger[0].variable=12.29;
+  assert.equal(ritmoDisponible(base).porConfirmar,0);
+  assert.equal(veredictoGasto(base,.01).nivel,"bien");
+  base.ledger[0].transactions.push(
+    {section:"variable",name:"",amount:"",date:"2026-12-22"},
+    {section:"variable",name:"Transferencia",amount:null,transferGroupId:99,date:"2026-12-22"},
+  );
+  assert.equal(ritmoDisponible(base).porConfirmar,0,"fila vacía y transferencias no son gastos pendientes");
+  base.ledger[0].transactions.push({id:5,section:"variable",name:"Pendiente",amount:null,date:"2026-12-22"});
+  assert.equal(ritmoDisponible(base).porConfirmar,1,"un gasto nombrado sin importe no es cero");
+});
+check("una fecha incierta no autoriza gasto ni libera el ritmo diario", () => {
+  for (const [date, label] of [[null,"sin fecha"],["2026-12-00","imposible"],["2026-11-30","mes distinto"]]) {
+    const s=estado({today:"2026-12-22",budgetTotal:100.02,txns:[
+      {name:"Comida",section:"variable",amount:5.04,date},
+    ]});
+    const datos=ritmoDisponible(s);
+    assert.equal(datos.left,94.98,label+" conserva importe conocido");
+    assert.equal(datos.porConfirmar,1,label);
+    assert.equal(datos.fechasPorConfirmar,1,label);
+    assert.equal(veredictoGasto(s,.01).nivel,null,label);
+    assert.match(veredictoGasto(s,.01).texto,/fechas/,label);
+    assert.equal(sobranteHoy(s),null,label);
+    s.ledger[0].transactions[0].date="2026-12-21";
+    assert.equal(ritmoDisponible(s).porConfirmar,0,label+" corregido");
+    assert.equal(veredictoGasto(s,.01).nivel,"bien");
+  }
+  // Una fila vacía u otro mes sin relación no impide un ritmo confirmado.
+  const s=estado({today:"2026-12-22",budgetTotal:100.02});
+  s.ledger[0].transactions=[{section:"variable",amount:null,date:null}];
+  s.ledger.push({month:{kind:"plan",year:2026,month:11},transactions:[
+    {name:"Comida",section:"variable",amount:40,date:null},
+    {name:"Comida",section:"variable",amount:90,date:"2026-12-22"}
+  ]});
+  assert.equal(ritmoDisponible(s).gastadoHoy,90);
+  assert.equal(ritmoDisponible(s).left,100.02);
+  assert.equal(veredictoGasto(s,.01).nivel,null,"el gasto de hoy en el mes incorrecto no suma al amanecer");
+  s.ledger[1].transactions.pop();
+  assert.equal(ritmoDisponible(s).porConfirmar,0,"un registro de otro mes sin fecha no cambia el mensual actual");
+});
+
+check("una identidad ambigua no autoriza gasto ni inventa un ritmo",() => {
+  const op="000000000000000000000000000000a1";
+  const s=estado({today:"2026-12-22",budgetTotal:100.02,txns:[
+   {id:1,creationId:op,name:"Comida QA",section:"variable",amount:5.03,date:"2026-12-21"},
+   {id:2,creationId:op,name:"Comida QA",section:"variable",amount:.01,date:"2026-12-22"},
+  ]});
+  assert.equal(ritmoDisponible(s).left,94.98);
+  assert.equal(ritmoDisponible(s).porConfirmar,2);
+  assert.equal(veredictoGasto(s,.01).nivel,null);
+  assert.match(veredictoGasto(s,.01).texto,/identidades/);
+  assert.equal(sobranteHoy(s),null);
+  s.ledger[0].transactions[1].creationId="000000000000000000000000000000a2";
+  assert.equal(ritmoDisponible(s).porConfirmar,0);
+  assert.equal(veredictoGasto(s,.01).nivel,"bien");
+});
 check("sobrante: repartir y meta", () => {
   const goals = [{ name: "Fondo", targetAmount: 1000, scopeValue: 680 }];
   const repartir = sobranteHoy(estado({ goals }), {});

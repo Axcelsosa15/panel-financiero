@@ -1,3 +1,5 @@
+import { CardDetailRows, moneyRecorded } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {WorkflowBar,PatrimonialPlanningLinks} from "../master/Master.jsx";
 import SinglePart from "../SinglePart";
 import { PlanButton } from "../PaymentPlan";
@@ -10,6 +12,8 @@ import { PAID, filterCounts, filterRows, nextPayment, whenLabel } from "../proxi
 import "./proximos.css";
 import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
 import { obligacionesIncompletas } from "../obligacionesIncompletas.js";
+
+function UpcomingCardDetail({rows,provisional}){return <CardDetailRows rows={rows.map(row=>[<>{row.name} · {fecha(row.date)}</>,row.amount==null?"Importe por confirmar":moneyRecorded(row.remaining)])} note={provisional?"Hay datos pendientes; consulta las obligaciones incompletas.":"Vencimientos pendientes del registro; aún no son gastos pagados."}/>;}
 
 export default function Proximos({ state, save, onPayment, inFrame = false }) {
   const upcoming = state.upcoming;
@@ -76,41 +80,39 @@ export default function Proximos({ state, save, onPayment, inFrame = false }) {
             className="ops-strip ops-strip-compact"
             aria-label="Ventanas de pago"
           >
-            <article className="ops-cell">
+            <ExpandableCard as="article" className="ops-cell" label="pagos hasta 7 días" summary={<>
               <div className="ops-label">Hasta 7 días</div>
               <div className="ops-value">
                 {money(upcoming.sum7, { dashZero: true })}
               </div>
               <div className="ops-meta">{upcoming.count7 ? cuenta(upcoming.count7, "pago", "pagos") + (provisional ? " · datos pendientes" : "") : provisional ? "Sin vencimientos registrados · datos pendientes" : "Nada que pagar esta semana"}</div>
-            </article>
-            <article className="ops-cell">
+            </>} details={<UpcomingCardDetail rows={(upcoming.horizonRows||upcoming.rows).filter(row=>row.days<=7&&row.status!==PAID)} provisional={provisional}/>}/>
+            <ExpandableCard as="article" className="ops-cell" label="pagos hasta 15 días" summary={<>
               <div className="ops-label">Hasta 15 días</div>
               <div className="ops-value">
                 {money(upcoming.sum15, { dashZero: true })}
               </div>
               <div className="ops-meta">{upcoming.count15 ? cuenta(upcoming.count15, "pago", "pagos") + (provisional ? " · datos pendientes" : "") : provisional ? "Sin vencimientos registrados · datos pendientes" : "Nada que pagar"}</div>
-            </article>
-            <article className="ops-cell">
+            </>} details={<UpcomingCardDetail rows={(upcoming.horizonRows||upcoming.rows).filter(row=>row.days<=15&&row.status!==PAID)} provisional={provisional}/>}/>
+            <ExpandableCard as="article" className="ops-cell" label="próximos vencimientos" summary={<>
               <div className="ops-label">Próximos {state.settings.windowDays || 30} días</div>
               <div className="ops-value">{provisional && upcoming.sumAll === 0 ? "—" : money(upcoming.sumAll)}</div>
               <div className="ops-meta">
                 {cuenta(upcoming.rows.length, "vencimiento", "vencimientos")}{provisional ? " · subtotal provisional" : ""}
               </div>
-            </article>
-            <article className={`ops-cell ${next && (next.days < 0 || next.contractualLate) ? "ops-warn" : ""}`}>
+            </>} details={<UpcomingCardDetail rows={upcoming.rows.filter(row=>row.status!==PAID)} provisional={provisional}/>}/>
+            <ExpandableCard as="article" className={`ops-cell ${next && (next.days < 0 || next.contractualLate) ? "ops-warn" : ""}`} label="siguiente pago" summary={<>
               <div className="ops-label">Siguiente pago</div>
               <div className="ops-value ops-value-sm">{next ? next.name : provisional ? "Por completar" : "Nada pendiente"}</div>
               <div className="ops-meta">
                 {next ? `${money(next.remaining)} · ${whenLabel(next.days).toLowerCase() || "fecha por confirmar"} (${fecha(next.date)})${next.contractualLate && !(next.days < 0) ? " · vencido contractual" : ""}` : provisional ? "Completa los datos para conocer el próximo pago" : `Nada por pagar en ${windowDays} días`}
               </div>
-            </article>
-            <article
-              className={`ops-cell ${pending || provisional ? "ops-caution" : "ops-good"}`}
-            >
+            </>} details={<UpcomingCardDetail rows={next?[next]:[]} provisional={provisional}/>}/>
+            <ExpandableCard as="article" className={`ops-cell ${pending || provisional ? "ops-caution" : "ops-good"}`} label="pendientes" summary={<>
               <div className="ops-label">Pendientes</div>
               <div className="ops-value">{pending}</div>
               <div className={lateCount ? "ops-meta warn-text" : "ops-meta"}>{lateCount ? `${cuenta(lateCount, "vencido", "vencidos")} · ` : ""}{cuenta(paid, "pagado", "pagados")}{provisional ? " · datos pendientes" : ""}</div>
-            </article>
+            </>} details={<UpcomingCardDetail rows={upcoming.rows.filter(row=>row.status!==PAID)} provisional={provisional}/>}/>
           </section>
 
           <p className="hint">
@@ -203,6 +205,7 @@ export default function Proximos({ state, save, onPayment, inFrame = false }) {
                           {whenLabel(row.days) || "Fecha por confirmar"}
                         </small>
                         {row.contractualDate && row.contractualDate!==row.date && <small className="pf-note">Contractual {fecha(row.contractualDate)}{row.contractualLate?" · vencido":""}</small>}
+                        {row.planIssue ? <small className="pf-note warn-text">Plan no cuadra · {row.amount==null?"importe por confirmar":"importe contractual"}</small> : row.adjustmentFallback ? <small className="pf-note warn-text">Ajuste por revisar · serie contractual</small> : null}
                       </td>
                       <td data-label="Concepto" className="name">
                         {row.name}
@@ -263,7 +266,7 @@ export default function Proximos({ state, save, onPayment, inFrame = false }) {
               value={key}
               onChange={(e) => setKey(e.target.value)}
             >
-              <option value="">Elegir deuda o gasto existente</option>
+              <option value="">Elegir deuda o gasto</option>
               {sources.map(({ item, source }) => (
                 <option key={source + item.id} value={source + item.id}>
                   {item.name} · {source === "deuda" ? "deuda" : "gasto fijo"}

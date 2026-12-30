@@ -4,15 +4,64 @@
  * Igual que buildPropFirms (server/finance.js): un pago solo cuenta cuando la
  * evaluación está «Pagada».
  */
-function num(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : 0;
+/** An omitted amount is not a confirmed zero. Accept legacy decimal strings
+ * only if they represent a nonnegative exact number of cents. */
+export function propAmountCents(value) {
+  if (typeof value === "string") {
+    if (!/^\d+(?:\.\d{1,2})?$/.test(value.trim())) return null;
+    value = Number(value);
+  }
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  const scaled = value * 100, rounded = Math.round(scaled);
+  return Number.isSafeInteger(rounded) && Math.abs(scaled - rounded) <= 1e-5 ? rounded : null;
 }
 
-const cents = (value) => Math.round(num(value) * 100);
+export const sumMoney = (rows, pick) => (rows || []).reduce((sum, row) => sum + (propAmountCents(pick(row)) ?? 0), 0) / 100;
 
-/** Suma exacta en centavos. */
-export const sumMoney = (rows, pick) => (rows || []).reduce((sum, row) => sum + cents(pick(row)), 0) / 100;
+/** Known recorded subtotals, plus the fields that prevent a definitive net. */
+function civilDay(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const ms=Date.parse(value+"T00:00:00Z");
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0,10)===value ? ms : null;
+}
+
+/** Missing legacy date does not undo an explicitly recorded lifetime amount.
+ * A supplied but impossible or future date cannot be presented as cash today. */
+export function propDateState(iso,today) {
+  if (iso == null || iso === "") return "missing";
+  const a=civilDay(iso), b=civilDay(today);
+  if (a == null) return "invalid";
+  if (b == null) return "unknown";
+  return a>b ? "future" : a===b ? "today" : "past";
+}
+
+export function propCashEvidence(rows,today=null) {
+  let spent = 0, payouts = 0, missingCosts = 0, missingPayouts = 0, knownCosts = 0, knownPayouts = 0, costDates = 0, payoutDates = 0;
+  const unresolved = date => today != null && ["future","invalid","unknown"].includes(propDateState(date,today));
+  for (const row of rows || []) {
+    const cost = propAmountCents(row.cost);
+    if (unresolved(row.purchaseDate)) costDates++;
+    else if (cost == null) missingCosts++;
+    else { spent += cost; knownCosts++; }
+    if (row.status === "pagada") {
+      const payout = propAmountCents(row.payoutAmount);
+      if (unresolved(row.payoutDate)) payoutDates++;
+      else if (payout == null) missingPayouts++;
+      else { payouts += payout; knownPayouts++; }
+    }
+  }
+  return { spent: spent / 100, payouts: payouts / 100, net: (payouts - spent) / 100,
+    missingCosts, missingPayouts, costDates, payoutDates, provisional: missingCosts + missingPayouts + costDates + payoutDates > 0,
+    spentKnown: knownCosts > 0 || missingCosts + costDates === 0,
+    payoutsKnown: knownPayouts > 0 || missingPayouts + payoutDates === 0,
+    netKnown: knownCosts + knownPayouts > 0 || missingCosts + missingPayouts + costDates + payoutDates === 0 };
+}
+
+/** Consistent partial-data label for all Fondeo read surfaces. */
+export function propEvidenceReason(evidence) {
+  const amounts=evidence.missingCosts+evidence.missingPayouts>0, dates=evidence.costDates+evidence.payoutDates>0;
+  return amounts && dates ? "importes y fechas por confirmar" : dates ? "fechas por confirmar" : "importes por confirmar";
+}
 
 /** Aprobadas ÷ terminadas (aprobada, pagada o quemada). null si ninguna terminó. */
 export function passRate(rows) {
@@ -27,19 +76,17 @@ export function passRate(rows) {
 
 /** Evaluaciones con pago anotado que no cuenta porque no están marcadas «Pagada». */
 export function unpaidPayouts(rows) {
-  return (rows || []).filter((row) => row.status !== "pagada" && num(row.payoutAmount) > 0);
+  return (rows || []).filter((row) => row.status !== "pagada" && (propAmountCents(row.payoutAmount) ?? 0) > 0);
 }
 
 /** Resumen por firma, de más gastada a menos. */
-export function byFirm(rows) {
+export function byFirm(rows,today=null) {
   const map = new Map();
   for (const row of rows || []) {
     const name = String(row.firmName || "").trim() || "Sin nombre";
     const key = name.toLowerCase();
-    const item = map.get(key) || { name, count: 0, spent: 0, payouts: 0, activa: 0, passed: 0, quemada: 0, rows: [] };
+    const item = map.get(key) || { name, count: 0, activa: 0, passed: 0, quemada: 0, rows: [] };
     item.count += 1;
-    item.spent += cents(row.cost);
-    if (row.status === "pagada") item.payouts += cents(row.payoutAmount);
     if (row.status === "activa") item.activa += 1;
     if (row.status === "aprobada" || row.status === "pagada") item.passed += 1;
     if (row.status === "quemada") item.quemada += 1;
@@ -47,15 +94,12 @@ export function byFirm(rows) {
     map.set(key, item);
   }
   return [...map.values()]
-    .map(({ rows: firmRows, ...item }) => ({ ...item, spent: item.spent / 100, payouts: item.payouts / 100, net: (item.payouts - item.spent) / 100, rate: passRate(firmRows) }))
+    .map(({ rows: firmRows, ...item }) => ({ ...item, ...propCashEvidence(firmRows,today), rate: passRate(firmRows) }))
     .sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
 }
 
 /** Días desde la compra (para las activas). null sin fecha. */
 export function daysSince(iso, today) {
-  if (!iso || !today) return null;
-  const a = Date.parse(`${iso}T00:00:00Z`);
-  const b = Date.parse(`${today}T00:00:00Z`);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-  return Math.max(0, Math.round((b - a) / 86400000));
+  const timing=propDateState(iso,today);
+  return timing === "today" || timing === "past" ? (civilDay(today)-civilDay(iso))/86400000 : null;
 }

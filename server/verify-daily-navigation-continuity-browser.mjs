@@ -1,8 +1,10 @@
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
+import {verifyModeNavigation} from "./navModeBrowserCases.mjs";
 const root=process.env.DAILY_MOTION_URL||"http://127.0.0.1:4173/panel-financiero/",key="panel-financiero-model-v1",today=new Date("2026-12-24T12:00:00-05:00"),m=seedToModel(initialData(today));
 m.accounts=[{id:101,name:"Cuenta QA principal",kind:"banco",openingBalance:1000,sortOrder:1},{id:102,name:"Cuenta QA ahorro",kind:"banco",openingBalance:200,sortOrder:2}];
 m.budgetLines=Array.from({length:24},(_,i)=>({id:i+1,name:`Categoría QA ${i+1}`,group:"variable",monthlyAmount:100+i,sortOrder:i+1}));
@@ -33,4 +35,34 @@ try{for(const [width,height,motion] of [[320,568,"no-preference"],[390,844,"redu
  assert.deepEqual(retry.events.map(e=>e.kind),["restore","reader"]);assert.equal(retry.y,retry.events[1].top,"A reader's upward movement wins over a stale retry");
  assert.deepEqual(await financial(),original);assert.deepEqual(prompts,[]);assert.deepEqual(errors,[]);
  console.log("PASS daily navigation continuity",width,motion,JSON.stringify({reading,back,tab,retry}));await cx.close();
-}}finally{await browser.close();}
+}
+for(const daily of ["actual","v3"]){
+ const cx=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({key,m,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));}},{key,m,daily});
+ const visible=()=>{
+   const tabs=document.querySelector(".s-subtabs"),active=tabs?.querySelector('[aria-current="page"]');
+   if(!active)return false;
+   const bar=tabs.getBoundingClientRect(),item=active.getBoundingClientRect();
+   return item.left>=bar.left-1&&item.right<=bar.right+1;
+ };
+ await p.goto(root+"#/metas/etapas");await p.locator(".s-subtabs [aria-current=page]").waitFor();
+ const original=await p.evaluate(k=>localStorage.getItem(k),key);
+ assert.equal(await p.evaluate(visible),true);
+ for(const width of [320,390,430]){
+  await p.setViewportSize({width,height:844});await waitForPageState(p,visible,undefined,4000);
+  await p.evaluate(()=>{document.documentElement.style.fontSize="200%";});
+  await waitForPageState(p,visible,undefined,4000);
+  await p.evaluate(()=>{document.documentElement.style.fontSize="100%";});
+  await waitForPageState(p,visible,undefined,4000);
+  assert.equal(await p.locator(".s-subtabs [aria-current=page]").innerText(),"Etapas");
+  assert.ok(p.url().endsWith("#/metas/etapas"),"resize does not navigate");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"tab scroll remains internal");
+ }
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),original);assert.deepEqual(errors,[]);
+ await cx.close();console.log("PASS",daily,"responsive active tab 320/390/430 and 200% text");
+}
+await verifyModeNavigation(browser,root,key,m,today);
+}finally{await browser.close();}

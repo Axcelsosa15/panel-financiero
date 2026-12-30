@@ -1,18 +1,21 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { leerMonto } from "../../server/fieldParsers.js";
 import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
-import { RETO_DIAS } from "../../server/retosSettings.js";
+import { RETO_DIAS, RETO_MAX_DIAS } from "../../server/retosSettings.js";
 import { hrefOf } from "./routes.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import {
   agregarEspera,
   crearReto,
   decidirEspera,
+  editarReto, eliminarReto, marcarReto, detalleDiasReto, diasEntre, esDia,
   dejarReto,
   listaEspera,
   listaRetos,
   sugerenciaReto,
 } from "./conducta.js";
+import "./habits-preview19.css";
 
 const ESTADO_RETO = {
   "en-curso": { label: "En curso", tone: "" },
@@ -28,13 +31,19 @@ function plural(n, one, many) {
 }
 
 function detalleReto(reto, p) {
+  if(reto.tipo==="manual"&&p.dia!=null)return `Día ${p.dia} de ${p.dias} · ${p.cumplidos} de ${p.objetivoDias||p.dias} cumplidos · ${p.noCumplidos} no cumplidos · ${p.sinMarca} sin marca · ${p.faltan} pendientes`;
   if (p.estado === "dejado") return `Lo dejaste. Empezó el ${shortDate(reto.inicio)}.`;
-  if (p.estado === "sin-datos") return `Terminó el ${shortDate(p.fin)}.`;
+  if (p.estado === "sin-datos") {
+    if (p.motivo === "gastos-incompletos") return `Terminó el ${shortDate(p.fin)}. Al menos ${money(p.gastado)} registrados; faltan datos de gasto para confirmar el resultado.`;
+    if (p.motivo === "cierres-incompletos") return `Terminó el ${shortDate(p.fin)}. ${plural(p.sinMarca, "día sin cerrar", "días sin cerrar")}; resultado por confirmar.`;
+    return `Terminó el ${shortDate(p.fin)}.`;
+  }
   if (p.estado === "por-empezar") return `Empieza en ${plural(p.empiezaEn, "día", "días")}.`;
   if (reto.tipo === "categoria") {
-    const base = `${money(p.gastado)} de ${money(p.limite)} en ${reto.categoria}`;
+    const base = `${p.incompletos ? "Al menos " : ""}${money(p.gastado)} de ${money(p.limite)} en ${reto.categoria}`;
     if (p.estado === "roto") return `${base}. Te pasaste del tope.`;
     if (p.estado === "logrado") return `${base}. Terminó el ${shortDate(p.fin)}.`;
+    if (p.incompletos) return `${base} · restante por confirmar; faltan datos de gasto · ${plural(p.faltan, "día", "días")}.`;
     return `${base} · te quedan ${money(p.restante)} y ${plural(p.faltan, "día", "días")}.`;
   }
   const sinMarca = p.sinMarca ? ` · ${plural(p.sinMarca, "día", "días")} sin cerrar` : "";
@@ -44,65 +53,139 @@ function detalleReto(reto, p) {
 }
 
 function tituloReto(reto) {
-  return reto.tipo === "categoria"
+  return reto.nombre || (reto.tipo === "categoria"
     ? `Tope de ${money(reto.limite)} en ${reto.categoria} · ${reto.dias} días`
-    : `${reto.dias} días sin gastos impulsivos`;
+    : `${reto.dias} días sin gastos impulsivos`);
+}
+
+const emptyForm=today=>({tipo:"sin-impulsos",dias:7,categoria:"",limite:"",nombre:"",regla:"",inicio:today||"",fin:"",objetivoDias:""});
+const dayLabels={"cumplido":"Cumplido","no-cumplido":"No cumplido","sin-marca":"Sin marca",futuro:"Pendiente","sin-movimientos":"Sin movimientos registrados",registrado:"Registrado","por-confirmar":"Por confirmar"};
+
+function RetoRow({reto,progreso,state,busy,guardar,edit}) {
+  const [open,setOpen]=useState(false),[limit,setLimit]=useState(14);
+  const days=open?detalleDiasReto(reto,state):[];
+  const ordered=[...days.filter(d=>d.status!=="futuro").reverse(),...days.filter(d=>d.status==="futuro")];
+  const visible=ordered.slice(0,limit);
+  return <li className="s-reto19-row">
+    <button type="button" className="s-reto19-main" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>
+      <strong>{tituloReto(reto)} {open?"⌃":"⌄"}</strong>
+      <small>{detalleReto(reto,progreso)}</small>
+      <span className={`s-pill ${ESTADO_RETO[progreso.estado]?.tone||""}`}>{ESTADO_RETO[progreso.estado]?.label}</span>
+      {progreso.dia!=null?<span className="s-bar is-thin" role="img" aria-label={`Día ${progreso.dia} de ${progreso.dias}`}><span style={{"--llena":`${Math.round(progreso.dia/progreso.dias*100)}%`}}/></span>:null}
+    </button>
+    <span className="s-reto19-actions">
+      <button type="button" className="s-ghost s-small" disabled={busy} onClick={()=>edit(reto)}>Editar</button>
+      <button type="button" className="s-ghost s-small" disabled={busy} onClick={()=>{if(window.confirm(`¿Eliminar el reto «${tituloReto(reto)}» y su historial? Los movimientos financieros se conservan.`))guardar(()=>eliminarReto(state,reto.id));}}>Eliminar</button>
+      {progreso.estado==="en-curso"||progreso.estado==="por-empezar"?<button type="button" className="s-ghost s-small" disabled={busy} onClick={()=>guardar(()=>dejarReto(state,reto.id))}>Dejar</button>:null}
+    </span>
+    {open?<div className="s-reto19-days">
+      {reto.regla?<p>{reto.regla}</p>:null}
+      <p className="s-muted">{reto.tipo==="manual"?"Marca cada día según tu regla. Nada se registra sin tu acción.":reto.tipo==="categoria"?"Gastos registrados de la categoría; el tope aplica al reto completo.": "Se mide con la marca del Cierre; sin cierre no significa cumplido."}</p>
+      <ul className="s-list">{visible.map(row=><li key={row.date}><span><strong>{shortDate(row.date)}</strong><small>{dayLabels[row.status]}{row.amount!=null&&row.status!=="sin-movimientos"?` · ${row.incompletos?"Registrado ":""}${money(row.amount)}`:""}</small></span>
+        {reto.tipo==="manual"&&row.status!=="futuro"&&!reto.dejado?<span className="s-reto19-actions">
+          <button type="button" className="s-ghost s-small" aria-label={`Cumplido ${row.date}`} aria-pressed={row.status==="cumplido"} disabled={busy} onClick={()=>guardar(()=>marcarReto(state,reto.id,row.date,row.status==="cumplido"?null:true))}>Sí</button>
+          <button type="button" className="s-ghost s-small" aria-label={`No cumplido ${row.date}`} aria-pressed={row.status==="no-cumplido"} disabled={busy} onClick={()=>guardar(()=>marcarReto(state,reto.id,row.date,row.status==="no-cumplido"?null:false))}>No</button>
+        </span>:null}
+        {row.movimientos?.length?<ul className="s-reto19-moves">{row.movimientos.map(move=><li key={move.id}><span>{move.notes||move.name}</span><strong>{money(move.amount)}</strong></li>)}</ul>:null}
+      </li>)}</ul>
+      {visible.length<days.length?<button className="s-ghost" type="button" onClick={()=>setLimit(v=>v+14)}>Ver más días</button>:null}
+      {reto.tipo==="categoria"?<a className="s-link" href={hrefOf("/plan/movimientos")}>Revisar movimientos de la categoría →</a>:null}
+    </div>:null}
+  </li>;
 }
 
 /**
  * Hoy › Retos. Guarda solo lo que decides (retos y la lista de 48 h) en tus
  * ajustes. Nunca anota un gasto: si decides comprar, lo anotas en Anotar.
  */
-export default function Retos({ state, save }) {
-  const now = new Date();
+export default function Retos({ state, save, onQuickAdd }) {
+  const [now,setNow] = useState(()=>new Date());
+  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),60000);return ()=>clearInterval(timer)},[]);
   const retos = listaRetos(state);
   const espera = listaEspera(state, now);
   const sugerencia = sugerenciaReto(state);
   const categories = expenseCategories(state);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ tipo: "sin-impulsos", dias: 7, categoria: "", limite: "" });
+  const [form,setForm]=useState(()=>emptyForm(state.today));
+  const [editId,setEditId]=useState(null);
+  const formRef=useRef(null),nameRef=useRef(null),busyRef=useRef(false),editOriginal=useRef(null);
+  const focusForm=()=>{
+    // Focus inside the user's gesture (important for iPhone's keyboard),
+    // then position the editor after React has applied the draft fields.
+    nameRef.current?.focus({preventScroll:true});
+    requestAnimationFrame(()=>formRef.current?.scrollIntoView({block:"nearest"}));
+  };
+  const edit= reto=>{
+    if(editId===reto.id){focusForm();return;}
+    const original=editId==null?emptyForm(state.today):editOriginal.current;
+    if(original&&JSON.stringify(original)!==JSON.stringify(form)&&
+      !window.confirm("Hay cambios sin guardar en el formulario de reto. ¿Descartarlos para editar otro?"))return;
+    const next={tipo:reto.tipo,dias:reto.dias,categoria:reto.categoria?`${reto.seccion}:${reto.categoria}`:"",limite:reto.limite==null?"":String(reto.limite),nombre:reto.nombre||"",regla:reto.regla||"",inicio:reto.inicio,fin:"",objetivoDias:reto.objetivoDias==null?"":String(reto.objetivoDias)};
+    editOriginal.current=next;setEditId(reto.id);setForm(next);setCapProblem("");focusForm();
+  };
   const [want, setWant] = useState({ nombre: "", monto: "" });
+  const [capProblem,setCapProblem]=useState(""),[wantProblem,setWantProblem]=useState("");
+  const capProblemId=useId(),wantProblemId=useId(),capRef=useRef(null),wantRef=useRef(null);
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
 
   const guardar = async (build) => {
-    setBusy(true);
+    if(busyRef.current)return false;
+    busyRef.current=true;setBusy(true);
     try {
       await save(async () => api.patchSettings({ retos: build() }));
       return true;
     } catch {
       return false; // save() enseña el error.
     } finally {
-      setBusy(false);
+      busyRef.current=false;setBusy(false);
     }
   };
 
   const empezar = async (event) => {
     event.preventDefault();
-    const picked = categories.find((option) => `${option.group}:${option.name}` === form.categoria) || null;
-    const ok = await guardar(() => crearReto(state, form.tipo === "categoria"
-      ? { tipo: "categoria", dias: form.dias, categoria: picked?.name, seccion: picked?.group || "variable", limite: form.limite }
-      : { tipo: "sin-impulsos", dias: form.dias }));
-    if (ok) setForm({ tipo: "sin-impulsos", dias: 7, categoria: "", limite: "" });
+    const picked = categories.find((option) => `${option.group}:${option.name}` === form.categoria) ||
+      (editId!=null&&form.categoria===`${retos.find(r=>r.reto.id===editId)?.reto.seccion}:${retos.find(r=>r.reto.id===editId)?.reto.categoria}`?{name:retos.find(r=>r.reto.id===editId)?.reto.categoria,group:retos.find(r=>r.reto.id===editId)?.reto.seccion}:null);
+    const parsed=form.tipo==="categoria"?leerMonto(form.limite):{value:null,error:""};
+    if(form.tipo==="categoria"&&(parsed.error||parsed.value==null)){
+      setCapProblem(parsed.error||"Escribe un monto para el reto");capRef.current?.focus();return;
+    }
+    setCapProblem("");
+    const dias=form.fin&&esDia(form.fin)&&esDia(form.inicio)?diasEntre(form.inicio,form.fin)+1:Number(form.dias);
+    if(!esDia(form.inicio)||!Number.isInteger(dias)||dias<1||dias>RETO_MAX_DIAS){setCapProblem("Revisa las fechas o duración del reto");return;}
+    const objetivoDias=form.tipo==="manual"&&form.objetivoDias!==""?Number(form.objetivoDias):undefined;
+    if(objetivoDias!=null&&(!Number.isInteger(objetivoDias)||objetivoDias<1||objetivoDias>dias)){setCapProblem("El número de días a cumplir debe caber dentro de la duración");return;}
+    const fields={tipo:form.tipo,dias,inicio:form.inicio,objetivoDias,nombre:form.nombre.trim()||undefined,regla:form.regla.trim()||undefined,
+      ...(form.tipo==="categoria"?{categoria:picked?.name,seccion:picked?.group||"variable",limite:parsed.value}:{})};
+    const current=retos.find(r=>r.reto.id===editId)?.reto;
+    if(current&&(current.tipo!==fields.tipo||current.inicio!==fields.inicio||current.dias!==fields.dias||(current.regla||"")!==(fields.regla||"")||current.categoria!==fields.categoria||current.limite!==fields.limite||current.objetivoDias!==fields.objetivoDias)
+      &&!window.confirm("Cambiar la regla o el período recalcula el avance automático y reinicia las marcas manuales si cambia su criterio. ¿Guardar?"))return;
+    const ok=await guardar(()=>editId!=null?editarReto(state,editId,fields):crearReto(state,fields));
+    if(ok){setForm(emptyForm(state.today));setEditId(null);}
   };
 
   const esperar = async (event) => {
     event.preventDefault();
     if (!want.nombre.trim()) return;
-    const ok = await guardar(() => agregarEspera(state, { nombre: want.nombre, monto: want.monto }, new Date()));
+    const parsed=leerMonto(want.monto);
+    if(parsed.error){setWantProblem(parsed.error);wantRef.current?.focus();return;}
+    setWantProblem("");
+    const ok = await guardar(() => agregarEspera(state, { nombre: want.nombre, monto: parsed.value }, new Date()));
     if (ok) setWant({ nombre: "", monto: "" });
   };
 
   const activos = retos.filter(({ progreso }) => progreso.estado === "en-curso" || progreso.estado === "por-empezar");
   const pasados = retos.filter(({ progreso }) => !(progreso.estado === "en-curso" || progreso.estado === "por-empezar"));
-  const canStart = form.tipo === "sin-impulsos" || (form.categoria && form.limite !== "");
+  const canStart = form.tipo === "manual" ? Boolean(form.nombre.trim()&&form.regla.trim()) : form.tipo === "sin-impulsos" || (form.categoria && form.limite !== "");
 
   return (
     <div className="s-stack s-retos">
-      <div className="s-page-actions">
+      <div className="s-page-actions s-reto19-cta">
         <p className="s-muted">Retos cortos y una lista de espera de 48 horas antes de comprar. Nada de aquí es gasto hasta que lo anotas en Anotar.</p>
+        <button type="button" className="s-primary" disabled={busy||editId!=null} onClick={focusForm}>Crear el mío</button>
+        {editId!=null?<small className="s-muted">Guarda o cancela la edición para crear otro reto.</small>:null}
       </div>
 
-      {sugerencia ? (
+      {sugerencia && activos.length===0 ? (
         <section className="s-card s-reto-sugerido" aria-labelledby="s-reto-sug">
           <header className="s-card-head"><h2 id="s-reto-sug">Reto sugerido</h2></header>
           <p>
@@ -119,6 +202,11 @@ export default function Retos({ state, save }) {
         </section>
       ) : null}
 
+      {!sugerencia && activos.length===0?<section className="s-card s-soft" aria-labelledby="s-reto-template">
+        <h2 id="s-reto-template">Plantilla para empezar</h2>
+        <p>Prueba 7 días sin gastos impulsivos. Se mide con tus cierres diarios; no presupone cuánto gastaste.</p>
+        <button type="button" className="s-ghost" disabled={busy} onClick={()=>guardar(()=>crearReto(state,{tipo:"sin-impulsos",dias:7}))}>Empezar 7 días</button>
+      </section>:null}
       <section className="s-card" aria-labelledby="s-retos-activos">
         <header className="s-card-head">
           <h2 id="s-retos-activos">Tus retos</h2>
@@ -126,43 +214,43 @@ export default function Retos({ state, save }) {
         </header>
         {activos.length ? (
           <ul className="s-list s-reto-list">
-            {activos.map(({ reto, progreso }) => (
-              <li key={reto.id}>
-                <span className="s-list-main">
-                  <strong>{tituloReto(reto)}</strong>
-                  <small>{detalleReto(reto, progreso)}</small>
-                  {progreso.estado === "en-curso" ? (
-                    <div className="s-bar is-thin" role="img" aria-label={`Día ${progreso.dia} de ${progreso.dias}`}>
-                      <span style={{ "--llena": `${Math.round((progreso.dia / progreso.dias) * 100)}%` }} />
-                    </div>
-                  ) : null}
-                </span>
-                <span className={`s-pill ${ESTADO_RETO[progreso.estado]?.tone || ""}`}>{ESTADO_RETO[progreso.estado]?.label}</span>
-                <button type="button" className="s-ghost s-small s-reto-dejar" disabled={busy} onClick={() => guardar(() => dejarReto(state, reto.id))}>Dejar</button>
-              </li>
-            ))}
+            {activos.map(({reto,progreso})=><RetoRow key={reto.id} {...{reto,progreso,state,busy,guardar,edit}}/>)}
           </ul>
         ) : (
           <p className="s-empty">No tienes retos activos. Empieza uno abajo.</p>
         )}
 
-        <form className="s-plan-form s-reto-form" onSubmit={empezar}>
+        <form ref={formRef} className="s-plan-form s-reto-form" onSubmit={empezar}>
+          <h3 className="s-reto19-full">{editId!=null?"Editar reto":"Crear el mío"}</h3>
           <div className="s-seg" role="group" aria-label="Tipo de reto">
-            <button type="button" className={form.tipo === "sin-impulsos" ? "is-on" : ""} aria-pressed={form.tipo === "sin-impulsos"} onClick={() => set({ tipo: "sin-impulsos" })}>Sin impulsos</button>
+            <button type="button" className={form.tipo === "sin-impulsos" ? "is-on" : ""} aria-pressed={form.tipo === "sin-impulsos"} onClick={() => {setCapProblem("");set({ tipo: "sin-impulsos" });}}>Sin impulsos</button>
             <button type="button" className={form.tipo === "categoria" ? "is-on" : ""} aria-pressed={form.tipo === "categoria"} onClick={() => set({ tipo: "categoria" })}>Tope en una categoría</button>
+            <button type="button" className={form.tipo === "manual" ? "is-on" : ""} aria-pressed={form.tipo === "manual"} onClick={() => {setCapProblem("");set({tipo:"manual"})}}>Personal · manual</button>
           </div>
           <label className="s-field">
-            <span>Cuántos días</span>
-            <select value={form.dias} onChange={(event) => set({ dias: Number(event.target.value) })}>
-              {RETO_DIAS.map((dias) => <option key={dias} value={dias}>{dias} días</option>)}
-            </select>
+            <span>Nombre {form.tipo==="manual"?"":"(opcional)"}</span>
+            <input ref={nameRef} value={form.nombre} maxLength={80} required={form.tipo==="manual"} onChange={e=>set({nombre:e.target.value})} placeholder="Mi reto"/>
           </label>
+          {form.tipo==="manual"?<label className="s-field s-reto19-full"><span>Regla personal (qué se considera cumplido)</span><textarea rows={2} maxLength={240} value={form.regla} required onChange={e=>set({regla:e.target.value})} placeholder="Ej. Preparar comida en casa"/></label>:null}
+          <label className="s-field"><span>Inicio</span><input type="date" value={form.inicio} required onChange={e=>set({inicio:e.target.value})}/></label>
+          <label className="s-field">
+            <span>Cuántos días</span>
+            {form.tipo==="manual"||form.nombre.trim()?<input type="number" min="1" max={RETO_MAX_DIAS} value={form.dias} onChange={e=>set({dias:e.target.value,fin:""})}/>:<select value={form.dias} onChange={(event) => set({ dias: Number(event.target.value) })}>
+              {RETO_DIAS.map((dias) => <option key={dias} value={dias}>{dias} días</option>)}
+            </select>}
+          </label>
+          {form.tipo==="manual"||form.nombre.trim()?<label className="s-field"><span>O fecha objetivo</span><input type="date" min={form.inicio} value={form.fin} onChange={e=>set({fin:e.target.value,dias:esDia(e.target.value)&&esDia(form.inicio)?diasEntre(form.inicio,e.target.value)+1:form.dias})}/></label>:null}
+          {form.tipo==="manual"?<>
+            <label className="s-field"><span>Criterio de cumplimiento</span><select value={form.objetivoDias===""?"todos":"conteo"} onChange={e=>set({objetivoDias:e.target.value==="todos"?"":"1"})}><option value="todos">Todos los días</option><option value="conteo">Cantidad de días del período</option></select></label>
+            {form.objetivoDias!==""?<label className="s-field"><span>Días a cumplir</span><input type="number" min="1" max={form.dias} value={form.objetivoDias} onChange={e=>set({objetivoDias:e.target.value||"1"})}/></label>:null}
+          </>:null}
           {form.tipo === "categoria" ? (
             <>
               <label className="s-field">
                 <span>Categoría</span>
                 <select value={form.categoria} onChange={(event) => set({ categoria: event.target.value })} required>
                   <option value="">Elige una</option>
+                  {form.categoria&&!categories.some(option=>`${option.group}:${option.name}`===form.categoria)?<option value={form.categoria}>{form.categoria.split(":").slice(1).join(":")} (guardada)</option>:null}
                   {categories.map((option) => (
                     <option key={`${option.group}:${option.name}`} value={`${option.group}:${option.name}`}>{option.name}{option.group === "fijo" ? " (fijo)" : ""}</option>
                   ))}
@@ -170,12 +258,15 @@ export default function Retos({ state, save }) {
               </label>
               <label className="s-field">
                 <span>Tope para todo el reto</span>
-                <input inputMode="decimal" value={form.limite} onChange={(event) => set({ limite: event.target.value.replace(/[^0-9.,]/g, "") })} placeholder="0" required />
+                <input ref={capRef} inputMode="decimal" value={form.limite} aria-invalid={Boolean(capProblem)} aria-describedby={capProblem?capProblemId:undefined} onChange={(event) => {setCapProblem("");set({ limite: event.target.value });}} placeholder="0" required />
+                {capProblem?<span className="s-problem" role="alert" id={capProblemId}>{capProblem}</span>:null}
               </label>
             </>
           ) : null}
+          {capProblem && form.tipo!=="categoria"?<p className="s-problem s-reto19-full" role="alert">{capProblem}</p>:null}
           <div className="s-actions">
-            <BotonAccion type="submit" className="s-primary" ocupado={busy} textoOcupado="Empezando…" disabled={!canStart}>Empezar reto</BotonAccion>
+            {editId!=null?<button type="button" className="s-ghost" onClick={()=>{setForm(emptyForm(state.today));setEditId(null);setCapProblem("");}}>Cancelar</button>:null}
+            <BotonAccion type="submit" className="s-primary" ocupado={busy} textoOcupado="Guardando…" disabled={!canStart}>{editId!=null?"Guardar cambios":"Empezar reto"}</BotonAccion>
           </div>
         </form>
       </section>
@@ -188,8 +279,9 @@ export default function Retos({ state, save }) {
         <p className="s-muted">Anota lo que te dan ganas de comprar. Pasadas 48 horas decides. Si lo compras, lo anotas en Anotar como cualquier gasto.</p>
         <form className="s-add-line" onSubmit={esperar}>
           <input aria-label="Qué quieres comprar" value={want.nombre} maxLength={80} onChange={(event) => setWant((w) => ({ ...w, nombre: event.target.value }))} placeholder="Tenis, audífonos…" />
-          <input aria-label="Cuánto cuesta" inputMode="decimal" value={want.monto} onChange={(event) => setWant((w) => ({ ...w, monto: event.target.value.replace(/[^0-9.,]/g, "") }))} placeholder="$ (opcional)" />
+          <input ref={wantRef} aria-label="Cuánto cuesta" inputMode="decimal" value={want.monto} aria-invalid={Boolean(wantProblem)} aria-describedby={wantProblem?wantProblemId:undefined} onChange={(event) => {setWantProblem("");setWant((w) => ({ ...w, monto: event.target.value }));}} placeholder="$ (opcional)" />
           <button type="submit" className="s-ghost" disabled={busy || !want.nombre.trim()}>Esperar 48 h</button>
+          {wantProblem?<p className="s-problem" role="alert" id={wantProblemId} style={{flexBasis:"100%",minWidth:0,margin:0}}>{wantProblem}</p>:null}
         </form>
         {espera.items.length ? (
           <ul className="s-list s-espera-list">
@@ -199,8 +291,8 @@ export default function Retos({ state, save }) {
                   <strong>{item.nombre}</strong>
                   <small>
                     {estado === "esperando" ? `Faltan ${plural(horasFaltan, "hora", "horas")} para decidir`
-                      : estado === "decide" ? "Ya pasaron 48 horas: ¿todavía lo quieres?"
-                        : estado === "comprar" ? "Decidiste comprarlo: anótalo cuando lo pagues"
+                      : estado === "decide" ? "Ya puedo decidir: pasaron 48 horas. ¿Todavía lo quieres?"
+                        : estado === "comprar" ? "Decidiste comprarlo: anota el importe real cuando lo pagues"
                           : `No lo compraste${item.decidido ? ` (${shortDate(item.decidido)})` : ""}`}
                   </small>
                 </span>
@@ -212,7 +304,9 @@ export default function Retos({ state, save }) {
                       <button type="button" className="s-ghost s-small" disabled={busy} onClick={() => guardar(() => decidirEspera(state, item.id, "comprar"))}>Lo compro</button>
                     </>
                   ) : null}
-                  {estado === "comprar" ? <a className="s-ghost s-small s-espera-anotar" href={hrefOf("/hoy/anotar")}>Anotar</a> : null}
+                  {estado === "comprar" ? (onQuickAdd ? (
+                    <button type="button" className="s-ghost s-small s-espera-anotar" disabled={busy} aria-label={`Anotar ${item.nombre}`} onClick={() => onQuickAdd("variable", { direction: "variable", amount: "", category: null, notes: item.nombre })}>Anotar</button>
+                  ) : <a className="s-ghost s-small s-espera-anotar" href={hrefOf("/hoy/anotar")}>Anotar</a>) : null}
                   {estado === "comprar" || estado === "no" ? (
                     <button type="button" className="s-link-btn s-espera-cambiar" disabled={busy} onClick={() => guardar(() => decidirEspera(state, item.id, null))}>Cambiar</button>
                   ) : null}
@@ -227,12 +321,7 @@ export default function Retos({ state, save }) {
         <section className="s-card s-soft" aria-labelledby="s-retos-pasados">
           <header className="s-card-head"><h2 id="s-retos-pasados">Retos anteriores</h2></header>
           <ul className="s-list">
-            {pasados.map(({ reto, progreso }) => (
-              <li key={reto.id}>
-                <span className="s-list-main"><strong>{tituloReto(reto)}</strong><small>{detalleReto(reto, progreso)}</small></span>
-                <span className={`s-pill ${ESTADO_RETO[progreso.estado]?.tone || ""}`}>{ESTADO_RETO[progreso.estado]?.label}</span>
-              </li>
-            ))}
+            {pasados.map(({reto,progreso})=><RetoRow key={reto.id} {...{reto,progreso,state,busy,guardar,edit}}/>)}
           </ul>
         </section>
       ) : null}

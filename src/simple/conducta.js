@@ -16,8 +16,12 @@
  * Reglas de no romperse: fechas malas, montos raros o listas que no son listas
  * se ignoran; nada devuelve NaN y nada lanza con un estado vacío.
  */
-import { RETO_DIAS, normalizeRetos } from "../../server/retosSettings.js";
+import { RETO_DIAS, RETO_MAX_DIAS, normalizeRetos } from "../../server/retosSettings.js";
 import { TXN_MOODS, TXN_MOOD_LABEL, leerMood } from "../../server/txnMood.js";
+import { isTransfer as ledgerIsTransfer } from "../../server/ledgerRules.js";
+import { ledgerAmountCents } from "../ledgerFilter.js";
+import { exactTransferCents, transferEvidenceLookups } from "../transferEvidence.js";
+import { AMOUNT_MAX } from "../../server/fieldParsers.js";
 
 export const MIN_DIAS_PATRONES = 14;
 export const ESPERA_HORAS = 48;
@@ -74,7 +78,7 @@ function key(name) {
 }
 
 function isTransfer(txn) {
-  return txn?.transferGroupId != null || txn?.transferLeg != null;
+  return ledgerIsTransfer(txn) || txn?.transferLeg != null || txn?.transfer_leg != null;
 }
 
 function hoyDe(state, today) {
@@ -101,28 +105,42 @@ function impulsivo(mood) {
   return mood === "impulsivo" || mood === "ambos";
 }
 
-/** Gastos reales (fijo o variable, sin transferencias, monto > 0, fecha válida). */
-function gastos(state) {
-  const out = [];
-  for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
-    for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
-      if (!txn || isTransfer(txn)) continue;
-      if (txn.section !== "variable" && txn.section !== "fijo") continue;
-      const amount = num(txn.amount);
-      if (amount <= 0) continue;
-      const date = String(txn.date || "").slice(0, 10);
-      if (!esDia(date)) continue;
-      out.push({ date, amount, section: txn.section, name: String(txn.name || "").trim() || "Sin categoría", time: txn.time, mood: leerMood(txn.mood) });
+/** Positive, exact-cent records with valid dates/identity. Unknown rows
+ * remain visible as incomplete evidence and cannot support a financial tip. */
+function gastos(state, desde, hasta) {
+  const out = [], pendientes = [];
+  const ledger = Array.isArray(state?.ledger) ? state.ledger : [];
+  const all = ledger.flatMap(bucket => Array.isArray(bucket?.transactions) ? bucket.transactions : []);
+  const { duplicateTxn } = transferEvidenceLookups([], all);
+  for (const bucket of ledger) {
+    const y=bucket?.month?.year,m=bucket?.month?.month;
+    const bucketKey = Number.isInteger(y)&&y>=1000&&y<=9999&&Number.isInteger(m)&&m>=1&&m<=12
+      ? `${y}-${String(m).padStart(2,"0")}` : null;
+    const relevant = !bucketKey || (bucketKey>=desde.slice(0,7)&&bucketKey<=hasta.slice(0,7));
+    for (const txn of Array.isArray(bucket?.transactions) ? bucket.transactions : []) {
+      if (!txn || isTransfer(txn) || !["variable","fijo"].includes(txn.section)) continue;
+      const named = typeof txn.name==="string" && txn.name.trim();
+      const name = named || "Sin categoría";
+      const amount = exactTransferCents(txn.amount);
+      if (amount != null && amount <= 0 && amount >= -AMOUNT_MAX*100) continue; // zero/refund is not positive spend
+      if (!named && txn.amount==null && !txn.notes && !txn.mood) continue;
+      const date=esDia(txn.date)?txn.date:null;
+      if (date ? date<desde||date>hasta : !relevant) continue;
+      if (!date || amount==null || amount>AMOUNT_MAX*100 || amount<0 || duplicateTxn(txn)) {
+        pendientes.push({section:txn.section,name});
+        continue;
+      }
+      out.push({date,amount:amount/100,section:txn.section,name,time:txn.time,mood:leerMood(txn.mood), named:!!named});
     }
   }
-  return out;
+  return { rows: out, pendientes };
 }
 
 function hora(time) {
-  const match = /^(\d{1,2}):(\d{2})/.exec(String(time || ""));
+  const match = /^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?$/.exec(String(time || ""));
   if (!match) return null;
-  const h = Number(match[1]);
-  return h >= 0 && h <= 23 ? h : null;
+  const h = Number(match[1]), m=Number(match[2]);
+  return h >= 0 && h <= 23 && m>=0 && m<=59 ? h : null;
 }
 
 // --- Patrones -------------------------------------------------------------------
@@ -141,17 +159,17 @@ function hora(time) {
  */
 export function patrones(state, today) {
   const hoy = hoyDe(state, today);
-  const vacio = { visible: false, dias: 0, faltan: MIN_DIAS_PATRONES, porDia: [], peorDia: null, categorias: [], franjas: [], promedio: null, emociones: [], conEmocion: 0, porRespaldo: 0 };
+  const vacio = { visible: false, dias: 0, faltan: MIN_DIAS_PATRONES, porDia: [], peorDia: null, categorias: [], franjas: [], promedio: null, emociones: [], conEmocion: 0, porRespaldo: 0, gastosIncompletos: 0 };
   if (!hoy) return vacio;
   const desde = sumaDias(hoy, -89);
-  const enRango = gastos(state).filter((row) => row.date >= desde && row.date <= hoy);
+  const {rows:enRango,pendientes}=gastos(state,desde,hoy);
   const estado = new Map([...marcas(state)].filter(([date]) => date >= desde && date <= hoy));
   for (const row of enRango) {
     if (row.mood && !estado.has(row.date)) estado.set(row.date, "impulsivo");
   }
   const dias = [...estado].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const registrados = dias.length;
-  if (registrados < MIN_DIAS_PATRONES) return { ...vacio, dias: registrados, faltan: MIN_DIAS_PATRONES - registrados };
+  if (registrados < MIN_DIAS_PATRONES) return { ...vacio, dias: registrados, faltan: MIN_DIAS_PATRONES - registrados, gastosIncompletos:pendientes.length };
 
   const porDia = DIAS_SEMANA.map((label, index) => ({ index, label, registrados: 0, impulsivos: 0 }));
   const impulsivos = new Set();
@@ -229,6 +247,7 @@ export function patrones(state, today) {
     emociones,
     conEmocion: conEmocion.length,
     porRespaldo: porRespaldo.length,
+    gastosIncompletos: pendientes.length,
   };
 }
 
@@ -261,11 +280,38 @@ export function retosGuardados(state) {
   }
 }
 
-function gastadoEn(state, { categoria, seccion }, desde, hasta) {
+/** Known spend and incomplete relevant rows remain separate. The ledger
+ * bucket bounds undated evidence; other months do not contaminate this reto. */
+function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
   const k = key(categoria);
-  return cents(gastos(state)
-    .filter((row) => row.section === seccion && key(row.name) === k && row.date >= desde && row.date <= hasta)
-    .reduce((sum, row) => sum + row.amount, 0));
+  let total = 0;
+  const movimientos=[];
+  let incompletos = 0;
+  const buckets = Array.isArray(state?.ledger) ? state.ledger : [];
+  const all = buckets.flatMap(bucket => Array.isArray(bucket?.transactions) ? bucket.transactions : []);
+  const { duplicateTxn } = transferEvidenceLookups([], all);
+  for (const bucket of buckets) {
+    const y = bucket?.month?.year, m = bucket?.month?.month;
+    const monthKey = Number.isInteger(y) && y >= 1000 && y <= 9999 && Number.isInteger(m) && m >= 1 && m <= 12
+      ? `${y}-${String(m).padStart(2, "0")}` : null;
+    const monthRelevant = !monthKey || (monthKey >= desde.slice(0, 7) && monthKey <= hasta.slice(0, 7));
+    for (const txn of Array.isArray(bucket?.transactions) ? bucket.transactions : []) {
+      if (!txn || isTransfer(txn) || txn.section !== seccion || key(txn.name) !== k) continue;
+      if (!esDia(txn.date)) {
+        if (monthRelevant) incompletos += 1;
+        continue;
+      }
+      if (txn.date < desde || txn.date > hasta) continue;
+      const amount = ledgerAmountCents(txn);
+      if (amount == null || duplicateTxn(txn) || !Number.isSafeInteger(total + amount)) {
+        incompletos += 1;
+        continue;
+      }
+      total += amount;
+      movimientos.push({id:txn.id,name:txn.name,date:txn.date,amount:amount/100,notes:txn.notes||null});
+    }
+  }
+  return { total, incompletos, movimientos };
 }
 
 /**
@@ -276,7 +322,9 @@ function gastadoEn(state, { categoria, seccion }, desde, hasta) {
 export function progresoReto(reto, state, today) {
   const hoy = hoyDe(state, today);
   if (!reto || !hoy || !esDia(reto.inicio)) return { estado: "sin-datos" };
-  const dias = RETO_DIAS.includes(Number(reto.dias)) ? Number(reto.dias) : 7;
+  const duration=Number(reto.dias);
+  const dias = Number.isInteger(duration) && duration>=1 && duration<=RETO_MAX_DIAS &&
+    (reto.nombre || reto.tipo==="manual" || RETO_DIAS.includes(duration)) ? duration : 7;
   const fin = sumaDias(reto.inicio, dias - 1);
   const base = { fin, dias };
   if (reto.dejado) return { ...base, estado: "dejado" };
@@ -285,11 +333,28 @@ export function progresoReto(reto, state, today) {
   const dia = diasEntre(reto.inicio, hasta) + 1;
   const faltan = Math.max(0, diasEntre(hoy, fin));
 
+  if(reto.tipo==="manual"){
+    const marks=(Array.isArray(reto.marcas)?reto.marcas:[]).filter(m=>m.date>=reto.inicio&&m.date<=hasta);
+    const cumplidos=marks.filter(m=>m.cumplido===true).length;
+    const noCumplidos=marks.filter(m=>m.cumplido===false).length;
+    const sinMarca=dia-cumplidos-noCumplidos;
+    const objetivoDias=Number.isInteger(reto.objetivoDias)&&reto.objetivoDias>=1&&reto.objetivoDias<=dias?reto.objetivoDias:dias;
+    // A count rule does not require a daily streak. Unmarked days cannot
+    // prove failure unless the goal is mathematically unreachable.
+    const final= cumplidos>=objetivoDias?"logrado":cumplidos+sinMarca<objetivoDias?"roto":"sin-datos";
+    return {...base,dia,faltan,cumplidos,noCumplidos,sinMarca,objetivoDias,
+      estado:fin<hoy ? final:"en-curso",
+      motivo:sinMarca?"marcas-incompletas":null};
+  }
   if (reto.tipo === "categoria") {
-    const limite = cents(reto.limite);
-    const gastado = gastadoEn(state, reto, reto.inicio, hasta);
-    const out = { ...base, dia, faltan, gastado, limite, restante: cents(Math.max(0, limite - gastado)) };
-    if (gastado > limite + 0.005) return { ...out, estado: "roto" };
+    const limiteCents = ledgerAmountCents({ amount: reto.limite });
+    if (limiteCents == null) return { ...base, estado: "sin-datos" };
+    const { total, incompletos } = evidenciaGasto(state, reto, reto.inicio, hasta);
+    const limite = limiteCents / 100, gastado = total / 100;
+    const restante = total > limiteCents ? 0 : incompletos ? null : (limiteCents - total) / 100;
+    const out = { ...base, dia, faltan, gastado, limite, restante, incompletos };
+    if (total > limiteCents) return { ...out, estado: "roto" };
+    if (incompletos && fin < hoy) return { ...out, estado: "sin-datos", motivo: "gastos-incompletos" };
     return { ...out, estado: fin < hoy ? "logrado" : "en-curso" };
   }
 
@@ -384,21 +449,25 @@ export function sugerenciaReto(state, today) {
   const inicio28 = sumaDias(hoy, -27);
   const semana = new Map();
   const antes = new Map();
-  for (const row of gastos(state)) {
-    if (row.section !== "variable" || row.date > hoy || row.date < inicio28) continue;
+  const {rows,pendientes}=gastos(state,inicio28,hoy);
+  const inciertas = new Set(pendientes.filter(row=>row.section==="variable").map(row=>key(row.name)));
+  for (const row of rows) {
+    if (row.section !== "variable" || !row.named) continue;
     const k = key(row.name);
     const target = row.date >= inicio7 ? semana : antes;
     const entry = target.get(k) || { name: row.name, total: 0 };
-    entry.total += row.amount;
+    entry.total += Math.round(row.amount*100);
     target.set(k, entry);
   }
   let best = null;
   for (const [k, entry] of semana) {
-    if (activos.has(`variable:${k}`)) continue;
-    const promedio = (antes.get(k)?.total || 0) / 3;
-    const brecha = entry.total - promedio;
-    if (entry.total > promedio * 1.5 && brecha >= 20 && (!best || brecha > best.brecha)) {
-      best = { categoria: entry.name, semana: cents(entry.total), promedio: cents(promedio), brecha: cents(brecha) };
+    const prior=antes.get(k);
+    if (activos.has(`variable:${k}`) || inciertas.has(k) || !prior || !Number.isSafeInteger(3*entry.total) || !Number.isSafeInteger(prior.total)) continue;
+    // Compare in integer cents without prematurely rounding the weekly mean.
+    const promedio = prior.total / 3;
+    const brecha3 = 3*entry.total - prior.total;
+    if (2*entry.total > prior.total && brecha3 >= 6000 && (!best || brecha3 > best.brecha3)) {
+      best = { categoria: entry.name, semana: entry.total/100, promedio:cents(promedio/100), brecha3, limite:Math.max(0,Math.round(prior.total/300)) };
     }
   }
   if (best) {
@@ -408,21 +477,32 @@ export function sugerenciaReto(state, today) {
       seccion: "variable",
       semana: best.semana,
       promedio: best.promedio,
-      limite: Math.max(0, Math.round(best.promedio)),
+      limite: best.limite,
       dias: 7,
     };
   }
-  const pasada = (state?.budget?.variable?.lines || [])
-    .find((line) => line?.status === "⚠ Te pasaste" && String(line.name || "").trim() && !activos.has(`variable:${key(line.name)}`));
-  if (pasada) {
+  // The fallback label says "already over the month's plan". A budget
+  // line's status may include a future-dated entry or belong to another
+  // selected month, and a single weekly line is not the whole category.
+  const [year,month]=hoy.split("-").map(Number);
+  const active=state?.activeMonth;
+  if(active && (active.kind==="history" || active.year!==year || active.month!==month)) return null;
+  const lines=Array.isArray(state?.budget?.variable?.lines)?state.budget.variable.lines:[];
+  const desdeMes=hoy.slice(0,7)+"-01";
+  for(const line of lines){
+    const name=typeof line?.name==="string"?line.name.trim():"", k=key(name);
+    if(!name || line?.status!=="⚠ Te pasaste" || activos.has(`variable:${k}`) || inciertas.has(k))continue;
+    const same=lines.filter(row=>key(row?.name)===k);
+    if(same.some(row=>String(row.name||"").trim()!==name))continue;
+    const amounts=same.map(row=>ledgerAmountCents({amount:row.monthlyAmount}));
+    if(amounts.some(amount=>amount==null))continue;
+    const cap=amounts.reduce((sum,amount)=>sum+amount,0);
+    if(!Number.isSafeInteger(cap))continue;
+    const observation=evidenciaGasto(state,{categoria:name,seccion:"variable"},desdeMes,hoy);
+    if(observation.incompletos || observation.total<=cap)continue;
     return {
-      motivo: "pasado",
-      categoria: String(pasada.name).trim(),
-      seccion: "variable",
-      semana: null,
-      promedio: null,
-      limite: Math.max(0, Math.round(num(pasada.monthlyAmount) / 4)),
-      dias: 7,
+      motivo:"pasado",categoria:name,seccion:"variable",semana:null,promedio:null,
+      limite:Math.max(0,Math.round(cap/400)),dias:7,
     };
   }
   return null;
@@ -440,13 +520,69 @@ function revisa(next) {
   });
 }
 
-export function crearReto(state, { tipo, dias = 7, categoria, seccion = "variable", limite }, today) {
+export function crearReto(state, { tipo, dias = 7, categoria, seccion = "variable", limite, nombre, regla, inicio, objetivoDias }, today) {
   const hoy = hoyDe(state, today);
   if (!hoy) throw new Error("No sé qué día es hoy");
   const actual = retosGuardados(state);
-  const reto = { id: siguienteId(actual.retos), tipo, inicio: hoy, dias: Number(dias), dejado: false };
+  const reto = { id: siguienteId(actual.retos), tipo, inicio: inicio || hoy, dias: Number(dias), dejado: false };
+  if(nombre) reto.nombre=nombre;
+  if(regla) reto.regla=regla;
+  if(tipo==="manual") {reto.marcas=[];if(objetivoDias!=null) reto.objetivoDias=objetivoDias;}
   if (tipo === "categoria") Object.assign(reto, { categoria, seccion, limite });
   return revisa({ retos: [...actual.retos, reto], espera: actual.espera });
+}
+
+/** Editing a title preserves manual history; changing the criterion or period
+ * resets those marks after the UI explains the consequence. */
+export function editarReto(state,id,fields) {
+  const actual=retosGuardados(state);
+  const retos=actual.retos.map(row=>{
+    if(row.id!==id) return row;
+    const changed=row.tipo!==fields.tipo || row.inicio!==fields.inicio || row.dias!==Number(fields.dias)
+      || row.regla!==(fields.regla||undefined) || row.objetivoDias!==fields.objetivoDias;
+    const next={...row,...fields,dias:Number(fields.dias),id:row.id};
+    if(next.tipo==="manual") next.marcas=changed?[]:(row.marcas||[]);
+    else delete next.marcas;
+    return next;
+  });
+  return revisa({retos,espera:actual.espera});
+}
+export function eliminarReto(state,id) {
+  const actual=retosGuardados(state);
+  return revisa({retos:actual.retos.filter(row=>row.id!==id),espera:actual.espera});
+}
+export function marcarReto(state,id,date,cumplido,today){
+  const hoy=hoyDe(state,today);
+  if(!hoy||!esDia(date)||date>hoy) throw new Error("Marca un día actual o anterior");
+  if(cumplido!==null&&typeof cumplido!=="boolean") throw new Error("Marca no válida");
+  const actual=retosGuardados(state);
+  const retos=actual.retos.map(row=>{
+    if(row.id!==id||row.tipo!=="manual") return row;
+    if(date<row.inicio||date>sumaDias(row.inicio,row.dias-1)) throw new Error("Día fuera del reto");
+    const marcas=(row.marcas||[]).filter(m=>m.date!==date);
+    if(cumplido!==null) marcas.push({date,cumplido});
+    return {...row,marcas};
+  });
+  return revisa({retos,espera:actual.espera});
+}
+export function detalleDiasReto(reto,state,today){
+  const hoy=hoyDe(state,today);
+  if(!hoy||!esDia(reto?.inicio)||!Number.isInteger(reto.dias)||reto.dias<1||reto.dias>RETO_MAX_DIAS)return [];
+  const history=marcas(state), manual=new Map((reto.marcas||[]).map(m=>[m.date,m.cumplido]));
+  const rows=[];
+  for(let i=0;i<reto.dias;i++){
+    const date=sumaDias(reto.inicio,i);
+    if(date>hoy){rows.push({date,status:"futuro"});continue;}
+    if(reto.tipo==="manual"){
+      rows.push({date,status:manual.has(date)?manual.get(date)?"cumplido":"no-cumplido":"sin-marca"});continue;
+    }
+    if(reto.tipo==="categoria"){
+      const obs=evidenciaGasto(state,reto,date,date);
+      rows.push({date,status:obs.incompletos?"por-confirmar":obs.movimientos.length?"registrado":"sin-movimientos",amount:obs.total/100,incompletos:obs.incompletos,movimientos:obs.movimientos});continue;
+    }
+    rows.push({date,status:history.has(date)?impulsivo(history.get(date))?"no-cumplido":"cumplido":"sin-marca"});
+  }
+  return rows;
 }
 
 export function dejarReto(state, id) {

@@ -13,9 +13,13 @@
  * datos» y la pestaña se sigue pintando. `server/verify-resumen-metas.js` lo
  * prueba con estados vacíos y con basura.
  */
-import { financialStages } from "../etapas.js";
+import { financialStages, reserveInvalid, reserveValue } from "../etapas.js";
 import { liquidCashToday } from "../paycheck.js";
 import { validDate } from "../financialMap.js";
+import { exactTransferCents } from "../transferEvidence.js";
+import { AMOUNT_MAX } from "../../server/fieldParsers.js";
+import { goalContributionSummary } from "../../server/goalProgress.js";
+import { goalPlanRows } from "./goalLinks.js";
 
 /** Rutas del marco a las que lleva cada tarjeta. Una sola fuente para la pestaña y sus pruebas. */
 export const RESUMEN_LINKS = Object.freeze({
@@ -92,19 +96,22 @@ function etapaDe(state) {
       detail: text(c.detail, "Sin datos"),
     })),
     weeklySpend: finite(plan?.weeklySpend),
+    unverified: finite(plan?.unverified) ?? 0,
     reserveWeeks: finite(plan?.reserveWeeks),
   };
 }
 
 function fondoDe(state, etapa) {
-  const reserve = finite(state?.kpis?.emergencyFund);
+  const reserve = reserveValue(state);
   const weeks = etapa.known ? etapa.reserveWeeks : null;
   const weeklySpend = etapa.known ? etapa.weeklySpend : null;
   const target = weeklySpend != null && weeklySpend > 0 ? weeklySpend * FONDO_SEMANAS.completa : null;
   return {
     reserve,
+    reserveInvalid: reserveInvalid(state),
     weeks: weeks != null && weeks >= 0 ? weeks : null,
     weeklySpend,
+    unverified: etapa.unverified ?? 0,
     target,
     missing: target != null && reserve != null ? Math.max(0, target - reserve) : null,
     progress: target != null && reserve != null ? clamp01(reserve / target) : null,
@@ -158,36 +165,63 @@ export function apartarPorSemanaCentavos(remaining, date, today) {
     recommendedCents:Number(recommended), surplusCents:Number(recommended * weeks - whole)};
 }
 
-function metaDe(row, index, today, holdings) {
-  const target = finite(row.targetAmount);
-  const current = finite(row.scopeValue);
-  const computed = target != null && target > 0 && current != null ? current / target : null;
-  const progress = clamp01(finite(row.progressPct) ?? computed);
-  const remainingRaw = finite(row.remaining);
-  const remaining = remainingRaw ?? (target != null && current != null ? target - current : null);
+/** A stored investment valuation must be exact at the cent, not merely a
+ * finite Number. Old fractional-cent values may have been rounded by the
+ * aggregate; that rounding is not evidence that a goal is funded. */
+function holdingCents(value) {
+  const cents = exactTransferCents(value);
+  return cents != null && cents >= 0 && cents <= AMOUNT_MAX * 100 ? cents : null;
+}
+function goalMetricCents(value, max = Number.MAX_SAFE_INTEGER) {
+  // Existing summary callers also pass numeric text; reject arrays/objects.
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
+  const cents = exactTransferCents(finite(value));
+  return cents != null && cents >= 0 && cents <= max ? cents : null;
+}
+
+function metaDe(row, index, today, holdings,state) {
+  const targetCents = goalMetricCents(row.targetAmount, AMOUNT_MAX * 100);
+  const currentCents = goalMetricCents(row.scopeValue);
+  const target = targetCents == null ? null : targetCents / 100;
+  const current = currentCents == null ? null : currentCents / 100;
+  const targetInvalid = row.targetAmount != null && row.targetAmount !== "" && targetCents == null;
+  const scopeIncomplete = (row.scopeValue != null && row.scopeValue !== "" && currentCents == null)
+    || holdings.some((holding) =>
+      (row.investmentAccountId == null || String(holding.investmentAccountId) === String(row.investmentAccountId))
+        && holdingCents(holding.currentValue) == null);
+  const provisional = targetInvalid || scopeIncomplete;
+  // Derive the progress and pending cents from the same verified inputs. In
+  // particular, never export a provisional 100% bar to the Hoy widget.
+  const progress = !provisional && targetCents > 0 && currentCents != null ? clamp01(currentCents / targetCents) : null;
+  const remaining = !provisional && targetCents != null && currentCents != null ? (targetCents - currentCents) / 100 : null;
   const date = isoDay(row.targetDate);
   const left = remaining == null ? null : Math.max(0, remaining);
-  const done = progress != null ? progress >= 1 : remaining != null && remaining <= 0 && target != null;
-  const scopeIncomplete = holdings.some((holding) =>
-    (row.investmentAccountId == null || String(holding.investmentAccountId) === String(row.investmentAccountId))
-      && finite(holding.currentValue) == null);
-  const plan = done || scopeIncomplete ? { weeksLeft: null, weekly: null } : apartarPorSemana(left, date, today);
-  const weeklyPlan = done || scopeIncomplete ? null : apartarPorSemanaCentavos(left, date, today);
+  const done = !provisional && remaining != null && remaining <= 0;
+  const paused = row.paused === true;
+  const pauseUnknown = Object.hasOwn(row,"paused") && typeof row.paused !== "boolean";
+  const inactive = paused || pauseUnknown;
+  const plan = done || provisional || inactive ? { weeksLeft: null, weekly: null } : apartarPorSemana(left, date, today);
+  const weeklyPlan = done || provisional || inactive ? null : apartarPorSemanaCentavos(left, date, today);
+  const history = goalContributionSummary(row,today,left,inactive||done||provisional||current==null);
+  const linkedPlans=goalPlanRows(state,row.id),linkedUpcoming=goalPlanRows(state,row.id,true);
   return {
     id: row.id ?? `meta-${index}`,
     name: text(row.name, "Meta sin nombre"),
+    investmentAccountId: row.investmentAccountId ?? null,
     current,
     target,
+    targetInvalid,
     progress,
     remaining: left,
     done,
+    paused,pauseUnknown,history,linkedPlans,linkedUpcoming,
     scopeIncomplete,
     date,
     weeksLeft: plan.weeksLeft,
     weekly: plan.weekly,
     weeklyPlan,
     weeklyRecommended: weeklyPlan == null ? null : weeklyPlan.recommendedCents / 100,
-    late: Boolean(date && isoDay(today) && date < today && !(progress != null && progress >= 1)),
+    late: Boolean(date && isoDay(today) && date < today && left != null && !done && !inactive),
   };
 }
 
@@ -199,10 +233,25 @@ export function isoToday(now = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
+/** A goal values a scope, not a separate money envelope. A whole-portfolio
+ * scope shares holdings with every account scope; repeated account goals also
+ * refer to the same holdings. Do not present their raw sum as funding needed. */
+function sharesFundingScope(goals) {
+  if (goals.length < 2) return false;
+  const accounts = new Set();
+  for (const goal of goals) {
+    if (goal.investmentAccountId == null) return true;
+    const id = String(goal.investmentAccountId);
+    if (accounts.has(id)) return true;
+    accounts.add(id);
+  }
+  return false;
+}
+
 function metasDe(state, today) {
   const rows = rowsOf(state?.investments?.goals);
   const holdings = rowsOf(state?.investments?.rows);
-  const goals = rows.map((row, index) => metaDe(row, index, today, holdings));
+  const goals = rows.map((row, index) => metaDe(row, index, today, holdings,state));
   // Primero las que tienen fecha (la más cercana arriba), luego las cumplidas al final.
   goals.sort((a, b) => {
     if (a.done !== b.done) return a.done ? 1 : -1;
@@ -218,8 +267,11 @@ function metasDe(state, today) {
   return {
     rows: goals,
     count: goals.length,
+    sharedScope: sharesFundingScope(goals),
+    sharedOpenScope: sharesFundingScope(goals.filter(g => !g.done || g.scopeIncomplete)),
     done: goals.filter((g) => g.done && !g.scopeIncomplete).length,
     late: goals.filter((g) => g.late).length,
+    pausedCount:goals.filter(g=>g.paused).length,
     totalTarget,
     totalMissing,
     confirmedMissing: goals.reduce((sum, g) => sum + (g.scopeIncomplete ? 0 : g.remaining ?? 0), 0),

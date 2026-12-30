@@ -1,4 +1,7 @@
 import Disponibilidad from "../Disponibilidad.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import { flujoDelMes } from "../simple/flujoDinero.js";
+import { trazaPresupuesto } from "../trazaCuentas.js";
 import PatrimonialOverview from "../master/PatrimonialOverview.jsx";
 import {patrimonialSummary} from "../master/patrimonialSummary.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
@@ -6,13 +9,48 @@ import { Review } from "../Review";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
 import DashboardWorkspace from "../DashboardWorkspace";
-import { cuenta, moneyWhole } from "../format";
+import { cuenta, money, moneyWhole } from "../format";
 import {
   opsTone,
+  avalancheProgress,
+  bufferHealth,
+  budgetPace,
   panoramaKpis,
   panoramaSignals,
   signalTone,
 } from "../panoramaSignals";
+import "./panorama-preview.css";
+
+/** KPI drilldown uses already-computed monthly flow, budget trace, debt
+ * projection and buffer health; links lead to the exact source sections. */
+function PanoramaCardDetail({state,kpi}) {
+  if(kpi.id==="flow"){
+    let flow=null;
+    try{flow=flujoDelMes(state);}catch{/* keep the original indicator */}
+    const rows=flow&&!flow.vacio&&kpi.value!=="—"?[["Entró",flow.ingreso],...(flow.grupos||[]).map(group=>[group.label,-group.centavos]),["Resultado registrado",flow.queda]]:[];
+    return <div className="pf-inline-trace">
+      {kpi.provisional||flow?.incompleto?<p className="hint">Importes registrados por confirmar.</p>:null}
+      {rows.length?<dl>{rows.map(([label,cents])=><div key={label}><dt>{label}</dt><dd>{cents==null?"Sin confirmar":money(cents/100,{digits:2})}</dd></div>)}</dl>:<p className="hint">{kpi.provisional||flow?.incompleto?"Hay movimientos, pero sus importes no se pueden confirmar.":"Sin movimientos registrados para desglosar."}</p>}
+      <a href="#/mes">Ver movimientos →</a>
+    </div>;
+  }
+  if(kpi.id==="plan"){
+    const pace=budgetPace(state);
+    let trace=null;try{trace=trazaPresupuesto(state);}catch{/* preserve original indicator */}
+    return <div className="pf-inline-trace">
+      <p className="hint">{pace.status}</p>
+      {pace.provisional||trace?.provisional?.length?<p className="hint">Importes registrados por confirmar. {trace?.provisional?.join(" · ")}</p>:null}
+      {trace?.filas?.length?<dl>{trace.filas.slice(0,8).map(row=><div key={row.clave}><dt>{row.label}</dt><dd>{row.monto==null?"Sin confirmar":money(row.monto,{digits:2})}</dd></div>)}</dl>:null}
+      {trace?.filas?.length>8?<p className="hint">Mostrando las primeras 8 partidas.</p>:null}
+      <a href="#/presupuesto">Revisar Presupuesto →</a>
+    </div>;
+  }
+  const info=kpi.id==="libre"?avalancheProgress(state):bufferHealth(state);
+  return <div className="pf-inline-trace">
+    <p className="hint">{info.status}</p>
+    {kpi.id==="libre"?<><p className="hint">Plazo proyectado por el simulador; no es una fecha garantizada.</p><a href="#/simulador">Ver estrategia, interés y calendario →</a></>:<a href={info.href}>Revisar fondo y gasto medio →</a>}
+  </div>;
+}
 
 function alertCount(alerts, titlePart) {
   const match = (alerts || []).find((alert) => alert.title.includes(titlePart));
@@ -25,7 +63,7 @@ function roomTone(level) {
   return "traffic-ok";
 }
 
-function buildRooms(state) {
+function buildRooms(state, flowKpi) {
   const dash = state.dashboard;
   const debts = state.debts || {};
   const upcoming = state.upcoming || {};
@@ -34,15 +72,15 @@ function buildRooms(state) {
 
   const noIncome = alertCount(state.alerts, "sin ingresos");
   const overIncome = alertCount(state.alerts, "por encima del ingreso");
-  const flujoWarn = dash.flow < 0 || overIncome > 0;
-  const flujoCaution = !flujoWarn && (noIncome > 0 || dash.flow === 0);
+  const flujoWarn = !flowKpi?.provisional && (dash.flow < 0 || overIncome > 0);
+  const flujoCaution = flowKpi?.provisional || !flujoWarn && (noIncome > 0 || dash.flow === 0);
   const spent = Number(dash.fixed || 0) + Number(dash.variable || 0) + Number(dash.debtPaid || 0) + Number(dash.savings || 0);
-  const flujoStatus = noIncome > 0
-    ? (spent > 0 ? `Sin ingresos anotados · salieron ${moneyWhole(spent)}` : "Sin movimientos anotados este mes")
+  const flujoStatus = flowKpi?.provisional ? "Resultado registrado por confirmar · revisa Movimientos" : flowKpi?.meta==="Sin movimientos registrados"?"Sin movimientos anotados este mes":noIncome > 0
+    ? (spent > 0 ? `Sin ingresos anotados · salieron ${money(spent)}` : "Sin movimientos anotados este mes")
     : dash.flow > 0
-      ? `Sobran ${moneyWhole(dash.flow)} este mes`
+      ? `Sobran ${money(dash.flow)} este mes`
       : dash.flow < 0
-        ? `Faltan ${moneyWhole(-dash.flow)} este mes`
+        ? `Faltan ${money(-dash.flow)} este mes`
         : "Entra lo mismo que sale";
 
   const incomplete = debts.incomplete || 0;
@@ -198,8 +236,8 @@ const SIGNAL_HREF_LABEL = {
 export default function Resumen({ state, save }) {
   const {powerhouse}=useMaster();
   const label = state.activeMonth?.label || "sin mes";
-  const rooms = buildRooms(state);
   const kpis = panoramaKpis(state);
+  const rooms = buildRooms(state,kpis.find(kpi=>kpi.id==="flow"));
   const signals = panoramaSignals(state);
   const nextActions = buildNextActions(state);
   const accounts = state.accounts?.rows || [];
@@ -227,7 +265,7 @@ export default function Resumen({ state, save }) {
       </div>);
 
   return (
-    <main className="tower resumen-tower resumen-hub">
+    <main className="tower resumen-tower resumen-hub panorama-preview">
       <header className="tower-head">
         <div>
           <h1>Panorama</h1>
@@ -260,11 +298,11 @@ export default function Resumen({ state, save }) {
       <DashboardWorkspace modules={{
         kpis: (<section className="ops-strip ops-strip-compact" aria-label="Indicadores del hub">
         {kpis.map((kpi) => (
-          <article key={kpi.id} className={`ops-cell ${opsTone(kpi.level)}`}>
-            <div className="ops-label">{kpi.label}</div>
+          <ExpandableCard as="article" key={kpi.id} data-pano-kpi={kpi.id} data-pano-positive={kpi.positiveRemaining?"true":undefined} className={`ops-cell ${opsTone(kpi.level)}`} label={kpi.label} summary={<>
+            <div className="ops-label">{kpi.label}{kpi.level==="caution"?<span className="pano-status-icon" aria-hidden="true"/>:null}</div>
             <div className={`ops-value${kpi.valueSm ? " ops-value-sm" : ""}`}>{kpi.value}</div>
             <div className="ops-meta">{kpi.meta}</div>
-          </article>
+          </>} details={<PanoramaCardDetail state={state} kpi={kpi}/>}/>
         ))}
       </section>),
         rooms: (<section className="room-board" aria-label="Estado de salas">
@@ -272,7 +310,7 @@ export default function Resumen({ state, save }) {
         {rooms.map((room) => (
           <article key={room.id} className="room-row">
             <div className="room-main">
-              <span className={`traffic-chip ${roomTone(room.level)}`}>{room.label}</span>
+              <span className={`traffic-chip ${roomTone(room.level)}`}>{room.level!=="ok"?<span className="pano-status-icon" aria-hidden="true"/>:null}{room.label}</span>
               <span className="room-status">{room.status}</span>
             </div>
             <div className="room-links">
@@ -290,7 +328,7 @@ export default function Resumen({ state, save }) {
             {signals.map((signal) => (
               <li key={signal.id} className="signal-row">
                 <div className="signal-main">
-                  <span className={`traffic-chip ${signalTone(signal.level)}`}>{signal.label}</span>
+                  <span className={`traffic-chip ${signalTone(signal.level)}`}>{["warn","caution"].includes(signal.level)?<span className="pano-status-icon" aria-hidden="true"/>:null}{signal.label}</span>
                   <span className="signal-status">{signal.status}</span>
                 </div>
                 <a className="signal-link" href={signal.href}>

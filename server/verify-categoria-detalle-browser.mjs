@@ -76,6 +76,9 @@ try {
     assert.match(await p.locator(".s-bars > li").filter({ has: detalle }).innerText(), /Gastaste \$180\.50/, "misma cifra que la barra");
     for (const ancho of [320, 390]) {
       await p.setViewportSize({ width: ancho, height: 844 });
+      // The resize settles before evaluating actual geometry; preserve the
+      // exact no-overflow requirement and expose concrete offenders if red.
+      await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const roto = await detalle.evaluate((el) => [...el.querySelectorAll(".s-pat-label, .s-cat-meses small, p, h3")]
         .filter((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).display !== "inline").map((n) => n.textContent));
       assert.deepEqual(roto, [], `nada se corta a ${ancho}px`);
@@ -90,7 +93,9 @@ try {
       }));
       assert.equal(anchos.length, 1, `todas las barras miden lo mismo a ${ancho}px, o no se pueden comparar: ${anchos}`);
       assert.deepEqual(partidos, [], `ningún mes ni monto se parte en dos líneas a ${ancho}px`);
-      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `sin desborde a ${ancho}px`);
+      const geometry=await p.evaluate(()=>{const root=document.documentElement;return {scroll:root.scrollWidth,client:root.clientWidth,viewport:innerWidth,offenders:[...document.querySelectorAll("body *")].map(el=>({el,r:el.getBoundingClientRect()})).filter(({r})=>r.width&&r.right>root.clientWidth+.5).slice(0,10).map(({el,r})=>({tag:el.tagName,className:String(el.className).slice(0,100),left:r.left,right:r.right}))};});
+      if(geometry.scroll>geometry.client)await p.screenshot({path:`qa-screenshots/categoria-geometry-red-${ancho}.png`});
+      assert.ok(geometry.scroll<=geometry.client,`sin desborde a ${ancho}px: ${JSON.stringify(geometry)}`);
     }
     // Alto de sobra: que las barras fijas de la app no tapen la captura.
     await p.setViewportSize({ width: 390, height: 2400 });
@@ -115,6 +120,90 @@ try {
     assert.equal(await p.locator(".s-cat-detalle, .s-cat-toggle").count(), 0);
     assert.deepEqual(errors, []);
     await cx.close();
+  }
+  // Un Plan vacío y un Historial con el mismo mes civil no son el mismo
+  // libro. Abrir el detalle no debe mostrar/editar un movimiento viejo.
+  for(const [daily,width] of [["v3",320],["actual",390],["v3",430]]){
+    const fixture=structuredClone(model);
+    const month=fixture.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
+    const history={id:9999,label:"Hist Dic-2026",year:2026,month:12,kind:"history",sortOrder:9999};
+    fixture.months.push(history);
+    fixture.txns=fixture.txns.filter(t=>t.monthId!==month.id);
+    fixture.txns.push({id:9999,monthId:history.id,week:1,section:"variable",name:"Comida",notes:"Solo historial QA",amount:75.01,date:"2026-12-03",sortOrder:1});
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+      const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+      await p.goto(base+"/plan/presupuesto");
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      await p.getByRole("button",{name:"Ver detalle de Comida"}).click();
+      const detail=p.getByRole("region",{name:"Detalle de Comida"});
+      await detail.getByText("Nada anotado en diciembre.",{exact:true}).waitFor();
+      assert.equal(await detail.locator("#mov-9999").count(),0);
+      assert.equal(await detail.locator(".s-txn").count(),0);
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      assert.deepEqual(errors,[]);
+      console.log("PASS no sustituye libro activo vacío por historial",daily,width);
+    }finally{await cx.close();}
+  }
+  // A legacy impossible date remains visible as a repairable record; it
+  // must not be normalized into a different day merely by drawing a chip.
+  for(const [daily,width] of [["v3",320],["actual",390],["v3",430]]){
+    const fixture=structuredClone(model);const month=fixture.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
+    fixture.txns=[{id:9999,monthId:month.id,week:1,section:"variable",name:"Comida",notes:"Fecha por corregir QA",amount:25.03,date:"2026-12-00",accountId:null,sortOrder:1}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+      const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+      await p.goto(base+"/plan/presupuesto");await p.getByRole("button",{name:"Ver detalle de Comida"}).click();
+      const row=p.locator("#mov-9999");await row.getByText("Fecha inválida",{exact:true}).waitFor();
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      await row.locator(".s-txn-row").click();
+      const field=row.getByLabel("Fecha",{exact:true}),raw=row.getByText("Fecha registrada no válida: 2026-12-00",{exact:true});await raw.waitFor();
+      assert.equal(await field.getAttribute("aria-describedby"),await raw.getAttribute("id"));
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      await field.fill("2026-12-03");await field.press("Enter");
+      await row.getByText("3 dic",{exact:true}).waitFor();await raw.waitFor({state:"detached"});
+      const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+      assert.equal(after.txns[0].date,"2026-12-03");assert.equal(after.txns[0].amount,25.03);assert.equal(after.txns.length,1);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+      console.log("PASS fecha inválida visible, corrección explícita y centavos intactos",daily,width);
+    }finally{await cx.close();}
+  }
+
+  // Comparison uses only observed cents, while the category bar retains the
+  // recorded book. Missing date/amount and a wrong month block a false trend.
+  for(const [daily,width] of [["v3",320],["actual",390],["v3",430]]){
+    const fixture=structuredClone(model);
+    const ids=Object.fromEntries(fixture.months.filter(m=>m.year===2026).map(m=>[m.month,m.id]));
+    const rows=[
+      [12,50.01,"2026-12-03"],[12,200,"2026-12-30"],[12,100,"2026-11-31"],
+      [12,10,"2026-12-06-extra"],[12,7.005,"2026-12-07"],[12,null,"2026-12-08"],
+      [11,50.01,"2026-11-03"],[11,200,"2027-01-05"],[10,50.01,"2026-10-03"]
+    ];
+    fixture.txns=rows.map(([month,amount,date],i)=>({id:i+1,monthId:ids[month],week:1,section:"variable",name:"Comida",amount,date,accountId:null,sortOrder:i+1}));
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+      const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(8000);
+      const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+      await p.goto(base+"/plan/presupuesto");await p.getByRole("button",{name:"Ver detalle de Comida"}).click();
+      const detail=p.getByRole("region",{name:"Detalle de Comida"});await detail.getByText("Comparación por confirmar",{exact:true}).waitFor();
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      assert.match(await detail.locator(".s-cat-comparacion").innerText(),/Importes confirmados: al 24 de diciembre, \$50\.01; al 24 de noviembre, \$50\.01/);
+      assert.match(await detail.innerText(),/1 mes excluido del promedio/);
+      assert.match(await detail.innerText(),/Solo hay 1 mes anterior completo con gastos \(\$50\.01\)/);
+      assert.ok(await detail.getByRole("link",{name:"Revisar movimientos →"}).evaluate(e=>e.getBoundingClientRect().height>=44));
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      if(width===320){await p.evaluate(()=>document.documentElement.style.fontSize="200%");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await p.evaluate(()=>document.documentElement.style.fontSize="");}
+      if(width===390){await detail.scrollIntoViewIfNeeded();await p.screenshot({path:"qa-screenshots/categoria-evidence-390.png"});}
+      assert.deepEqual(errors,[]);console.log("PASS categoría: comparación parcial, promedio confirmado y libro intacto",daily,width);
+    }finally{await cx.close();}
   }
   console.log("PASS detalle por categoría: dos diseños, 320 y 390px, edición en el sitio");
 } finally {

@@ -16,6 +16,9 @@
  * contaría dos veces.
  */
 import { asDate, isoDate } from "../server/finance.js";
+import { AMOUNT_MAX, leerMonto } from "../server/fieldParsers.js";
+import { isTransfer } from "../server/ledgerRules.js";
+import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
 
 /**
  * Meses de atraso que quedan tras pagar `amount`.
@@ -24,11 +27,13 @@ import { asDate, isoDate } from "../server/finance.js";
  */
 export function mesesTrasPago(debt, amount) {
   const meses = Number(debt?.overdueMonths);
-  const minimo = Number(debt?.minPayment);
-  if (!Number.isInteger(meses) || meses < 1) return null;
-  if (!(minimo > 0)) return null;
-  const pagado = Number(amount);
-  if (!Number.isFinite(pagado) || pagado <= 0) return null;
+  if (!Number.isSafeInteger(meses) || meses < 1) return null;
+  // Reuse the same validation as the payment form. Divide whole cents, not
+  // binary dollars: 30.15 / 10.05 is 2.9999999999999996 in JavaScript.
+  const minimum = leerMonto(debt?.minPayment).value;
+  const payment = leerMonto(amount).value;
+  if (!(minimum > 0) || !(payment > 0)) return null;
+  const minimo = Math.round(minimum * 100), pagado = Math.round(payment * 100);
   const cubiertos = Math.floor(pagado / minimo);
   if (cubiertos < 1) return null;
   const quedan = Math.max(0, meses - cubiertos);
@@ -37,17 +42,30 @@ export function mesesTrasPago(debt, amount) {
 
 /** El mes del libro que corresponde a una fecha ISO, o null si no existe. */
 export function mesDeFecha(state, iso) {
+  if (!fechaValida(iso)) return null;
   const date = asDate(iso);
-  if (!date) return null;
   const months = [...(state?.months?.plan || []), ...(state?.months?.history || [])];
   return months.find((month) => month.year === date.getFullYear() && month.month === date.getMonth() + 1) || null;
 }
 
-/** Lo que conviene cobrar: lo atrasado si lo hay, si no el mínimo. */
+/** Propone lo pendiente del ciclo, no el mínimo otra vez tras un pago.
+ * Un pago futuro no es efectivo. «Saldo a favor» o mínimo ya cubierto dejan
+ * el campo vacío: aún es posible registrar un abono voluntario distinto. */
 export function montoSugerido(debt) {
-  if (debt?.overdue && Number(debt.overdueAmount) > 0) return String(debt.overdueAmount);
-  if (Number(debt?.minPayment) > 0) return String(debt.minPayment);
-  return "";
+  if (debt?.currentBalance != null && debt.currentBalance !== "" && Number(debt.currentBalance) <= 0) return "";
+  if (debt?.overdue && debt.overdueAmount != null) {
+    const amount = leerMonto(debt.overdueAmount).value;
+    return amount > 0 ? String(amount) : "";
+  }
+  const minimum = leerMonto(debt?.minPayment).value;
+  if (!(minimum > 0)) return "";
+  // El motor asigna anticipos al ciclo correcto. Para deudas sin día de pago,
+  // queda la evidencia del mes; no usamos el total registrado (incluye futuro).
+  const evidence = debt?.paidInCycle ?? debt?.actualPaymentThisMonth;
+  const paid = evidence == null ? 0 : leerMonto(evidence).value;
+  if (paid == null) return "";
+  const remaining = Math.round(minimum * 100) - Math.round(paid * 100);
+  return remaining > 0 ? String(remaining / 100) : "";
 }
 
 // Solo fechas civiles exactas; asDate por sí solo puede normalizar un día imposible.
@@ -74,23 +92,25 @@ export function ultimaCuentaPago(state, name, section, today = state?.today) {
   const key = (value) => typeof value !== "string" ? "" : section === "fijo"
     ? value.trim().toLocaleLowerCase("es") : value;
   const target = key(name);
-  const accounts = new Set((Array.isArray(state?.accounts?.rows) ? state.accounts.rows : [])
-    .map(row => Number(row?.id)).filter(id => Number.isSafeInteger(id) && id > 0));
+  const accounts = Array.isArray(state?.accounts?.rows) ? state.accounts.rows : [];
+  const txns = (Array.isArray(state?.ledger) ? state.ledger : [])
+    .flatMap(month => Array.isArray(month?.transactions) ? month.transactions : []);
+  const { accountFor, duplicateTxn } = transferEvidenceLookups(accounts, txns);
   let best = null;
-  for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
-    for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
-      if (!txn || txn.section !== section || key(txn.name) !== target
-        || txn.transferGroupId != null || txn.transferLeg != null
-        || !fechaValida(txn.date) || txn.date > today) continue;
-      const amount = Number(txn.amount);
-      const accountId = Number(txn.accountId);
-      if (!Number.isFinite(amount) || amount <= 0 || !accounts.has(accountId)) continue;
-      const date = txn.date, time = horaValida(txn.time);
-      const id = Number(txn.id) || 0;
-      if (!best || date > best.date || (date === best.date
-        && (time > best.time || (time === best.time && id > best.id)))) {
-        best = { date, time, id, accountId };
-      }
+  for (const txn of txns) {
+    if (!txn || txn.section !== section || key(txn.name) !== target
+      || isTransfer(txn) || txn.transferLeg != null || txn.transfer_leg != null
+      || !fechaValida(txn.date) || txn.date > today
+      || !Number.isSafeInteger(txn.id) || txn.id <= 0 || duplicateTxn(txn)) continue;
+    const amount = exactTransferCents(txn.amount);
+    const account = accountFor(txn);
+    if (amount == null || amount <= 0 || amount > AMOUNT_MAX * 100
+      || !account || !Number.isSafeInteger(account.id) || account.id <= 0) continue;
+    const date = txn.date, time = horaValida(txn.time);
+    const id = txn.id, accountId = account.id;
+    if (!best || date > best.date || (date === best.date
+      && (time > best.time || (time === best.time && id > best.id)))) {
+      best = { date, time, id, accountId };
     }
   }
   return best?.accountId ?? null;

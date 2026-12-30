@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { mergeModels, modelCounts, sameValue } from "../src/sync/merge.js";
+import { guardarChoques, leerChoques } from "../src/sync/choques.js";
 
 const txn = (id, name, amount = 10) => ({ id, date: "2026-12-17", section: "gastos", name, amount, accountId: null });
 const base = {
@@ -64,6 +65,44 @@ const clone = (value) => structuredClone(value);
   delete oldBackup.creationId;
   assert.deepEqual(mergeModels(base, committed, { ...base, txns: [...base.txns, oldBackup] }).txns.slice(2), [original]);
   console.log("ok  operaciones iguales conservadas, reintento único y edición o borrado después de renumerar");
+}
+
+// A shared numeric ID can now refer to another operation after the other
+// device merged independently and removed the original. The new operation
+// must not inherit the edited value (or the older operation's relationships).
+{
+  const earlier = { ...txn(3, "Café", 7.25), accountId: 1, creationId: "a".repeat(32), bank: { ref: "b1:cafe:1", text: "Café" } };
+  const other = { ...txn(3, "Gas", 12.34), accountId: 1, creationId: "b".repeat(32), bank: { ref: "b1:gas:1", text: "Gas" } };
+  const clean = { ...base, txns: [], accounts: [{ id: 1, name: "Banco", openingBalance: 50 }] };
+  const recorded = { ...clean, txns: [earlier] };
+  const combined = mergeModels(clean, { ...clean, txns: [other] }, recorded);
+  assert.equal(combined.txns.length, 2);
+  const remote = { ...combined, txns: combined.txns.filter(t => t.creationId !== earlier.creationId),
+    plans: [{ id: 1, name: "Gas", paidTxnId: other.id, creationId: "c".repeat(32) }] };
+  const edited = { ...recorded, txns: [{ ...earlier, amount: 8.25 }] };
+  const result = (left,right)=>mergeModels(recorded,left,right);
+  for(const merged of [result(edited,remote),result(remote,edited)]){
+    assert.equal(merged.txns.length, 2, "a local edit survives the other device's deletion of its original identity");
+  const restoredEarlier = merged.txns.find(t => t.creationId === earlier.creationId);
+  const restoredOther = merged.txns.find(t => t.creationId === other.creationId);
+  assert.equal(restoredEarlier.amount, 8.25);
+  assert.equal(restoredEarlier.bank.ref, earlier.bank.ref);
+  assert.equal(restoredOther.amount, 12.34);
+  assert.equal(restoredOther.bank.ref, other.bank.ref);
+  assert.notEqual(restoredEarlier.id, restoredOther.id);
+  assert.equal(merged.plans[0].paidTxnId, restoredOther.id);
+  assert.equal(merged.txns.reduce((sum,t)=>sum+Math.round(t.amount*100),0),2059);
+    assert.deepEqual(mergeModels(merged,merged,merged),merged,"retry is stable");
+  }
+  for(const unchanged of [recorded,{...recorded,txns:[]}]){
+    for(const merged of [result(unchanged,remote),result(remote,unchanged)]){
+      assert.equal(merged.txns.length,1,"no edit: only the new identity survives");
+      assert.equal(merged.txns[0].creationId,other.creationId);
+      assert.equal(merged.txns[0].amount,12.34);
+      assert.equal(merged.plans[0].paidTxnId,merged.txns[0].id);
+    }
+  }
+  console.log("ok  deleted shared bank identity never receives a different record's cents or plan linkage");
 }
 
 // 3. Borrado sin cambios del otro lado → se borra; borrado vs cambiado → se queda.
@@ -130,4 +169,118 @@ const clone = (value) => structuredClone(value);
   console.log("ok  mismo mes creado en los dos aparatos queda uno");
 }
 
+// 8. A second independently recorded loose debt payment with identical
+// amount/day/clock must not disappear. This is real clientStore admission,
+// not two manually fabricated records; edits and deletes follow its identity.
+{
+  const { clientApi, seedToModel } = await import("../src/clientStore.js");
+  const { initialData } = await import("./initial.js");
+  const { setIdFloor } = await import("./plansJournal.js");
+  const { compute } = await import("./finance.js");
+  const { normalizeImportModel } = await import("./importModel.js");
+  const storage = new Map();
+  globalThis.localStorage = { getItem:k=>storage.get(k)??null, setItem:(k,v)=>storage.set(k,String(v)), removeItem:k=>storage.delete(k) };
+  const today = new Date(2026,11,26,12);
+  const start = seedToModel(initialData(today));
+  start.debts=[{id:1,name:"Deuda QA",currentBalance:100,minPayment:10,sortOrder:1,dueDay:26,apr:0}];
+  start.manualPayments=[];
+  setIdFloor(()=>1_900_000_000_000);
+  const body={debtName:"Deuda QA",date:"2026-12-26",amount:"7.25",notes:"QA"};
+  const paid = model => compute(model,today).debts.rows[0].totalPaid;
+  clientApi.applySyncedModel(start);await clientApi.createPayment(body);const phone=clientApi.exportModel();
+  clientApi.applySyncedModel(start);await clientApi.createPayment(body);const laptop=clientApi.exportModel();
+  assert.equal(phone.manualPayments[0].id,laptop.manualPayments[0].id,"same numerical reference");
+  assert.equal(mergeModels(start,phone,phone).manualPayments.length,1,"same operation retry once");
+  const merged=mergeModels(start,laptop,phone);
+  assert.equal(merged.manualPayments.length,2,"two separate debt payments both survive");
+  assert.equal(paid(merged),14.50);
+  assert.notEqual(phone.manualPayments[0].creationId,laptop.manualPayments[0].creationId);
+  assert.equal(normalizeImportModel(phone).manualPayments[0].creationId,phone.manualPayments[0].creationId,"backup keeps identity");
+  clientApi.applySyncedModel(phone);await clientApi.patchPayment(phone.manualPayments[0].id,{amount:"8.25"});
+  const edited=mergeModels(phone,clientApi.exportModel(),merged);
+  assert.equal(edited.manualPayments.length,2);assert.equal(paid(edited),15.50);
+  clientApi.applySyncedModel(phone);await clientApi.deletePayment(phone.manualPayments[0].id);
+  const removed=mergeModels(phone,clientApi.exportModel(),merged);
+  assert.equal(removed.manualPayments.length,1);assert.equal(paid(removed),7.25);
+  console.log("ok  pagos sueltos: $14.50 exactos, mismos campos y reloj, reintento, edición/borrado tras rekey");
+  setIdFloor(null);
+}
+
+// Transfer legs share an amount, note and date, but their accounts are independent.
+{
+  const common = { ...clone(base), accounts: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: `Cuenta ${i + 1}` })),
+    txns: [
+      { ...txn(1, null, 20), section:"transferencia", accountId:1, transferGroupId:1, transferLeg:"out", notes:null },
+      { ...txn(2, null, 20), section:"transferencia", accountId:2, transferGroupId:1, transferLeg:"in", notes:null },
+    ] };
+  const local = clone(common), remote = clone(common);
+  local.txns[0].accountId = 3; local.txns[1].accountId = 4;
+  remote.txns[0].accountId = 5; remote.txns[1].accountId = 6;
+  local.txns.forEach(row => { row.amount = 25.01; row.notes = "nota aquí"; });
+  remote.txns.forEach(row => { row.amount = 30.02; row.notes = "nota allá"; });
+  const changes = [];
+  const merged = mergeModels(common, local, remote, changes);
+  assert.equal(changes.filter(c => c.ruta[0] === "accountId").length, 2, "la unión detectó las dos cuentas");
+  const reviewed = leerChoques(guardarChoques(merged, changes).settings);
+  assert.deepEqual(reviewed.filter(c => c.ruta[0] === "accountId").map(c => [c.fila,c.descartado]), [[1,5],[2,6]], "los dos cambios independientes de cuenta sobreviven");
+  assert.equal(reviewed.filter(c => c.ruta[0] === "amount").length, 1, "monto idéntico de ambas patas da un solo aviso");
+  assert.equal(reviewed.filter(c => c.ruta[0] === "notes").length, 1, "nota idéntica de ambas patas da un solo aviso");
+  const unequal = changes.map(c => c.fila === 2 && c.ruta[0] === "amount" ? {...c, descartado:31.03}:c);
+  assert.deepEqual(leerChoques(guardarChoques(merged, unequal).settings).filter(c => c.ruta[0] === "amount").map(c => c.descartado), [30.02,31.03], "datos contradictorios no se descartan como eco");
+  const malformed = {...merged,txns:[...merged.txns,{...merged.txns[1],id:7}]};
+  assert.equal(leerChoques(guardarChoques(malformed, changes).settings).filter(c => c.ruta[0] === "amount").length, 2, "un grupo ambiguo no autoriza compactar avisos");
+  // A typed or legacy alias is ambiguous evidence, not another valid pair.
+  for (const invalidModel of [
+    {...merged, txns:[...merged.txns,{...merged.txns[1],id:7,transferGroupId:null,transfer_group_id:"01"}]},
+    {...merged, txns:[...merged.txns,{...merged.txns[0],id:"01",transferGroupId:null,section:"variable"}]},
+    {...merged, txns:merged.txns.map((row,i)=>i===0?{...row,transfer_group_id:"1e0"}:row)},
+    {...merged, accounts:[...merged.accounts,{...merged.accounts.find(a=>a.id===merged.txns[0].accountId),id:String(merged.txns[0].accountId).padStart(2,"0")}]},
+  ]) {
+    assert.equal(leerChoques(guardarChoques(invalidModel, changes).settings).filter(c=>c.ruta[0]==="amount").length,2,"identidad ambigua no compacta avisos");
+  }
+  console.log("ok  transferencias: conflictos por lado y valores contradictorios conservados, ecos exactos compactados");
+}
+
 console.log("\nPASS sincronización");
+
+// Balance confirmation is one snapshot: concurrent field changes cannot
+// attach a different device's date or observed payments to a balance.
+{
+  const qa = structuredClone(base);
+  qa.debts = [{id:1,name:"Tarjeta QA",currentBalance:1000,balanceConfirmedAt:"2026-12-28",
+    balanceConfirmedTxnId:0,balanceConfirmedPayId:0,balanceConfirmedTxnKeys:[],balanceConfirmedPayKeys:[],balanceAnchorEvidence:{balanceCents:100000,interestStart:"2026-12-28"}}];
+  const l = clone(qa), r = clone(qa);
+  Object.assign(l.debts[0],{currentBalance:900,balanceConfirmedTxnKeys:["c:10000000000000000000000000000001"],balanceAnchorEvidence:{balanceCents:90000,interestStart:"2026-12-28"}});
+  Object.assign(r.debts[0],{balanceConfirmedAt:"2026-12-29",balanceConfirmedTxnKeys:["c:20000000000000000000000000000001"],balanceAnchorEvidence:{balanceCents:100000,interestStart:"2026-12-29"}});
+  const merged = mergeModels(qa,l,r,[]).debts[0];
+  assert.equal(merged.currentBalance,900);
+  assert.equal(merged.balanceConfirmedAt,null);
+  assert.equal(merged.balanceConfirmedTxnKeys,null);
+  assert.equal(merged.balanceConfirmedPayKeys,null);
+  // One device changes a complete snapshot, the other only an unrelated
+  // field: carry the intact winning snapshot.
+  const independent = clone(qa);
+  independent.debts[0].notes = "nota";
+  const intact = mergeModels(qa,l,independent,[]).debts[0];
+  assert.equal(intact.currentBalance,900);
+  assert.equal(intact.balanceConfirmedAt,"2026-12-28");
+  assert.deepEqual(intact.balanceConfirmedTxnKeys,l.debts[0].balanceConfirmedTxnKeys);
+  assert.equal(intact.notes,"nota");
+  // An old client changes a balance but does not know to refresh the anchor.
+  const old = clone(qa);
+  old.debts[0].currentBalance=850;
+  const stale = mergeModels(qa,old,independent,[]).debts[0];
+  assert.equal(stale.currentBalance,850);
+  assert.equal(stale.balanceConfirmedAt,null);
+  // Competing balance writes still produce a normal scalar conflict that
+  // the existing debt editor can apply; no hidden or array-valued amount.
+  r.debts[0].currentBalance=800;
+  r.debts[0].balanceAnchorEvidence.balanceCents=80000;
+  const conflicts=[];
+  const competing=mergeModels(qa,l,r,conflicts).debts[0];
+  assert.equal(competing.currentBalance,900);
+  assert.equal(competing.balanceConfirmedAt,null);
+  assert.ok(conflicts.some(c=>c.lista==="debts" && c.ruta[0]==="currentBalance" && c.queda===900 && c.descartado===800));
+  assert.ok(!conflicts.some(c=>c.ruta[0]==="balanceConfirmedAt"));
+  console.log("PASS debt balance snapshot remains intact across sync or requires reconfirmation");
+}

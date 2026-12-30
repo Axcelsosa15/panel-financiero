@@ -8,9 +8,10 @@ import assert from "node:assert/strict";
 import { mock } from "node:test";
 
 const store = new Map();
+let failAutomaticWrite = false;
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
-  setItem: (key, value) => store.set(key, String(value)),
+  setItem: (key, value) => { if (failAutomaticWrite && key === "panel-financiero-model-v1") throw Object.assign(new Error("sin espacio"), { name:"QuotaExceededError" }); store.set(key, String(value)); },
   removeItem: (key) => store.delete(key),
 };
 const dia = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
@@ -138,7 +139,7 @@ const cerradas = (model) => model.settings.patrimonioMensual.meses;
   // Tres meses sin abrir la app: se cierran todos. Lo anotado con fecha futura
   // cuenta desde su mes, no antes.
   const conFuturo = structuredClone(finDeDiciembre);
-  conFuturo.txns.push({ ...conFuturo.txns[0], id: 99, amount: 50, date: "2027-02-10" });
+  conFuturo.txns.push({ ...conFuturo.txns[0], id: 99, creationId:"00000000000000000000000000000063", amount: 50, date: "2027-02-10" });
   assert.deepEqual(netos(en(conFuturo, 2027, 4, 3)), { "2026-12": 499.7, "2027-01": 499.7, "2027-02": 449.7, "2027-03": 449.7 });
   // Reloj adelantado años: como mucho 24 cierres, y al corregirlo se quitan.
   const loco = en(finDeDiciembre, 2040, 6, 1);
@@ -153,6 +154,53 @@ const cerradas = (model) => model.settings.patrimonioMensual.meses;
   assert.equal(cerrarMeses(roto, new Date(2027, 0, 2)).settings.patrimonioMensual.mes, "2026-12");
 }
 
+// Cash is recalculated from the live ledger even for corrected months.
+// An amount entered later without a verified date or transfer pairing can
+// change the number, but cannot turn that reconstructed balance into a
+// verified historical closing. A legitimate future debit has no such effect.
+{
+  const original=structuredClone(finDeDiciembre);
+  Object.assign(original.debts[0],{apr:.2,minPayment:25,dueDay:5,originalBalance:500});
+  original.accounts.push({id:99, creationId:"00000000000000000000000000000063",name:"Segundo banco QA",kind:"banco",openingBalance:0,sortOrder:2});
+  const closed=en(original,2027,1,2);
+  assert.equal(corregirMes(closed,"2026-12",{deudas:350.10}),true);
+  const point=model=>historialPatrimonio(estado(model,new Date(2027,0,2,12)))[0];
+  assert.equal(point(closed).neto,549.70);
+  assert.equal(point(closed).provisional,false);
+  const undated=structuredClone(closed);
+  undated.txns.push({...undated.txns[0],id:800, creationId:"00000000000000000000000000000320",amount:.01,date:null});
+  assert.equal(point(undated).neto,549.69);
+  assert.equal(point(undated).corregido,true);
+  assert.equal(point(undated).provisional,true,"a manual debt correction cannot certify undated cash");
+  const future=structuredClone(closed);
+  future.txns.push({...future.txns[0],id:801, creationId:"00000000000000000000000000000321",amount:.01,date:"2027-01-03"});
+  assert.equal(point(future).neto,549.70);
+  assert.equal(point(future).provisional,false,"confirmed future expense does not contaminate the historical close");
+  const duplicateIdentity=structuredClone(future);
+  duplicateIdentity.txns.at(-1).creationId=duplicateIdentity.txns[0].creationId;
+  assert.equal(point(duplicateIdentity).neto,549.70);
+  assert.equal(point(duplicateIdentity).provisional,true,"a conflicting immutable creation identity contaminates the evidence of the historical row even if the other row is future");
+  const orphan=structuredClone(closed);
+  orphan.txns.push({...orphan.txns[0],id:802, creationId:"00000000000000000000000000000322",amount:.01,date:"2026-12-30",section:"transferencia",transferGroupId:81,transferLeg:"out"});
+  assert.equal(point(orphan).neto,549.69);
+  assert.equal(point(orphan).provisional,true,"an unmatched transfer cannot certify the historical close");
+  orphan.txns.push({...orphan.txns.at(-1),id:803, creationId:"00000000000000000000000000000323",accountId:99,transferLeg:"in"});
+  assert.equal(point(orphan).neto,549.70);
+  assert.equal(point(orphan).provisional,false,"balanced validated transfer restores certainty");
+  const missingAccount=structuredClone(closed);
+  missingAccount.txns.push({...missingAccount.txns[0],id:804, creationId:"00000000000000000000000000000324",amount:1,date:"2026-12-30",accountId:null});
+  assert.equal(point(missingAccount).provisional,true);
+  const unknownOpening=structuredClone(closed);
+  unknownOpening.accounts[1].openingBalance=null;
+  assert.equal(point(unknownOpening).provisional,true);
+  const malformed=structuredClone(closed);
+  malformed.txns.push({...malformed.txns[0],id:805, creationId:"00000000000000000000000000000325",amount:1.005,date:"2026-12-30"});
+  assert.equal(point(malformed).provisional,true);
+  const snapshot=JSON.stringify(undated);
+  point(undated);
+  assert.equal(JSON.stringify(undated),snapshot,"reading historical confidence does not rewrite data");
+}
+
 // El efectivo reconstruido es el mismo que daba Balance ese día: 200 hogares
 // con tarjetas, transferencias, ingresos, gastos sin fecha y sin cuenta.
 for (let i = 1; i <= 200; i += 1) {
@@ -162,7 +210,7 @@ for (let i = 1; i <= 200; i += 1) {
   model.txns = Array.from({ length: 24 }, (_, k) => {
     const transferencia = r(5, k) === 0;
     return {
-      ...finDeDiciembre.txns[0], id: k + 1, amount: r(9000, k + 5) / 100,
+      ...finDeDiciembre.txns[0], id: k + 1, creationId:(k+1).toString(16).padStart(32,"0"), amount: r(9000, k + 5) / 100,
       section: transferencia ? "transferencia" : ["ingreso", "fijo", "variable", "ahorro", "deuda"][r(5, k + 9)],
       accountId: [1, 2, 3, null][r(4, k + 13)], transferGroupId: transferencia ? k + 1 : null, transferLeg: transferencia ? ["in", "out"][r(2, k)] : null,
       date: r(9, k + 17) === 0 ? null : `2027-0${1 + r(4, k + 21)}-${String(1 + r(28, k + 25)).padStart(2, "0")}`,
@@ -197,7 +245,7 @@ const unir = (base, aqui, nube) => {
   const exacto = unir(completa, en(completa, 2027, 1, 2), conDeuda(completa, 300)).meses["2026-12"];
   assert.deepEqual([exacto.deudas, exacto.provisional], [300, false], "sin cambios aquí, es exacto");
   assert.equal(soloAbrir.mes, "2027-01");
-  aqui.txns.push({ ...aqui.txns[0], id: 50, amount: 7, date: "2027-01-02" });
+  aqui.txns.push({ ...aqui.txns[0], id: 50, creationId:"00000000000000000000000000000032", amount: 7, date: "2027-01-02" });
   assert.equal(unir(finDeDiciembre, aqui, nube).meses["2026-12"].provisional, true, "con cambios de los dos, no se puede asegurar");
 }
 {
@@ -230,6 +278,62 @@ const unir = (base, aqui, nube) => {
   // Empezar de cero en la nube no resucita los cierres.
   const cerrado = en(finDeDiciembre, 2027, 1, 2);
   assert.equal("patrimonioMensual" in unir(cerrado, cerrado, sin).model.settings, false);
+}
+// L1-8: el mes nuevo se crea al final del plan, una sola vez, sin duplicar
+// el presupuesto recurrente, sin mostrarlo como guardado si no hay espacio.
+{
+  const base=structuredClone(finDeDiciembre);
+  base.months=base.months.filter(m=>m.year===2026&&m.month===12);
+  base.settings.monthChoice=base.months[0].label; // la elección manual no cambia
+  base.budgetLines=[{id:1,group:"fijo",name:"Renta",monthlyAmount:300.01,dueDay:3,sortOrder:1,week:null}];
+  delete base.settings.automaticPlanMonth;
+  store.set("panel-financiero-model-v1",JSON.stringify(base));
+  mock.timers.setTime(dia(2027,1,2));
+  const before=store.get("panel-financiero-model-v1");
+  await clientApi.state();
+  assert.equal(store.get("panel-financiero-model-v1"),before,"leer nunca crea el mes");
+  failAutomaticWrite=true;
+  await assert.rejects(async()=>clientApi.ensureCurrentPlanMonth());
+  assert.equal(store.get("panel-financiero-model-v1"),before,"cuota fallida no crea mes fantasma");
+  failAutomaticWrite=false;
+  const newState=await clientApi.ensureCurrentPlanMonth(), persisted=hogar();
+  assert.equal(newState.months.plan.filter(m=>m.year===2027&&m.month===1).length,1);
+  assert.equal(persisted.settings.monthChoice,base.settings.monthChoice,"selección histórica intacta");
+  assert.deepEqual(persisted.budgetLines,base.budgetLines,"el presupuesto recurrente no se copia");
+  assert.deepEqual(persisted.txns,base.txns,"ningún movimiento nuevo");
+  assert.equal(persisted.settings.automaticPlanMonth,"2027-01");
+  const raw=store.get("panel-financiero-model-v1");
+  assert.equal(await clientApi.ensureCurrentPlanMonth(),null);
+  assert.equal(store.get("panel-financiero-model-v1"),raw,"repetir no vuelve a escribir");
+  const remote=structuredClone(persisted);
+  remote.months.find(m=>m.year===2027&&m.month===1).id+=100000;
+  const merged=mergeModels(base,persisted,remote);
+  assert.equal(merged.months.filter(m=>m.year===2027&&m.month===1).length,1,"dos aparatos deduplican el mes");
+  const current=persisted.months.find(m=>m.year===2027&&m.month===1);
+  await clientApi.deleteMonth(current.id);
+  assert.equal(await clientApi.ensureCurrentPlanMonth(),null,"borrado deliberado no se recrea");
+  const gap=structuredClone(base);
+  gap.months.push({id:998,kind:"plan",year:2027,month:2,label:"Feb-2027",sortOrder:202702});
+  store.set("panel-financiero-model-v1",JSON.stringify(gap));
+  assert.equal(await clientApi.ensureCurrentPlanMonth(),null,"no se rellena un hueco dentro de un plan futuro");
+}
+// A long history must give the same provisional result at every cutoff as a
+// single independently calculated closing. An originally provisional stored
+// point does not contaminate another month when later cash evidence is clean.
+{
+ const months=Array.from({length:24},(_,i)=>{const d=new Date(2025,i,1);return {id:i+1,year:d.getFullYear(),month:d.getMonth()+1,kind:"plan",label:"Mes "+i};});
+ const cycle=m=>`${m.year}-${String(m.month).padStart(2,"0")}`;
+ const points=Object.fromEntries(months.map((m,i)=>[cycle(m),{deudas:0,inversiones:0,ahorro:0,provisional:i===2,corregido:true}]));
+ const accounts=[{id:1,name:"Cuenta A",kind:"banco",openingBalance:1000,balance:1000},{id:2,name:"Cuenta B",kind:"banco",openingBalance:100,balance:100}];
+ const base={today:"2027-01-01",accounts:{rows:accounts},settings:{patrimonioMensual:{mes:"2027-01",meses:points}},ledger:months.map((m,i)=>({month:m,transactions:[{id:i+1,name:"Pago",amount:.01,section:"variable",accountId:1,date:cycle(m)+"-15"}]}))};
+ const compare=state=>{const all=historialPatrimonio(state);for(const point of all){const only={...state,settings:{patrimonioMensual:{mes:"2027-01",meses:{[point.clave]:points[point.clave]}}}};assert.deepEqual(historialPatrimonio(only)[0],point,"historical cutoff "+point.clave);}return all;};
+ let all=compare(base);assert.equal(all.filter(x=>x.provisional).length,1);
+ const later=structuredClone(base);later.ledger[15].transactions[0].amount=1.005;
+ all=compare(later);assert.equal(all[14].provisional,false);assert.ok(all.slice(15).every(x=>x.provisional));
+ const undated=structuredClone(base);undated.ledger[20].transactions[0].date=null;
+ assert.ok(compare(undated).every(x=>x.provisional));
+ const transfer=structuredClone(base);transfer.ledger[10].transactions[0]={...transfer.ledger[10].transactions[0],section:"transferencia",transferGroupId:7,transferLeg:"out"};
+ all=compare(transfer);assert.equal(all[9].provisional,false);assert.ok(all.slice(10).every(x=>x.provisional));
 }
 mock.timers.reset();
 console.log("PASS patrimonio mensual: cierra al abrir, gastos atrasados, corrección, 200 hogares y dos aparatos");

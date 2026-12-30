@@ -6,6 +6,7 @@ import {senalesHoy,senalesMetas,senalesCheque,senalesPatrones,senalesPresupuesto
 import {pendingPressureRows} from "./panoramaSignals.js";
 import {obligacionesIncompletas} from "./obligacionesIncompletas.js";
 import {paycheckDefaults,planPaycheck} from "./paycheck.js";
+import {validDate} from "./financialMap.js";
 export {makeNotice,noticeRevision,createNoticeStore} from "./noticeStore.js";
 const list=v=>Array.isArray(v)?v:[];
 const byKey=rows=>[...rows].sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
@@ -21,12 +22,15 @@ export function noticeForSignal(signal,state){
   semana:()=>[state.today,upcoming(state),debts(state),budget(state)],atraso:()=>debts(state),avalanche:()=>debts(state),
   buffer:()=>[state.settings?.emergencyFund,budget(state),accounts(state)],liquidez:()=>[state.today,accounts(state),upcoming(state),state.settings?.paycheck,rowsOf(state).map(t=>[t.id,t.accountId,t.date,t.amount,t.section,t.transferGroupId,t.transferLeg])],
   etapa:()=>[state.settings?.emergencyFund,accounts(state),debts(state),upcoming(state),state.weekly],racha:()=>[state.history,state.kpis],fondeo:()=>state.propFirms,evaluaciones:()=>state.propFirms,habit:()=>[budget(state),state.journal?.counts]}[signal.id]?.()??null)};
- return makeNotice({id:"signal:"+signal.id,title:signal.label,detail:signal.status,href:signal.href,level:signal.level,policy:state?"compact":"never",evidence});
+ const notice=makeNotice({id:"signal:"+signal.id,title:signal.label,detail:signal.status,href:signal.href,level:signal.level,policy:state?"compact":"never",evidence});
+ return notice?{...notice,items:list(signal.items),value:signal.value}:null;
 }
 export function noticeForPendingPlans(state,plan,payday){
- const p=plan?.pendingPlans;if(!p?.count)return null;
- const rows=byKey(list(state?.plans?.pending).filter(r=>r.paidTxnId==null&&!r.paid&&r.section!=="ingreso"&&r.dueDate&&r.dueDate<=payday).map(r=>[r.id,r.name,r.amount,r.dueDate,r.section,r.accountId,r.category,r.saved]));
- return makeNotice({id:"paycheck:pending-plans",title:"Previstos pendientes hasta el cobro",detail:`${p.count} ${p.count===1?"previsto pendiente":"previstos pendientes"}. Revisa si ya están reservados; el margen sigue provisional.`,href:"#/metas",level:"warn",policy:"compact",evidence:[payday,p,rows]});
+ const p=plan?.pendingPlans;if(!p||!(p.count||p.undatedCount))return null;
+ const rows=byKey(list(state?.plans?.pending).filter(r=>r.paidTxnId==null&&!r.paid&&r.section!=="ingreso"&&(!validDate(r.dueDate)||r.dueDate<=payday)).map(r=>[r.id,r.name,r.amount,r.dueDate,r.section,r.accountId,r.category,r.saved]));
+ const dated=p.count?`${p.count} ${p.count===1?"previsto pendiente":"previstos pendientes"} hasta el cobro.`:"";
+ const undated=p.undatedCount?`${p.undatedCount} ${p.undatedCount===1?"previsto":"previstos"} sin fecha válida.`:"";
+ return makeNotice({id:"paycheck:pending-plans",title:"Previstos pendientes hasta el cobro",detail:[dated,undated,"Revisa si ya están reservados; el margen sigue provisional."].filter(Boolean).join(" "),href:"#/metas",level:"warn",policy:"compact",evidence:[payday,p,rows]});
 }
 export function noticeForUnassigned(state){
  const count=state?.accounts?.withoutAccount||0;if(!count)return null;
@@ -39,21 +43,57 @@ export function noticeForUpcomingIncomplete(state,rows=obligacionesIncompletas(s
  const raw=[...debts(state),...budget(state).filter(([key])=>key==="fijo")];
  return makeNotice({id:"upcoming:incomplete",title:"Obligaciones por completar",detail:`${rows.length} ${rows.length===1?"obligación necesita datos":"obligaciones necesitan datos"}; pueden faltar vencimientos.`,href:"#/metas",level:"warn",policy:"compact",evidence:[byKey(rows.map(r=>[r.key,r.id,r.name,r.amount,r.balance,r.missing])),raw]});
 }
-export function buildNoticeCatalog(state,status=null){
- if(!state)return [];
+/** Canonical notices plus conditions explicitly known to be resolved.
+ * Mere absence is not resolution: a surface may be unmounted or its
+ * calculation may have failed. Ignore unknown/neutral results.
+ */
+export function buildFinancialNoticeSnapshot(state){
+ const resolvedIds=new Set();
+ if(!state)return {notices:[],resolvedIds,hasState:false};
  const notices=new Map(),add=n=>{if(n&&!notices.has(n.id))notices.set(n.id,n)};
+ const completeSnapshot=Array.isArray(state.ledger)&&Array.isArray(state.accounts?.rows)&&Array.isArray(state.debts?.rows)&&Array.isArray(state.budget?.fijo?.lines)&&Array.isArray(state.upcoming?.horizonRows||state.upcoming?.rows)&&Array.isArray(state.plans?.pending);
  for(const fn of [senalesHoy,senalesMetas,senalesCheque,senalesPatrones,senalesPresupuesto]){
-  try{for(const signal of fn(state))add(noticeForSignal(signal,state));}catch{/* partial state: never hide unverified alert */}
+  try{
+   for(const signal of fn(state)){
+    // Multiple screens share signals; hash evidence only for the first one.
+    if(!notices.has("signal:"+signal.id))add(noticeForSignal(signal,state));
+    if(completeSnapshot&&signal.level==="ok")resolvedIds.add("signal:"+signal.id);
+   }
+  }catch{/* partial state: never hide unverified alert */}
  }
- add(noticeForUnassigned(state));add(noticeForUpcomingIncomplete(state));
- try{const input={...paycheckDefaults(state),...Object.fromEntries(Object.entries(state.settings?.paycheck||{}).filter(([,v])=>v!=null).map(([k,v])=>[k,String(v)]))};
- add(noticeForPendingPlans(state,planPaycheck(state,input),input.payday));}catch{/* incomplete forecast */}
+ add(noticeForUnassigned(state));
+ if(Array.isArray(state.accounts?.rows)&&Array.isArray(state.ledger)&&state.accounts.withoutAccount===0)resolvedIds.add("accounts:unassigned");
+ const incomplete=obligacionesIncompletas(state);
+ add(noticeForUpcomingIncomplete(state,incomplete));
+ if(Array.isArray(state.debts?.rows)&&Array.isArray(state.budget?.fijo?.lines)&&incomplete.length===0)resolvedIds.add("upcoming:incomplete");
+ try{
+  const input={...paycheckDefaults(state),...Object.fromEntries(Object.entries(state.settings?.paycheck||{}).filter(([,v])=>v!=null).map(([k,v])=>[k,String(v)]))};
+  const plan=planPaycheck(state,input);
+  add(noticeForPendingPlans(state,plan,input.payday));
+  if(Array.isArray(state.plans?.pending)&&!plan.error&&plan.pendingPlans?.count===0&&plan.pendingPlans?.undatedCount===0)resolvedIds.add("paycheck:pending-plans");
+ }catch{/* incomplete forecast */}
  const conflicts=list(state.settings?.syncConflicts);
  if(conflicts.length)add(makeNotice({id:"sync:conflicts",title:"Cambios que chocaron",detail:"Hay cambios entre dispositivos por revisar. No se pueden ocultar.",href:"#/mas",level:"critical",policy:"never",evidence:conflicts.length}));
- if(status?.bankReview||status?.state==="error"||status?.state==="choose")add(makeNotice({id:"sync:blocked",title:"Sincronización por revisar",detail:"Revisa la conexión del hogar. Este aviso no se oculta.",href:"#/mas",level:"critical",policy:"never",evidence:[status.state,Boolean(status.bankReview)]}));
  const simultaneous=list(state.planConfirmationConflicts).filter(r=>r.pending);
  if(simultaneous.length)add(makeNotice({id:"reconciliation:confirmations",title:"Confirmaciones simultáneas",detail:"Hay movimientos vinculados que requieren una decisión explícita.",href:"#/detalle#duplicados",level:"critical",policy:"never",evidence:simultaneous.length}));
- return [...notices.values()];
+ return {notices:[...notices.values()],resolvedIds,hasState:true};
+}
+/** Cloud connectivity can change several times without a new financial
+ * snapshot. This cheap overlay keeps protections live without recomputing
+ * forecasts or hashing the ledger again. */
+export function overlaySyncNotice(financial,state,bankReview){
+ const {notices,resolvedIds,hasState}=financial;
+ if(!hasState||(!bankReview&&state!=="error"&&state!=="choose"))return {notices,resolvedIds};
+ const blocked=makeNotice({id:"sync:blocked",title:"Sincronización por revisar",detail:"Revisa la conexión del hogar. Este aviso no se oculta.",href:"#/mas",level:"critical",policy:"never",evidence:[state,Boolean(bankReview)]});
+ // Preserve the historical order of the catalog, including protected items.
+ const index=notices.findIndex(n=>n.id==="reconciliation:confirmations");
+ return {notices:index===-1?[...notices,blocked]:[...notices.slice(0,index),blocked,...notices.slice(index)],resolvedIds};
+}
+export function buildNoticeSnapshot(state,status=null){
+ return overlaySyncNotice(buildFinancialNoticeSnapshot(state),status?.state,Boolean(status?.bankReview));
+}
+export function buildNoticeCatalog(state,status=null){
+ return buildNoticeSnapshot(state,status).notices;
 }
 const Context=createContext(null),disabled=createNoticeStore({scope:null});
 const browserStorage=key=>{try{return globalThis[key]||null;}catch{return null;}};
@@ -77,11 +117,15 @@ export function NoticeProvider({state,demo=false,children}){
   const token={};setRegistry(previous=>{const next=new Map(previous);next.set(token,{store,notice});return next});
   return ()=>setRegistry(previous=>{const next=new Map(previous);next.delete(token);return next;});
  },[store]);
- const catalog=useMemo(()=>buildNoticeCatalog(state,sync),[state,sync]);
+ // App installs a new computed payload on reload, save, cloud data changes
+ // and day rollover. Connection/pending stamps alone are not model changes.
+ const financial=useMemo(()=>buildFinancialNoticeSnapshot(state),[state]);
+ const syncState=sync?.state,bankReview=Boolean(sync?.bankReview);
+ const {notices:catalog,resolvedIds}=useMemo(()=>overlaySyncNotice(financial,syncState,bankReview),[financial,syncState,bankReview]);
  const descriptors=useMemo(()=>{const merged=new Map(catalog.map(n=>[n.id,n]));for(const item of registry.values())if(item.store===store)merged.set(item.notice.id,item.notice);return [...merged.values()];},[catalog,registry,store]);
- useEffect(()=>{store.reconcile(descriptors)},[store,descriptors]);
- const notices=useMemo(()=>descriptors.map(n=>({...n,...store.visibility(n)})),[store,descriptors,version]);
- const api=useMemo(()=>({notices,hide:store.hide,restore:store.restore,restoreAll:store.restoreAll,hideAll:mode=>store.hideAll(descriptors,mode),activeCount:notices.filter(n=>!n.hidden).length,hiddenCount:notices.filter(n=>n.hidden).length,store,register}),[notices,store,register,descriptors]);
+ useEffect(()=>{store.reconcile(descriptors,resolvedIds)},[store,descriptors,resolvedIds]);
+ const notices=useMemo(()=>descriptors.map(n=>({...n,...store.visibility(n),read:store.isRead(n)})),[store,descriptors,version]);
+ const api=useMemo(()=>({notices,hide:store.hide,restore:store.restore,restoreAll:store.restoreAll,hideAll:(mode,ids)=>store.hideAll(ids?descriptors.filter(n=>ids.has(n.id)):descriptors,mode),activeCount:notices.filter(n=>!n.hidden).length,hiddenCount:notices.filter(n=>n.hidden).length,store,register,lastHidden:store.lastHidden(),displayPrefs:store.displayPrefs(),saveDisplayPrefs:store.saveDisplayPrefs,markRead:store.markRead}),[notices,store,register,descriptors]);
  return React.createElement(Context.Provider,{value:api},children);
 }
 export function useNoticeCenter(state){

@@ -1,17 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, isClientStore } from "../api";
+import { accountKindLabels } from "../txnCapture.js";
 import BotonAccion from "../BotonAccion.jsx";
 import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { suavizarBaja } from "./movimientoFilas.js";
 import { hrefOf } from "./routes.js";
+import { ExpandableCard } from "./PressableCard.jsx";
+import { trazaPresupuesto } from "../trazaCuentas.js";
 import RevisionSemanal from "./RevisionSemanal.jsx";
 import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
 import { colorCategoria } from "./hoyResumen.js";
 import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
+import { reglaParaPendiente } from "../../server/reglasSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../../server/topesSettings.js";
+import { transferEvidenceLookups } from "../transferEvidence.js";
 import { leerMonto, optionalUserAmount } from "../../server/fieldParsers.js";
 import TxnEditList from "./TxnEdit";
 import BatchMethod from "./BatchMethod";
@@ -38,29 +43,56 @@ export default function Organizar({ tab, state, save }) {
   return <Varios state={state} save={save} />;
 }
 
+/** Use the same exact monthly trace; no new budget equations. */
+function BudgetStatsDetail({state,kind}) {
+  let trace=null;
+  try { trace=trazaPresupuesto(state); } catch { /* A damaged ledger should not block the regular budget controls. */ }
+  if(!trace)return <p className="s-muted">No hay un mes activo con datos para desglosar. <a className="s-link" href={hrefOf("/plan/mes")}>Revisar Mes →</a></p>;
+  const rows=trace.filas || [];
+  if(kind==="limites"){
+    const limits=rows.find(row=>row.clave==="limites")?.hijos || [];
+    return <div className="pf-inline-trace"><dl>{limits.slice(0,12).map((row,i)=><div key={i}><dt>{row.label}</dt><dd>{row.monto==null?"Sin confirmar":money(row.monto)}</dd></div>)}</dl>
+      {limits.length>12?<p className="s-muted">Mostrando 12 de {limits.length} partidas; el total las incluye todas.</p>:null}
+      {!limits.length?<p className="s-muted">Aún no hay límites registrados en este mes.</p>:null}
+      {trace.provisional?.length?<p className="s-muted">Presupuesto por confirmar: {trace.provisional.join(" ")}</p>:null}
+      <a className="s-link" href={hrefOf("/plan/presupuesto/completo")}>Ver límites completos →</a>
+    </div>;
+  }
+  const filtered=kind==="gasto"?rows.filter(row=>row.clave.includes("|")):rows;
+  return <div className="pf-inline-trace">
+    {kind==="gasto"?<p className="s-muted">Salidas registradas (restan el margen del plan).</p>:null}
+    <dl>{filtered.slice(0,12).map(row=><div key={row.clave}><dt>{row.label}</dt><dd>{row.monto==null?"Sin confirmar":money(row.monto)}</dd></div>)}</dl>
+    {filtered.length>12?<p className="s-muted">Mostrando 12 de {filtered.length} partidas; el total las incluye todas.</p>:null}
+    {!filtered.length?<p className="s-muted">No hay movimientos registrados de gasto en este mes.</p>:null}
+    {trace.provisional?.length?<p className="s-muted">Importes registrados por confirmar: {trace.provisional.join(" ")}</p>:null}
+    <a className="s-link" href={hrefOf(kind==="gasto"?"/plan/movimientos":"/plan/presupuesto/completo")}>{kind==="gasto"?"Ver movimientos →":"Ver presupuesto completo →"}</a>
+  </div>;
+}
 function Stats({ state }) {
   const summary = simpleSummary(state);
-  // «Te queda» es la respuesta: va primero y grande; las otras dos la explican.
+  const tieneLimites = summary.budget > 0 && summary.hasMonth;
+  // Margen de los límites, no dinero disponible en las cuentas.
   return (
     <div className="s-stats s-stats-main">
-      <div className={summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"}>
-        <span>Te queda</span>
-        <strong>{money(summary.left)}</strong>
-      </div>
-      <div className="s-stat">
+      <ExpandableCard as="div" label="margen del plan" className={!tieneLimites ? "s-stat is-main" : summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"} summary={<>
+        <span>Margen del plan</span>
+        <strong>{tieneLimites ? money(summary.left) : summary.hasMonth ? "Sin límites" : "Sin mes"}</strong>
+        <small>No es saldo bancario. <a className="s-link s-budget-cheque-link" href={hrefOf("/plan/cheque")}>Ver dinero disponible hasta el cobro</a></small>
+      </>} details={<BudgetStatsDetail state={state} kind="margen"/>}/>
+      <ExpandableCard as="div" label="presupuesto del mes" className="s-stat" summary={<>
         <span>Presupuesto de {summary.monthLabel || "este mes"}</span>
         <strong>{money(summary.budget)}</strong>
-      </div>
-      <div className="s-stat">
+      </>} details={<BudgetStatsDetail state={state} kind="limites"/>}/>
+      <ExpandableCard as="div" label="gasto registrado" className="s-stat" summary={<>
         <span>Ya gastaste</span>
-        <strong>{summary.usedPct}%</strong>
-        <small>{money(summary.spent)}</small>
-      </div>
+        <strong>{tieneLimites ? `${summary.usedPct}%` : money(summary.spent)}</strong>
+        <small>{tieneLimites ? money(summary.spent) : "Sin porcentaje de uso"}</small>
+      </>} details={<BudgetStatsDetail state={state} kind="gasto"/>}/>
     </div>
   );
 }
 
-const blankRow = (today) => ({ key: Math.random().toString(36).slice(2), notes: "", amount: "", category: "", date: today, initialDate: today });
+const blankRow = (today) => ({ key: Math.random().toString(36).slice(2), notes: "", amount: "", category: "", accountId: "", date: today, initialDate: today });
 
 /** Varios gastos: a mano o, si vienen del banco, desde su CSV. */
 function Varios({ state, save }) {
@@ -71,15 +103,19 @@ function Varios({ state, save }) {
 
 function VariosAMano({ state, save, onBanco }) {
   const categories = expenseCategories(state);
+  const accounts = state.accounts?.rows || [];
   const [rows, setRows] = useState(() => [blankRow(state.today), blankRow(state.today), blankRow(state.today)]);
   const [problem, setProblem] = useState("");
+  const [invalidAmountKey,setInvalidAmountKey]=useState(null);
+  const problemId=useId();
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef=useRef(false);
   const filled = rows.filter((row) => String(row.amount).trim() !== "");
   // A category or date by itself is also work the person entered. Compare
   // against the row's creation date, not today's date after midnight.
-  const dirty = rows.some((row) => String(row.amount).trim() !== "" || row.notes.trim() !== "" || row.category !== "" || row.date !== row.initialDate);
+  const rowEdited = row => row.notes.trim() !== "" || row.category !== "" || row.accountId !== "" || row.date !== row.initialDate;
+  const dirty = rows.some(row => String(row.amount).trim() !== "" || rowEdited(row));
   useDraftGuard(dirty || busy);
 
   const abrirBanco = () => {
@@ -91,23 +127,34 @@ function VariosAMano({ state, save, onBanco }) {
   const update = (key, patch) => {
     setDone("");
     setProblem("");
+    setInvalidAmountKey(null);
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   };
 
   const submit = async (event) => {
     event.preventDefault();
     if (busyRef.current || !filled.length) return;
+    setInvalidAmountKey(null);
+    const flagAmount=(row,index)=>{
+      setInvalidAmountKey(row.key);
+      event.currentTarget.querySelector(`[aria-label="Monto, fila ${index+1}"]`)?.focus();
+    };
     // Una fila con concepto pero sin monto ya no se tira sin avisar.
-    const sinMonto = rows.findIndex((row) => String(row.amount).trim() === "" && row.notes.trim() !== "");
+    const sinMonto = rows.findIndex((row) => String(row.amount).trim() === "" && rowEdited(row));
     if (sinMonto >= 0) {
       setProblem(`Fila ${sinMonto + 1}: falta el monto. Escríbelo o quita la fila.`);
+      flagAmount(rows[sinMonto],sinMonto);
       return;
     }
     const entries = [];
     for (const [index, row] of filled.entries()) {
       const category = categories.find((option) => `${option.group}:${option.name}` === row.category) || null;
-      const entry = { key: row.key, amount: row.amount, category, notes: row.notes, date: row.date || state.today };
+      const entry = { key: row.key, amount: row.amount, category, notes: row.notes, date: row.date || state.today, account: { accountId: row.accountId, newAccount: null } };
       const where = `Fila ${rows.indexOf(row) + 1 || index + 1}`;
+      if (row.accountId && !accounts.some(a => String(a.id) === row.accountId)) {
+        setProblem(`${where}: la cuenta ya no está disponible. Elige otra o deja Sin cuenta.`);
+        return;
+      }
       // Misma regla que Anotar: aquí van gastos ya hechos; lo futuro va como Previsto.
       if (entry.date > state.today) {
         setProblem(`${where}: la fecha es futura. Para eso usa Previsto en Anotar.`);
@@ -116,6 +163,7 @@ function VariosAMano({ state, save, onBanco }) {
       const { error, missingMonth } = quickTxnBody(state, entry);
       if (error && !missingMonth) {
         setProblem(`${where}: ${error}`);
+        flagAmount(row,rows.indexOf(row));
         return;
       }
       entries.push(entry);
@@ -129,9 +177,9 @@ function VariosAMano({ state, save, onBanco }) {
       const asked=new Set();
       for(const entry of entries){
         const name=entry.category?.name;
-        if(!name||asked.has(`${entry.category.group}:${name}`))continue;
-        asked.add(`${entry.category.group}:${name}`);
-        if(!(await confirmLedgerName({next:name,section:entry.category.group,accountId:null,accounts:state.accounts?.rows||[],txns,manualPayments:state.manualPayments||[]})))return;
+        if(!name||asked.has(`${entry.category.group}:${name}:${entry.account.accountId}`))continue;
+        asked.add(`${entry.category.group}:${name}:${entry.account.accountId}`);
+        if(!(await confirmLedgerName({next:name,section:entry.category.group,accountId:entry.account.accountId,accounts,txns,manualPayments:state.manualPayments||[]})))return;
       }
       await save(async()=>{
         const fresh=await ensurePlanMonths(state,entries.map(entry=>entry.date));
@@ -199,12 +247,13 @@ function VariosAMano({ state, save, onBanco }) {
             <span role="columnheader">Monto</span>
             <span role="columnheader">Categoría</span>
             <span role="columnheader">Fecha</span>
+            <span role="columnheader">Cuenta</span>
             <span role="columnheader"><span className="sr-only">Quitar</span></span>
           </div>
           {rows.map((row, index) => (
             <div className="s-tr" role="row" key={row.key}>
               <input disabled={busy} aria-label={`Concepto, fila ${index + 1}`} value={row.notes} placeholder="Súper" onChange={(event) => update(row.key, { notes: event.target.value })} />
-              <input disabled={busy} aria-label={`Monto, fila ${index + 1}`} inputMode="decimal" value={row.amount} placeholder="0.00" onChange={(event) => update(row.key, { amount: event.target.value.replace(/[^0-9.,]/g, "") })} />
+              <input disabled={busy} aria-label={`Monto, fila ${index + 1}`} inputMode="decimal" value={row.amount} placeholder="0.00" aria-invalid={invalidAmountKey===row.key} aria-describedby={invalidAmountKey===row.key?problemId:undefined} onChange={(event) => update(row.key, { amount: event.target.value })} />
               <select disabled={busy} aria-label={`Categoría, fila ${index + 1}`} value={row.category} onChange={(event) => update(row.key, { category: event.target.value })}>
                 <option value="">Sin categoría</option>
                 {categories.map((option) => (
@@ -214,12 +263,17 @@ function VariosAMano({ state, save, onBanco }) {
                 ))}
               </select>
               <input disabled={busy} aria-label={`Fecha, fila ${index + 1}`} type="date" max={state.today} value={row.date} onChange={(event) => update(row.key, { date: event.target.value })} />
+              <select disabled={busy} aria-label={`Cuenta, fila ${index + 1}`} value={row.accountId} onChange={event => update(row.key, { accountId: event.target.value })}>
+                <option value="">Sin cuenta · pendiente</option>
+                {row.accountId && !accounts.some(a => String(a.id) === row.accountId) ? <option value={row.accountId}>Cuenta no disponible</option> : null}
+                {accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {accountKindLabels[a.kind] || a.kind}</option>)}
+              </select>
               <button
                 type="button"
                 className="s-icon"
                 aria-label={`Quitar fila ${index + 1}`}
                 disabled={busy||rows.length === 1}
-                onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}
+                onClick={() => {setProblem("");setInvalidAmountKey(null);setDone("");setRows((current) => current.filter((item) => item.key !== row.key));}}
               >
                 ×
               </button>
@@ -232,7 +286,7 @@ function VariosAMano({ state, save, onBanco }) {
             {`Guardar ${filled.length || ""} ${filled.length === 1 ? "gasto" : "gastos"}`.replace("  ", " ")}
           </BotonAccion>
         </div>
-        {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
+        {problem ? <p id={problemId} className="s-problem" role="alert">{problem}</p> : null}
         {done ? <p className="s-done" role="status">{done}</p> : null}
       </form>
 
@@ -346,27 +400,43 @@ function Movimientos({ state, save }) {
 }
 
 function Presupuesto({ state, save }) {
-  const bars = categoryBars(state);
+  const bars = useMemo(() => categoryBars(state), [state]);
   // Las líneas de una sola semana no son barras del mes (L2-22): se avisan aparte.
-  const semanales = categoryBars(state, "weekly");
+  const semanales = useMemo(() => categoryBars(state, "weekly"), [state]);
   const [editing, setEditing] = useState(false);
   const [limits, setLimits] = useState({});
   const [caps, setCaps] = useState({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState("");
-  const saved = topesGuardados(state);
+  const [amountProblem,setAmountProblem]=useState(null);
+  const errorId=useId();
+  const fieldId=(id,field)=>`${errorId}-${id}-${field}`;
+  const invalid=(id,field)=>amountProblem?.id===id&&amountProblem?.field===field;
+  const clearAmountProblem=(id,field)=>setAmountProblem(current=>current?.id===id&&current?.field===field?null:current);
+  const flagAmount=(id,field,message)=>{
+    setAmountProblem({id,field,message});
+    document.getElementById(fieldId(id,field))?.focus();
+  };
+  const saved = useMemo(() => topesGuardados(state), [state]);
   const capKey = (bar) => `${bar.group}:${bar.name.trim().toLocaleLowerCase("es")}`;
-  const savedCap = (bar) => saved.find((row) => `${row.seccion}:${row.categoria.toLocaleLowerCase("es")}` === capKey(bar)) || null;
+  const savedCap = (bar) => bar.nameProvisional ? null : saved.find((row) => `${row.seccion}:${row.categoria.toLocaleLowerCase("es")}` === capKey(bar)) || null;
   const capValue = (bar, field) => caps[bar.id]?.[field] ?? (savedCap(bar)?.[field] ?? "");
-  const setCap = (bar, field, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], [field]: value.replace(/[^0-9.,]/g, "") } }));
+  const setCap = (bar, field, value) => {
+    clearAmountProblem(bar.id,field);
+    setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], [field]: value } }));
+  };
   const accounts = state.accounts?.rows || [];
   const cuentaValue = (bar) => caps[bar.id]?.cuentaId ?? (savedCap(bar)?.cuentaId ?? "");
   const setCuenta = (bar, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], cuentaId: value } }));
-  const cuentaNombre = (bar) => accounts.find((a) => a.id === savedCap(bar)?.cuentaId)?.name || null;
-  const porCuenta = presupuestoPorCuenta(state);
+  const accountLookup = useMemo(() => transferEvidenceLookups(state.accounts?.rows || [], []), [state.accounts?.rows]);
+  const cuentaNombre = (bar) => {
+    const id = savedCap(bar)?.cuentaId;
+    return id == null ? null : accountLookup.accountFor({accountId:id})?.name || "cuenta por confirmar";
+  };
+  const porCuenta = useMemo(() => presupuestoPorCuenta(state), [state]);
   const [newLine, setNewLine] = useState({ category: "", amount: "" });
   const [detalleId, setDetalleId] = useState(null);
-  const lineNames = new Set(bars.map((bar) => `${bar.group}:${bar.name}`));
+  const lineNames = new Set(bars.filter(bar=>!bar.nameProvisional).map((bar) => `${bar.group}:${bar.name}`));
   const free = expenseCategories(state).filter((option) => !lineNames.has(`${option.group}:${option.name}`));
 
   // Lo que de verdad cambió: volver a dejar el valor de antes no cuenta. Un
@@ -375,8 +445,11 @@ function Presupuesto({ state, save }) {
     const { value, error } = leerMonto(escrito);
     return Boolean(error) || (value ?? 0) !== (Number(guardado) || 0);
   };
-  const changed = bars.filter((bar) => bar.id in limits && cambioMonto(limits[bar.id], bar.limit));
+  const blocked = bar => bar.identityProvisional || bar.nameProvisional;
+  const blockedDraft = bars.some(bar=>blocked(bar) && (Object.hasOwn(limits,bar.id) || Object.hasOwn(caps,bar.id)));
+  const changed = bars.filter((bar) => !blocked(bar) && Object.hasOwn(limits,bar.id) && (bar.limitProvisional || cambioMonto(limits[bar.id], bar.limit)));
   const cappedBars = bars.filter((bar) => {
+    if (blocked(bar)) return false;
     const edit = caps[bar.id];
     if (!edit) return false;
     const cap = savedCap(bar);
@@ -384,16 +457,29 @@ function Presupuesto({ state, save }) {
       || ("cuentaId" in edit && String(edit.cuentaId) !== String(cap?.cuentaId ?? ""));
   });
   const cuantos = new Set([...changed, ...cappedBars].map((bar) => bar.id)).size;
-  useDraftGuard(editing && (cuantos > 0 || busy));
+  useDraftGuard(editing && (cuantos > 0 || blockedDraft || busy));
 
   const cancelar = () => {
-    if (cuantos && !window.confirm(`¿Descartar los cambios de ${cuantos} ${cuantos === 1 ? "límite" : "límites"} sin guardar?`)) return;
+    if ((cuantos || blockedDraft) && !window.confirm(blockedDraft ? "¿Descartar los cambios sin guardar?" : `¿Descartar los cambios de ${cuantos} ${cuantos === 1 ? "límite" : "límites"} sin guardar?`)) return;
     setEditing(false);
     setLimits({});
     setCaps({});
+    setAmountProblem(null);
   };
 
   const saveLimits = async () => {
+    if (blockedDraft) return;
+    // Validate literal drafts before any write and focus the precise error.
+    for(const bar of changed){
+      const {error}=leerMonto(limits[bar.id]);
+      if(error){flagAmount(bar.id,"mes",`${bar.name} · mes: ${error}`);return;}
+    }
+    for(const bar of cappedBars)for(const field of ["dia","semana"]){
+      if(!Object.hasOwn(caps[bar.id],field))continue;
+      const {error}=leerMonto(caps[bar.id][field]);
+      if(error){flagAmount(bar.id,field,`${bar.name} · ${field==="dia"?"día":"semana"}: ${error}`);return;}
+    }
+    setAmountProblem(null);
     const capChanges = cappedBars.map((bar) => ({ categoria: bar.name, seccion: bar.group, ...caps[bar.id] }));
     setBusy(true);
     try {
@@ -403,7 +489,16 @@ function Presupuesto({ state, save }) {
           // cap must not leave other valid budget limits partially committed.
           const fail = message=>{throw Error(message);};
           const next = capChanges.length ? normalizeTopes(topesConCambios(saved,capChanges),fail,{strict:true}) : null;
-          if (capChanges.length) assertTopesAccounts(next,accounts,fail);
+          if (capChanges.length) {
+            assertTopesAccounts(next,accounts,fail);
+            for (const bar of cappedBars) {
+              const change = caps[bar.id];
+              if ("cuentaId" in change && change.cuentaId !== "" && change.cuentaId != null &&
+                  String(savedCap(bar)?.cuentaId ?? "") !== String(change.cuentaId) &&
+                  !accountLookup.accountFor({accountId:Number(change.cuentaId)}))
+                fail("Identidad de la cuenta vinculada por confirmar");
+            }
+          }
           for (const bar of changed) optionalUserAmount(limits[bar.id],fail);
           let result = null;
           for (const bar of changed) result = await api.patchBudget(bar.id, { monthlyAmount: limits[bar.id] });
@@ -426,6 +521,9 @@ function Presupuesto({ state, save }) {
     event.preventDefault();
     const [group, ...rest] = newLine.category.split(":");
     if (!group || !newLine.amount) return;
+    const {error}=leerMonto(newLine.amount);
+    if(error){flagAmount("new","mes",error);return;}
+    setAmountProblem(null);
     setBusy(true);
     try {
       await save(() => api.createBudget({ group, name: rest.join(":"), monthlyAmount: newLine.amount }));
@@ -447,16 +545,17 @@ function Presupuesto({ state, save }) {
           {editing ? (
             <div className="s-actions-inline">
               <button type="button" className="s-ghost" disabled={busy} onClick={cancelar}>Cancelar</button>
-              <BotonAccion className="s-primary" ocupado={busy} onClick={saveLimits}>Guardar límites</BotonAccion>
+              <BotonAccion className="s-primary" ocupado={busy} disabled={blockedDraft} onClick={saveLimits}>Guardar límites</BotonAccion>
             </div>
           ) : (
             <button type="button" className="s-ghost" onClick={() => { setDone(""); setEditing(true); }}>Editar límites</button>
           )}
         </header>
         {done ? <p className="s-done" role="status">{done}</p> : null}
+        {blockedDraft ? <p className="s-hint" role="alert">Una identidad cambió durante la edición. Cancela y revisa antes de guardar.</p> : null}
         {bars.length ? (
           <ul className="s-bars">
-            {bars.map((bar) => {
+            {bars.map((bar,index) => {
               const nivel = nivelBarra(bar);
               const cap = savedCap(bar);
               const detalle = [
@@ -466,20 +565,23 @@ function Presupuesto({ state, save }) {
                 cuentaNombre(bar) ? `Sale de ${cuentaNombre(bar)}` : null,
               ].filter(Boolean).join(" · ");
               return (
-              <li key={bar.id} className={bar.over ? "is-over" : ""}>
+              <li key={blocked(bar) ? `incierto:${index}:${bar.id}` : bar.id} className={bar.over ? "is-over" : ""} data-budget-category-identity={bar.identityProvisional ? "" : undefined} data-budget-category-name={bar.nameProvisional ? "" : undefined}>
                 <div className="s-bars-head">
                   <strong>
                     <span className="s-cat-dot" style={{ background: colorCategoria(bar.name) }} aria-hidden="true" />
                     {bar.name}{bar.group === "fijo" ? <small> · fijo</small> : null}
                   </strong>
-                  {editing ? (
+                  {blocked(bar) ? <span>Registrado {money(bar.limit)}</span> : editing ? (
                     <span className="s-actions-inline">
                       <label className="s-inline-input">
                         <span className="sr-only">Límite de {bar.name}</span>
                         $<input
                           inputMode="decimal"
+                          id={fieldId(bar.id,"mes")}
+                          aria-invalid={invalid(bar.id,"mes")}
+                          aria-describedby={invalid(bar.id,"mes")?errorId:undefined}
                           value={limits[bar.id] ?? (bar.limit || "")}
-                          onChange={(event) => setLimits((current) => ({ ...current, [bar.id]: event.target.value.replace(/[^0-9.,]/g, "") }))}
+                          onChange={(event) => { const value=event.target.value;clearAmountProblem(bar.id,"mes");setLimits((current) => ({ ...current, [bar.id]: value })); }}
                         />
                       </label>
                       <button
@@ -492,38 +594,40 @@ function Presupuesto({ state, save }) {
                         ×
                       </button>
                     </span>
-                  ) : bar.limit ? (
+                  ) : bar.limit > 0 ? (
                     <span>
                       {bar.over ? <span className="s-problem-text">{textoQueda(bar.left, money)}</span> : textoQueda(bar.left, money)}
                       {" "}<span className="s-muted">de {money(bar.limit)}</span>
                     </span>
                   ) : (
-                    <span>{money(bar.spent)} <span className="s-muted">sin límite</span></span>
+                    <span>{money(bar.spent)} <span className="s-muted">{bar.limitProvisional ? "límite por confirmar" : "sin límite"}</span></span>
                   )}
                 </div>
-                <div
+                {!blocked(bar) && invalid(bar.id,"mes") ? <p className="s-problem" id={errorId} role="alert">{amountProblem.message}</p> : null}
+                {!blocked(bar) ? <div
                   className={`s-bar is-thin${nivel ? ` is-${nivel}` : ""}`}
                   role="img"
-                  aria-label={bar.limit ? `${bar.name}: usaste ${bar.pct}% del límite` : `${bar.name}: sin límite`}
+                  aria-label={bar.limitProvisional ? `${bar.name}: límite por confirmar` : bar.limit > 0 ? `${bar.name}: usaste ${bar.pct}% del límite` : `${bar.name}: sin límite`}
                 >
                   <span style={{ "--llena": `${bar.pct}%` }} />
-                </div>
+                </div> : null}
+                {bar.identityProvisional ? <small className="s-muted">Identidad del límite por confirmar. No se puede editar ni quitar esta fila sin identificarla.</small> : bar.nameProvisional ? <small className="s-muted">Falta una categoría válida. <a className="s-link" href={hrefOf("/plan/presupuesto/completo")+`#budget-line-${bar.id}`}>Identificar línea →</a></small> : bar.limitProvisional ? <small className="s-muted">Monto del límite por confirmar. Edítalo para verificarlo.</small> : null}
                 {editing && bar.over ? <small className="s-problem-text">Te pasaste por {money(-bar.left)}</small> : null}
-                {editing ? (
+                {editing && !blocked(bar) ? (
                   <span className="s-actions-inline s-topes-inputs">
                     <label className="s-inline-input">
                       <span>Día</span>
-                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de día de ${bar.name}`} value={capValue(bar, "dia")} onChange={(event) => setCap(bar, "dia", event.target.value)} />
+                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de día de ${bar.name}`} id={fieldId(bar.id,"dia")} aria-invalid={invalid(bar.id,"dia")} aria-describedby={invalid(bar.id,"dia")?errorId:undefined} value={capValue(bar, "dia")} onChange={(event) => setCap(bar, "dia", event.target.value)} />
                     </label>
                     <label className="s-inline-input">
                       <span>Semana</span>
-                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de semana de ${bar.name}`} value={capValue(bar, "semana")} onChange={(event) => setCap(bar, "semana", event.target.value)} />
+                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de semana de ${bar.name}`} id={fieldId(bar.id,"semana")} aria-invalid={invalid(bar.id,"semana")} aria-describedby={invalid(bar.id,"semana")?errorId:undefined} value={capValue(bar, "semana")} onChange={(event) => setCap(bar, "semana", event.target.value)} />
                     </label>
                     <label className="s-inline-input">
                       <span>Sale de</span>
                       <select aria-label={`Cuenta de donde sale ${bar.name}`} value={cuentaValue(bar)} onChange={(event) => setCuenta(bar, event.target.value)}>
                         <option value="">Sin cuenta</option>
-                        {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                        {accounts.map((a,i) => <option key={`${a.id}:${i}`} value={a.id} disabled={accountLookup.accountFor({accountId:a.id})!==a}>{a.name}{accountLookup.accountFor({accountId:a.id})!==a ? " · identidad por confirmar" : ""}</option>)}
                       </select>
                     </label>
                   </span>
@@ -534,7 +638,7 @@ function Presupuesto({ state, save }) {
                     {detalle}
                   </small>
                 )}
-                {editing ? null : (
+                {editing || blocked(bar) ? null : (
                   <button
                     type="button"
                     className="s-link-btn s-cat-toggle"
@@ -547,7 +651,8 @@ function Presupuesto({ state, save }) {
                     <span aria-hidden="true">{detalleId === bar.id ? "▴" : "▾"}</span>
                   </button>
                 )}
-                {!editing && detalleId === bar.id ? (
+                {!blocked(bar) && (invalid(bar.id,"dia")||invalid(bar.id,"semana")) ? <p className="s-problem" id={errorId} role="alert">{amountProblem.message}</p> : null}
+                {!editing && !blocked(bar) && detalleId === bar.id ? (
                   <CategoriaDetalle id={`s-cat-detalle-${bar.id}`} categoria={bar} state={state} save={save} />
                 ) : null}
               </li>
@@ -565,8 +670,9 @@ function Presupuesto({ state, save }) {
                 <option key={`${option.group}:${option.name}`} value={`${option.group}:${option.name}`}>{option.name}{option.group === "fijo" ? " (fijo)" : ""}</option>
               ))}
             </select>
-            <input aria-label="Límite al mes" inputMode="decimal" placeholder="Límite al mes" value={newLine.amount} onChange={(event) => setNewLine((current) => ({ ...current, amount: event.target.value.replace(/[^0-9.,]/g, "") }))} />
+            <input aria-label="Límite al mes" inputMode="decimal" placeholder="Límite al mes" id={fieldId("new","mes")} aria-invalid={invalid("new","mes")} aria-describedby={invalid("new","mes")?errorId:undefined} value={newLine.amount} onChange={(event) => {const value=event.target.value;clearAmountProblem("new","mes");setNewLine((current) => ({ ...current, amount:value }));}} />
             <button type="submit" className="s-ghost" disabled={busy || !newLine.category || !newLine.amount}>Añadir</button>
+            {invalid("new","mes") ? <p className="s-problem" id={errorId} role="alert" style={{flexBasis:"100%"}}>{amountProblem.message}</p> : null}
           </form>
         ) : null}
         {semanales.length ? (
@@ -591,14 +697,14 @@ function Presupuesto({ state, save }) {
                 </span>
                 <span className="s-list-side">
                   <strong>
-                    {row.queda < 0 ? <span className="s-problem-text">{textoQueda(row.queda, money)}</span> : textoQueda(row.queda, money)}
+                    {row.limitProvisional ? `Margen conocido ${money(row.queda)}` : row.queda < 0 ? <span className="s-problem-text">{textoQueda(row.queda, money)}</span> : textoQueda(row.queda, money)}
                     {" "}<span className="s-muted">de {money(row.limite)}</span>
                   </strong>
                   {row.saldo != null ? (
-                    <small className={row.alcanza ? "s-muted" : "s-problem-text"}>
-                      Saldo {money(row.saldo)}{row.alcanza ? "" : " · no alcanza"}
+                    <small className={row.alcanza === false ? "s-problem-text" : "s-muted"}>
+                      {row.saldoProvisional ? "Saldo registrado provisional" : "Saldo"} {money(row.saldo)}{row.alcanza == null ? " · cobertura por confirmar" : row.alcanza ? "" : " · no alcanza"}
                     </small>
-                  ) : null}
+                  ) : row.saldoProvisional ? <small className="s-muted">Saldo y cobertura por confirmar</small> : null}
                 </span>
               </li>
             ))}
@@ -615,6 +721,7 @@ function Pendientes({ state, save }) {
   const rows = pendingTxns(state);
   const categories = expenseCategories(state);
   const [choice, setChoice] = useState({});
+  const [omitidas, setOmitidas] = useState(() => new Set());
   // Cada fila lleva su propio «guardando»: puedes seguir con la próxima.
   const [ocupadas, setOcupadas] = useState(() => new Set());
   const ocupadasRef = useRef(new Set());
@@ -629,8 +736,11 @@ function Pendientes({ state, save }) {
   };
 
   const assign = async (txn, boton) => {
-    const name = boton.closest("li")?.querySelector("select")?.value;
-    if (!name || ocupadasRef.current.has(txn.id)) return;
+    const sugerida = boton.dataset.categoriaSugerida;
+    const name = sugerida || boton.closest("li")?.querySelector("select")?.value;
+    if (!name || ocupadasRef.current.has(txn.id) ||
+        !categories.some(option => option.group === txn.section && option.name === name)) return;
+    if (sugerida && reglaParaPendiente(txn, state.settings?.reglas, categories)?.name !== sugerida) return;
     conFlechas.current = false;
     ocupar(txn.id, true);
     setDone(null);
@@ -682,12 +792,27 @@ function Pendientes({ state, save }) {
             {rows.map((txn) => {
               const options = categories.filter((option) => option.group === txn.section);
               const ocupada = ocupadas.has(txn.id);
+              const propuesta = !choice[txn.id] ? reglaParaPendiente(txn, state.settings?.reglas, categories) : null;
+              const sugerida = propuesta && !omitidas.has(propuesta.clave) ? propuesta : null;
               return (
                 <li key={txn.id} aria-busy={ocupada || undefined}>
                   <span className="s-date-chip">{shortDate(txn.date)}</span>
                   <span className="s-list-main">
                     <strong>{txn.notes || "Gasto sin nota"}</strong>
                     <small>{money(txn.amount, { cents: !Number.isInteger(Number(txn.amount)) })}</small>
+                    {sugerida ? (
+                      <span className="s-pending-suggestion">
+                        <small>Por tu regla guardada</small>
+                        <button type="button" className="s-ghost s-small" disabled={ocupada} data-categoria-sugerida={sugerida.name}
+                          onClick={({ currentTarget }) => {
+                            setChoice(current => ({ ...current, [txn.id]: sugerida.name }));
+                            assign(txn, currentTarget);
+                          }}>Usar {sugerida.name}</button>
+                        <button type="button" className="s-ghost s-small" disabled={ocupada}
+                          aria-label={`No sugerir categoría para ${txn.notes || "este gasto"} durante esta revisión`}
+                          onClick={() => setOmitidas(current => new Set([...current, sugerida.clave]))}>Ahora no</button>
+                      </span>
+                    ) : null}
                   </span>
                   <span className="s-pending-actions">
                     {options.length ? (
@@ -732,6 +857,7 @@ function Pendientes({ state, save }) {
           <p className="s-empty">Todo tiene categoría. Nada pendiente.</p>
         )}
         <a className="s-link" href={hrefOf("/hoy/anotar")}>Anotar otro gasto →</a>
+        <a className="s-link" href={`${hrefOf("/herramientas/guia")}#salud-datos`}>Salud de los datos →</a>
       </section>
     </div>
   );

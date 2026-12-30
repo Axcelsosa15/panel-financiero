@@ -4,7 +4,7 @@ import {useDialogFocusTrap} from "./master/useDialogFocusTrap.js";
 import {createPortal} from "react-dom";
 import {useMaster} from "./master/Master.jsx";
 import {useDraftGuard} from "./draftGuard.js";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
 import BotonAccion from "./BotonAccion.jsx";
 import { asDate, weekOf } from "../server/finance.js";
@@ -37,7 +37,7 @@ export default function PagarButton({ debt, state, save }) {
   const amountRef = useRef(null);
   const amountProblemId = useId();
   const triggerRef=useRef(null);
-  const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef);
+  const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef,{ onEscape: close, returnFocus: triggerRef });
   const accounts = state?.accounts?.rows || [];
 
   function openPayment() {
@@ -45,10 +45,10 @@ export default function PagarButton({ debt, state, save }) {
     // Initialize the draft in the same render as the dialog; a delayed effect
     // could otherwise expose an empty/obsolete amount before it was selected.
     setChanged(false);setProblem("");createdRef.current=false;
-    setAmount(payAmbiguous(debt) || (debt.overdue && debt.overdueAmount == null) ? "" : montoSugerido(debt));
+    setAmount(nombreCompartido || payAmbiguous(debt) || (debt.overdue && debt.overdueAmount == null) ? "" : montoSugerido(debt));
     setDate(state?.today || "");
     // La cuenta del último pago de esta deuda: se ve y se cambia antes de guardar.
-    const ultima = ultimaCuentaPago(state, debt.name, "deuda");
+    const ultima = nombreCompartido || payAmbiguous(debt) ? null : ultimaCuentaPago(state, debt.name, "deuda");
     const propuesta = ultima == null ? "" : String(ultima);
     setAccountId(propuesta);setSugerida(propuesta);
     setOpen(true);
@@ -61,20 +61,8 @@ export default function PagarButton({ debt, state, save }) {
     // from a field the user has already tapped.
     amountRef.current?.focus({preventScroll:true});
     amountRef.current?.select();
-    return () => triggerRef.current?.focus({preventScroll:true});
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        close();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open,changed,saving,powerhouse]);
 
   const month = mesDeFecha(state, date);
   // Sin mes: se crea al guardar si la fecha está a un año o menos de hoy.
@@ -86,6 +74,10 @@ export default function PagarButton({ debt, state, save }) {
   const ajusteSeguro = canAdjustManualOverdue(debt, state, date);
   const quedan = montoOk && ajusteSeguro ? mesesTrasPago(debt, monto) : null;
   const nombreCompartido = (state?.debts?.rows || []).filter(row => row.name === debt.name).length > 1;
+  const minimum = leerMonto(debt.minPayment).value;
+  const paidInCycle = leerMonto(debt.paidInCycle ?? debt.actualPaymentThisMonth).value;
+  const minimoCubierto = !debt.overdue && minimum > 0 && paidInCycle != null
+    && Math.round(paidInCycle * 100) >= Math.round(minimum * 100);
 
   async function submit(event) {
     event.preventDefault();
@@ -158,6 +150,7 @@ export default function PagarButton({ debt, state, save }) {
               {debt.currentBalance == null ? "" : ` · balance ${money(debt.currentBalance)}`}
             </p>
             {nombreCompartido || payAmbiguous(debt) ? <p className="hint caution-text" role="status">Hay acreedores con el mismo nombre o pagos por revisar. El movimiento se registrará, pero no se ajustará el atraso manual hasta confirmar su acreedor.</p> : null}
+            {!nombreCompartido && !payAmbiguous(debt) && minimoCubierto ? <p className="hint">Mínimo del ciclo cubierto. Indica un monto solo si quieres registrar otro pago.</p> : null}
             {date > state?.today ? <p className="hint caution-text" role="status">Fecha futura: se guarda el movimiento, pero no cuenta como pago efectivo ni disminuye el atraso manual.</p> : null}
             {powerhouse?<div className="pat-editor-summary"><div><span>Acreedor</span><b>{debt.name}</b></div><div><span>Saldo manual</span><b>{money(debt.currentBalance)}</b></div><div><span>Mínimo mensual</span><b>{money(debt.minPayment)}</b></div></div>:null}
             <form className="add-form pago-form" onSubmit={submit}>

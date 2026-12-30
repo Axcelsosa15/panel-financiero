@@ -1,7 +1,9 @@
 /* Service worker del panel.
-   Precarga una versión completa del build (caché con nombre versionado)
-   para abrir sin internet, y sigue entregando las notificaciones Web Push
-   con el panel cerrado.
+   Precarga completa de cada build, incluso los módulos diferidos de Excel
+   y los demás recursos de la app, para abrir y trabajar sin internet.
+   Los archivos inmutables y de la misma huella pueden copiarse de la
+   caché anterior; no se vuelven a bajar si su evidencia es válida.
+   Sigue entregando Web Push con el panel cerrado.
 
    No mezcla dos versiones: cada build tiene su propia caché. La versión
    nueva se instala en segundo plano y solo toma el control cuando la
@@ -112,10 +114,42 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
+// Reuse ONLY the exact hashed, successful public build response. Never
+// copy HTML/API/nonhashed responses, redirects, opaque/error or unsafe Vary
+// responses. A miss always downloads the actual candidate version.
+function hashedBuildUrl(url, scope) {
+  return url.origin === scope.origin && url.pathname.startsWith(`${scope.pathname}assets/`)
+    && /-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/.test(url.pathname);
+}
+function reusablePrecache(response, url, scope) {
+  if (!response?.ok || !response.url || response.redirected || !hashedBuildUrl(url, scope)) return false;
+  const source = new URL(response.url);
+  if (source.href !== url.href) return false;
+  const vary = response.headers.get("Vary")?.split(",").map(name => name.trim().toLowerCase()).filter(Boolean) || [];
+  if (vary.some(name => name !== "origin")) return false;
+  return !/\b(?:no-store|private)\b/i.test(response.headers.get("Cache-Control") || "");
+}
+
 async function precache() {
   const cache = await caches.open(CACHE);
+  const meta = await caches.open(META);
+  const outgoingResponse = await meta.match("current");
+  const outgoing = outgoingResponse ? await outgoingResponse.text() : "";
+  let previous = null;
+  if (outgoing.startsWith("panel-precache-")) {
+    try { previous = await caches.open(outgoing); } catch { /* Re-download if the previous cache cannot be read. */ }
+  }
+  const scope = new URL(self.registration.scope);
+  // Install still waits for every resource, just as before. A failed fetch
+  // rejects installation without altering the previous active cache.
   await Promise.all(PRECACHE.map(async (url) => {
-    const response = await fetch(new Request(url, { cache: "reload" }));
+    const absolute = new URL(url, scope);
+    const request = new Request(absolute, { cache: "reload" });
+    let old = null;
+    if (previous && hashedBuildUrl(absolute, scope)) {
+      try { old = await previous.match(request); } catch { /* Safe miss: retrieve candidate bytes. */ }
+    }
+    const response = reusablePrecache(old, absolute, scope) ? old : await fetch(request);
     if (!response.ok) throw new Error(`precache ${url} ${response.status}`);
     await cache.put(url, response);
   }));
@@ -173,18 +207,26 @@ async function matchCached(request) {
 }
 
 async function responder(request) {
-  const cache = await caches.open(CACHE);
   if (request.mode === "navigate") {
     try {
       return await fetch(request);
     } catch {
-      return (await matchCached(request))
-        || (await cache.match("./index.html"))
-        || (await cache.match(new URL("./", self.registration.scope)))
-        || Response.error();
+      try {
+        const cache = await caches.open(CACHE);
+        return (await matchCached(request))
+          || (await cache.match("./index.html"))
+          || (await cache.match(new URL("./", self.registration.scope)))
+          || Response.error();
+      } catch {
+        return Response.error();
+      }
     }
   }
-  const cached = await matchCached(request);
-  if (cached) return cached;
+  // A temporary CacheStorage read failure must not block an otherwise
+  // healthy network. The network receives the exact original request.
+  try {
+    const cached = await matchCached(request);
+    if (cached) return cached;
+  } catch { /* Cache unavailable: try the original resource on the network. */ }
   return fetch(request);
 }

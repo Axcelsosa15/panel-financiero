@@ -1,24 +1,35 @@
+import { normalizeSubscriptionBook, SUBSCRIPTION_BOOK_KEY } from "./subscriptionBook.js";
+import { normalizeAssistedMetadata } from "./assistedMetadata.js";
+import { normalizePartialLinks } from "./partialPlanLinks.js";
+import { readReservation } from "./planReservations.js";
+import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { cleanDebtAccountLinks } from "./debtAccountLink.js";
+import { isTransfer } from "./ledgerRules.js";
 /**
  * Normalize / validate JSON that matches GET /api/export.json (loadModel shape).
  * Shared by Pages clientStore and Express POST /api/import.
  */
 
-const STRATEGIES = new Set(["Avalancha", "Bola de nieve"]);
+import { DEBT_STRATEGIES } from "./debtStrategy.js";
+const STRATEGIES = new Set(DEBT_STRATEGIES);
 
 import { optionalAmount, optionalTime, optionalNumber, optionalDay, optionalMonths, SECTIONS } from "./fieldParsers.js";
 import { assertApr } from "./validation.js";
 import { validatePlan, normalizeInstallmentHistory } from "./installments.js";
-import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
+import { normalizeJournalEntry, normalizePlan, validatePlanGoal } from "./plansJournal.js";
+import { DRAFT_STATUSES, RECURRING_KINDS, RECURRING_CADENCES, normalizeDraft, normalizeRecurring } from "./recurring.js";
 import { normalizeReviewEvents } from "./reconciliationReviews.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { normalizeRetos } from "./retosSettings.js";
+import { normalizeGoalMetadata } from "./goalProgress.js";
 import { normalizeTopes, pruneTopesAccounts } from "./topesSettings.js";
 import { normalizeReglas } from "./reglasSettings.js";
+import { normalizeLedgerViews } from "./ledgerViewsSettings.js";
 import { optionalMood } from "./txnMood.js";
 import { leerBank } from "./bankTxn.js";
+/** @returns {never} */
 function fail(message) {
   const error = new Error(message);
   error.status = 400;
@@ -81,7 +92,7 @@ function assertUniqueIds(rows, label) {
 const TXN_SECTIONS = new Set([...SECTIONS, "transferencia"]);
 const KNOWN_SETTINGS = new Set([
   "householdName", "monthChoice", "extraPayment", "strategy", "windowDays", "emergencyFund",
-  "paycheck", "retos", "topes", "reglas", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts",
+  "paycheck", "retos", "topes", "reglas", "ledgerViews", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts", "assistedPlanning", SUBSCRIPTION_BOOK_KEY,
 ]);
 const TRANSFER_LEGS = new Set(["out", "in"]);
 
@@ -111,9 +122,15 @@ export function normalizeImportModel(raw) {
   // Full replacement must not interpret an incomplete/truncated backup as
   // an empty household. Legacy files retain their aliases and optional new
   // sections; the versioned export has always contained the core lists.
-  if(data.formatVersion!=null&&![1,"1"].includes(data.formatVersion))fail("Versión del respaldo no compatible. Usa una versión del panel que pueda leerlo.");
+  if(data.formatVersion!=null&&![1,"1",2,"2"].includes(data.formatVersion))fail("Versión del respaldo no compatible. Usa una versión del panel que pueda leerlo.");
+  if([2,"2"].includes(data.formatVersion)&&!Object.hasOwn(settingsIn,SUBSCRIPTION_BOOK_KEY))fail("Respaldo incompleto: falta el libro de Suscripciones. No se reemplazaron tus datos.");
   const core=[["months",data.months],["txns",data.txns??data.transactions]];
-  if(data.formatVersion!=null)core.push(["categories",data.categories],["debts",data.debts],["budgetLines",data.budgetLines??data.budget]);
+  if(data.formatVersion!=null)core.push(
+    ["categories",data.categories],["debts",data.debts],["budgetLines",data.budgetLines??data.budget],
+    // Every downloaded v1 backup (both local and SQLite) has included these
+    // lists since formatVersion was introduced. Missing differs from empty.
+    ...["accounts","propEvals","investmentAccounts","investments","investmentGoals","savings","manualPayments","plans","journal"].map(key=>[key,data[key]]),
+  );
   for(const [label,list] of core)if(!Array.isArray(list))fail(`Respaldo incompleto: falta la lista ${label}. No se reemplazaron tus datos.`);
 
   const monthChoice = String(settingsIn.monthChoice || "AUTO");
@@ -130,9 +147,12 @@ export function normalizeImportModel(raw) {
   };
   // Ajustes que Importar no conoce (de versiones nuevas del panel) se conservan
   // tal cual; los conocidos se validan abajo y mandan.
+  if(Object.hasOwn(data,SUBSCRIPTION_BOOK_KEY)||Object.hasOwn(data,"subscriptions"))fail("Suscripciones: el libro debe estar en Ajustes; no se omitió del respaldo.");
   const extraSettings = Object.fromEntries(Object.entries(settingsIn).filter(([key]) => !KNOWN_SETTINGS.has(key)));
   const settings = {
     ...extraSettings,
+    ...(Object.hasOwn(settingsIn,SUBSCRIPTION_BOOK_KEY)?{[SUBSCRIPTION_BOOK_KEY]:normalizeSubscriptionBook(settingsIn[SUBSCRIPTION_BOOK_KEY],fail)}:{}),
+    ...(settingsIn.assistedPlanning!=null?{assistedPlanning:normalizeAssistedMetadata(settingsIn.assistedPlanning,fail)}:{}),
     monthChoice,
     extraPayment: settingsIn.extraPayment == null || settingsIn.extraPayment === "" ? null : Number(settingsIn.extraPayment),
     strategy,
@@ -142,6 +162,7 @@ export function normalizeImportModel(raw) {
     ...(normalizeRetos(settingsIn.retos, fail) ? { retos: normalizeRetos(settingsIn.retos, fail) } : {}),
     ...(normalizeTopes(settingsIn.topes, fail) ? { topes: normalizeTopes(settingsIn.topes, fail) } : {}),
     ...(normalizeReglas(settingsIn.reglas, fail) ? { reglas: normalizeReglas(settingsIn.reglas, fail) } : {}),
+    ...(normalizeLedgerViews(settingsIn.ledgerViews, fail) ? { ledgerViews: normalizeLedgerViews(settingsIn.ledgerViews, fail) } : {}),
     ...(settingsIn.installmentHistory != null ? { installmentHistory: normalizeInstallmentHistory(settingsIn.installmentHistory, fail) } : {}),
     ...(settingsIn.reconciliationReviews != null ? { reconciliationReviews: normalizeReviewEvents(settingsIn.reconciliationReviews, fail) } : {}),
     ...(settingsIn.planConfirmationConflicts!=null?{planConfirmationConflicts:normalizePlanConfirmationConflicts(settingsIn.planConfirmationConflicts,fail)}:{}),
@@ -181,6 +202,7 @@ export function normalizeImportModel(raw) {
       decision: item.decision ?? null,
       overdueOverride: money(item.overdueOverride, "Atraso"),
       overdueMonths: optionalMonths(item.overdueMonths, fail),
+      ...normalizeBalanceAnchor(item),
       // Liga opcional con su tarjeta en Cuentas; se revisa cuando ya se leyeron las cuentas.
       ...(item.accountId != null ? { accountId: Number(item.accountId) } : {}),
       sourceRow: Number(item.sourceRow ?? index + 17),
@@ -220,6 +242,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "cuenta");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       kind: String(item.kind || "otro"),
       openingBalance: money(item.openingBalance, `Cuenta «${item.name || index + 1}»`, { allowNegative: true }),
@@ -240,6 +263,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "prop");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       firmName: String(item.firmName || "").trim(),
       label: item.label ?? null,
       cost: money(item.cost, "Evaluación"),
@@ -256,6 +280,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "cuenta de inversión");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
@@ -266,6 +291,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "inversión");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       assetClass: String(item.assetClass || "otro"),
       currentValue: money(item.currentValue, "Inversión"),
@@ -280,12 +306,14 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "meta");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       targetAmount: money(item.targetAmount, "Meta"),
       targetDate: item.targetDate ?? null,
       investmentAccountId: optionalId(item.investmentAccountId),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
+      ...normalizeGoalMetadata(item, fail),
     };
   });
 
@@ -298,6 +326,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "ahorro");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       balance: money(item.balance, "Ahorro"),
       apr: assertApr(optionalNumber(item.apr, fail), fail),
@@ -353,6 +382,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "pago");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       debtName: item.debtName ?? null,
       date: realDate(item.date ?? item.pay_date, "Pago suelto"),
       amount: money(item.amount, "Pago suelto"),
@@ -365,12 +395,15 @@ export function normalizeImportModel(raw) {
   const plans = asArray(data.plans, "plans").map((row, index) => {
     const item = asObject(row, "movimiento planeado");
     const plan = normalizePlan(item, index);
+    validatePlanGoal({investmentGoals},item,fail);
+    if(item.partialLinks!=null)plan.partialLinks=normalizePartialLinks(item.partialLinks,fail);
     const accountId = optionalId(plan.accountId);
     if (accountId != null && !accounts.some((a) => a.id === accountId)) fail("Cuenta de movimiento planeado no válida");
     const saved = money(plan.saved, "Apartado");
     if (plan.section === "ingreso" && saved > 0) fail("Un ingreso esperado no se puede apartar antes de recibirlo");
     return { ...plan, id: requireId(item.id, index + 1), accountId,
       amount: money(plan.amount, "Movimiento planeado"), saved,
+      ...(item.reservationState != null ? { reservationState: readReservation({ ...item, saved }, fail) } : {}),
       dueDate: realDate(plan.dueDate, "Movimiento planeado"),
       paidDate: realDate(plan.paidDate, "Movimiento planeado pagado"),
       paidTxnId: optionalId(plan.paidTxnId),
@@ -383,6 +416,51 @@ export function normalizeImportModel(raw) {
   })
     .filter((entry) => entry.date);
 
+  // Respaldos viejos no traen recurrentes ni plantillas: entran vacíos.
+  const recurring = asArray(data.recurring, "recurring").map((row, index) => {
+    const item = asObject(row, "recurrente");
+    // Check raw money/date before normalization can mask damaged values.
+    if(item.startDate!=null&&item.startDate!==""&&typeof item.startDate!=="string")fail("Recurrente: fecha no válida");
+    const amount=money(item.amount,"Recurrente"),startDate=realDate(item.startDate,"Recurrente");
+    const rule = normalizeRecurring(item, index);
+    if(!RECURRING_KINDS.has(item.kind)||!SECTIONS.has(item.section)||!rule.name||
+       (item.kind==="recurring"&&!RECURRING_CADENCES.has(item.cadence)))fail("Recurrente: tipo, frecuencia, sección o nombre no válidos");
+    if(!(amount>0)||(rule.kind==="recurring"&&!startDate))fail("Recurrente: monto o fecha de inicio no válidos");
+    const accountId = optionalId(item.accountId);
+    if (accountId != null && !accounts.some((a) => a.id === accountId)) fail("Cuenta de recurrente no válida");
+    return {
+      ...rule,
+      id: requireId(item.id, index + 1),
+      accountId,
+      amount,
+      startDate,
+    };
+  }).filter((rule) => rule.name);
+  const recurringIds = new Set(recurring.map((rule) => rule.id));
+  const monthIds = new Set(months.map((month) => month.id));
+  const recurringDrafts = asArray(data.recurringDrafts, "recurringDrafts").map((row, index) => {
+    const item = asObject(row, "borrador recurrente");
+    if(typeof item.date!=="string")fail("Borrador recurrente: fecha no válida");
+    const amount=money(item.amount,"Borrador recurrente"),date=realDate(item.date,"Borrador recurrente");
+    if(!(amount>0)||!date||!DRAFT_STATUSES.has(item.status)||!SECTIONS.has(item.section))fail("Borrador recurrente: monto, fecha, sección o estado no válidos");
+    const draft = normalizeDraft(item, index);
+    const accountId = optionalId(item.accountId);
+    const txnId=optionalId(item.txnId);
+    if((draft.status==="confirmed"&&(txnId==null||!txns.some(t=>t.id===txnId&&!isTransfer(t))))||
+       (draft.status!=="confirmed"&&txnId!=null))fail("Borrador recurrente: enlace al movimiento no válido");
+    if (accountId != null && !accounts.some((a) => a.id === accountId)) fail("Cuenta de borrador recurrente no válida");
+    if (!recurringIds.has(draft.recurringId)) fail("Borrador recurrente sin regla");
+    if (!monthIds.has(draft.monthId)) fail("Borrador recurrente sin mes");
+    return {
+      ...draft,
+      id: requireId(item.id, index + 1),
+      accountId,
+      amount,
+      date,
+      txnId,
+    };
+  });
+
   if (monthChoice !== "AUTO" && !months.some((month) => month.label === monthChoice && month.kind === "plan")) {
     fail("Ese mes no está en el plan");
   }
@@ -392,6 +470,7 @@ export function normalizeImportModel(raw) {
     [accounts, "cuentas"], [propEvals, "evaluaciones"], [investmentAccounts, "cuentas de inversión"],
     [investments, "inversiones"], [investmentGoals, "metas"], [savings, "ahorros"], [txns, "movimientos"],
     [manualPayments, "pagos sueltos"], [plans, "gastos planeados"], [journal, "cierres del día"],
+    [recurring, "recurrentes"], [recurringDrafts, "borradores recurrentes"],
   ]) assertUniqueIds(rows, label);
 
   // Historial de cambios de cuotas: antes se perdía al importar.
@@ -417,5 +496,7 @@ export function normalizeImportModel(raw) {
     manualPayments,
     plans,
     journal,
+    recurring,
+    recurringDrafts,
   };
 }

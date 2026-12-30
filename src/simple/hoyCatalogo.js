@@ -15,6 +15,7 @@ import { resumenMetas } from "./metasResumen.js";
 import { money, shortDate, upcomingBills } from "./simpleModel.js";
 import { movimientosPeriodo } from "./hoyResumen.js";
 import { MIN_GASTOS_CON_HORA, enQueSeVa, horaDeGasto } from "./habitos.js";
+import { leerLedgerViews, ledgerViewAnchor } from "../../server/ledgerViewsSettings.js";
 
 export const CATALOGO_LINKS = Object.freeze({
   liquidez: { href: "/plan/cheque", label: "Ver en Cheque →", fuente: "Cheque" },
@@ -24,6 +25,7 @@ export const CATALOGO_LINKS = Object.freeze({
   metas: { href: "/patrimonio/capital", label: "Ver en Capital →", fuente: "Capital" },
   "en-que-se-va": { href: "/plan/movimientos", label: "Ver tus movimientos →", fuente: "Movimientos" },
   "hora-gasto": { href: "/hoy/patrones", label: "Ver tus patrones →", fuente: "Movimientos" },
+  "vistas-movimientos": { href: "/plan/movimientos", label: "Ver tus movimientos →", fuente: "Movimientos" },
 });
 
 const SIN_DATOS = (id, title, note) => ({ id, title, value: null, note, level: "ok", lines: [], ...CATALOGO_LINKS[id] });
@@ -113,14 +115,18 @@ export function vistaMetas(state) {
     const { metas } = resumenMetas(state, state?.today);
     if (!metas.count) return SIN_DATOS("metas", "Metas", "Todavía no tienes metas; se crean en Capital.");
     const lines = [];
-    if (metas.totalMissing > 0) lines.push(`Faltan ${money(metas.totalMissing)}`);
-    if (metas.weeklyTotal > 0) lines.push(`Aparta ${money(metas.weeklyTotal)} por semana`);
+    if (metas.sharedOpenScope) lines.push("Hay metas que comparten inversiones; revisa los aportes por separado.");
+    else {
+      if (metas.confirmedMissing > 0) lines.push(`Faltan ${metas.missingUnknown ? "al menos " : ""}${money(metas.confirmedMissing)}`);
+      if (metas.weeklyRecommendedTotal > 0) lines.push(`Aparta ${money(metas.weeklyRecommendedTotal)} por semana`);
+    }
+    if (metas.missingUnknown > 0) lines.push(`${metas.missingUnknown} ${metas.missingUnknown === 1 ? "meta sin saldo confirmado" : "metas sin saldo confirmado"}`);
     return {
       id: "metas",
       title: "Metas",
       value: `${metas.done} de ${metas.count}`,
       note: metas.late ? `${metas.late} ${metas.late === 1 ? "va atrasada" : "van atrasadas"}` : "cumplidas",
-      level: metas.late ? "warn" : "ok",
+      level: metas.late || metas.missingUnknown || metas.sharedOpenScope ? "warn" : "ok",
       lines,
       grafica: graficaMetas(metas),
       ...CATALOGO_LINKS.metas,
@@ -230,6 +236,25 @@ export function graficaMetas(metas) {
   return items.length ? { type: "barras", items } : null;
 }
 
+export function vistaVistasMovimientos(state) {
+  return seguro("vistas-movimientos", "Vistas de movimientos", () => {
+    const views = leerLedgerViews(state?.settings?.ledgerViews) || [];
+    if (!views.length) return SIN_DATOS("vistas-movimientos", "Vistas de movimientos", "Guarda un filtro en Movimientos para abrirlo desde aquí.");
+    const lines = views.slice(0, 4).map((view) => view.name);
+    if (views.length > 4) lines.push(`y ${views.length - 4} más`);
+    return {
+      id: "vistas-movimientos",
+      title: "Vistas de movimientos",
+      value: views.length === 1 ? "1 vista" : `${views.length} vistas`,
+      note: views[0].name,
+      level: "ok",
+      lines,
+      ...CATALOGO_LINKS["vistas-movimientos"],
+      href: `/plan/movimientos#${ledgerViewAnchor(views[0].id)}`,
+    };
+  });
+}
+
 const VISTAS = {
   liquidez: vistaLiquidez,
   deuda: vistaDeuda,
@@ -238,6 +263,7 @@ const VISTAS = {
   metas: vistaMetas,
   "en-que-se-va": vistaEnQueSeVa,
   "hora-gasto": vistaHoraGasto,
+  "vistas-movimientos": vistaVistasMovimientos,
 };
 
 /** La vista de una tarjeta del catálogo, o null si el id no es del catálogo. */

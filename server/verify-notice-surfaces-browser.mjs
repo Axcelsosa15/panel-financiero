@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';import {chromium} from 'playwright';impo
 const root=process.env.BASE_URL||'http://127.0.0.1:4173/panel-financiero/',key='panel-financiero-model-v1',today=new Date('2026-12-16T12:00:00-05:00');
 const fixture=seedToModel(initialData(today));fixture.settings.paycheck={net:500,hourlyNet:0,essentials:100,weekly:100,floor:50};fixture.accounts=[{id:1,name:'Banco QA',kind:'banco',openingBalance:500,sortOrder:1}];fixture.budgetLines=[{id:1,name:'Internet QA',group:'fijo',monthlyAmount:60,dueDay:18,sortOrder:1},{id:2,name:'Electricidad QA pendiente',group:'fijo',monthlyAmount:null,dueDay:null,sortOrder:2}];fixture.plans=[{id:1,name:'Reparación QA',section:'variable',amount:300,saved:0,dueDate:'2026-12-17',accountId:1,sortOrder:1}];fixture.txns=[{id:100,monthId:fixture.months.find(m=>m.year===2026&&m.month===12).id,week:2,section:'variable',name:'Compra QA',notes:'Sin cuenta',amount:2.5,date:'2026-12-15',accountId:null,method:null,sortOrder:1}];
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
-try{for(const width of [320,390]){const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,reducedMotion:'reduce',serviceWorkers:'block',timezoneId:'America/New_York'});await cx.route('**/*',r=>r.request().url().startsWith(root)?r.continue():r.abort());await cx.addInitScript(({key,fixture})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem('panel-financiero-layout-prefs-v1',JSON.stringify({full:'patrimonial',daily:'v3'}));}window.qaWrites=0;const old=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return old.call(this,k,v)};},{key,fixture});const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(12000);const errors=[];p.on('pageerror',e=>errors.push(e.message));const read=()=>p.evaluate(k=>localStorage.getItem(k),key),writes=()=>p.evaluate(()=>window.qaWrites),go=async route=>{await p.evaluate(route=>location.hash=route,route);await p.waitForURL(url=>url.hash===route||url.hash.startsWith(route+'?'));};
+try{for(const width of [320,390,430]){const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,reducedMotion:'reduce',serviceWorkers:'block',timezoneId:'America/New_York'});await cx.route('**/*',r=>r.request().url().startsWith(root)?r.continue():r.abort());await cx.addInitScript(({key,fixture})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem('panel-financiero-layout-prefs-v1',JSON.stringify({full:'patrimonial',daily:'v3'}));}window.qaWrites=0;const old=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return old.call(this,k,v)};},{key,fixture});const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(12000);const errors=[];p.on('pageerror',e=>errors.push(e.message));const read=()=>p.evaluate(k=>localStorage.getItem(k),key),writes=()=>p.evaluate(()=>window.qaWrites),go=async route=>{await p.evaluate(route=>location.hash=route,route);await p.waitForURL(url=>url.hash===route||url.hash.startsWith(route+'?'));};
 await p.goto(root+'#/hoy');const pending=p.locator('[aria-label="Previstos pendientes hasta el cobro"]');await pending.waitFor();const before=await read(),w0=await writes();assert.match(await pending.innerText(),/\$300\.00/);assert.match(await p.locator('.s-v3-paycheck').innerText(),/Margen provisional sin previstos pendientes/);
 const pause=scope=>scope.locator('.pf-notice-trigger:not([data-hidden="true"])'),restore=scope=>scope.locator('.pf-notice-trigger[data-hidden="true"]');
 const hide=async(scope,mode)=>{await pause(scope).click();await p.getByRole('menu').getByRole('menuitem',{name:{session:'Esta sesión',day:'Hasta mañana','24h':'24 horas'}[mode],exact:true}).click();};
@@ -19,5 +19,32 @@ const weekly=p.locator('.s-senal').filter({hasText:'Vence en próximos 7 días'}
 await hide(pending,'day');await restore(pending).waitFor();assert.equal(await read(),before);assert.equal(await writes(),w4,'pause/restore does not write model after route mount');
 // New financial evidence with the same count and exact total, not just count/rounded text.
 await p.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.plans[0].id=2;m.plans[0].name='Nueva reparación QA';localStorage.setItem(k,JSON.stringify(m));},key);const replacement=await read();await p.reload();await pending.waitFor();await pause(pending).waitFor();assert.match(await pending.innerText(),/\$300\.00/);assert.match(await p.locator('.s-v3-paycheck').innerText(),/Margen provisional sin previstos pendientes/);assert.equal(await read(),replacement);
-assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(await p.locator('.pf-notice-trigger').evaluateAll(els=>els.filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&r.height<44;}).map(e=>e.outerHTML)),[]);assert.deepEqual(errors,[]);await cx.close();console.log('PASS page notices 320/390',width,'shared pause/restore, equal total new ID reappears, permanent provisional and repair markers, no model writes, 44px controls');}}
+assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(await p.locator('.pf-notice-trigger').evaluateAll(els=>els.filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&r.height<44;}).map(e=>e.outerHTML)),[]);assert.deepEqual(errors,[]);
+ // Resolve two missing accounts using the actual review tool, then undo.
+ // A recurrence with identical original evidence must be active again.
+ await p.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.txns.push({...m.txns.find(t=>t.id===100),id:101,name:'Otra compra QA',amount:3.75,sortOrder:2});localStorage.setItem(k,JSON.stringify(m));},key);
+ await p.reload();
+ await p.goto(root+'#/herramientas/avisos');
+ const center=p.locator('.notice-center'),accountNotice=center.locator('[data-notice-id="accounts:unassigned"]');
+ await accountNotice.waitFor();
+ await center.getByLabel("Duración al ocultar o reducir").selectOption("24h");
+ await accountNotice.getByRole('button',{name:/Reducir temporalmente/}).click();await accountNotice.waitFor({state:'detached'});
+ await p.goto(root+'#/detalle#sin-cuenta');
+ const bulk=p.getByRole('region',{name:'Asignar cuenta en grupo'});
+ await bulk.waitFor();await bulk.getByLabel('Cuenta para todos').selectOption('1');
+ await bulk.getByRole('button',{name:/Revisar grupo/}).click();
+ await bulk.getByRole('button',{name:/Aplicar asignación/}).click();
+ await bulk.getByText('Cuenta asignada a 2 movimientos.',{exact:true}).waitFor();
+ assert.equal(JSON.parse(await read()).txns.filter(t=>[100,101].includes(t.id)&&t.accountId===1).length,2);
+ p.once("dialog",d=>d.accept());
+ await bulk.getByRole('button',{name:/Deshacer asignación del grupo/}).click();
+ await bulk.getByText(/Asignación deshecha/).waitFor();
+ assert.equal(JSON.parse(await read()).txns.filter(t=>[100,101].includes(t.id)&&t.accountId==null).length,2);
+ await p.goto(root+'#/herramientas/avisos');
+ await accountNotice.waitFor();
+ assert.ok(await accountNotice.getByRole('button',{name:/Reducir temporalmente/}).isVisible());
+ assert.match(await accountNotice.innerText(),/2 movimientos necesitan/);
+ assert.deepEqual(errors,[]);
+ console.log('PASS resolved account notices recur active after actual assign/undo',width);
+ await cx.close();console.log('PASS page notices 320/390/430',width,'shared pause/restore, equal total new ID reappears, permanent provisional and repair markers, no model writes, 44px controls');}}
 finally{await b.close()}

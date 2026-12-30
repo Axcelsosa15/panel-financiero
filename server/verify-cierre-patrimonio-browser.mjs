@@ -17,12 +17,13 @@ const model = seedToModel(raw);
 model.accounts = [{ id: 1, name: "Banco", kind: "banco", openingBalance: 12500, sortOrder: 1 }];
 model.savings = [{ id: 1, name: "Fondo", balance: 3000, apr: null, sortOrder: 1 }];
 const key = "panel-financiero-model-v1";
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+const origin = process.env.CLOSING_PREVIEW_ORIGIN || "http://127.0.0.1:4173";
+const base = origin + "/panel-financiero/#";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
   for (const daily of ["actual", "v3"]) {
     const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, serviceWorkers: "block" });
-    await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
+    await cx.route("**/*", (r) => (r.request().url().startsWith(origin + "/") ? r.continue() : r.abort()));
     const p = await cx.newPage();
     p.setDefaultTimeout(10000);
     await p.clock.setFixedTime(diciembre);
@@ -49,7 +50,17 @@ try {
     await tarjeta.getByText(/El efectivo \(\$12,500\) sale de tus movimientos/).waitFor();
     const guardar = tarjeta.getByRole("button", { name: "Guardar cierre" });
     assert.equal(await guardar.isDisabled(), true, "sin cambios no hay nada que guardar");
-    await tarjeta.getByLabel("Deudas").fill("2,000.50");
+    const beforeInvalid=await p.evaluate(k=>localStorage.getItem(k),key);
+    await tarjeta.getByLabel("Ahorro").fill("3,000.00");
+    for(const raw of ["-2,000.50","1e3","abc12","1.234"]){
+      const deuda=tarjeta.getByLabel("Deudas");await deuda.fill(raw);
+      assert.equal(await deuda.inputValue(),raw,"no transformar importe histórico inválido");
+      await guardar.click();await tarjeta.getByRole("alert").waitFor();
+      assert.equal(await deuda.getAttribute("aria-invalid"),"true");assert.equal(await deuda.evaluate(n=>document.activeElement===n),true);
+      assert.equal(await deuda.inputValue(),raw);assert.equal(await tarjeta.getByLabel("Ahorro").inputValue(),"3,000.00");
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeInvalid,"no guardar una corrección parcial");
+    }
+    await tarjeta.getByLabel("Deudas").fill("2,000.50");await tarjeta.getByRole("alert").waitFor({state:"detached"});
     for (const width of [320, 390]) {
       await p.setViewportSize({ width, height: 844 });
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `sin desborde a ${width}px`);
@@ -63,7 +74,67 @@ try {
     assert.match(await tarjeta.innerText(), /\$13,499\.50/);
     await p.reload();
     await tarjeta.getByText("$13,499.50").waitFor();
+    // A later synchronized legacy cash row lacks a date. Its recorded cent
+    // still changes the reconstructed balance, but the historical correction
+    // can no longer be presented as certain.
+    await p.evaluate(k=>{
+      const m=JSON.parse(localStorage.getItem(k));
+      const month=m.months.find(r=>r.year===2026&&r.month===12);
+      m.txns.push({id:9999,monthId:month.id,week:4,section:"variable",name:"Cargo QA sin fecha",amount:.01,date:null,accountId:1,sortOrder:99});
+      localStorage.setItem(k,JSON.stringify(m));
+    },key);
+    await p.reload();
+    await tarjeta.getByText("$13,499.49").waitFor();
+    await tarjeta.getByText("Provisional: revisa los saldos · Corregido por ti",{exact:true}).waitFor();
+    const snapshot=await p.evaluate(k=>localStorage.getItem(k),key);
+    for(const width of [320,390,430]){
+      await p.setViewportSize({width,height:844});
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),`no overflow provisional close ${daily} ${width}`);
+      assert.equal(await tarjeta.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll("*")].filter(n=>n.getBoundingClientRect().right>r.right+1).length;}),0);
+      console.log("PASS corrected historical cash remains provisional",daily,width);
+    }
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),snapshot);
     assert.deepEqual(errors, []);
+    await cx.close();
+  }
+  // El plan de un hogar real que terminaba en diciembre se extiende al mes
+  // actual al abrir (no al leer ni copiando las reglas de dinero).
+  const finPlan=structuredClone(model);
+  finPlan.months=finPlan.months.filter(m=>m.year===2026&&m.month===12);
+  finPlan.budgetLines=[{id:1,group:"fijo",name:"Renta",monthlyAmount:300.01,dueDay:3,sortOrder:1,week:null}];
+  finPlan.settings.monthChoice="AUTO";
+  for(const width of [320,390,430]){
+    const cx=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,reducedMotion:"reduce",serviceWorkers:"block"});
+    await cx.route("**/*",r=>r.request().url().startsWith(origin + "/")?r.continue():r.abort());
+    const p=await cx.newPage(), errors=[];p.on("pageerror",e=>errors.push(e.message));
+    await p.clock.setFixedTime(new Date("2027-01-01T09:00:00"));
+    await p.addInitScript(({finPlan,key})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(finPlan));},{finPlan,key});
+    await p.goto(base+"/hoy");
+    await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).months.filter(m=>m.year===2027&&m.month===1).length===1,key);
+    const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.deepEqual(after.budgetLines,finPlan.budgetLines);
+    assert.deepEqual(after.txns,finPlan.txns);
+    assert.equal(after.settings.automaticPlanMonth,"2027-01");
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+    await p.reload();await p.locator(".s-main").first().waitFor();
+    assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).months.filter(m=>m.year===2027&&m.month===1).length,key),1);
+    assert.deepEqual(errors,[]);
+    await cx.close();
+    console.log("PASS mes automático",width);
+  }
+  // Si la nube aún no confirmó quién es el dueño del hogar, no se autoanota.
+  {
+    const cx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
+    await cx.route("**/*",r=>r.request().url().startsWith(origin + "/")?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(new Date("2027-01-01T09:00:00"));
+    await p.addInitScript(({finPlan,key})=>{
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(finPlan));
+      localStorage.setItem(key+".supabase",JSON.stringify({url:"https://fake-proyecto.supabase.co",key:"clave-prueba-no-real-0123456789"}));
+    },{finPlan,key});
+    await p.goto(base+"/hoy");
+    await p.getByRole("form",{name:"Entrar"}).waitFor();
+    const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.equal(after.months.filter(m=>m.year===2027&&m.month===1).length,0,"no hay escritura automática antes de autenticar");
     await cx.close();
   }
   console.log("PASS cierre del patrimonio: cierra al abrir, se corrige y cabe en iPhone");

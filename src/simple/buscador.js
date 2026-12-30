@@ -10,8 +10,9 @@
  *
  * Solo lee: no escribe nada ni toca cálculos de dinero.
  */
-import { balanceHoy } from "../cuentasStats.js";
+import { exactTransferCents } from "../transferEvidence.js";
 import { FLUJOS, LIENZOS } from "../lienzos.js";
+import { leerLedgerViews, ledgerViewAnchor } from "../../server/ledgerViewsSettings.js";
 
 /**
  * Palabras extra por pantalla: cómo la buscarías aunque no sepas su nombre.
@@ -29,7 +30,7 @@ export const PALABRAS = {
   pendientes: ["sin categoria", "clasificar", "asignar"],
   presupuesto: ["presupuesto", "limite", "categoria", "por categoria"],
   mes: ["semana", "dia", "calendario de vencimientos", "csv", "exportar mes"],
-  movimientos: ["detalle", "ratios", "fondo de emergencia", "conciliacion", "duplicados", "semaforo"],
+  movimientos: ["detalle", "ratios", "fondo de emergencia", "conciliacion", "duplicados", "semaforo", "filtros", "vistas guardadas"],
   cheque: ["cobro", "paycheck", "quincena", "repartir", "liquidez 14 dias"],
   pasivos: ["deudas", "acreedores", "pagar deuda", "cobranza", "atraso"],
   "pagos-fijos": ["vence", "recibos", "fijos", "pagado"],
@@ -46,7 +47,11 @@ export const PALABRAS = {
   panorama: ["todo junto", "resumen general", "paneles", "senales"],
   etapas: ["plan maestro", "estabilidad", "emergencia", "crecimiento"],
   categorias: ["nombres", "mapa de paginas", "grupos"],
-  ajustes: ["colores", "apariencia", "conexiones", "preferencias", "actualizaciones"],
+  ajustes: ["colores", "apariencia", "conexiones", "preferencias", "actualizaciones", "notificaciones", "sincronizacion", "settings"],
+  todas: ["herramientas internas", "inside tools", "por dentro", "herramientas", "fijadas"],
+  reglas: ["comercio", "clasificacion", "categorizar", "reglas del banco"],
+  "centro-avisos": ["notificaciones", "ocultar avisos", "posponer", "restaurar avisos", "silenciar"],
+  "mapa-bancario": ["bancos", "transferencias", "tarjetas", "flujo bancario", "instituciones"],
   guia: ["ayuda", "respaldo", "exportar", "importar", "json", "excel", "empezar de cero", "nombre del hogar"],
   "mapa-financiero": ["liquidez", "liquidez diaria", "calendario", "mapa de cuentas", "proyeccion"],
   "presupuesto-completo": ["presupuesto por semana", "plan de pagos", "semanas", "lineas fijas"],
@@ -137,6 +142,7 @@ export const DATA_GROUPS = [
   { kind: "categoria", label: "Categorías" },
   { kind: "planeado", label: "Gastos planeados" },
   { kind: "meta", label: "Metas" },
+  { kind: "vista", label: "Vistas de movimientos" },
 ];
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -177,40 +183,46 @@ function dateText(iso) {
 }
 
 function amountText(amount) {
-  if (amount == null || amount === "" || !Number.isFinite(Number(amount))) return "";
-  const n = Math.round(Number(amount) * 100) / 100;
-  const abs = Math.abs(n);
+  if (amount == null || amount === "") return "";
+  const cents = exactTransferCents(amount);
+  if (cents == null) return "Monto por confirmar";
+  const abs = Math.abs(cents) / 100;
   const digits = Number.isInteger(abs) ? 0 : 2;
   const text = abs.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  return `${n < 0 ? "−" : ""}$${text}`;
+  return `${cents < 0 ? "−" : ""}$${text}`;
 }
 
-/** «45.20», «45,20» o «45». Con decimales es exacto; sin ellos, el peso entero. */
+/** «45.20», «45,20» o «45». Sin signo busca el valor absoluto; con
+ * signo incluye el signo del dato. El formato impreso −$45.20 también sirve. */
 export function parseAmountWord(word) {
-  const raw = String(word || "").replace(/^\$/, "");
-  if (!/^[\d.,]+$/.test(raw) || !/\d/.test(raw)) return null;
+  const match = /^([+−-])?\$?([\d.,]+)$/.exec(String(word || ""));
+  if (!match || !/\d/.test(match[2])) return null;
+  const raw = match[2];
+  const sign = match[1] ? (match[1] === "+" ? 1 : -1) : null;
   let normalized = raw;
   let exact = false;
-  if (raw.includes(".") && raw.includes(",")) {
-    const decIsDot = raw.lastIndexOf(".") > raw.lastIndexOf(",");
-    normalized = raw.split(decIsDot ? "," : ".").join("").replace(decIsDot ? "." : ",", ".");
+  if (/^\d{1,3}(?:,\d{3})+\.\d{1,2}$/.test(raw)) {
+    normalized = raw.replace(/,/g, "");
     exact = true;
-  } else if (/^\d{1,3}([.,]\d{3})+$/.test(raw)) {
+  } else if (/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(raw)) {
+    normalized = raw.replace(/\./g, "").replace(",", ".");
+    exact = true;
+  } else if (/^\d{1,3}(?:,\d{3})+$/.test(raw) || /^\d{1,3}(?:\.\d{3})+$/.test(raw)) {
     normalized = raw.replace(/[.,]/g, "");
   } else if (/^\d+[.,]\d{1,2}$/.test(raw)) {
     normalized = raw.replace(",", ".");
     exact = true;
   } else if (!/^\d+$/.test(raw)) return null;
   const value = Number(normalized);
-  if (!Number.isFinite(value)) return null;
-  return { value, exact };
+  if (exactTransferCents(value) == null) return null;
+  return { value, exact, sign };
 }
 
 function amountMatches(item, spec) {
-  if (item.amount == null || item.amount === "" || !Number.isFinite(Number(item.amount))) return false;
-  const abs = Math.abs(Math.round(Number(item.amount) * 100) / 100);
-  if (spec.exact) return Math.round(abs * 100) === Math.round(Math.abs(spec.value) * 100);
-  return Math.trunc(abs) === Math.trunc(Math.abs(spec.value));
+  const cents = exactTransferCents(item.amount);
+  if (cents == null || (spec.sign != null && Math.sign(cents) !== spec.sign)) return false;
+  const target = exactTransferCents(spec.value);
+  return target != null && (spec.exact ? Math.abs(cents) === target : Math.trunc(Math.abs(cents) / 100) === Math.trunc(target / 100));
 }
 
 function textHas(haystack, word) {
@@ -223,7 +235,7 @@ function textHas(haystack, word) {
 
 function tokenMatches(item, word) {
   const amount = parseAmountWord(word);
-  if (amount) return amountMatches(item, amount) || textHas(item.haystack, word);
+  if (amount) return amountMatches(item, amount) || (amount.sign == null && textHas(item.haystack, word));
   if (MESES.includes(word)) return item.month?.name === word || textHas(item.haystack, word);
   if (/^(19|20)\d{2}$/.test(word)) return String(item.month?.year || "") === word || textHas(item.haystack, word);
   return textHas(item.haystack, word);
@@ -239,7 +251,7 @@ function entry(partial) {
     label_n: normaliza(partial.label),
     where: partial.where || "",
     amount: partial.amount ?? null,
-    amountText: amountText(partial.amount),
+    amountText: partial.amountText ?? amountText(partial.amount),
     date: partial.date || "",
     dateText: partial.dateText || "",
     month: partial.month || null,
@@ -308,12 +320,19 @@ export function buildDataIndex(state) {
 
   for (const account of accounts) {
     if (account?.id == null || !account.name) continue;
+    // An explicit missing opening/current balance is not a known number.
+    // Older snapshots with only a recorded balance label it as such.
+    const unknownOpening = Object.hasOwn(account, "openingBalance") && exactTransferCents(account.openingBalance) == null;
+    const hasToday = Object.hasOwn(account, "balanceToday");
+    const saldo = unknownOpening ? null : hasToday ? account.balanceToday : account.balance;
+    const unknown = exactTransferCents(saldo) == null;
     rows.push(entry({
       kind: "cuenta",
       recordId: account.id,
       label: account.name,
-      where: ACCOUNT_KIND[account.kind] || "Cuenta",
-      amount: balanceHoy(account),
+      where: `${ACCOUNT_KIND[account.kind] || "Cuenta"}${!hasToday && !unknown ? " · Saldo registrado" : ""}`,
+      amount: unknown ? null : saldo,
+      amountText: unknown ? "Saldo de hoy por confirmar" : undefined,
       extra: ["cuenta", account.kind, ACCOUNT_KIND[account.kind]],
       path: `/patrimonio#cuenta-${account.id}`,
       classic: `/cuentas#cuenta-${account.id}`,
@@ -358,6 +377,18 @@ export function buildDataIndex(state) {
       // Un ingreso esperado sin fecha vive en Próximos (incoming), no en Ideas.
       path: dated || plan.paid || plan.section === "ingreso" ? `/metas#plan-${plan.id}` : `/metas/ideas#plan-${plan.id}`,
       classic: dated || plan.paid || plan.section === "ingreso" ? `/metas#plan-${plan.id}` : `/metas/ideas#plan-${plan.id}`,
+    }));
+  }
+
+  for (const view of leerLedgerViews(state.settings?.ledgerViews) || []) {
+    rows.push(entry({
+      kind: "vista",
+      recordId: view.id,
+      label: view.name,
+      where: "Movimientos",
+      extra: ["vista", "filtro", "movimientos", view.filter?.query, view.filter?.sectionId],
+      path: `/plan/movimientos#${ledgerViewAnchor(view.id)}`,
+      classic: `/detalle#${ledgerViewAnchor(view.id)}`,
     }));
   }
 

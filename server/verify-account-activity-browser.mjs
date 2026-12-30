@@ -28,10 +28,17 @@ try {
   await detail.waitFor();
   const before=await p.evaluate(key=>localStorage.getItem(key),key);
   assert.match(await detail.innerText(),/Mostrando 3 de 8 registros/);
-  if(c.width<600)await detail.getByRole("button",{name:"Ver 3 más",exact:true}).tap();else await detail.getByRole("button",{name:"Ver 3 más",exact:true}).click();
-  assert.match(await detail.innerText(),/Mostrando 6 de 8 registros/);
+  const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+  assert.equal(await list.getByRole("listitem").count(),3);
+  assert.equal(await detail.getByText("Inicio exacto",{exact:true}).count(),0,"the oldest row starts collapsed");
+  const more=detail.getByRole("button",{name:"Ver 5 más",exact:true});
+  if(c.width<600)await more.tap();else await more.click();
+  assert.match(await detail.innerText(),/Mostrando 8 de 8 registros/);
+  assert.equal(await list.getByRole("listitem").count(),8);
+  await detail.getByText("Inicio exacto",{exact:true}).waitFor();
   await detail.getByRole("button",{name:"Mostrar menos",exact:true}).press("Enter");
   assert.match(await detail.innerText(),/Mostrando 3 de 8 registros/);
+  assert.equal(await list.getByRole("listitem").count(),3);
   assert.match(await detail.innerText(),/\$101\.06[\s\S]*\$23\.12[\s\S]*\$77\.94/);
   assert.match(await detail.innerText(),/1 transferencia.*\$5\.06/);
   await filter.selectOption("3");await detail.getByText("Compra tarjeta",{exact:true}).waitFor();
@@ -81,5 +88,86 @@ try {
   await mkdir("qa-screenshots",{recursive:true});await detail.screenshot({path:`qa-screenshots/account-activity-details-${c.full}-${c.width}.png`});
   assert.deepEqual(errors,[]);
   await cx.close();console.log("PASS activity/prefs",c.full,c.width);
+ }
+ // Malformed amounts and duplicated identity do not enter exact subtotals.
+ for(const c of cases.filter(c=>c.width<600)){
+  const broken=structuredClone(m);broken.plans=[];broken.txns=[
+   t(31,"variable","Válido QA",7.25,"2027-01-03",1),
+   t(32,"variable","Subcent QA",1.005,"2027-01-03",1),
+   t(33,"variable","Hex QA","0x10","2027-01-03",1),
+   t(34,"variable","Negativo QA",-0.01,"2027-01-03",1),
+   t(35,"variable","Boolean QA",true,"2027-01-03",1),
+   t(36,"variable","Identidad A QA",2.03,"2027-01-03",1),
+   t(36,"variable","Identidad B QA",4.05,"2027-01-03",1),
+   t(37,"variable","Cuenta de tipo distinto QA",0.05,"2027-01-03","1"),
+  ];
+  const cx=await b.newContext({viewport:{width:c.width,height:c.height},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  await cx.addInitScript(({broken,key,c})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(broken));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:c.daily,full:c.full}));},{broken,key,c});
+  const p=await cx.newPage();await p.clock.setFixedTime(today);await p.goto(root+"#"+c.route);
+  const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  const summary=p.locator('[data-panel="activity-week"]');
+  assert.match(await summary.innerText(),/Salidas[\s\S]*\$7\.30[\s\S]*Flujo registrado[\s\S]*-\$7\.30/);
+  assert.match(await detail.innerText(),/Salidas[\s\S]*\$7\.30/);
+  assert.match(await summary.innerText(),/6 importes por confirmar/);
+  await detail.getByLabel("Filtrar actividad por cuenta").selectOption("1");
+  await detail.getByText("Mostrando 3 de 7 registros",{exact:true}).waitFor();
+  assert.match(await detail.innerText(),/Salidas[\s\S]*\$7\.25/);
+  await detail.getByRole("button",{name:"Ver 4 más",exact:true}).click();
+  const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+  assert.equal(await list.getByRole("listitem").count(),7);
+  for(const name of ["Subcent QA","Hex QA","Negativo QA","Boolean QA","Identidad A QA","Identidad B QA"]){
+   const row=list.getByRole("listitem").filter({hasText:name});
+   assert.match(await row.innerText(),/por confirmar/i);
+  }
+  assert.equal(await list.getByText("Cuenta de tipo distinto QA",{exact:true}).count(),0);
+  await detail.getByLabel("Filtrar actividad por cuenta").selectOption("unassigned");
+  await list.getByText("Cuenta de tipo distinto QA",{exact:true}).waitFor();
+  assert.match(await list.innerText(),/Cuenta por confirmar/);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await cx.close();
+ }
+ console.log("PASS malformed activity amounts, typed account and repeated IDs 320/390/430");
+ // Canonical account and numeric-looking legacy alias cannot be selected
+ // as confirmed attribution. Both views preserve the recorded cent values.
+ for(const c of cases.filter(c=>c.width<600)){
+  const broken=structuredClone(m);broken.plans=[];broken.accounts.push({...broken.accounts[0],id:c.width===320?"01":c.width===390?"1e0":" 1",name:"Alias banco QA"});
+  broken.txns=[t(51,"variable","Registro identidad ambigua QA",10,"2027-01-03",1),t(52,"variable","Centavo independiente QA",0.01,"2027-01-03",2)];
+  const cx=await b.newContext({viewport:{width:c.width,height:c.height},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+   await cx.addInitScript(({broken,key,c})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(broken));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:c.daily,full:c.full}));},{broken,key,c});
+   const p=await cx.newPage();const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);await p.goto(root+"#"+c.route);
+   const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const summary=p.locator('[data-panel="activity-week"]');assert.match(await summary.innerText(),/Salidas[\s\S]*\$10\.01/);assert.match(await detail.innerText(),/Salidas[\s\S]*\$10\.01/);
+   const filter=detail.getByLabel("Filtrar actividad por cuenta");assert.equal(await filter.locator('option[value="1"]').count(),0);
+   await filter.selectOption("unassigned");const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+   await list.getByText("Registro identidad ambigua QA",{exact:true}).waitFor();assert.match(await list.innerText(),/Cuenta por confirmar/);
+   assert.equal(await list.getByText("Centavo independiente QA",{exact:true}).count(),0);
+   assert.match(await detail.innerText(),/Salidas[\s\S]*\$10\.00/);
+   await detail.getByText("Lectura provisional",{exact:true}).waitFor();
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+   if(c.width===390&&process.env.EVIDENCE_DIR){await detail.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.EVIDENCE_DIR+"/cuenta-ambigua-390.png"});}
+   console.log("PASS summary/detail canonical account alias and unassigned filter",c.width);
+  }finally{await cx.close();}
+ }
+ // The same known amounts remain in both flows; account ambiguity makes a
+ // potential duplicate visible in both summary and detail, not just one.
+ for(const c of cases.filter(c=>c.width<600)){
+  const broken=structuredClone(m);broken.plans=[];broken.accounts.push({...broken.accounts[0],id:"01",name:"Alias banco QA"});
+  broken.txns=[t(71,"variable","Coincidencia QA",10.01,"2027-01-03",1),t(72,"variable","Coincidencia QA",10.01,"2027-01-03",2)];
+  const cx=await b.newContext({viewport:{width:c.width,height:c.height},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+   await cx.addInitScript(({broken,key,c})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(broken));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:c.daily,full:c.full}));},{broken,key,c});
+   const p=await cx.newPage();const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);await p.goto(root+"#"+c.route);
+   const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const summary=p.locator('[data-panel="activity-week"]');assert.match(await summary.innerText(),/Salidas[\s\S]*\$20\.02/);assert.match(await summary.innerText(),/2 coincidencias por revisar/);
+   assert.match(await detail.innerText(),/Salidas[\s\S]*\$20\.02/);
+   const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});assert.equal(await list.getByText("Posible coincidencia · revisar",{exact:true}).count(),2);
+   await detail.getByText("Lectura provisional",{exact:true}).waitFor();
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+   if(c.width===390&&process.env.EVIDENCE_DIR){await detail.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.EVIDENCE_DIR+"/coincidencias-identidad-390.png"});}
+   console.log("PASS matching review agrees across summary/detail with account alias",c.width);
+  }finally{await cx.close();}
  }
 }finally{await b.close();}

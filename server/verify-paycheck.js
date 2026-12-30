@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import "./verify-presupuesto.js";
 import { compute } from "./finance.js";
+import { paycheckCashConfidence } from "../src/paycheckConfidence.js";
 import { paycheckDefaults, planPaycheck } from "../src/paycheck.js";
 import { createServer } from "vite";
 import { createElement } from "react";
@@ -62,6 +63,25 @@ assert.equal(plan.due, 380);
 assert.equal(plan.shortfall, 30);
 assert.equal(plan.available, 0);
 assert.equal(plan.horizons[0].gap, "2026-12-18");
+assert.deepEqual(plan.horizons[0].gapDetail, { date: "2026-12-18", stage: "payments", before: 370, balance: 70, shortfall: 30, items: [{ name: "Renta", amount: 300 }] });
+// The very first crossing is different from the deepest shortfall; do not
+// attribute a weekly reserve or a pre-existing gap to a later payment.
+const gapState = compute({...model, budgetLines:[], debts:[], txns:[]}, new Date(2026,11,16));
+const gapInput = {...paycheckDefaults(gapState), cash:"100.01", floor:"100", net:"0", essentials:"0", extra:"0", weekly:"0.02"};
+const weeklyGap = planPaycheck(gapState,gapInput);
+assert.deepEqual(weeklyGap.horizons[0].gapDetail,{date:"2026-12-18",stage:"weekly",before:100.01,balance:99.99,shortfall:0.01,items:[{name:"Reserva semanal",amount:0.02}]});
+assert.equal(weeklyGap.horizons[1].gapDetail.shortfall,0.01);
+assert.ok(weeklyGap.horizons[1].low < weeklyGap.horizons[0].low);
+const initialGap = planPaycheck(gapState,{...gapInput,essentials:"0.02"});
+assert.deepEqual(initialGap.horizons[0].gapDetail,{date:"2026-12-16",stage:"initial",before:100.01,balance:99.99,shortfall:0.01,items:[{name:"Gastos hasta cobrar",amount:0.02}]});
+assert.equal(planPaycheck(gapState,{...gapInput,cash:"99.99",weekly:"0"}).horizons[0].gapDetail.items.length,0);
+assert.equal(planPaycheck(gapState,{...gapInput,weekly:"0.01"}).horizons[0].gapDetail,null,"touching the floor is not a breach");
+const twoPayments = planPaycheck(gapState,{...gapInput,weekly:"0",net:"500",extraOutflows:[{date:"2026-12-18",name:"A",amount:"0.01"},{date:"2026-12-18",name:"B",amount:"0.01"}]});
+assert.deepEqual(twoPayments.horizons[0].gapDetail,{date:"2026-12-18",stage:"payments",before:100.01,balance:99.99,shortfall:0.01,items:[{name:"A",amount:0.01},{name:"B",amount:0.01}]});
+assert.equal(twoPayments.timeline.find(t=>t.date==="2026-12-18").balance,599.99,"deposit restores closing balance, not first breach");
+const laterGap = planPaycheck(gapState,{...gapInput,weekly:"0",extraOutflows:[{date:"2026-12-25",name:"Más tarde",amount:"0.02"}]});
+assert.equal(laterGap.horizons[0].gapDetail,null);
+assert.equal(laterGap.horizons[1].gapDetail.date,"2026-12-25");
 assert.equal(plan.horizons[0].low, 70);
 assert.equal(plan.horizons[0].balance, 420);
 assert.deepEqual(plan.horizons.map((h) => h.days), [7, 30, 90, 365]);
@@ -435,6 +455,29 @@ function blankModel(over = {}) {
   assert.ok(p.warnings.some((w) => w.includes("venció el") && w.includes("Gastos hasta cobrar")));
 }
 
+// Confirm exact registered cash but withhold certainty for ambiguous
+// immutable identity. Future-only uncertainty affects projection, not today.
+{
+ const m=fixture(),op="000000000000000000000000000000a1";
+ m.accounts=[{id:1,kind:"banco",openingBalance:100,name:"Banco QA",sortOrder:1}];m.debts=[];m.budgetLines=[];
+ m.txns=[1,2].map(id=>({id,creationId:op,monthId:1,week:2,date:"2026-12-15",section:"variable",name:"Cargo QA",amount:.01,accountId:1,sortOrder:id}));
+ const now=new Date(2026,11,16,12),state=compute(m,now);
+ assert.equal(paycheckDefaults(state).cash,"99.98");
+ assert.equal(paycheckCashConfidence(state).provisional,true);
+ assert.match(paycheckCashConfidence(state).reasons.join(" "),/identidad/i);
+ const prestate=JSON.stringify(state);paycheckCashConfidence(state);assert.equal(JSON.stringify(state),prestate);
+ m.txns[1].creationId="000000000000000000000000000000a2";
+ assert.equal(paycheckCashConfidence(compute(m,now)).provisional,false);
+ m.txns[1].creationId=op;m.txns.forEach(t=>t.date="2026-12-19");
+ const future=compute(m,now),confidence=paycheckCashConfidence(future);
+ assert.equal(paycheckDefaults(future).cash,"100");
+ assert.equal(confidence.provisional,false);assert.equal(confidence.projectionProvisional,true);
+ console.log("PASS paycheck evidence: current cash and future projection separate, exact cents unchanged");
+ const noTxns={...future,ledger:[],plans:{rows:[{id:11,creationId:op,paid:true,section:"variable",dueDate:"2026-12-17"},{id:12,creationId:op,paid:false,section:"variable",amount:7.25,dueDate:"2026-12-20"}],pending:[{id:12,creationId:op,paid:false,section:"variable",amount:7.25,dueDate:"2026-12-20"}]}};
+ const plans=paycheckCashConfidence(noTxns);assert.equal(plans.provisional,false);assert.equal(plans.projectionProvisional,true);
+ assert.match(plans.projectionReasons.join(" "),/Identidades de previstos/);
+
+}
 const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true, hmr: false },

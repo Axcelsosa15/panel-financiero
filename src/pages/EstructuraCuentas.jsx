@@ -3,6 +3,7 @@ import { api } from "../api";
 import { money, cuenta } from "../format";
 import { balanceHoy } from "../cuentasStats";
 import { calidadSaldos } from "../trazaCuentas.js";
+import { transferEvidenceLookups } from "../transferEvidence.js";
 import { markInlineError } from "../inlineError.js";
 import { normalizeBankDirectory, bankDirectorySignature } from "../../server/bankDirectory.js";
 import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, filtrarArbol, leerCerrados, guardarCerrados, BUSCAR_DESDE, SIN_BANCO, KIND_LABEL } from "./estructuraCuentas.js";
@@ -41,6 +42,12 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
   const [query, setQuery] = useState("");
   const tree = useMemo(() => filtrarArbol(fullTree, query), [fullTree, query]);
   const totalRecords = fullTree.groups.reduce((n, group) => n + group.count, 0);
+  // Search removes rows, not the balances already summed for each scope.
+  // Preserve evidence from every underlying account, including hidden rows.
+  const saldoCalidadCompleta = useMemo(() => new Map(fullTree.groups.map(group => {
+    const banks = new Set(group.banks.filter(bank => bank.accounts.some(a => saldoCalidad.get(a.id)?.length)).map(bank => bank.id));
+    return [group.id, banks];
+  })), [fullTree, saldoCalidad]);
   // Grupos cerrados a mano: se recuerdan en este aparato. Un grupo vacío siempre empieza cerrado.
   const [cerrados, setCerrados] = useState(() => new Set(leerCerrados()));
   const toggleGroup = (id, open) => setCerrados(prev => {
@@ -56,9 +63,13 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
   // función, para que «Deshacer» use el hogar de ese momento y no uno viejo.
   const [undo, setUndo] = useState(/** @type {null | {type:"move", account:{id:number,name:string}, institutionId:string} | {type:"link", item:{debtId:number,name:string}, accountId:number|null, cardName?:string}} */ (null));
   const lock = useRef(false);
+  const accountEvidence=useMemo(()=>transferEvidenceLookups(state.accounts?.rows||[],[]),[state.accounts?.rows]);
+  const identityAllowed=id=>Boolean(accountEvidence.accountFor({accountId:id}));
+
 
   const moveBank = async (account, institutionId, { deshacer = false } = {}) => {
     if (lock.current) return;
+    if(!identityAllowed(account.id)){setProblem("Confirma la identidad de la cuenta antes de cambiar su banco.");return;}
     lock.current = true; setBusy(true); setStatus(""); setProblem(""); setUndo(null);
     const before = account.institutionId || SIN_BANCO;
     try {
@@ -104,7 +115,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
       {totalRecords >= BUSCAR_DESDE || query ? (
         <div className="ec-search">
           <input className="edit" type="search" aria-label="Buscar en tus cuentas" placeholder="Buscar cuenta, banco o tarjeta" value={query} onChange={event => setQuery(event.target.value)} />
-          {query ? <p className="hint" role="status">{tree.matches ? cuenta(tree.matches, "coincidencia", "coincidencias") : "Nada coincide con esa búsqueda."}</p> : null}
+          {query ? <p className="hint" role="status">{tree.matches ? <>{cuenta(tree.matches, "coincidencia", "coincidencias")} · Los importes son totales completos, no solo las coincidencias.</> : "Nada coincide con esa búsqueda."}</p> : null}
         </div>
       ) : null}
       {status ? (
@@ -135,14 +146,14 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
               onToggle={event => { if (!tree.filtered && group.count > 0) toggleGroup(group.id, event.currentTarget.open); }}>
               <summary>
                 <span className="ec-group-name"><strong>{group.label}</strong><small>{group.count ? cuenta(group.count, "registro", "registros") : "Vacío"} · {group.hint}</small></span>
-                <Total total={group.total} whole={tree.filtered && group.matches < group.count} card={group.id === "tarjetas" || group.id === "deudas"} provisional={group.banks.some(bank=>bank.accounts.some(a=>saldoCalidad.get(a.id)?.length))} />
+                <Total total={group.total} whole={tree.filtered && group.matches < group.count} card={group.id === "tarjetas" || group.id === "deudas"} provisional={Boolean(saldoCalidadCompleta.get(group.id)?.size)} />
               </summary>
               {group.note ? <p className="hint ec-note">{group.note}</p> : null}
               {group.banks.map(bank => (
                 <div key={bank.id} className="ec-bank">
                   <div className="ec-bank-head">
                     <h3>{bank.name}</h3>
-                    <Total total={bank.total} card={group.id === "tarjetas"} provisional={bank.accounts.some(a=>saldoCalidad.get(a.id)?.length)} />
+                    <Total total={bank.total} card={group.id === "tarjetas"} provisional={saldoCalidadCompleta.get(group.id)?.has(bank.id)} />
                   </div>
                   <ul className="ec-accounts">
                     {bank.accounts.map(account => (
@@ -154,12 +165,12 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                               event.preventDefault();
                               if (!onJump(account.id)) { setUndo(null); setStatus("La tabla de Cuentas está quitada de la vista. Agrégala desde Distribución de paneles para ver esta cuenta."); }
                             }}>{account.name}</a>
-                          <small>{KIND_LABEL[account.kind || "otro"] || "Otra cuenta"}</small>{saldoCalidad.get(account.id)?.length?<small className="hint" data-saldo-provisional="">Saldo registrado provisional</small>:null}
+                          <small>{KIND_LABEL[account.kind || "otro"] || "Otra cuenta"}</small>{saldoCalidad.get(account.id)?.length?<small className="hint" data-saldo-provisional="">Saldo registrado provisional</small>:null}{!identityAllowed(account.id)?<small className="hint">Identidad por confirmar · banco bloqueado</small>:null}
                         </div>
                         <Monto value={balanceHoy(account)} card={(account.kind || "otro") === "tarjeta"} />
                         {tree.institutions.length ? (
                           <label className="ec-move">
-                            <select className="edit" data-ec-move={account.id} disabled={busy} aria-label={`Banco de ${account.name}`} value={account.institutionId || SIN_BANCO}
+                            <select className="edit" data-ec-move={account.id} disabled={busy||!identityAllowed(account.id)} aria-label={`Banco de ${account.name}`} value={account.institutionId || SIN_BANCO}
                               onChange={event => moveBank(account, event.target.value)}>
                               {tree.institutions.map(inst => <option key={inst.id} value={inst.id}>{inst.name}</option>)}
                               <option value={SIN_BANCO}>Sin banco</option>
@@ -193,10 +204,10 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                     <li key={item.id} className="ec-account">
                       <div className="ec-account-main">
                         <a href={item.href} className="ec-account-name">{item.name}</a>
-                        <small>{item.detail} · en {item.source}</small>
+                        <small>{item.detail} · en {item.source}</small>{item.debtId!=null&&!item.identityValid?<small>Identidad de deuda por confirmar</small>:item.debtId!=null&&!item.linkAllowed?<small>Identidad de tarjeta por confirmar</small>:null}
                       </div>
                       <Monto value={item.amount} card={item.debtId != null} empty={item.source === "Fondeo" ? "" : "Sin saldo"} />
-                      {item.debtId != null && tree.freeCards.length ? (
+                      {item.debtId != null && item.linkAllowed && tree.freeCards.length ? (
                         <label className="ec-move">
                           <select className="edit" data-ec-link={item.debtId} disabled={busy} aria-label={`Tarjeta de ${item.name}`} value=""
                             onChange={event => {
@@ -207,7 +218,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                             {tree.freeCards.map(card => <option key={card.id} value={card.id}>{card.name}</option>)}
                           </select>
                         </label>
-                      ) : item.debtId != null && group.id === "tarjetas" ? (
+                      ) : item.debtId != null && item.linkAllowed && group.id === "tarjetas" ? (
                         <small className="hint ec-no-card">Esta tarjeta no está en Cuentas. Agrégala allí si quieres ligarla.</small>
                       ) : null}
                     </li>

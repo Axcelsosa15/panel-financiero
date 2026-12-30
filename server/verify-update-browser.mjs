@@ -81,11 +81,15 @@ async function checkFlow(page, label) {
   await status(page).filter({ hasText: "sigue con la versión anterior" }).waitFor();
 
   // 5) Recarga que sí trajo la versión esperada.
-  await page.evaluate((k) => {
-    const own = [...document.querySelectorAll("script[src], link[href]")]
-      .map((el) => (el.getAttribute("src") || el.getAttribute("href") || "").match(/assets\/[^"'\s>?#]+\.(?:js|css)/)?.[0])
+  await page.evaluate(async (k) => {
+    // The authoritative HTML, not the live DOM with dynamically appended
+    // lazy assets. This mirrors the startup snapshot.
+    const response=await fetch(location.pathname,{cache:"no-store"});
+    const boot=new DOMParser().parseFromString(await response.text(),"text/html");
+    const own=[...boot.querySelectorAll("script[src], link[href]")]
+      .map(el=>(el.getAttribute("src")||el.getAttribute("href")||"").match(/assets\/[^"'\s>?#]+\.(?:js|css)/)?.[0])
       .filter(Boolean);
-    sessionStorage.setItem(k, [...new Set(own)].sort().join("|"));
+    sessionStorage.setItem(k,[...new Set(own)].sort().join("|"));
   }, "panel-financiero-update-expected");
   await page.reload();
   await status(page).filter({ hasText: "Listo: ya estás en la versión nueva." }).waitFor();
@@ -137,6 +141,33 @@ async function offlineShell() {
     return cached.some((request) => request.url.includes("index.html")) && cached.length > 3;
   }, null, 20000);
 
+  // Un fallo transitorio SELECTIVO de lectura de CacheStorage no debe
+  // dejar el HTML vacío si el archivo original sigue disponible en la red.
+  const worker = context.serviceWorkers()[0];
+  assert.ok(worker, "la prueba ocurre con un service worker activo");
+  await worker.evaluate(() => {
+    globalThis.__qaOriginalMatch = Cache.prototype.match;
+    globalThis.__qaFailedMatches = 0;
+    Cache.prototype.match = function (request, ...rest) {
+      if (/\/assets\/index-[^/]+\.js$/.test(request.url || String(request))) {
+        globalThis.__qaFailedMatches++;
+        return Promise.reject(new DOMException("QA: CacheStorage temporalmente no disponible", "UnknownError"));
+      }
+      return globalThis.__qaOriginalMatch.call(this, request, ...rest);
+    };
+  });
+  try {
+    const [entry] = await Promise.all([
+      page.waitForResponse(response => /\/assets\/index-[^/]+\.js$/.test(response.url())),
+      page.reload(),
+    ]);
+    assert.equal(entry.status(), 200, "el módulo original se consigue por red");
+    assert.equal(entry.fromServiceWorker(), true, "la recuperación pasa por el worker");
+    await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+    assert.ok(await worker.evaluate(() => globalThis.__qaFailedMatches > 0), "se provocó el fallo de caché real");
+  } finally {
+    await worker.evaluate(() => { Cache.prototype.match = globalThis.__qaOriginalMatch; });
+  }
   const push = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
     const script = await (await fetch(registration.active.scriptURL, { cache: "reload" })).text();

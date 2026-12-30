@@ -1,6 +1,9 @@
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import KpiRows from "../simple/KpiRows.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useId } from "react";
+import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import { api } from "../api";
 import { aprInput, money, pct, cuenta } from "../format";
 import { Edit } from "../ui";
@@ -8,6 +11,7 @@ import { anchorRecordId } from "../hashRoute.js";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
 import "./patrimonio.css";
+import "../simple/goal-progress.css";
 
 const CLASSES = [
   ["efectivo_broker", "Efectivo en broker"],
@@ -16,13 +20,6 @@ const CLASSES = [
   ["crypto", "Crypto"],
   ["otro", "Otro"],
 ];
-
-/** "4,5", "4.5 %", "4.5%" → 0.045; vacío o ilegible → null (no guarda NaN). */
-function aprFromInput(value) {
-  if (value == null || String(value).trim() === "") return null;
-  const number = Number(String(value).replace(/[%\s]/g, "").replace(",", "."));
-  return Number.isFinite(number) ? number / 100 : null;
-}
 
 function formatPct(value) {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -85,6 +82,8 @@ export default function Equity({ state, save }) {
   const [savingName, setSavingName] = useState("");
   const [savingBalance, setSavingBalance] = useState("");
   const [savingApr, setSavingApr] = useState("");
+  const [savingAprProblem,setSavingAprProblem]=useState("");
+  const savingAprRef=useRef(null),savingAprProblemId=useId();
 
   return (
     <main className="tower equity-tower">
@@ -100,43 +99,43 @@ export default function Equity({ state, save }) {
       <PanelWorkspace page="capital" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Indicadores de capital" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores Capital">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="Dinero trabajando" summary={<>
           <div className="ops-label">Dinero trabajando</div>
           <div className="ops-value">{money(equity.productive)}</div>
           <div className="ops-meta">Inversiones más ahorros</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<KpiRows rows={[["Inversiones registradas",money(equity.investments)],["Ahorros registrados",money(equity.savings)]]} note="Composición del importe registrado, no una garantía de rendimiento."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Inversiones" summary={<>
           <div className="ops-label">Inversiones</div>
           <div className="ops-value">{money(equity.investments)}</div>
           <div className="ops-meta">{cuenta(inv.count, "posición", "posiciones")}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<KpiRows rows={(inv.rows||[]).map(r=>[r.name,r.currentValue==null?null:money(r.currentValue)])} note="Valor registrado por posición; una valoración ausente queda por confirmar."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Ahorros" summary={<>
           <div className="ops-label">Ahorros</div>
           <div className="ops-value">{money(equity.savings)}</div>
           <div className="ops-meta">{cuenta(savings.count, "fondo", "fondos")}</div>
-        </article>
-        <article className={`ops-cell ${equity.gain != null && equity.gain >= 0 ? "ops-good" : equity.gain != null ? "ops-warn" : ""}`}>
+        </>} details={<KpiRows rows={(savings.rows||[]).map(r=>[r.name,r.balance==null?null:money(r.balance)])} note="Saldo registrado por fondo."/>} />
+        <ExpandableCard as="article" className={`ops-cell ${equity.gain != null && equity.gain >= 0 ? "ops-good" : equity.gain != null ? "ops-warn" : ""}`} label="Ganancia o pérdida" summary={<>
           <div className="ops-label">{equity.gain != null && equity.gain < 0 ? "Pérdida" : "Ganancia"}</div>
           <div className="ops-value">{equity.gain == null ? "—" : money(equity.gain)}</div>
           <div className="ops-meta">
             {equity.gain == null
-              ? "Anota cuánto pagaste para verla"
+              ? "Confirma el valor y el costo para verla"
               : inv.gainCost > 0
                 ? `${equity.gain >= 0 ? "+" : ""}${formatPct(equity.gain / inv.gainCost)} frente a lo que pagaste`
                 : "Frente a lo que pagaste"}
-            {equity.gain != null && inv.withoutGain > 0 ? ` · sin contar ${cuenta(inv.withoutGain, "posición", "posiciones")} sin costo o sin valor` : null}
+            {equity.gain != null && inv.withoutGain > 0 ? ` · sin contar ${cuenta(inv.withoutGain, "posición", "posiciones")} sin costo o valor válido` : null}
           </div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<KpiRows rows={(inv.rows||[]).map(r=>[r.name,r.gain==null?null:money(r.gain)])} note="Diferencia entre valor y costo válido por posición, sin inventar costo o valor."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Interés al año" summary={<>
           <div className="ops-label">Interés al año</div>
           <div className="ops-value">{equity.estimatedAnnualYield == null ? "—" : money(equity.estimatedAnnualYield)}</div>
           <div className="ops-meta">{equity.bestYield ? `Mejor: ${equity.bestYield.name} ${pct(equity.bestYield.apr, 1)}` : "Agrega el % de interés a tus ahorros"}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<KpiRows rows={(savings.rows||[]).map(r=>[r.name,r.annualYield==null?null:money(r.annualYield)])} note="Interés anual estimado de los fondos con saldo y tasa anotados, no cobrado."/>} />
+        <ExpandableCard as="article" className="ops-cell" label="Metas" summary={<>
           <div className="ops-label">Metas</div>
           <div className="ops-value">{equity.goalsOnTrack}/{equity.goalsCount}</div>
           <div className="ops-meta">{equity.goalsCount ? "cumplidas" : "Sin metas todavía"} · ahorraste {money(equity.monthAhorro)} este mes</div>
-        </article>
+        </>} details={<KpiRows rows={goals.map(r=>[r.name,r.targetAmount==null?"Objetivo sin monto":`Objetivo ${money(r.targetAmount)} · valoración registrada ${money(r.scopeValue)}`])} note="La valoración no equivale a aportes acumulados." href="#/equity#metas" link="Ver metas"/>} />
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="savings" label="Ahorros" minSpan={6}>
@@ -150,10 +149,13 @@ export default function Equity({ state, save }) {
           event.preventDefault();
           const next = savingName.trim();
           if (!next) return;
+          const apr=leerAprPorcentaje(savingApr);
+          if(apr.error){setSavingAprProblem(apr.error);savingAprRef.current?.focus();return;}
+          setSavingAprProblem("");
           save(() => api.createSaving({
             name: next,
             balance: savingBalance === "" ? null : savingBalance,
-            apr: aprFromInput(savingApr),
+            apr: apr.value,
           })).then(() => {
             setSavingName("");
             setSavingBalance("");
@@ -178,13 +180,17 @@ export default function Equity({ state, save }) {
         />
         <input
           className="edit"
+          ref={savingAprRef}
           aria-label="APR del ahorro"
+          aria-invalid={Boolean(savingAprProblem)}
+          aria-describedby={savingAprProblem?savingAprProblemId:undefined}
           placeholder="APR %"
           inputMode="decimal"
           value={savingApr}
-          onChange={(event) => setSavingApr(event.target.value)}
+          onChange={(event) => {setSavingAprProblem("");setSavingApr(event.target.value);}}
         />
         <button type="submit">Agregar ahorro</button>
+        {savingAprProblem?<small id={savingAprProblemId} className="hint cta-warn" role="alert">{savingAprProblem}</small>:null}
       </form>
 
       {savings.rows.length === 0 ? (
@@ -224,7 +230,8 @@ export default function Equity({ state, save }) {
                     <Edit
                       label={`APR de ${row.name}`}
                       value={aprInput(row.apr)}
-                      onSave={(value) => save(() => api.patchSaving(row.id, { apr: aprFromInput(value) }))}
+                      validate={value=>leerAprPorcentaje(value).error}
+                      onSave={(value) => save(() => api.patchSaving(row.id, { apr: aprPorcentaje(value) }))}
                     />
                   </td>
                   <td className="num calc" data-label="Yield/año">
@@ -451,7 +458,7 @@ export default function Equity({ state, save }) {
                     <Edit kind="number" label={`Costo de ${row.name}`} value={row.costBasis} onSave={(value) => save(() => api.patchInvestment(row.id, { costBasis: value }))} />
                   </td>
                   <td className={`num ${row.gain != null && row.gain >= 0 ? "ok-text" : row.gain != null ? "warn-text" : ""}`} data-label="G/P">
-                    {row.gain == null ? "—" : money(row.gain)}
+                    {row.gain == null ? "Por confirmar" : money(row.gain)}
                   </td>
                   <td data-label="Notas">
                     <Edit label={`Notas de ${row.name}`} value={row.notes} placeholder="Notas" onSave={(value) => save(() => api.patchInvestment(row.id, { notes: value }))} />
@@ -474,9 +481,10 @@ export default function Equity({ state, save }) {
                 <td data-label="">{withoutAccount ? <span className="muted">{withoutAccount} sin cuenta</span> : null}</td>
                 <td data-label=""></td>
                 <td className="num" data-label="Valor">{money(inv.totalValue)}</td>
-                <td className="num" data-label="Costo">{inv.totalCost == null ? "—" : money(inv.totalCost)}</td>
+                <td className="num" data-label="Costo">{inv.totalCost == null ? "—" : money(inv.totalCost)}{inv.withoutCost > 0 ? <div className="muted">{cuenta(inv.withoutCost, "costo", "costos")} por confirmar</div> : null}</td>
                 <td className={`num ${inv.totalGain != null && inv.totalGain >= 0 ? "ok-text" : inv.totalGain != null ? "warn-text" : ""}`} data-label="G/P">
                   {inv.totalGain == null ? "—" : money(inv.totalGain)}
+                  {inv.withoutGain > 0 ? <div className="muted">{cuenta(inv.withoutGain, "posición", "posiciones")} por confirmar</div> : null}
                 </td>
                 <td data-label=""></td>
                 <td data-label=""></td>
@@ -487,7 +495,7 @@ export default function Equity({ state, save }) {
       )}
         </WorkspacePanel>
         <WorkspacePanel id="goals" label="Metas" minSpan={6}>
-      <h2>Metas</h2>
+      <h2 id="metas">Metas</h2>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -575,6 +583,9 @@ export default function Equity({ state, save }) {
                       value={goal.name}
                       onSave={(value) => save(() => api.patchInvestmentGoal(goal.id, { name: value }))}
                     />
+                    {goal.paused===true?<small className="muted">Pausada</small>:null}
+                    {Object.hasOwn(goal,"paused")&&typeof goal.paused!=="boolean"?<small className="muted">Pausa por confirmar</small>:null}
+                    <a className="s-goal-link-marker" href={`#/metas/resumen#goal-summary-${goal.id}`} aria-label={`Ver avance y aportes de ${goal.name}`}>Avance y aportes →</a>
                   </td>
                   <td data-label="Alcance">
                     <select
@@ -628,7 +639,7 @@ export default function Equity({ state, save }) {
                       className="danger"
                       type="button"
                       onClick={() => {
-                        if (window.confirm(`¿Eliminar meta ${goal.name}?`)) {
+                        if (window.confirm(`¿Eliminar meta ${goal.name}? Se quitará su historial de aportes y se desvincularán sus previstos. No se borran movimientos ni saldos.`)) {
                           save(() => api.deleteInvestmentGoal(goal.id));
                         }
                       }}

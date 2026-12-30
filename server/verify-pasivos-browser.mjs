@@ -55,6 +55,19 @@ async function noOverflow(page, label) {
   assert.ok(w.w <= w.v + 2, `${label}: sin desborde ${JSON.stringify(w)}`);
 }
 
+async function filterLabelsFit(page, tag) {
+  // Native selects can clip the selected label without creating DOM
+  // scrollWidth. Check every option, including the default sorting label.
+  const sizes = await page.locator(".s-pas-filtros select").evaluateAll(controls => controls.map(s => {
+      const c = document.createElement("canvas").getContext("2d");
+      const st = getComputedStyle(s);
+      c.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+      const labels = Array.from(s.options, option => option.text);
+      return { name:s.getAttribute("aria-label"), width:s.clientWidth, needed:Math.ceil(Math.max(...labels.map(label => c.measureText(label).width))+40) };
+    }));
+  assert.ok(sizes.every(x => x.width >= x.needed), `${tag}: todas las opciones deben caber sin corte ${JSON.stringify(sizes)}`);
+}
+
 try {
   for (const [width, height, tag] of [[390, 844, "movil"], [1366, 900, "escritorio"]]) {
     const { context, page, errors } = await open(width, height);
@@ -88,6 +101,7 @@ try {
       return c.measureText(s.options[s.selectedIndex].text).width + 40 <= s.clientWidth;
     });
     assert.ok(cabe, `${tag}: «Todos» cabe en el filtro sin cortarse`);
+    await filterLabelsFit(page, tag);
 
     // Ronda 1 · buscar sin tildes.
     await page.getByLabel("Buscar acreedor").fill("prestamo");
@@ -137,6 +151,88 @@ try {
     await noOverflow(page, tag);
     await page.screenshot({ path: `qa-screenshots/60-pasivos-${tag}.png`, fullPage: true });
     assert.deepEqual(errors, [], `${tag}: sin errores de página`);
+    await context.close();
+  }
+  // Editing errors must not disappear when a mobile user changes creditors.
+  for (const width of [320, 390, 430]) {
+    const { context, page, errors } = await open(width, 844);
+    const tarjeta = page.getByRole("button", { name: "Detalle de Tarjeta cara" });
+    const otro = page.getByRole("button", { name: "Detalle de Préstamo estudiantil" });
+    const dia = page.getByLabel("Día de Tarjeta cara", { exact: true });
+    const stored = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)).debts.find(d => d.id === 1).dueDay, key);
+    await tarjeta.click();
+    await dia.fill("32");
+    await dia.press("Enter");
+    await page.locator('input[aria-label="Día de Tarjeta cara"][data-inline-draft="dirty"]').waitFor();
+    assert.equal(await stored(), 10);
+    let prompts = 0;
+    const reject = async dialog => { prompts++; assert.match(dialog.message(), /descartar/i); await dialog.dismiss(); };
+    page.on("dialog", reject);
+    await otro.click();
+    assert.equal(prompts, 1, `${width}: another creditor asks before discarding the failed edit`);
+    assert.equal(await dia.inputValue(), "32");
+    assert.equal(await tarjeta.getAttribute("aria-expanded"), "true");
+    assert.equal(await otro.getAttribute("aria-expanded"), "false");
+    assert.equal(await otro.evaluate(button => document.activeElement === button), true, `${width}: focus stays on intentional tap`);
+    await page.getByLabel("Buscar acreedor").fill("prestamo");
+    assert.equal(prompts, 2, `${width}: search that hides the creditor asks first`);
+    assert.equal(await page.getByLabel("Buscar acreedor").inputValue(), "");
+    assert.equal(await dia.inputValue(), "32");
+    await page.getByLabel("Filtrar acreedores").selectOption("liquidated");
+    assert.equal(prompts, 3, `${width}: filter that hides the creditor asks first`);
+    assert.equal(await page.getByLabel("Filtrar acreedores").inputValue(), "all");
+    assert.equal(await dia.inputValue(), "32");
+    await page.evaluate(() => { location.hash = "#/plan/hoy"; });
+    await page.waitForURL(url => url.hash === "#/plan/pasivos");
+    assert.equal(prompts, 4, `${width}: route navigation still protects the draft`);
+    assert.equal(await dia.inputValue(), "32");
+    await dia.fill("18");
+    await dia.press("Enter");
+    for (let i = 0; i < 50 && await stored() !== 18; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    await page.locator('input[aria-label="Día de Tarjeta cara"]:not([data-inline-draft])').waitFor();
+    await otro.click();
+    assert.equal(prompts, 4, `${width}: saved edit allows immediate creditor switch`);
+    assert.equal(await otro.getAttribute("aria-expanded"), "true");
+    assert.equal(await stored(), 18);
+    await tarjeta.click();
+    await dia.fill("32");
+    await dia.press("Enter");
+    await page.locator('input[aria-label="Día de Tarjeta cara"][data-inline-draft="dirty"]').waitFor();
+    page.off("dialog", reject);
+    page.once("dialog", d => d.accept());
+    await tarjeta.click();
+    assert.equal(await tarjeta.getAttribute("aria-expanded"), "false");
+    await tarjeta.click();
+    assert.equal(await dia.inputValue(), "18");
+    assert.equal(await stored(), 18);
+    const cobranza = page.getByRole("button", { name: "Datos y cobranza" });
+    await cobranza.click();
+    const oferta = page.getByLabel("Oferta de Tarjeta cara", { exact: true });
+    await oferta.fill("12.345");
+    await oferta.press("Enter");
+    await page.locator('input[aria-label="Oferta de Tarjeta cara"][data-inline-draft="dirty"]').waitFor();
+    page.once("dialog", d => d.dismiss());
+    await cobranza.click();
+    assert.equal(await cobranza.getAttribute("aria-expanded"), "true");
+    assert.equal(await oferta.inputValue(), "12.345");
+    await oferta.press("Escape");
+    await cobranza.click();
+    assert.equal(await cobranza.getAttribute("aria-expanded"), "false");
+    await noOverflow(page, `draft ${width}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+    console.log("PASS creditor edit scope and recovery", width);
+  }
+  for (const width of [320, 430, 550]) {
+    const { context, page, errors } = await open(width, 844);
+    await filterLabelsFit(page, String(width));
+    await noOverflow(page, `filtros ${width}`);
+    await page.locator(".s-pas-filtros").screenshot({ path: `qa-screenshots/pasivos-filtros-${width}.png` });
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    await filterLabelsFit(page, `${width} texto 200%`);
+    await noOverflow(page, `filtros ${width} texto 200%`);
+    await page.locator(".s-pas-filtros").screenshot({ path: `qa-screenshots/pasivos-filtros-${width}-200.png` });
+    assert.deepEqual(errors, []);
     await context.close();
   }
   console.log("PASS Pasivos en el navegador: detalle a lo ancho, filtro legible, búsqueda sin tildes; lo atrasado primero; más urgente arriba y qué falta; APR ponderado honesto");

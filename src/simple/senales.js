@@ -1,3 +1,4 @@
+import { propCashEvidence, propDateState } from "../propFirmsStats.js";
 /**
  * Conexiones de solo lectura entre pestañas (mapa de pestañas, 18 dic 2026).
  *
@@ -25,7 +26,6 @@ import {
   habitSignal,
   paydayPressure,
   pressureDataIncomplete,
-  positiveFlowStreak,
 } from "../panoramaSignals.js";
 import { buildLiquidityTimeline } from "../liquidityTimeline.js";
 import { fechaCorta } from "../format.js";
@@ -227,14 +227,21 @@ export function etapaActual(state) {
 
 /** Racha de meses seguidos con flujo positivo, desde Anual. */
 export function rachaFlujo(state) {
-  const annual = rowsOf(state?.annual);
-  const streak = positiveFlowStreak(annual);
+  const annual = state?.annual;
+  // Anual already proves consecutive closed calendar months. Its raw plan
+  // rows may include future dates, missing months or uncertain evidence.
+  const streak = Number.isSafeInteger(annual?.observedStreak) && annual.observedStreak > 0 ? annual.observedStreak : 0;
+  const provisional = annual?.average?.provisional === true;
+  const closed = Number.isSafeInteger(annual?.average?.closed) && annual.average.closed > 0;
   return {
     id: "racha",
     label: "Racha de flujo",
-    value: streak ? plural(streak, "mes", "meses") : "—",
-    status: streak >= 2 ? `${streak} meses registrados con flujo positivo` : streak === 1 ? "En el último mes registrado te sobró dinero" : annual.some(row=>row.hasData) ? "Aún no hay racha de flujo positivo" : "Sin historial de flujo registrado",
-    level: streak > 0 ? "ok" : "neutral",
+    value: !provisional && streak ? plural(streak, "mes", "meses") : "—",
+    status: provisional ? "Historial por confirmar · revisa fechas e importes en Anual"
+      : streak >= 2 ? `${streak} meses cerrados consecutivos con flujo positivo`
+      : streak === 1 ? "En el último mes cerrado te sobró dinero"
+      : closed ? "Aún no hay racha confirmada de flujo positivo" : "Sin historial de flujo cerrado registrado",
+    level: provisional ? "caution" : streak > 0 ? "ok" : "neutral",
     href: `#${SENAL_LINKS.anual}`,
   };
 }
@@ -242,14 +249,13 @@ export function rachaFlujo(state) {
 /** Ingreso de trading que sí cuenta: solo evaluaciones «pagada» de Fondeo. */
 export function pagosFondeo(state) {
   const rows = rowsOf(state?.propFirms).filter((row) => row.status === "pagada");
-  const total = cents(rows.reduce((sum, row) => sum + (finite(row.payoutAmount) ?? 0), 0));
-  const unknown = rows.filter(row => finite(row.payoutAmount) == null).length;
+  const { payouts: total, missingPayouts: unknown, payoutDates, payoutsKnown } = propCashEvidence(rows,state?.today);
   return {
     id: "fondeo",
     label: "Pagos de fondeo",
-    value: rows.length > unknown ? dinero(total) : "—",
-    status: rows.length ? `${plural(rows.length, "pago registrado", "pagos registrados")} como «Pagada»${unknown ? " · importes por confirmar" : ""}` : "Sin pagos cobrados registrados",
-    level: unknown ? "caution" : total > 0 ? "ok" : "neutral",
+    value: rows.length && payoutsKnown ? dinero(total) : "—",
+    status: rows.length ? `${plural(rows.length, "pago registrado", "pagos registrados")} como «Pagada»${unknown ? " · importes por confirmar" : ""}${payoutDates ? " · fechas por confirmar" : ""}` : "Sin pagos cobrados registrados",
+    level: unknown || payoutDates ? "caution" : total > 0 ? "ok" : "neutral",
     href: `#${SENAL_LINKS.fondeo}`,
     total,
     links: [
@@ -306,23 +312,24 @@ export function costoEvaluaciones(state) {
   if (!today) return null;
   const month = today.slice(0, 7);
   const rows = rowsOf(state?.propFirms).filter((row) => isoDay(row.purchaseDate)?.slice(0, 7) === month);
-  const total = cents(rows.reduce((sum, row) => sum + Math.max(0, finite(row.cost) ?? 0), 0));
-  const enLibro = rows.filter((row) => cuotasEnLibro(state, row).length > 0);
+  const { spent: total, missingCosts: unknown, costDates, spentKnown } = propCashEvidence(rows,today);
+  const settled = rows.filter(row => ["today","past"].includes(propDateState(row.purchaseDate,today)));
+  const enLibro = settled.filter(row => cuotasEnLibro(state, row).length > 0);
   const count = rows.length;
-  let status = count ? `${plural(count, "evaluación comprada", "evaluaciones compradas")} este mes` : "No compraste evaluaciones este mes";
+  let status = count ? `${plural(count, "evaluación registrada", "evaluaciones registradas")} este mes` : "No compraste evaluaciones este mes";
   if (enLibro.length) {
-    status += enLibro.length === count
-      ? " · ya están en el libro, no las sumes otra vez"
+    status += enLibro.length === settled.length
+      ? settled.length===count ? " · ya están en el libro, no las sumes otra vez" : " · las compras confirmadas están en el libro, no las sumes otra vez"
       : ` · ${enLibro.length} ya en el libro, no las sumes otra vez`;
-  } else if (count) {
-    status += " · no están en el libro, así que el presupuesto no las ve";
+  } else if (settled.length) {
+    status += settled.length===count ? " · no están en el libro, así que el presupuesto no las ve" : " · las compras confirmadas no están en el libro, así que el presupuesto no las ve";
   }
   return {
     id: "evaluaciones",
     label: "Costo de evaluaciones",
-    value: count ? dinero(total) : "—",
-    status,
-    level: count && !enLibro.length ? "caution" : "ok",
+    value: count && spentKnown ? dinero(total) : "—",
+    status: status + (unknown ? " · costos por confirmar" : "")+(costDates?" · fechas por confirmar":""),
+    level: unknown || costDates || (count && !enLibro.length) ? "caution" : "ok",
     href: `#${SENAL_LINKS.fondeo}`,
     count,
     total,
@@ -338,9 +345,14 @@ export function liquidez14(state, { incomplete = false, floor = state?.settings?
   // Sin cuentas no hay saldo de partida: mejor no decir nada que decir «$0».
   if (!Array.isArray(line?.accounts) || line.accounts.length === 0) return null;
   const minimum = finite(line?.minimum);
-  if (minimum == null) return null;
+  if (minimum == null) return {
+    id: "liquidez", label: "Mapa financiero · cuentas en 14 días", value: "—",
+    status: "Saldo inicial sin confirmar · Proyección parcial; revisa las cuentas antes de decidir cuánto gastar" +
+      (line.firstAccountDeficit ? " · Cuenta en riesgo: " + line.firstAccountDeficit.accounts.map(a => a.name).join(", ") : ""),
+    level: line.firstAccountDeficit ? "warn" : "caution", href: "#/patrimonio/mapa-financiero", minimum: null,
+  };
   const excluded = line.excluded || {};
-  const provisional = incomplete || pressureDataIncomplete(state) ||
+  const provisional = line.provisional || incomplete || pressureDataIncomplete(state) ||
     rowsOf(state.accounts).some(a => a.kind !== "tarjeta" && (finite(a.balance) == null || (Object.hasOwn(a, "openingBalance") && finite(a.openingBalance) == null))) ||
     ["unassigned", "unknownAmount", "undated", "overdue", "due", "dueUnknown", "incompleteTransfer"].some(key => Number(excluded[key]) > 0);
   const belowFloor = finite(floor) != null && minimum < Number(floor);

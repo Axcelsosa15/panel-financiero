@@ -1,0 +1,73 @@
+/* Feedback is paint/transform only; it never changes neighbouring geometry. */
+.pf-pressable-card {
+  position: relative;
+  cursor: pointer;
+  transition: transform 150ms cubic-bezier(.2,.8,.2,1), box-shadow 150ms ease;
+}
+.pf-pressable-card::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  background: radial-gradient(150px circle at var(--card-glow-x,50%) var(--card-glow-y,50%), rgba(174,214,136,.28), transparent 82%);
+  transition: opacity 145ms ease;
+}
+@media (hover:hover) and (pointer:fine) {
+  .pf-pressable-card[data-card-hover] { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(29,64,42,.09); }
+  .pf-pressable-card[data-card-hover]::after { opacity: 1; }
+}
+.pf-pressable-card[data-card-pressed] { transform: scale(.993); box-shadow: inset 0 0 0 2px rgba(86,124,67,.28); }
+.pf-card-detail-toggle {
+  display: flex; gap: 4px; align-items: center; justify-content: flex-start;
+  min-height:44px; max-width:100%; text-align:left;
+  padding: 6px 10px; border-radius: 8px; background: transparent; color: inherit;
+  border: 1px solid currentColor; font: inherit; font-size:.86em; font-weight: 650;
+}
+.pf-card-detail-toggle > span:last-child { margin-left:auto; }
+.pf-card-detail-toggle > .pf-card-toggle-text { font:inherit; color:inherit; }
+.pf-card-detail-toggle:focus-visible { outline: 3px solid #668c65; outline-offset: 2px; }
+.pf-card-detail { cursor: auto; padding-block: 6px; min-width: 0; overflow-wrap:anywhere; }
+.pf-pressable-card > .pf-card-detail[hidden] { display: none !important; }
+.pf-card-detail > :first-child { margin-top:0; }
+.pf-card-detail > :last-child { margin-bottom:0; }
+.pf-card-toggle-label { position:absolute; width:1px;height:1px;overflow:hidden;clip-path:inset(50%); white-space:nowrap; }
+.pf-pressable-card :is(a,button,input,select,textarea,summary,label) { cursor:auto; }
+.pf-pressable-card :is(a[href],button,summary):not(:disabled) { cursor:pointer; }
+@media (prefers-reduced-motion: reduce) {
+  .pf-pressable-card, .pf-pressable-card::after { transition:none; }
+  .pf-pressable-card[data-card-hover], .pf-pressable-card[data-card-pressed] { transform:none; }
+}
+.pf-paycheck-card-detail dl { margin: 0 0 8px; display: grid; gap: 6px; }
+.pf-paycheck-card-detail dl > div { display: flex; flex-wrap:wrap; gap: 4px 12px; justify-content:space-between; align-items:baseline; }
+.pf-paycheck-card-detail dd { margin:0; font-weight:650; white-space:nowrap; }
+.pf-inline-trace { font-size:.88rem; }
+.pf-inline-trace dl { margin: 0; display:grid; gap:6px; }
+.pf-inline-trace dl > div { display:flex; flex-wrap:wrap; gap:2px 8px; justify-content:space-between; align-items:baseline; }
+.pf-inline-trace dd { margin:0; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.pf-inline-trace ul { padding-inline-start:18px; }
+.pf-inline-trace p { margin-block:6px; }
+.pf-card-detail-toggle { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.pf-inline-trace dd { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+
+/* Keep neighbouring summary cards compact while one real detail expands. */
+.ops-strip:has(> .pf-pressable-card > .pf-card-detail:not([hidden])) { align-items: start; }
+
+/* Layout editing uses the existing drag handles, not card disclosures. Keep
+   compact card geometry until Listo and restore disclosure state afterwards. */
+.pw-workspace[data-layout-editing=true] .pf-card-detail-toggle,
+.pw-workspace[data-layout-editing=true] .pf-card-detail { display:none; }
+.pw-workspace[data-layout-editing=true] .pf-pressable-card { cursor:default; transform:none; box-shadow:none; }
+.pw-workspace[data-layout-editing=true] .pf-pressable-card::after { opacity:0; }
+/* Notes should inherit the actual card foreground (including dark heroes). */
+.pf-inline-trace .pf-detail-note { color: inherit; line-height:1.45; }
+.pf-inline-trace dt { min-width:0; overflow-wrap:anywhere; max-width:100%; }
+.pf-pressable-card .pf-card-detail-toggle { margin-block-start: 4px; }
+.pat-summary,.cf-kpis,.lt-kpis,.cf-horizon-grid,.lt-snapshot,.s-stats { align-items:start; }
+/* Generic primary-button hover styling must not repaint a secondary disclosure
+   with its inherited dark foreground on dark green (or the inverse in dark heroes). */
+.pf-pressable-card .pf-card-detail-toggle:is(:hover,:focus-visible,:active) {
+  color:inherit;
+  background:color-mix(in srgb, currentColor 8%, transparent);
+}

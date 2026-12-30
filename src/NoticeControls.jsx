@@ -7,15 +7,20 @@ export const hasNoticeControl=notice=>Boolean(notice&&notice.level!=="critical"&
 
 /** A small, deliberately requested menu; never hides a financial fact or writes a model. */
 export default function NoticeControls({notice,visibility}){
-  const [open,setOpen]=useState(false),[error,setError]=useState(false);
+  const [open,setOpen]=useState(false),[error,setError]=useState("");
   const trigger=useRef(null),menu=useRef(null),id=useId();
   const eligible=hasNoticeControl(notice),name=notice?`Opciones de aviso: ${notice.title}`:"Opciones de aviso";
-  const focusTrigger=useCallback(()=>requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true})),[]);
-  const close=useCallback((focus=false)=>{setOpen(false);setError(false);if(focus)focusTrigger();},[focusTrigger]);
+  // Restore while the current menu owns focus. A delayed frame can take
+  // focus away from the control/next dialog the user has already reached.
+  const focusTrigger=useCallback(()=>trigger.current?.focus({preventScroll:true}),[]);
+  const close=useCallback((focus=false)=>{setOpen(false);setError("");if(focus)focusTrigger();},[focusTrigger]);
   const revision=notice?.revision,hidden=Boolean(visibility?.hidden);
 
-  // A revision or external visibility change should not leave a stale menu open.
-  useEffect(()=>{setOpen(false);setError(false);},[revision,hidden,eligible]);
+  // A new notice must not reuse a menu written for old evidence. A failed
+  // operation can itself change effective visibility (fail-open storage);
+  // keep the requested control and its error visible in that case.
+  useEffect(()=>{setOpen(false);setError("");},[revision,eligible]);
+  useEffect(()=>{if(!error)setOpen(false);},[hidden,error]);
   useLayoutEffect(()=>{
     if(!open||!eligible||!trigger.current||!menu.current)return;
     const anchor=trigger.current,popup=menu.current;
@@ -51,16 +56,27 @@ export default function NoticeControls({notice,visibility}){
       window.removeEventListener("resize",position);window.removeEventListener("scroll",position,true);
       window.visualViewport?.removeEventListener("resize",position);window.visualViewport?.removeEventListener("scroll",position);
     };
-  },[open,eligible,close]);
+  },[open,eligible,close,hidden]);
 
   if(!eligible)return null;
   const choose=mode=>{
     const ok=mode==="restore"?visibility.restore():visibility.hide(mode);
-    if(ok===false){setError(true);return;}
+    if(ok===false){
+      setError(mode==="restore"?"No se pudo eliminar la preferencia guardada. Revisa el almacenamiento del navegador.":"No se pudo guardar la preferencia. Revisa el almacenamiento del navegador.");
+      return;
+    }
     close(true);
   };
   const keys=event=>{
-    if(event.key==="Escape"||event.key==="Tab"){event.preventDefault();event.stopPropagation();close(true);return;}
+    if(event.key==="Escape"){event.preventDefault();event.stopPropagation();close(true);return;}
+    if(event.key==="Tab"){
+      // This menu is portaled to document.body. Restore the sequential
+      // starting point synchronously, then let the browser move forward or
+      // backward naturally instead of requiring a second Tab.
+      trigger.current?.focus({preventScroll:true});
+      close(false);
+      return;
+    }
     if(!["ArrowDown","ArrowUp","Home","End"].includes(event.key))return;
     event.preventDefault();
     const items=[...menu.current.querySelectorAll("[role=menuitem]")],at=items.indexOf(document.activeElement);
@@ -80,7 +96,7 @@ export default function NoticeControls({notice,visibility}){
       <div className="pf-notice-menu-title" role="presentation">{hidden?"Detalle oculto temporalmente":notice.policy==="compact"?"Ocultar detalle por…":"Ocultar aviso por…"}</div>
       {hidden?<button type="button" role="menuitem" tabIndex={-1} onClick={()=>choose("restore")}>Mostrar aviso</button>:
         durations.map(([mode,label])=><button key={mode} type="button" role="menuitem" tabIndex={-1} onClick={()=>choose(mode)}>{label}</button>)}
-      {error?<p className="pf-notice-menu-error" role="alert">No se pudo cambiar esta preferencia. El aviso permanece igual.</p>:null}
+      {error?<p className="pf-notice-menu-error" role="alert">{error}</p>:null}
     </div>,document.body):null}
   </div>;
 }

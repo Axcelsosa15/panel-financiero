@@ -1,0 +1,229 @@
+/* Scoped to the two daily notice surfaces. No dimensions change in the top
+   header when a preview expands; only the content of its reserved slot. */
+.simple .pf-hoy-notices{grid-column:1/-1;min-width:0;border:1px solid #ccd7cd;background:var(--s-card,#fff);border-radius:var(--s-radius,18px);overflow:hidden}
+.simple .pf-hoy-notice-trigger.s-aviso-urgente{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;text-align:left;width:100%;border:none;border-radius:0;background:transparent;padding:10px 12px;gap:8px;min-height:44px}
+.pf-hoy-notice-count{font-size:.86rem;font-weight:750;color:#8b2924;background:#fcece9;padding:4px 7px;border-radius:10px;overflow-wrap:anywhere}
+.pf-hoy-notice-copy{font-size:.9rem;line-height:1.35;overflow-wrap:anywhere;min-width:0}
+.pf-hoy-notice-panel{padding:0 12px 12px;border-top:1px solid var(--s-line,#dce3d8)}
+.pf-daily-tray-content{display:grid;gap:9px;padding-top:8px;min-width:0}
+.pf-daily-tray-tabs{display:flex;gap:5px;padding:4px;border-radius:14px;background:#edf2e9}
+.simple .pf-daily-tray-tabs button{min-height:44px;flex:1;min-width:0;padding:5px 8px;border-radius:11px;border:1px solid transparent;background:none;color:#315344;text-align:center;overflow-wrap:anywhere}
+.simple .pf-daily-tray-tabs button[aria-pressed=true]{background:#fff;border-color:#b9cbbb;box-shadow:0 1px 3px #173b3020;font-weight:750}
+.pf-daily-notice-group{min-width:0}
+.simple .pf-daily-notice-group h3{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:#4a6553;margin:5px 0}
+.pf-daily-notice-group ul{list-style:none;padding:0;margin:0;display:grid;gap:5px}
+.pf-daily-notice{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;padding:10px;border:1px solid #dce3d8;border-radius:12px;background:#fff;color:#1b3228;min-width:0}
+.pf-daily-notice[data-level=critical],.pf-daily-notice[data-level=warn]{border-color:#e6b4ac;box-shadow:inset 3px 0 #9e362e}
+.pf-daily-notice-copy{min-width:0;overflow-wrap:anywhere}
+.pf-daily-notice-copy p{margin:4px 0;font-size:.92rem}
+.pf-daily-notice-copy small{display:block;color:#536b5e;font-size:.8rem}
+.pf-daily-notice-meta{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;color:#536b5e;font-size:.76rem;font-weight:700;margin-bottom:4px}
+.pf-daily-notice[data-level=warn] .pf-daily-notice-meta>span:first-child,.pf-daily-notice[data-level=critical] .pf-daily-notice-meta>span:first-child{color:#8b2924}
+.pf-daily-actions{display:flex;flex-wrap:wrap;gap:0 8px}
+.simple .pf-daily-small{min-height:44px;display:inline-flex;align-items:center;justify-content:flex-start;border:0;background:none;color:#285344;font-weight:700;padding:5px 2px;text-decoration:underline;text-underline-offset:3px;max-width:100%;overflow-wrap:anywhere}
+.simple .pf-daily-close{font-size:1.6rem;line-height:1;min-height:44px;min-width:44px;color:#315344;flex:none;border:1px solid #cddacd;background:#f6f9f3;border-radius:12px;padding:0}
+.pf-daily-feedback{padding:8px 10px;border-radius:10px;background:#e7efdf;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 6px}
+.pf-daily-empty,.pf-daily-foot{font-size:.85rem;color:#516759;margin:4px 0;overflow-wrap:anywhere}
+.pf-daily-context{display:flex;flex-wrap:wrap;gap:7px;align-items:center;background:#edf2e9;padding:8px 10px;border-radius:10px;margin:0;overflow-wrap:anywhere}
+.simple .pf-daily-context a{min-height:44px;display:inline-flex;align-items:center;color:#244f3d}
+.pf-island-wrap{position:relative;display:flex;justify-content:center;flex:0 1 210px;min-width:44px;z-index:2}
+.simple .pf-island-trigger{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:145px;max-width:100%;min-height:44px;padding:4px 9px;border:1px solid #285344;border-radius:999px;background:#173d31;color:#fff !important;transition:width 220ms ease,background 160ms ease;overflow:hidden}
+.simple .pf-island-trigger:hover{background:#285344}
+.simple .pf-island-trigger:focus-visible,.simple .pf-daily-tray-content button:focus-visible,.simple .pf-hoy-notice-trigger:focus-visible{outline:3px solid #627e28;outline-offset:2px}
+.simple .pf-island-trigger.is-pulse{width:210px;background:#285344}
+.pf-island-trigger svg{flex:none}
+.pf-island-text{max-width:100%;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:.82rem;font-weight:700}
+.pf-island-badge{font-size:.75rem;border-radius:99px;min-width:22px;padding:3px 4px;background:#d8ecad;color:#173d31;flex:none;line-height:1.1}
+.pf-island-trigger.is-urgent .pf-island-badge{background:#ffe3de;color:#81291f}
+.pf-island-popup{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 16px));max-height:min(68vh,560px);max-height:min(68dvh,560px,var(--pf-notice-available-height,100dvh));overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid #b9cbbb;border-radius:18px;box-shadow:0 15px 40px #183c3030;background:#fff;color:#1b3228;z-index:40;animation:pf-notice-in 180ms ease-out}
+.pf-island-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.pf-island-head strong{overflow-wrap:anywhere}
+.pf-daily-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@keyframes pf-notice-in{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
+/* Narrow shells keep the original one-row header and clock. The capsule
+   is a 44px control; arrival text and tray use a fixed overlay slot below. */
+.simple .s-top-inner{position:relative}
+.pf-island-preview{display:none}
+@media (max-width:1199px){
+ .simple .pf-island-wrap{position:static;flex:0 0 44px;width:44px}
+ .simple .pf-island-trigger,.simple .pf-island-trigger.is-pulse{position:relative;width:44px;min-width:44px;padding:0;overflow:visible}
+ .pf-island-trigger .pf-island-text{display:none}
+ .pf-island-badge{position:absolute;right:-3px;top:-3px;min-width:18px;padding:2px 3px;font-size:.75rem;outline:1px solid #fff}
+ .pf-island-popup{top:calc(100% + 5px)}
+ .pf-island-preview{display:block;position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);padding:6px 12px;border-radius:999px;background:#285344;color:#fff;box-shadow:0 3px 10px #10251e26;overflow-wrap:anywhere;font-size:.82rem;animation:pf-notice-in 180ms ease-out}
+}
+@media(max-width:760px){
+ .simple .s-top-inner,.simple.s-v3-layout.s-v3-compact .s-top-inner{gap:6px;padding-inline:7px}
+ .simple .s-top-inner>.s-logo,.simple.s-v3-layout.s-v3-compact .s-top-inner>.s-logo{margin-right:0}
+ .simple .s-top-inner>.pf-island-wrap{margin-right:auto}
+ .simple .pf-hoy-notice-trigger.s-aviso-urgente{grid-template-columns:minmax(0,1fr) auto}
+ .pf-hoy-notice-copy{grid-area:2/1/3/3}
+ .pf-hoy-notice-count{justify-self:start}
+}
+/* Five header controls must fit even with browser-dependent clock/font widths.
+   Preserve the 44px density action and accessible name at phone widths. */
+@media(max-width:420px){
+ .simple.s-v3-layout .s-top-inner>.s-v3-density{min-width:44px;max-width:44px;min-height:44px;font-size:0;display:flex;justify-content:center;gap:0}
+ .simple.s-v3-layout .s-top-inner>.s-v3-density span{font-size:1rem}
+}
+@media(min-width:1200px){
+ .simple:not(.s-v3-layout) .pf-island-wrap{position:static;flex:0 0 44px}
+ .simple:not(.s-v3-layout) .pf-island-trigger,.simple:not(.s-v3-layout) .pf-island-trigger.is-pulse{position:relative;width:44px;min-width:44px;padding:0;overflow:visible}
+ .simple:not(.s-v3-layout) .pf-island-trigger .pf-island-text{display:none}
+ .simple:not(.s-v3-layout) .pf-island-badge{position:absolute;right:-3px;top:-3px;min-width:18px;padding:2px 3px;font-size:.75rem;outline:1px solid #fff}
+ .simple:not(.s-v3-layout) .pf-island-popup{top:calc(100% + 5px)}
+ .simple:not(.s-v3-layout) .pf-island-preview{display:block;position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);max-width:calc(100% - 16px);padding:6px 12px;border-radius:999px;background:#285344;color:#fff;animation:pf-notice-in 180ms ease-out}
+}
+@container simple-shell (max-width:15rem){
+ .simple .pf-island-wrap{grid-area:2/1;justify-self:center;align-self:center;margin:0}
+ .simple:not(.s-v3-layout) .pf-island-wrap{grid-area:2/2}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{font-size:inherit;max-width:none;min-width:0}
+ .simple .pf-island-popup{max-height:min(52dvh,var(--pf-notice-available-height,100dvh))}
+}
+@media(prefers-reduced-motion:reduce){.simple .pf-island-trigger{transition:none}.pf-island-popup,.pf-island-preview{animation:none}}
+/* Device settings: readable delivery status, local draft and safe preview. */
+.pf-device-status{padding:14px;border:1px solid #c6d8c3;border-radius:14px;background:#edf4e8;color:#264f38}
+.pf-device-status[data-tone=error]{border-color:#e6b4ac;background:#fff3ef;color:#852b22}
+.pf-device-status[data-tone=neutral]{border-color:#d2ded1;background:#f7f9f6;color:#324e3d}
+.pf-device-status p{margin:5px 0 8px;overflow-wrap:anywhere}
+.pf-device-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,172px),1fr));gap:8px;min-width:0;padding:0;border:0;margin:12px 0}
+.pf-device-modes legend{font-weight:750;margin:0 0 7px}
+.simple .pf-device-modes button{min-height:66px;white-space:normal;display:grid;gap:4px;align-content:center;text-align:left;overflow-wrap:anywhere;background:#fff;border:1px solid #c9d8c8;color:#1f4735;padding:10px;border-radius:14px}
+.simple .pf-device-modes button[aria-pressed=true]{border-color:#38644d;background:#e7efde;box-shadow:inset 3px 0 #38644d}
+.pf-device-modes small{color:#476251;font-size:.82rem}
+.pf-device-rule{display:grid;min-width:0;gap:0}
+.pf-device-rule small,.pf-device-rule>a{margin-left:32px;overflow-wrap:anywhere}
+.pf-device-rule>a{min-height:44px;display:inline-flex;align-items:center}
+.pf-device-preview{border:1px solid #d5dfd4;border-radius:14px;padding:12px;min-width:0;margin-top:12px}
+.pf-device-preview-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.pf-device-preview-head label{display:inline-flex;align-items:center;min-height:44px;gap:5px}
+.pf-device-widget-example{display:grid;gap:7px;max-width:310px;margin:8px auto;padding:17px;border-radius:24px;background:#173d31;color:#fff;overflow-wrap:anywhere}
+.pf-device-widget-example span{font-size:.72rem;font-weight:800;letter-spacing:.06em;color:#def2b3}
+.pf-device-widget-example b{font-size:2.2rem;line-height:1;color:#e1f0aa}
+.pf-device-widget-example small{font-size:.82rem;color:#dce9df}
+.pf-device-example-bar{height:7px;background:#ffffff30;border-radius:99px;overflow:hidden}
+.pf-device-example-bar i{display:block;width:42%;height:100%;background:#d9ecaf;border-radius:99px}
+.pf-device-advanced{border-top:1px solid #cbdacb;margin-top:12px;padding-top:4px;min-width:0}
+.pf-device-advanced>summary{min-height:44px;display:list-item;padding:10px 0;overflow-wrap:anywhere;font-weight:700;color:#315344;cursor:pointer}
+.pf-device-advanced>summary:focus-visible{outline:3px solid #627e28;outline-offset:2px}
+.simple .pf-island-trigger.is-idle{color:#315344 !important;background:transparent;border-color:#cbdacb}
+.pf-daily-notice-group .pf-daily-subitems{display:grid;gap:4px;padding:6px 0;margin:0;border-top:1px dashed #ced8cd;font-size:.82rem}
+.pf-daily-subitems li{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px;color:#415d4e}
+.pf-daily-num{display:block;margin:3px 0}
+.simple .pf-daily-tray-tabs button{display:flex;align-items:center;justify-content:center;gap:6px}
+.simple .pf-daily-small{gap:4px}
+@media(max-width:760px){
+ .simple .s-top-inner>.day-clock.is-simple{order:1}
+ .simple .s-top-inner>.pf-island-wrap{order:2}
+ .simple .s-top-inner>.s-v3-density{order:3}
+ .simple .s-top-inner>.s-search-btn{order:4}
+ .simple .s-top-inner>.s-quick-btn{order:5}
+}
+/* 320–360px Patrimonial uses the older explicit four-column grid. Admit
+   the capsule as a fifth column rather than placing it on a second row.
+   At enlarged text keep the existing reflow and full density label. */
+@media(max-width:360px){
+ .simple.s-v3-layout.pf-master-design .s-top-inner{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px 44px;gap:4px;padding:5px 4px}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-logo{grid-area:1/1}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.day-clock.is-simple{grid-area:1/2}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.pf-island-wrap{grid-area:1/3;margin:0}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{grid-area:1/4;font-size:0;padding:0;min-width:44px;max-width:44px}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span{display:flex;flex-direction:column;align-items:center;line-height:1;font-size:.85rem}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span::before{content:"Vista";font-size:.64rem;line-height:1.1}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-search-btn{grid-area:1/5;margin:0}
+}
+@container simple-shell (max-width:15rem){
+ .simple.s-v3-layout.pf-master-design .s-top-inner{grid-template-columns:44px minmax(0,1fr) 44px}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.pf-island-wrap{grid-area:2/1}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{grid-area:2/2;font-size:inherit;max-width:none;min-width:0}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span{display:inline;font-size:inherit}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span::before{content:none}
+ .simple.s-v3-layout.pf-master-design .s-top-inner>.s-search-btn{grid-area:1/3}
+}
+/* Glass keeps extra edge margins. With the CI-wide font there is not room
+   for a full density word + four other controls at 390px. Use the same
+   labelled compact selector, without shrinking any touch target. */
+@media(max-width:410px){
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{font-size:0;min-width:44px;max-width:44px;padding:0;margin-right:0}
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span{display:flex;flex-direction:column;align-items:center;line-height:1;font-size:.85rem}
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span::before{content:"Vista";font-size:.64rem;line-height:1.1}
+}
+@container simple-shell (max-width:15rem){
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{font-size:inherit;max-width:none;min-width:0;margin-right:0}
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span{display:inline;font-size:inherit}
+ html[data-vidrio] .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density span::before{content:none}
+}
+
+/* Schedule controls within each notification rule, with 44px touch targets. */
+.pf-device-hour{display:grid;gap:4px;min-width:0;font-size:.83rem;color:var(--s-muted)}
+.pf-device-hour select{appearance:none;grid-area:2/1;max-width:100%;width:100%;min-height:44px;padding:8px 32px 8px 10px;font:inherit;border:1px solid var(--s-line);border-radius:8px;background:var(--s-card);color:var(--s-ink)}
+
+.pf-device-hour::after{content:"";grid-area:2/1;justify-self:end;align-self:center;margin-right:14px;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);pointer-events:none}
+.pf-device-hour:has(select:disabled)::after{opacity:.5}
+
+/* Android/Chromium can pick broader system digits than the iPhone. At
+   320px the non-glass header had only 92px of clock content and wrapped
+   12:00:00 PM onto two lines. Reclaim unused side/gap space, not font size
+   or click targets; keep the 200% container-query reflow intact. */
+@media(max-width:360px){
+ html:not([data-vidrio]) .simple.s-v3-layout.pf-master-design .s-top-inner{padding:5px 4px;gap:4px}
+ html:not([data-vidrio]) .simple.s-v3-layout.pf-master-design .s-top-inner>.day-clock.is-simple{padding-inline:0}
+}
+
+/* La cabecera conserva su espacio al desplegar la bandeja. */
+.simple .pf-hoy-notices[data-urgent=true]{border-color:#e7c9bf}
+.simple .pf-hoy-notices[data-urgent=false] .pf-hoy-notice-count{background:#edf2e9;color:#315344}
+.simple .pf-hoy-notice-trigger.s-aviso-urgente{grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;padding:13px 15px}
+.pf-hoy-notice-count{justify-self:start;font-variant-numeric:tabular-nums}
+.pf-hoy-notice-copy{grid-area:2/1/3/3;font-weight:600;text-wrap:pretty}
+.pf-hoy-notice-trigger .s-aviso-ver{display:flex;align-items:center;justify-content:end;gap:4px;min-width:6em;font-size:.85rem;color:#275341}
+.pf-hoy-notice-trigger[aria-expanded=true] svg{transform:rotate(180deg)}
+.simple .pf-hoy-notice-trigger.s-aviso-urgente:is(:hover,[aria-expanded=true]){background:#f6f8f2}
+.simple .pf-hoy-notice-trigger:focus-visible{outline-offset:-4px}
+.pf-hoy-notice-panel{padding-block:5px 14px}
+.simple .pf-island-trigger[aria-expanded=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px #92ac72}
+.pf-island-head{position:sticky;top:-12px;z-index:1;background:#fff;margin:-12px -12px 0;padding:9px 12px;border-bottom:1px solid #e1e8dd}
+.pf-island-popup{scroll-padding-top:66px}
+.pf-daily-notice-copy{width:100%}
+.pf-daily-notice-group .pf-daily-notice{padding:13px 13px 6px;border-radius:15px}
+.pf-daily-notice-group .pf-daily-notice-copy p{line-height:1.45;margin:5px 0 8px}
+.pf-daily-notice-meta{justify-content:space-between;margin-bottom:7px}
+.pf-daily-notice[data-unread=true] .pf-daily-notice-meta span:last-child::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#367454;margin-right:5px}
+.pf-daily-actions{margin-top:10px;border-top:1px solid #e4eae1;gap:0 14px}
+.simple .pf-daily-actions .pf-daily-small{font-size:.84rem;text-decoration:none}
+.simple .pf-daily-actions a.pf-daily-small{flex-basis:100%;gap:6px;font-size:.93rem}
+.simple .pf-daily-actions .pf-pause{color:#536b5e;font-weight:550}
+.simple .pf-daily-actions .pf-daily-small:hover{text-decoration:underline}
+.simple .pf-daily-tray-content :is(a,button):focus-visible,.simple .pf-island-head button:focus-visible{outline:3px solid #627e28;outline-offset:1px}
+@media(prefers-reduced-motion:no-preference){
+ .pf-hoy-notice-trigger svg{transition:transform 200ms ease}
+ .pf-hoy-notice-panel{animation:pf-tray-reveal 200ms cubic-bezier(.2,.75,.25,1)}
+ .simple .pf-island-trigger:active{scale:.96}
+ .simple .pf-island-trigger{transition:width 220ms ease,background 160ms ease,scale 140ms ease,box-shadow 160ms ease}
+}
+@keyframes pf-tray-reveal{from{opacity:0;transform:translateY(-5px)}}
+
+.simple button.pf-island-preview{pointer-events:auto;min-height:44px;border:1px solid #517360;background:#173d31;color:white;line-height:1.35;padding:9px 16px;width:max-content;max-width:calc(100% - 16px);border-radius:18px;box-shadow:0 6px 18px #10251e30}
+.simple button.pf-island-preview:focus-visible{outline:3px solid #627e28;outline-offset:2px}
+.pf-daily-feedback{overflow-wrap:anywhere;line-height:1.4}
+.pf-daily-feedback>span{min-width:0;flex:1 1 10rem}
+.pf-daily-notice-group .pf-daily-subitems li{flex-wrap:wrap;gap:4px 10px}
+.pf-daily-notice-group .pf-daily-subitems li span{min-width:0;max-width:100%;white-space:normal}
+.simple button.pf-island-preview{max-height:35dvh;overflow:auto;overscroll-behavior:contain}
+
+/* Keep the close button and part of the list visible in landscape. */
+@media(max-height:420px){
+ .simple .pf-island-popup{max-height:min(68dvh,var(--pf-notice-available-height,100dvh))}
+ .simple button.pf-island-preview{max-height:min(35dvh,calc(100dvh - 110px))}
+}
+
+/* At enlarged text sizes the flow links need their own row between
+   the phone and desktop layouts. Keep the header controls reachable. */
+@media(min-width:761px) and (max-width:1024px){
+ .simple .s-top{container:notice-header / inline-size}
+ @container notice-header (max-width:32rem){
+  .simple .s-top-inner{flex-wrap:wrap;gap:6px 8px}
+  .simple .s-top-inner>.day-clock.is-simple{flex:1 1 8rem}
+  .simple .s-top-inner>.s-flows-top{flex:1 0 100%;order:1}
+ }
+}

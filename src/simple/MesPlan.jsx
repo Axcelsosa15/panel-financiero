@@ -1,3 +1,6 @@
+import { LedgerCardDetail } from "./CardDetails.jsx";
+import { ExpandableCard } from "./PressableCard.jsx";
+import { focoMovimientoAlQuitar } from "../focoAlQuitar.js";
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
@@ -8,11 +11,16 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import { LEDGER_MARK_LABEL, SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
 import { DateEdit, Edit } from "../ui";
-import { asDate, assignToBudget, monthLabel, weekOf } from "../../server/finance.js";
+import { asDate, assignToBudget, isTransfer, monthLabel, sumCents, weekOf } from "../../server/finance.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { useBajarAMovimiento, useFilasPorPartes } from "../porPartes.js";
 import { confirmarMarca, suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
 import { mesLegible, money } from "./simpleModel.js";
+import { num } from "../../server/financePrimitives.js";
+import { exactTransferCents } from "../transferEvidence.js";
+import { importesPendientesHoy, importesProvisionalesHoy } from "./hoyResumen.js";
+import AssistedPlanner from "./AssistedPlanner.jsx";
+import { pendingDraftsForMonth } from "../../server/recurring.js";
 
 /**
  * Mes reconstruido para el modo simple: es donde se arregla y se planifica.
@@ -32,8 +40,7 @@ const SPEND = [
   { id: "deuda", label: "Pasivos" },
 ];
 
-const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
-const isTransfer = (txn) => txn.section === "transferencia" || txn.transferGroupId != null;
+const sum = rows => sumCents(rows, txn => txn.amount);
 
 /** Chips de filtro por sección, compartidos con Semana/Día. */
 export function SectionFilterChips({ filters, sectionId, setSectionId }) {
@@ -72,15 +79,16 @@ function planVsReal(state, txns, esActivo) {
       semanales.push(line);
       continue;
     }
-    const limit = num(line.monthlyAmount);
+    const uncertain = line.monthlyAmount != null && line.monthlyAmount !== "" && (exactTransferCents(line.monthlyAmount) == null || line.monthlyAmount < 0);
+    const limit = uncertain ? 0 : num(line.monthlyAmount);
     const spent = esActivo ? num(line.spent) : num(spentByLine.get(line.id)) / 100;
-    if (!limit && !spent) continue;
-    rows.push({ key: `${line.group}-${line.id}`, group: line.group, name: line.name, limit, spent });
+    if (!uncertain && !limit && !spent) continue;
+    rows.push({ uncertain, key: `${line.group}-${line.id}`, group: line.group, name: line.name, limit, spent });
   }
   // Que un gasto tenga línea no depende de los demás gastos: aquí solo fijos y variables, como siempre.
   const sinLinea = assignToBudget(lines, txns.filter((txn) => txn.section === "fijo" || txn.section === "variable")).budgetUnplanned.rows;
-  for (const row of sinLinea) rows.push({ key: `sin-${row.name}`, group: "variable", name: row.name || "Sin categoría", limit: 0, spent: row.amount });
-  rows.sort((a, b) => (b.limit > 0) - (a.limit > 0) || b.spent / (b.limit || 1) - a.spent / (a.limit || 1));
+  for (const row of sinLinea) rows.push({ uncertain: false, key: `sin-${row.name}`, group: "variable", name: row.name || "Sin categoría", limit: 0, spent: row.amount });
+  rows.sort((a, b) => Number(b.uncertain) - Number(a.uncertain) || (b.limit > 0) - (a.limit > 0) || b.spent / (b.limit || 1) - a.spent / (a.limit || 1));
   return { rows, semanales };
 }
 
@@ -213,8 +221,9 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
               className="s-ghost is-danger"
               onClick={({ currentTarget }) => {
                 if (!window.confirm("¿Quitar este movimiento?")) return;
+                const restore = focoMovimientoAlQuitar(currentTarget);
                 suavizarBaja([currentTarget.closest("li")]);
-                save(() => api.deleteTxn(txn.id));
+                save(() => api.deleteTxn(txn.id)).then(restore, () => {});
               }}
             >
               Quitar
@@ -244,8 +253,9 @@ export function TransferRow({ txn, accounts, selected, onToggle, save }) {
           className="s-mrow-more is-danger"
           onClick={({ currentTarget }) => {
             if (!window.confirm("¿Eliminar esta transferencia (ambos lados)?")) return;
+            const restore = focoMovimientoAlQuitar(currentTarget);
             suavizarBaja([currentTarget.closest("li")]);
-            save(() => api.deleteTxn(txn.id));
+            save(() => api.deleteTxn(txn.id)).then(restore, () => {});
           }}
         >
           Quitar
@@ -292,6 +302,8 @@ export default function MesPlan({ state, save, route }) {
   const [openIds, setOpenIds] = useState(() => new Set());
   const todayWeek = current ? weekOf(asDate(state.today), current.year, current.month) : null;
   const [weekPick, setWeekPick] = useState(null);
+  const plannerLeaveGuard=useRef(null);
+  const chooseWeek=next=>{if(!plannerLeaveGuard.current||plannerLeaveGuard.current())setWeekPick(next);};
 
   const accounts = state.accounts?.rows || SIN_CUENTAS;
   const acciones = useRef({});
@@ -302,7 +314,7 @@ export default function MesPlan({ state, save, route }) {
   // Escribir va primero; la lista filtrada lo sigue en cuanto puede.
   const busca = useDeferredValue(query);
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
-  const visible = useMemo(() => filterTxns(allTxns, { query: busca, sectionId }), [allTxns, busca, sectionId]);
+  const visible = useMemo(() => filterTxns(allTxns, { query: busca }).filter(txn => sectionId === "all" || (isTransfer(txn) ? sectionId === "transferencia" : txn.section === sectionId)), [allTxns, busca, sectionId]);
 
   useEffect(() => {
     const openFromHash = () => {
@@ -325,6 +337,13 @@ export default function MesPlan({ state, save, route }) {
     window.addEventListener("hashchange", openFromHash);
     return () => window.removeEventListener("hashchange", openFromHash);
   }, [allTxns, destino]);
+  const pendingDrafts = pendingDraftsForMonth(state, current?.id);
+  const recurringRules = state.recurring || [];
+  const activeRulesKey = JSON.stringify(recurringRules.filter(rule => rule.kind === "recurring" && rule.active !== false));
+  useEffect(() => {
+    if (!current?.id || current.kind === "history" || activeRulesKey === "[]") return;
+    save(() => api.proposeRecurringDrafts({ monthId: current.id })).catch(() => { /* save muestra el error */ });
+  }, [current?.id, current?.kind, activeRulesKey, save]);
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
   const selectedVisible = useMemo(() => [...selected].filter((id) => visibleIds.has(id)), [selected, visibleIds]);
   const { rows: plan, semanales } = useMemo(() => (ledger ? planVsReal(state, allTxns, current?.id === state.activeMonth?.id) : { rows: [], semanales: [] }), [state, ledger, allTxns, current]);
@@ -347,19 +366,21 @@ export default function MesPlan({ state, save, route }) {
   const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
   const cardRisks = state.debts?.cardPurchasePayoffRisks || [];
   const transferRisks = state.debts?.transferPayoffRisks || [];
-  const canMarkPaid = selectedVisible.some((id) => allTxns.find((row) => row.id === id)?.section === "fijo");
+  const canMarkPaid = selectedVisible.some((id) => allTxns.some(row => row.id === id && row.section === "fijo" && !isTransfer(row)));
 
   const order = [...state.months.plan, ...state.months.history].sort((a, b) => (a.year - b.year) || (a.month - b.month));
   const at = order.findIndex((item) => item.id === current.id);
   const prev = at > 0 ? order[at - 1] : null;
   const next = at >= 0 && at < order.length - 1 ? order[at + 1] : null;
 
-  const spent = SPEND.reduce((total, item) => total + num(ledger[item.id]), 0);
+  const spent = sumCents(SPEND, item => ledger[item.id]);
+  const pendientes = importesPendientesHoy(allTxns);
+  const provisionales = importesProvisionalesHoy(allTxns);
   const scale = Math.max(num(ledger.ingreso), spent, 1);
   const fijos = allTxns.filter((txn) => txn.section === "fijo" && !isTransfer(txn));
   const fijosPaid = fijos.filter((txn) => txn.paid === 1);
-  const fijosPaidAmount = fijosPaid.reduce((total, txn) => total + num(txn.amount), 0);
-  const fijosAmount = fijos.reduce((total, txn) => total + num(txn.amount), 0);
+  const fijosPaidAmount = sum(fijosPaid);
+  const fijosAmount = sum(fijos);
 
   const guard = (nextName, section, accountId) => confirmLedgerName({
     next: nextName,
@@ -374,9 +395,10 @@ export default function MesPlan({ state, save, route }) {
 
   acciones.current = { toggle, toggleOpen, save, guard };
 
-  async function bulkDelete() {
+  async function bulkDelete(event) {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
+    const restore = focoMovimientoAlQuitar(event?.currentTarget);
     try {
       const ids = deletableIds(selectedVisible, visible);
       suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
@@ -385,10 +407,11 @@ export default function MesPlan({ state, save, route }) {
       return; // save() ya enseña el error; la selección queda para reintentar
     }
     setSelected(clearSelection());
+    restore();
   }
 
   async function bulkMarkPaid() {
-    const ids = selectedVisible.filter((id) => allTxns.find((row) => row.id === id)?.section === "fijo");
+    const ids = selectedVisible.filter((id) => allTxns.some(row => row.id === id && row.section === "fijo" && !isTransfer(row)));
     if (!ids.length) return;
     await save(async () => { for (const id of ids) await api.patchTxn(id, { paid: true }); });
     setSelected(clearSelection());
@@ -431,10 +454,50 @@ export default function MesPlan({ state, save, route }) {
         <div className="s-mes-bar-actions">
           {todayWeek ? <a className="s-ghost" href={`#/plan/mes/${current.id}/dia/${state.today}`}>Hoy</a> : null}
           <button type="button" className="s-ghost" onClick={exportCsv}>Exportar CSV</button>
+          <a className="s-ghost" href={`#/plan/mes/${current.id}/reporte`}>Reporte del mes</a>
         </div>
       </section>
 
       {current.kind === "history" ? <p className="s-note">Este mes es historial: los pagos sí suman.</p> : null}
+      {pendingDrafts.length ? (
+        <section className="s-card s-recurring-drafts" aria-label="Recurrentes por confirmar">
+          <div className="s-card-head">
+            <h3>Por confirmar</h3>
+            <span className="s-muted">{pendingDrafts.length} recurrente{pendingDrafts.length === 1 ? "" : "s"}</span>
+          </div>
+          <p className="s-hint">No entran a los totales hasta que los confirmes.</p>
+          <ul className="s-recurring-list">
+            {pendingDrafts.map((draft) => (
+              <li key={draft.id} className="s-recurring-row">
+                <div>
+                  <strong>{draft.displayName}</strong>
+                  <span className="s-muted"> · {fechaCorta(draft.date)} · {money(draft.amount)}{!draft.name && ["fijo","variable"].includes(draft.section) ? " · Sin categoría" : ""}</span>
+                  {draft.possibleRecorded ? <p className="s-hint">Hay un movimiento parecido ya registrado. Revisa antes de confirmar.</p> : null}
+                </div>
+                <div className="s-recurring-actions">
+                  <button type="button" className="s-ghost" onClick={() => save(() => api.skipRecurringDraft(draft.id))}>Saltar</button>
+                  <button type="button" className="s-primary" onClick={() => { if (!draft.possibleRecorded || window.confirm("Hay un movimiento parecido ya registrado. ¿Confirmar este recurrente como un movimiento adicional?")) save(() => api.confirmRecurringDraft(draft.id)); }}>Confirmar</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {recurringRules.length ? (
+        <details className="s-card s-recurring-drafts">
+          <summary className="s-recurring-summary">Plantillas y recurrentes · {recurringRules.length}</summary>
+          <p className="s-hint">Pausar evita nuevas propuestas. Eliminar una regla no borra movimientos anotados.</p>
+          <ul className="s-recurring-list">
+            {recurringRules.map(rule => <li key={rule.id} className="s-recurring-row">
+              <div><strong>{rule.name}</strong><span className="s-muted"> · {money(rule.amount)} · {rule.kind === "template" ? "Plantilla" : ({monthly:"Mensual",biweekly:"Cada 2 semanas",weekly:"Semanal"}[rule.cadence] || "Recurrente")}{rule.active === false ? " · Pausada" : ""}</span></div>
+              <div className="s-recurring-actions">
+                <button type="button" className="s-ghost" onClick={() => save(() => api.patchRecurring(rule.id,{active:rule.active === false}))}>{rule.active === false ? "Reactivar" : "Pausar"}</button>
+                <button type="button" className="s-ghost" onClick={() => { if(window.confirm("¿Eliminar esta regla y sus borradores? Los movimientos guardados se conservan.")) save(() => api.deleteRecurring(rule.id)); }}>Eliminar regla</button>
+              </div>
+            </li>)}
+          </ul>
+        </details>
+      ) : null}
       {cardRisks.length > 0 ? (
         <p className="s-note is-warn" role="status">
           Compra en tarjeta y pago de la tarjeta: {cardRisks.map((row) => row.name).join(", ")}. La compra es el gasto; el pago no lo repite.
@@ -446,10 +509,10 @@ export default function MesPlan({ state, save, route }) {
         </p>
       ) : null}
 
-      <section className={`s-hero s-mes-hero${ledger.flow < 0 ? " is-over" : ""}`} aria-label="Totales del mes">
+      <ExpandableCard className={`s-hero s-mes-hero${ledger.flow < 0 ? " is-over" : ""}`} aria-label="Totales del mes" label="totales del mes" summary={<>
         <div className="s-mes-hero-top">
           <div>
-            <p className="s-eyebrow">Sobrante del mes</p>
+            <p className="s-eyebrow">Sobrante del mes{pendientes || provisionales ? " · provisional" : ""}</p>
             <p className="s-hero-number">{money(ledger.flow)}</p>
             <p className="s-hero-foot">Entra {money(ledger.ingreso)} · sale {money(spent)}</p>
           </div>
@@ -472,15 +535,22 @@ export default function MesPlan({ state, save, route }) {
             <li key={item.id} className={`is-${item.id}`}><span>{item.label}</span><strong>{money(ledger[item.id])}</strong></li>
           ))}
         </ul>
-      </section>
+        {pendientes || provisionales ? <p className="s-hint">{[
+          pendientes ? (pendientes === 1 ? "1 importe no numérico o sin monto no incluido" : `${pendientes} importes no numéricos o sin monto no incluidos`) : "",
+          provisionales ? (provisionales === 1 ? "1 importe legado requiere revisión" : `${provisionales} importes legados requieren revisión`) : "",
+        ].filter(Boolean).join(" · ")}.</p> : null}
+      </>} details={<LedgerCardDetail rows={allTxns}/>}/>
 
       <div className="s-grid-2">
         <section className="s-card">
           <div className="s-card-head">
             <h3>Plan por categoría</h3>
             {overCount ? <span className="s-pill is-warn">{cuenta(overCount, "pasada", "pasadas")}</span> : null}
-            <a className="s-link" href="#/plan/presupuesto">Editar límites →</a>
+            <a className="s-link" href="#/plan/presupuesto">Editar límites vigentes →</a>
           </div>
+          <p className="s-hint">{current.kind === "history"
+            ? "Comparación con los límites vigentes, no es el presupuesto histórico."
+            : "Los límites vigentes se comparten entre meses."}</p>
           {plan.length === 0 ? (
             <p className="s-muted">Aún no hay gastos ni límites en este mes.</p>
           ) : (
@@ -492,7 +562,7 @@ export default function MesPlan({ state, save, route }) {
                   <li key={row.key} className={over ? "is-over" : ""}>
                     <div className="s-mes-plan-row">
                       <span>{row.name}</span>
-                      <strong>{money(row.spent)}{row.limit > 0 ? <small> / {money(row.limit)}</small> : <small> sin límite</small>}</strong>
+                      <strong>{money(row.spent)}{row.uncertain ? <small> · Monto por confirmar</small> : row.limit > 0 ? <small> / {money(row.limit)}</small> : <small> sin límite</small>}</strong>
                     </div>
                     {row.limit > 0 ? <div className="s-bar is-thin"><span style={{ "--llena": `${pct}%` }} /></div> : null}
                   </li>
@@ -523,14 +593,14 @@ export default function MesPlan({ state, save, route }) {
         </div>
 
         <nav className="s-seg s-mes-weeks" aria-label="Semanas del mes">
-          <button type="button" className={week === "all" ? "is-on" : ""} aria-pressed={week === "all"} onClick={() => setWeekPick("all")}>Todo el mes</button>
+          <button type="button" className={week === "all" ? "is-on" : ""} aria-pressed={week === "all"} onClick={() => chooseWeek("all")}>Todo el mes</button>
           {ledger.weeks.map((item) => (
             <button
               key={item.week}
               type="button"
               className={week === item.week ? "is-on" : ""}
               aria-pressed={week === item.week}
-              onClick={() => setWeekPick(item.week)}
+              onClick={() => chooseWeek(item.week)}
             >
               Semana {item.week}{todayWeek === item.week ? " · hoy" : ""}
               <small>{fechaCorta(item.from)} · {money(item.flow)}</small>
@@ -538,6 +608,7 @@ export default function MesPlan({ state, save, route }) {
           ))}
         </nav>
 
+        <AssistedPlanner state={state} save={save} month={current} week={week} setWeek={setWeekPick} leaveGuard={plannerLeaveGuard} />
         <div className="s-mes-tools">
           <input type="search" aria-label="Buscar movimientos" placeholder="Buscar nombre, nota, monto…" value={query} onChange={(event) => setQuery(event.target.value)} />
           <SectionFilterChips filters={FILTERS} sectionId={sectionId} setSectionId={setSectionId} />
@@ -560,11 +631,7 @@ export default function MesPlan({ state, save, route }) {
           {/* En esta fila, que siempre está: un aviso aparte empujaba la lista al filtrar. */}
           {filtering ? <button type="button" className="s-link-btn" onClick={() => { setQuery(""); setSectionId("all"); }}>Quitar filtros</button> : null}
         </div>
-        {selectedVisible.length ? (
-          <div className="s-legacy s-legacy-inline">
-            <BatchAccount key={current.id} rows={visible.filter((txn) => selected.has(txn.id))} accounts={accounts} save={save} />
-          </div>
-        ) : null}
+        <BatchAccount embedded key={current.id} rows={visible.filter((txn) => selected.has(txn.id))} accounts={accounts} save={save} />
 
         {weeks.map((item) => {
           const weekVisible = visible.filter((txn) => txn.week === item.week);
@@ -598,7 +665,7 @@ export default function MesPlan({ state, save, route }) {
                     const rows = weekFlow.filter((txn) => txn.section === section.id);
                     if (!rows.length) return null;
                     const listId = `s-${section.id}-w${item.week}`;
-                    const total = rows.reduce((sum, txn) => sum + num(txn.amount), 0);
+                    const total = sum(rows);
                     return (
                       <div className={`s-mes-block is-${section.id}`} key={section.id}>
                         <div className="s-mes-block-head">

@@ -93,6 +93,36 @@ export function reglaPara(texto, centavos, reglas) {
   return mejor;
 }
 
+/** Propuesta para captura escrita a mano. Solo usa categorías existentes
+ * del tipo elegido; nunca asigna automáticamente un acreedor o una cuenta.
+ * La persona puede mantener su elección explícita o quitar la sugerencia.
+ */
+export function reglaParaCaptura(texto, direction, raw, categories) {
+  if (!["variable", "ingreso", "ahorro"].includes(direction) || !Array.isArray(categories)) return null;
+  const allowed = direction === "variable" ? ["variable", "fijo"] : [direction];
+  const reglas = (leerReglas(raw) || []).filter(rule =>
+    allowed.includes(rule.seccion) && categories.some(category => category.group === rule.seccion && category.name === rule.categoria));
+  const rule = reglaPara(texto, direction === "ingreso" ? 1 : -1, reglas);
+  return rule ? { group: rule.seccion, name: rule.categoria } : null;
+}
+
+/** Suggest only an existing, same-section category for an uncategorized
+ * recorded expense. Bank evidence is preferred over a user-edited note.
+ * This does not change the row or learn a rule from incidental history.
+ */
+export function reglaParaPendiente(txn, raw, categories) {
+  if (!txn || txn.name || txn.transferGroupId != null || !["variable", "fijo"].includes(txn.section) ||
+      typeof txn.amount !== "number" || !Number.isFinite(txn.amount) || txn.amount <= 0 ||
+      !Number.isSafeInteger(Math.round(txn.amount * 100)) ||
+      Math.abs(txn.amount * 100 - Math.round(txn.amount * 100)) > 1e-5 ||
+      !Array.isArray(categories)) return null;
+  const reglas = (leerReglas(raw) || []).filter(rule => rule.seccion === txn.section &&
+    categories.some(category => category.group === rule.seccion && category.name === rule.categoria));
+  const texto = txn.bank?.text || txn.notes || "";
+  const rule = reglaPara(texto, -Math.round(txn.amount * 100), reglas);
+  return rule ? { name: rule.categoria, clave: `${txn.section}:${textoRegla(texto)}` } : null;
+}
+
 /**
  * Al renombrar una categoría, sus reglas la siguen. `section` limita el cambio
  * a un tipo, como renameUses.

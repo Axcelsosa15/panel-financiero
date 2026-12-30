@@ -7,7 +7,7 @@
  *    y todas abren una ruta que el modo simple entiende.
  */
 import assert from "node:assert/strict";
-import { classicHref, simpleConexiones, toSimpleHref, toSimplePath } from "../src/simple/links.js";
+import { classicHref, fullPanelLogoHref, newDesignHref, simpleConexiones, toSimpleHref, toSimplePath } from "../src/simple/links.js";
 import { FLOWS, FULL_VIEWS, simpleRoute } from "../src/simple/routes.js";
 
 assert.equal(toSimpleHref("#/deudas"), "#/plan/pasivos");
@@ -37,6 +37,18 @@ assert.equal(classicHref(simpleRoute("/metas/apartar")), "#/proximos");
 assert.equal(classicHref(simpleRoute("/hoy/anotar")), "#/detalle");
 assert.equal(classicHref(simpleRoute("/herramientas/simulador")), "#/simulador");
 assert.equal(classicHref(simpleRoute("/mas")), "#/panorama");
+// El logo no usa un destino aproximado si hay una vista equivalente real.
+assert.equal(fullPanelLogoHref(simpleRoute("/plan/mes/12/semana/2"), true), "#/mes/12/semana/2");
+assert.equal(fullPanelLogoHref(simpleRoute("/hoy/retos"), true), "#/inmersiva/hoy/retos");
+assert.equal(newDesignHref("/inmersiva/hoy/retos"), "#/hoy/retos");
+assert.equal(newDesignHref("/mes/12/semana/2"), "#/plan/mes/12/semana/2");
+assert.equal(newDesignHref("/inmersiva/mas"), "#/mas");
+assert.equal(fullPanelLogoHref(simpleRoute("/mas"), true), "#/inmersiva/mas");
+assert.equal(fullPanelLogoHref(simpleRoute("/patrimonio/flujo"), true), "#/mes", "Flujo no tiene equivalente inmersivo funcional");
+assert.equal(fullPanelLogoHref(simpleRoute("/herramientas/reglas"), true), "#/categorias", "Reglas usa destino clásico de respaldo");
+assert.equal(fullPanelLogoHref(simpleRoute("/hoy/retos"), false), classicHref(simpleRoute("/hoy/retos")));
+assert.equal(newDesignHref("/inmersiva/compra"), "#/hoy");
+
 for (const flow of FLOWS) {
   for (const tab of flow.tabs) {
     const href = classicHref(simpleRoute(tab.path));

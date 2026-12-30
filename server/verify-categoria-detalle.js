@@ -68,7 +68,45 @@ const linea = [["variable", "Comida", 300]];
   assert.equal(d.meses[0].total, 80);
   assert.equal(d.comparacion.ahora, 50);
   assert.equal(d.comparacion.sinFecha, 2, "los gastos sin fecha se avisan");
-  assert.deepEqual(textoComparacion(d.comparacion), { titulo: "Igual que el mes pasado a esta fecha", detalle: "Al 24 de diciembre llevas $50; al 24 de noviembre llevabas $50." });
+  assert.equal(d.comparacion.provisional,true);
+  assert.deepEqual(textoComparacion(d.comparacion), { titulo:"Comparación por confirmar", detalle:"Importes confirmados: al 24 de diciembre, $50; al 24 de noviembre, $50." });
+}
+
+
+// Recorded budget remains exact; observation never turns invalid dates,
+// amounts or duplicate identities into a credible spending comparison.
+{
+  const s=estado(linea,[
+    ["2026-12","variable","Comida",50.01,3],
+    ["2026-12","variable","Comida",200,30], // future in current month
+    ["2026-12","variable","Comida",100,5,{date:"2026-11-31"}],
+    ["2026-12","variable","Comida",10,6,{date:"2026-12-06-extra"}],
+    ["2026-12","variable","Comida","7.01",7],
+    ["2026-12","variable","Comida",null,8],
+    ["2026-11","variable","Comida",50.01,3],
+    ["2026-11","variable","Comida",200,29,{date:"2027-01-05"}],
+    ["2026-10","variable","Comida",50.01,3],
+  ]);
+  const d=detalleCategoria(s,COMIDA);
+  assert.equal(d.meses[0].total,categoryBars(s)[0].spent,"conserva el libro");
+  assert.deepEqual([d.comparacion.ahora,d.comparacion.antes,d.comparacion.provisional],[50.01,50.01,true]);
+  assert.match(textoComparacion(d.comparacion).titulo,/por confirmar/i);
+  assert.deepEqual(d.promedio,{valor:50.01,meses:1},"el mes con fecha ajena no certifica un promedio");
+  assert.equal(d.historicoPendiente,1);
+  const duplicate=detalleCategoria(estado(linea,[
+    ["2026-12","variable","Comida",50.01,3,{id:9}],
+    ["2026-12","variable","Comida",50.01,4,{id:"9"}],
+    ["2026-11","variable","Comida",50.01,3],
+  ]),COMIDA);
+  assert.deepEqual([duplicate.comparacion.ahora,duplicate.comparacion.provisional],[0,true]);
+  const noPrev=detalleCategoria(estado(linea,[["2026-12","variable","Comida",null,3]]),COMIDA);
+  assert.equal(noPrev.comparacion,null);assert.equal(noPrev.mesPendiente,1);
+  const legacyOrphan=detalleCategoria(estado(linea,[
+    ["2026-12","variable","Comida",50.01,3,{transfer_leg:"out"}],
+    ["2026-11","variable","Comida",50.01,3],
+  ]),COMIDA);
+  assert.deepEqual([legacyOrphan.comparacion.ahora,legacyOrphan.comparacion.provisional],[0,true]);
+
 }
 
 // Último día: el 28 de febrero es el mes entero, y se compara con enero entero.
@@ -108,6 +146,36 @@ const linea = [["variable", "Comida", 300]];
   assert.equal(solo.meses[1].total, 70);
   const ambos = detalleCategoria(estado(linea, [["2026-11h", "variable", "Comida", 70, 3], ["2026-11", "variable", "Comida", 65, 3]]), COMIDA);
   assert.equal(ambos.meses[1].total, 65);
+}
+
+// Al abrir el presupuesto activo, el detalle nunca sustituye su libro
+// por un Historial del mismo mes civil, aunque el Plan esté vacío.
+{
+  const txns = [["2026-12","variable","Comida",25.03,3],["2026-12h","variable","Comida",75.01,3]];
+  const p = estado(linea,txns);
+  const d=detalleCategoria(p,COMIDA);
+  assert.equal(d.meses[0].total,25.03);
+  assert.equal(d.mayores[0].monthId,p.activeMonth.id);
+  assert.equal(d.meses[0].total,categoryBars(p)[0].spent);
+  const empty=estado(linea,[txns[1]]);
+  assert.equal(empty.activeMonth.kind,"plan");
+  assert.equal(detalleCategoria(empty,COMIDA).meses[0].total,null);
+  assert.deepEqual(detalleCategoria(empty,COMIDA).mayores,[]);
+  assert.equal(categoryBars(empty)[0].spent,0);
+}
+
+// Los datos antiguos conservan la semántica de transferencias y montos
+// del motor; el detalle no puede agregar gastos ausentes de «Gastaste».
+{
+  const s=estado(linea,[
+    ["2026-12","variable","Comida",12.34,3],
+    ["2026-12","variable","Comida",90.01,4,{transfer_group_id:123}],
+    ["2026-12","variable","Comida","7.01",5],
+  ]);
+  const d=detalleCategoria(s,COMIDA);
+  assert.equal(categoryBars(s)[0].spent,12.34);
+  assert.equal(d.meses[0].total,12.34);
+  assert.deepEqual(d.mayores.map(t=>t.amount),[12.34]);
 }
 
 // Los más grandes del mes: cinco, de mayor a menor; ni transferencias ni reembolsos.

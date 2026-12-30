@@ -144,6 +144,21 @@ check("saldo cambiado a mano en Cheque: la cifra usa el tuyo y se dice cuánto",
 check("transferencia futura al ahorro: aparece con su enlace al movimiento", () => {
   const { d } = leer(hogar({
     txns: [
+      txn(21, "2026-12-03", "transferencia", "Mover", 200, 1, { transferGroupId: 1, transferLeg: "out" }),
+      txn(22, "2026-12-03", "transferencia", "Mover", 200, 4, { transferGroupId: 1, transferLeg: "in" }),
+    ],
+  }));
+  const t = trazar(d, "semana");
+  cuadra(t, d.semana.desglose.neto, "semana");
+  const mov = t.filas.find((row) => row.clave === "compromisos").hijos;
+  assert.equal(mov.length, 1);
+  assert.equal(mov[0].nota, "Transferencia");
+  assert.equal(mov[0].href, "#/mes/1#mov-21");
+});
+
+check("transferencia futura sin evidencia: reserva la salida y explica su origen", () => {
+  const { d } = leer(hogar({
+    txns: [
       txn(21, "2026-12-03", "transferencia", "Mover", 200, 1, { transferGroupId: "g1", transferLeg: "out" }),
       txn(22, "2026-12-03", "transferencia", "Mover", 200, 4, { transferGroupId: "g1", transferLeg: "in" }),
     ],
@@ -152,7 +167,8 @@ check("transferencia futura al ahorro: aparece con su enlace al movimiento", () 
   cuadra(t, d.semana.desglose.neto, "semana");
   const mov = t.filas.find((row) => row.clave === "compromisos").hijos;
   assert.equal(mov.length, 1);
-  assert.equal(mov[0].nota, "Transferencia");
+  assert.equal(mov[0].nota, "Transferencia por revisar");
+  assert.equal(mov[0].cents, -20000);
   assert.equal(mov[0].href, "#/mes/1#mov-21");
 });
 

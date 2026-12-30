@@ -1,0 +1,24 @@
+/* Keep the sticky save button's cover out of its scrollable layout. The
+   20px paint extension still hides scrolled fields in the sheet's gutters. */
+.simple .s-sheet-quick .s-quick > .s-primary::after {
+  left: 0;
+  right: 0;
+  box-shadow: -20px 0 var(--s-card), 20px 0 var(--s-card);
+}
+html[data-vidrio] .simple .s-sheet-quick .s-quick > .s-primary::after {
+  box-shadow: -20px 0 var(--vd-tapa), 20px 0 var(--vd-tapa);
+}
+/* Reduced motion must not start on the translated entry frame. */
+@media (prefers-reduced-motion: reduce) {
+  .simple .s-sheet-backdrop:has(> .s-sheet-quick),
+  .simple .s-sheet-quick { animation: none !important; }
+}
+
+.simple .s-regla-captura { flex-wrap: wrap; align-items: center; }
+.simple .s-regla-captura span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.simple .s-regla-captura button { min-height: 44px; }
+
+/* Una hoja ya abierta no vuelve a entrar al cambiar de movimiento reducido
+   o cruzar el breakpoint. La animación de salida conserva su propia regla. */
+.simple .s-sheet-backdrop:not(.is-saliendo):has(> .s-sheet-quick[data-entrada-finalizada="si"]),
+.simple .s-sheet-backdrop:not(.is-saliendo) > .s-sheet-quick[data-entrada-finalizada="si"] { animation: none !important; }

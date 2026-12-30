@@ -70,7 +70,7 @@ function quePago(ref) {
   if (!ref || typeof ref !== "object") return null;
   if (ref.tipo === "deuda") return ref.atraso ? "Deuda atrasada" : "Deuda";
   if (ref.tipo === "fijo") return ref.atraso ? "Gasto fijo vencido" : "Gasto fijo";
-  if (ref.tipo === "movimiento") return "Anotado en Movimientos";
+  if (ref.tipo === "movimiento") return ref.transferPending ? "Transferencia por revisar" : "Anotado en Movimientos";
   if (ref.tipo === "transferencia") return "Transferencia";
   return null;
 }
@@ -78,7 +78,8 @@ function quePago(ref) {
 /** Una parte de un renglón. Lleva los centavos para sumar sin redondeos de más. */
 export function parte(label, value, signo, extra = {}) {
   const c = centsOf(value);
-  return { label, cents: c == null ? null : signo * c, monto: c == null ? null : dollars(signo * c), ...(c == null ? { ilegible: true } : {}), ...extra };
+  const signed = c == null ? null : signo * c || 0;
+  return { label, cents: signed, monto: signed == null ? null : dollars(signed), ...(c == null ? { ilegible: true } : {}), ...extra };
 }
 
 /** Un renglón con sus partes. `signo` −1 para lo que se resta. */

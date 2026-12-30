@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 
 # Reparto opcional entre runners independientes. Sin variables se ejecuta la suite
 # completa (publicación manual y desarrollo local). Cada línea se asigna una sola
-# vez por índice; nunca se ejecutan dos navegadores de estas suites en paralelo
+# vez por peso de duración medido; nunca se ejecutan dos navegadores de estas suites en paralelo
 # dentro del mismo runner, para no contaminar las mediciones de rendimiento.
 shard_count=${BROWSER_SHARD_COUNT:-1}
 shard_index=${BROWSER_SHARD_INDEX:-0}
@@ -17,17 +17,25 @@ if ! [[ "$shard_count" =~ ^[1-9][0-9]?$ && "$shard_index" =~ ^(0|[1-9][0-9]?)$ ]
 fi
 suite_index=0
 selected_count=0
+phase=run
+assignments=()
 suite() {
-  if (( suite_index % shard_count == shard_index )); then
+  if [[ "$phase" == list ]]; then
+    printf '%s\n' "$*"
+    return
+  fi
+  if (( shard_count == 1 )) || [[ "${assignments[$suite_index]:-missing}" == "$shard_index" ]]; then
     printf '\n=== Shard %s/%s: %s ===\n' "$((shard_index + 1))" "$shard_count" "$*"
-    "$@"
+    if [[ "${BROWSER_SHARD_PLAN_ONLY:-0}" != 1 ]]; then "$@"; fi
     selected_count=$((selected_count + 1))
   fi
   suite_index=$((suite_index + 1))
 }
 
+declare_suites() {
 suite node server/verify-workspace-browser.mjs
 suite node server/verify-panel-browser.mjs
+suite node server/verify-month-report-browser.mjs
 suite node server/verify-panel-quitar-browser.mjs
 suite node server/verify-design-browser.mjs
 suite node server/verify-undo-browser.mjs
@@ -45,6 +53,8 @@ suite node server/verify-pago-browser.mjs
 suite node server/verify-partial-debt-payment-browser.mjs
 suite node server/verify-deudas-encabezado-browser.mjs
 suite node server/verify-simple-browser.mjs
+suite node server/verify-assisted-planning-browser.mjs
+suite node server/verify-paleta-respaldo-browser.mjs
 suite node server/verify-no-footer-connections-browser.mjs
 suite node server/verify-layout-modes-browser.mjs
 suite node server/verify-immersive-browser.mjs
@@ -55,6 +65,7 @@ suite node server/verify-budget-links-browser.mjs
 suite node server/verify-categoria-detalle-browser.mjs
 suite node server/verify-reglas-browser.mjs
 suite node server/verify-flujo-dinero-browser.mjs
+suite node server/verify-patrimonio-preview-browser.mjs
 # La fecha de hoy de verdad, sin reloj falso (también la corre uso-diario.yml cada mañana).
 suite node server/verify-hoy-real-browser.mjs
 suite node server/verify-importar-banco-browser.mjs
@@ -81,6 +92,7 @@ suite node server/verify-movimiento-browser.mjs
 suite node server/verify-widgets-movimiento-browser.mjs
 suite node server/verify-detail-mobile-lock-browser.mjs
 suite node server/verify-anchor-history-browser.mjs
+suite node server/verify-route-aliases-browser.mjs
 suite node server/verify-draft-navigation-browser.mjs
 suite node server/verify-ajustes-continuity-browser.mjs
 suite node server/verify-workspace-continuity-browser.mjs
@@ -98,6 +110,7 @@ suite node server/verify-motion-polish-browser.mjs
 suite node server/verify-sheet-interruption-browser.mjs
 suite node server/verify-financial-typography-browser.mjs
 suite node server/verify-liquidity-chart-detail-browser.mjs
+suite node server/verify-cash-forecast-browser.mjs
 suite node server/verify-graficos-browser.mjs
 suite node server/verify-payment-sheet-validation-browser.mjs
 suite node server/verify-r6-budget-total-detail-browser.mjs
@@ -111,6 +124,8 @@ suite node server/verify-mobile-experience-browser.mjs
 suite node server/verify-anchor-continuity-browser.mjs
 suite node server/verify-responsive-layout-browser.mjs
 suite node server/verify-goal-confidence-browser.mjs
+suite node server/verify-habits19-preview-browser.mjs
+suite node server/verify-goal-progress-browser.mjs
 
 suite node server/verify-auto-update-focused-field-browser.mjs
 suite node server/verify-proximos-obligaciones-browser.mjs
@@ -118,11 +133,16 @@ suite node server/verify-simulator-draft-browser.mjs
 suite node server/verify-simulador-escenarios-browser.mjs
 suite node server/verify-neutral-signals-browser.mjs
 suite node server/verify-gota-continuity-browser.mjs
+suite node server/verify-tab-order-browser.mjs
+suite node server/verify-semantic-cards-browser.mjs
+suite node server/verify-card-gesture-browser.mjs
+suite node server/verify-preview-kpi-cards-browser.mjs
 suite node server/verify-barra-toque-browser.mjs
 suite node server/verify-reconciliation-batch-browser.mjs
 suite node server/verify-reconciliation-paging-browser.mjs
 suite node server/verify-obligaciones-incompletas-browser.mjs
 suite node server/verify-account-widgets-browser.mjs
+suite node server/verify-transfer-evidence-browser.mjs
 suite node server/verify-creditor-layout-browser.mjs
 suite node server/verify-account-activity-browser.mjs
 
@@ -133,8 +153,10 @@ suite node server/verify-bank-statement-ui-browser.mjs
 suite node server/verify-movimientos-pagination-browser.mjs
 suite node server/verify-paycheck-pending-plans-browser.mjs
 suite node server/verify-daily-navigation-continuity-browser.mjs
+suite node server/verify-dialog-focus-browser.mjs
 suite node server/verify-notice-center-navigation-browser.mjs
 suite node server/verify-notice-center-ui-browser.mjs
+suite node server/verify-daily-notice-tray-browser.mjs
 suite node server/verify-notice-surfaces-browser.mjs
 suite node server/verify-payday-notice-context-browser.mjs
 suite node server/verify-notice-menu-browser.mjs
@@ -142,8 +164,35 @@ suite node server/verify-pasivos-browser.mjs
 suite node server/verify-menu-tras-navegar-browser.mjs
 suite node server/verify-dia-a-dia-browser.mjs
 
+suite node server/verify-sync-card-draft-browser.mjs
+}
+if (( shard_count > 1 )); then
+  phase=list
+  # Explicit command substitution means a failed planner fails closed. Do not
+  # execute a partial/invalid plan or silently skip unknown suites.
+  commands=$(declare_suites)
+  assignment_output=$(printf '%s\n' "$commands" | node .github/scripts/browser-shard-plan.mjs "$shard_count")
+  while IFS= read -r entry; do
+    if ! [[ "$entry" =~ ^(0|[1-9][0-9]?)$ ]] || (( entry >= shard_count )); then
+      echo "Asignación inválida: $entry" >&2
+      exit 1
+    fi
+    assignments+=("$entry")
+  done <<< "$assignment_output"
+  total=$(printf '%s\n' "$commands" | wc -l)
+  if (( ${#assignments[@]} != total )); then
+    echo "Plan incompleto: ${#assignments[@]} de $total suites" >&2
+    exit 1
+  fi
+fi
+phase=run
+declare_suites
 if (( selected_count == 0 )); then
   echo "Shard sin suites: índice=$shard_index total=$shard_count" >&2
   exit 1
 fi
-printf '\n✓ Shard %s/%s: %s de %s suites en verde.\n' "$((shard_index + 1))" "$shard_count" "$selected_count" "$suite_index"
+if [[ "${BROWSER_SHARD_PLAN_ONLY:-0}" == 1 ]]; then
+  printf '\nPlan shard %s/%s: %s de %s suites asignadas (sin ejecutar).\n' "$((shard_index + 1))" "$shard_count" "$selected_count" "$suite_index"
+else
+  printf '\n✓ Shard %s/%s: %s de %s suites en verde.\n' "$((shard_index + 1))" "$shard_count" "$selected_count" "$suite_index"
+fi

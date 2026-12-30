@@ -1,3 +1,6 @@
+import { LedgerCardDetail } from "../simple/CardDetails.jsx";
+import { ExpandableCard } from "../simple/PressableCard.jsx";
+import { focoMovimientoAlQuitar } from "../focoAlQuitar.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
@@ -15,6 +18,8 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { useBajarAMovimiento, useFilasPorPartes } from "../porPartes.js";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
+import MonthReport from "../MonthReport.jsx";
+import { isMonthReportRoute, monthReportHref } from "../monthReport.js";
 import "./mes.css";
 
 const COL_WEEKS = [
@@ -105,8 +110,10 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
       <button
         className="danger txn-action"
         type="button"
-        onClick={() => {
-          if (window.confirm("¿Quitar este movimiento?")) acciones.current.save(() => api.deleteTxn(txn.id));
+        onClick={({ currentTarget }) => {
+          if (!window.confirm("¿Quitar este movimiento?")) return;
+          const restore = focoMovimientoAlQuitar(currentTarget);
+          acciones.current.save(() => api.deleteTxn(txn.id)).then(restore, () => {});
         }}
       >
         Quitar
@@ -117,7 +124,7 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
 
 const SIN_CUENTAS = [];
 
-export default function Mes({ state, save, route }) {
+export default function Mes({ state, save, route, inFrame = false }) {
   const { current, ledger } = resolveMonth(state, route);
   const todayParts = String(state.today || "").split("-").map(Number);
   const [year, setYear] = useState(todayParts[0] || new Date().getFullYear());
@@ -158,6 +165,9 @@ export default function Mes({ state, save, route }) {
     () => [...selected].filter((id) => visibleIds.has(id)),
     [selected, visibleIds],
   );
+  if (isMonthReportRoute(route)) {
+    return <MonthReport state={state} route={route} inFrame={inFrame} />;
+  }
   const canMarkPaid = selectedVisible.some((id) => {
     const txn = allTxns.find((row) => row.id === id);
     return txn?.section === "fijo";
@@ -245,9 +255,10 @@ export default function Mes({ state, save, route }) {
   const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
   const filtering = Boolean(busca.trim()) || sectionId !== "all";
 
-  async function bulkDelete() {
+  async function bulkDelete(event) {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
+    const restore = focoMovimientoAlQuitar(event?.currentTarget);
     try {
       await save(async () => {
         for (const id of deletableIds(selectedVisible, visible)) await api.deleteTxn(id);
@@ -256,6 +267,7 @@ export default function Mes({ state, save, route }) {
       return; // el aviso de error ya se muestra; la selección queda para reintentar
     }
     setSelected(clearSelection());
+    restore();
   }
 
   async function bulkMarkPaid() {
@@ -330,41 +342,44 @@ export default function Mes({ state, save, route }) {
         >
           Exportar CSV
         </button>
+        <a className="ledger-week-link ledger-report" href={monthReportHref(current.id, inFrame)}>
+          Reporte del mes
+        </a>
       </nav>
 
       <PanelWorkspace page="mes" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales del mes" minSpan={4}>
       <section className="ops-strip" aria-label="Totales del mes">
-        <article className="ops-cell">
+        <ExpandableCard as="article" className="ops-cell" label="ingreso" summary={<>
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(ledger.ingreso)}</div>
           <div className="ops-meta">{ledger.ingreso ? "Todo lo que entró" : "Sin ingreso anotado"}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["ingreso"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="fijos" summary={<>
           <div className="ops-label">Fijos</div>
           <div className="ops-value">{money(ledger.fijo)}</div>
           <div className="ops-meta">{shareOfIncome(ledger.fijo)}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["fijo"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="variables" summary={<>
           <div className="ops-label">Variables</div>
           <div className="ops-value">{money(ledger.variable)}</div>
           <div className="ops-meta">{shareOfIncome(ledger.variable)}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["variable"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="ahorro" summary={<>
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(ledger.ahorro)}</div>
           <div className="ops-meta">{shareOfIncome(ledger.ahorro)}</div>
-        </article>
-        <article className="ops-cell">
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["ahorro"]}/>}/>
+        <ExpandableCard as="article" className="ops-cell" label="pago de deuda" summary={<>
           <div className="ops-label">Pago de deuda</div>
           <div className="ops-value">{money(ledger.deuda)}</div>
           <div className="ops-meta">{shareOfIncome(ledger.deuda)}</div>
-        </article>
-        <article className={`ops-cell ${ledger.flow >= 0 ? "ops-good" : "ops-warn"}`}>
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["deuda"]}/>}/>
+        <ExpandableCard as="article" className={`ops-cell ${ledger.flow >= 0 ? "ops-good" : "ops-warn"}`} label="sobrante" summary={<>
           <div className="ops-label">Sobrante</div>
           <div className="ops-value">{money(ledger.flow)}</div>
           <div className="ops-meta">{ledger.flow < 0 ? "Sale más de lo que entra" : "Ingreso menos todo lo demás"}</div>
-        </article>
+        </>} details={<LedgerCardDetail rows={allTxns} groups={["ingreso","fijo","variable","ahorro","deuda"]}/>}/>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="transactions" label="Registro de movimientos" minSpan={6}>
@@ -478,10 +493,10 @@ export default function Mes({ state, save, route }) {
                         <button
                           className="danger txn-action"
                           type="button"
-                          onClick={() => {
-                            if (window.confirm("¿Eliminar esta transferencia (ambos lados)?")) {
-                              save(() => api.deleteTxn(txn.id));
-                            }
+                          onClick={({ currentTarget }) => {
+                            if (!window.confirm("¿Eliminar esta transferencia (ambos lados)?")) return;
+                            const restore = focoMovimientoAlQuitar(currentTarget);
+                            save(() => api.deleteTxn(txn.id)).then(restore, () => {});
                           }}
                         >
                           Quitar
