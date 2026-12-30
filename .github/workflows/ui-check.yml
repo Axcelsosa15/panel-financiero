@@ -54,6 +54,8 @@ jobs:
     env:
       BROWSER_SHARD_COUNT: '4'
       BROWSER_SHARD_INDEX: ${{ matrix.shard }}
+      # Suites a la vez en cada runner (4 CPU). Las que miden tiempo corren solas.
+      BROWSER_JOBS: '3'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

@@ -6,17 +6,25 @@ cd "$(dirname "$0")/../.."
 
 # Reparto opcional entre runners independientes. Sin variables se ejecuta la suite
 # completa (publicación manual y desarrollo local). Cada línea se asigna una sola
-# vez por peso de duración medido; nunca se ejecutan dos navegadores de estas suites en paralelo
-# dentro del mismo runner, para no contaminar las mediciones de rendimiento.
+# vez por peso de duración medido.
+# BROWSER_JOBS (1 por defecto) es cuántas suites corren a la vez en este runner.
+# Las que miden tiempo («exclusive» en browser-shard-costs.json) corren siempre
+# solas, para no contaminar sus mediciones; el detalle está en browser-pool.mjs.
 shard_count=${BROWSER_SHARD_COUNT:-1}
 shard_index=${BROWSER_SHARD_INDEX:-0}
+jobs=${BROWSER_JOBS:-1}
 if ! [[ "$shard_count" =~ ^[1-9][0-9]?$ && "$shard_index" =~ ^(0|[1-9][0-9]?)$ ]] ||
    (( shard_index >= shard_count )); then
   echo "Shard inválido: índice=$shard_index total=$shard_count" >&2
   exit 1
 fi
+if ! [[ "$jobs" =~ ^[1-8]$ ]]; then
+  echo "BROWSER_JOBS inválido: $jobs (de 1 a 8)" >&2
+  exit 1
+fi
 suite_index=0
 selected_count=0
+pooled=()
 phase=run
 assignments=()
 suite() {
@@ -25,8 +33,12 @@ suite() {
     return
   fi
   if (( shard_count == 1 )) || [[ "${assignments[$suite_index]:-missing}" == "$shard_index" ]]; then
-    printf '\n=== Shard %s/%s: %s ===\n' "$((shard_index + 1))" "$shard_count" "$*"
-    if [[ "${BROWSER_SHARD_PLAN_ONLY:-0}" != 1 ]]; then "$@"; fi
+    if (( jobs > 1 )) && [[ "${BROWSER_SHARD_PLAN_ONLY:-0}" != 1 ]]; then
+      pooled+=("$*")
+    else
+      printf '\n=== Shard %s/%s: %s ===\n' "$((shard_index + 1))" "$shard_count" "$*"
+      if [[ "${BROWSER_SHARD_PLAN_ONLY:-0}" != 1 ]]; then "$@"; fi
+    fi
     selected_count=$((selected_count + 1))
   fi
   suite_index=$((suite_index + 1))
@@ -171,7 +183,7 @@ if (( shard_count > 1 )); then
   # Explicit command substitution means a failed planner fails closed. Do not
   # execute a partial/invalid plan or silently skip unknown suites.
   commands=$(declare_suites)
-  assignment_output=$(printf '%s\n' "$commands" | node .github/scripts/browser-shard-plan.mjs "$shard_count")
+  assignment_output=$(printf '%s\n' "$commands" | node .github/scripts/browser-shard-plan.mjs "$shard_count" "$jobs")
   while IFS= read -r entry; do
     if ! [[ "$entry" =~ ^(0|[1-9][0-9]?)$ ]] || (( entry >= shard_count )); then
       echo "Asignación inválida: $entry" >&2
@@ -190,6 +202,9 @@ declare_suites
 if (( selected_count == 0 )); then
   echo "Shard sin suites: índice=$shard_index total=$shard_count" >&2
   exit 1
+fi
+if (( ${#pooled[@]} > 0 )); then
+  printf '%s\n' "${pooled[@]}" | node .github/scripts/browser-pool.mjs "$jobs" "Shard $((shard_index + 1))/$shard_count"
 fi
 if [[ "${BROWSER_SHARD_PLAN_ONLY:-0}" == 1 ]]; then
   printf '\nPlan shard %s/%s: %s de %s suites asignadas (sin ejecutar).\n' "$((shard_index + 1))" "$shard_count" "$selected_count" "$suite_index"
