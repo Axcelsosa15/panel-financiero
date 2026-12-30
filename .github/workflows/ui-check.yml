@@ -3,17 +3,19 @@ on:
   pull_request:
     branches: [main]
   # Un merge con el run del PR a medias deja ese run abandonado. Este push
-  # vuelve a dar veredicto sobre el commit que quedó en main. Pages no
+  # da veredicto sobre main; en una tanda, sobre su último commit. Pages no
   # publica hasta que este workflow termina en success (pages.yml).
   push:
     branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: pr-quality-${{ github.event.pull_request.number || github.sha }}
-  # En un PR, un push nuevo deja obsoleto el run anterior. En main cada commit
-  # tiene su propio grupo: compartiendo uno, GitHub cancela el run que espera
-  # cuando llega otro, y Pages quedaba en rojo al unir varios PR seguidos.
+  # En un PR, un push nuevo deja obsoleto el run anterior y lo cancela.
+  # En main hay como mucho un run corriendo y otro esperando. El que corre
+  # termina y deja veredicto; si entra otra fusión, GitHub cambia el que espera
+  # por el del commit más nuevo, que contiene a los anteriores.
+  # pages-release-gate.sh omite sin error el commit cancelado que ya no es main.
+  group: pr-quality-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   logic:
@@ -54,6 +56,8 @@ jobs:
     env:
       BROWSER_SHARD_COUNT: '4'
       BROWSER_SHARD_INDEX: ${{ matrix.shard }}
+      # Suites a la vez en cada runner (4 CPU). Las que miden tiempo corren solas.
+      BROWSER_JOBS: '3'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -85,12 +89,15 @@ jobs:
       - name: Real offline upgrade (when capture or update changes)
         if: ${{ matrix.shard == 2 }}
         env:
-          UPDATE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          UPDATE_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
+          # En main siempre: el commit anterior pudo quedar sin probar.
+          UPDATE_FORCE: ${{ github.event_name == 'push' && '1' || '0' }}
         run: bash .github/scripts/verify-update-upgrade.sh
       - name: Server-mode concurrent save ordering (when save paths change)
         if: ${{ matrix.shard == 3 }}
         env:
-          SAVE_ORDER_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # Vacío en main, y vacío significa correrla siempre (mismo motivo).
+          SAVE_ORDER_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
         run: npm run test:save-order
       - name: Mobile audit (iPhone size)
         if: ${{ always() && matrix.shard == 0 }}
@@ -113,7 +120,10 @@ jobs:
   # Ni un fallo, cancelación ni job omitido cuentan como éxito.
   verify:
     needs: [logic, browser]
-    if: ${{ always() }}
+    # Corre aunque falle un shard, para salir en rojo. Si un push nuevo canceló
+    # el run entero, no: hacía cola por un runner y el run nuevo no podía entrar
+    # hasta que terminara (~4 min perdidos en cada push).
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - name: Verify all quality gates

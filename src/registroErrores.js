@@ -31,6 +31,9 @@ const TROZO = /dynamically imported module|importing a module script failed|unab
 export function limpiar(texto) {
   return String(texto ?? "")
     .replace(/eyJ[\w-]+(\.[\w-]+)*/g, "[clave]")
+    // Tokens de la sesión en un fragmento «#access_token=…» y claves en hex.
+    .replace(/\b((?:access|refresh|provider)_token)=[^&\s)"']*/gi, "$1=[clave]")
+    .replace(/\b[a-f0-9]{32,}\b/gi, "[clave]")
     .replace(/[^\s@"'(]+@[^\s@"')]+\.[a-z]{2,}/gi, "[correo]")
     .replace(/\?[^\s)"':]*/g, "")
     .replace(/-?\$\s?\d[\d.,]*/g, "[monto]")
@@ -123,13 +126,29 @@ function anotarTrozo(texto, pila) {
 }
 
 /** @param {"pantalla"|"codigo"|"promesa"|"sync"|"trazabilidad"} origen */
+/**
+ * La pila de V8 empieza repitiendo el mensaje («Error: saldo 3400…»), que
+ * sin esto subía sin tapar (AUD-070 / PF-AUDIT-074). Se cambia esa cabecera
+ * por el mensaje ya limpio y se dejan las líneas «at …» como estaban.
+ */
+function pilaSinMensaje(error, mensaje) {
+  const pila = typeof error?.stack === "string" ? error.stack : "";
+  if (!pila) return pila;
+  const lineas = pila.split("\n");
+  const primera = lineas.findIndex((linea) => /^\s+at\s/.test(linea) || /^[^\s]*@\S+:\d+:\d+$/.test(linea));
+  const resto = primera < 0 ? [] : lineas.slice(primera);
+  const nombre = typeof error?.name === "string" && /^\w{1,40}$/.test(error.name) ? error.name : "Error";
+  return [`${nombre}: ${mensaje}`, ...resto].join("\n");
+}
+
 export function anotarError(error, origen) {
   try {
     const crudo = errorSummary(error);
     if (TROZO.test(crudo)) { anotarTrozo(crudo, error?.stack); return; }
     if (RUIDO.test(crudo) || error?.name === "AbortError" || isNetworkFailure(error)) return;
     // En el mensaje sobran los números largos; en la pila son líneas de código.
-    apuntar({ origen, mensaje: limpiar(crudo).replace(/\d{3,}/g, "[n]"), pila: error?.stack });
+    const mensaje = limpiar(crudo).replace(/\d{3,}/g, "[n]");
+    apuntar({ origen, mensaje, pila: pilaSinMensaje(error, mensaje) });
   } catch {
     // anotar un fallo nunca provoca otro
   }

@@ -103,6 +103,28 @@ function budgetWeek(value) {
   return week;
 }
 
+/**
+ * Texto de un movimiento importado (AUD-055 / PF-AUDIT-050): un número se
+ * guarda como texto, como en el alta manual; un objeto o una lista no se
+ * pueden leer y se avisa cuál fila es, en vez de romper Calendario después.
+ */
+function importText(value, label, campo) {
+  if (value == null) return null;
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "boolean") return String(value);
+  return fail(`${label}: ${campo} no es texto`);
+}
+
+/** «Pagado» solo acepta sí/no (1/0, true/false, también en texto) o vacío; «"0"» no es «sí». */
+function importPaid(value, label) {
+  if (value == null) return null;
+  // Un respaldo viejo o una hoja pueden traerlo como texto: «0» es «no».
+  if (value === 1 || value === true || value === "1" || value === "true") return 1;
+  if (value === 0 || value === false || value === "0" || value === "false") return 0;
+  return fail(`${label}: «pagado» no es sí ni no («${String(typeof value === "object" ? "objeto" : value).slice(0, 20)}»)`);
+}
+
 function requireId(value, fallback) {
   const id = optionalId(value);
   if (id != null) return id;
@@ -343,7 +365,7 @@ export function normalizeImportModel(raw) {
       monthId = monthByLabel.get(String(item.monthLabel));
     }
     if (monthId == null) fail(`Movimiento sin mes: ${item.name || index + 1}`);
-    const label = `Movimiento «${item.name || index + 1}»`;
+    const label = `Movimiento «${typeof item.name === "string" && item.name ? item.name : index + 1}»`;
     if (!months.some((month) => month.id === monthId)) fail(`${label}: su mes no está en el JSON`);
     const week = Number(item.week);
     if (![1, 2, 3, 4].includes(week)) fail(`${label}: la semana tiene que ser 1, 2, 3 o 4`);
@@ -361,14 +383,14 @@ export function normalizeImportModel(raw) {
       monthId,
       week,
       section,
-      name: item.name ?? null,
+      name: importText(item.name, label, "el nombre"),
       date: realDate(item.date ?? item.txn_date, label),
       time: optionalTime(item.time ?? item.txn_time, fail),
       mood: optionalMood(item.mood, fail),
       amount: money(item.amount, label),
-      notes: item.notes ?? null,
-      paid: item.paid ? 1 : item.paid === 0 ? 0 : item.paid ?? null,
-      method: item.method ?? null,
+      notes: importText(item.notes, label, "la nota"),
+      paid: importPaid(item.paid, label),
+      method: importText(item.method, label, "el método"),
       sortOrder: Number(item.sortOrder ?? index + 1),
       accountId,
       transferGroupId: optionalId(item.transferGroupId),

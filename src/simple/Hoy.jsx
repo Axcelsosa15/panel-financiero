@@ -79,9 +79,9 @@ import {
   shortDate,
   simpleSummary,
   todayTxns,
-  upcomingBills,
   weekdayLetter,
 } from "./simpleModel.js";
+import { nextThing, notaApartado } from "./loProximo.js";
 
 const MOODS = [
   { id: "planeado", label: "Planeados", hint: "Gasté en lo que tenía pensado" },
@@ -430,7 +430,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             <>
               <p className="s-big">{nextItem.name}</p>
               <p className="s-muted">
-                {money(nextItem.amount)} · {whenText(nextItem.days, nextItem.date)} · {destino.tipo}
+                {money(nextItem.amount)} · {whenText(nextItem.days, nextItem.date)} · {destino.tipo}{notaApartado(nextItem, money)}
               </p>
               {urgencia ? <p className={`s-urgencia is-${urgencia.nivel}`}>{urgencia.etiqueta}</p> : null}
             </>
@@ -936,15 +936,6 @@ function WidgetsEditor({ prefs, onChange, onQuitar, onReset, onOrdenar, layoutV3
 }
 
 /** Lo primero que viene en 7 días: un gasto planeado o un pago de deuda. */
-function nextThing(state) {
-  const items = [
-    ...(state.plans?.dated || []).map((plan) => ({ name: plan.name, amount: plan.missing ?? plan.amount, date: plan.dueDate, days: plan.days, origen: "plan" })),
-    ...upcomingBills(state, 7).map((bill) => ({ ...bill, origen: bill.type === "Deuda" ? "deuda" : "fijo" })),
-  ].filter((item) => item.days != null && item.days <= 7);
-  items.sort((a, b) => a.days - b.days);
-  return items[0] || null;
-}
-
 /** « En 30 días: 4 planeados y 1 impulsivo.» o nada si aún no hay cierres. */
 function last30Text(last30) {
   const parts = [

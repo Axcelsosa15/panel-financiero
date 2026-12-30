@@ -14,14 +14,18 @@ Por qué es fácil saltárselo sin querer, que es lo que hace falta saber:
 2. **`verify` corre en el PR y también en cada `push` a `main`**
    (`.github/workflows/ui-check.yml`). Si mergeas con el run del PR a medias, ese
    run queda abandonado, pero el push a `main` vuelve a correr la suite y deja
-   veredicto sobre el commit que quedó. GitHub Pages (`pages.yml`) no publica en
-   el push: espera a que ese `verify` de `main` termine en `success`. Si falla o
-   se cancela, el workflow de Pages queda en rojo y el sitio anterior sigue
-   publicado. Una publicación manual (`workflow_dispatch`) corre la misma suite
+   veredicto sobre el commit que quedó. En `main` hay como mucho un `verify`
+   corriendo y otro esperando: el que corre termina, y si entra otra fusión el que
+   espera se cancela y lo sustituye el del commit más nuevo. GitHub Pages (`pages.yml`) no publica en
+   el push: espera a que ese `verify` de `main` termine en `success`. Si falla, o
+   si se cancela el del último commit, el workflow de Pages queda en rojo y el
+   sitio anterior sigue publicado. Si se cancela el de un commit ya superado,
+   Pages lo omite sin error. Una publicación manual (`workflow_dispatch`) corre la misma suite
    antes de subir el artefacto.
 3. Pasó de verdad en el PR #152: se mergeó con `verify` en `in_progress` y el run se
    quedó ahí para siempre. La suite se corrió a mano en el contenedor, no en CI.
-   Con el push a `main` eso ya no deja a `main` sin veredicto.
+   Con el push a `main` eso ya no deja a `main` sin veredicto: puede faltarle a un
+   commit intermedio de una tanda, pero no al último.
 
 Si CI tarda, termina el turno y espera el evento; no sondees. Si `verify` sale rojo,
 busca la causa raíz antes de decir nada: nunca saltes, desactives ni aísles una prueba
@@ -58,8 +62,11 @@ ritmo lo pone Axcel: no le pidas que deje de fusionar ni que espere a que se pub
    corrido en `success` para un commit que contenga el PR. Avisa una vez por tanda,
    no una por PR.
 6. **Si `verify` sale rojo en `main`, para la tanda.** Pages no publica y el sitio
-   se queda como estaba. Busca qué PR, o qué combinación, lo rompió y arréglalo
-   antes de fusionar otro.
+   se queda como estaba. Ese `verify` puede cubrir varias fusiones seguidas: mira
+   todas las que entraron desde el último `verify` verde de `main`. Busca qué PR,
+   o qué combinación, lo rompió y arréglalo antes de fusionar otro. Si el
+   `verify` del último commit salió cancelado, vuelve a correrlo: nadie más lo
+   prueba.
 7. **Un PR con migración va solo**, nunca en una tanda: necesita su propio sí y su
    etiqueta (abajo).
 

@@ -2,11 +2,12 @@ import { Component } from "react";
 import "./errorBoundary.css";
 import { errorSummary } from "./errorSummary.js";
 import { anotarError } from "./registroErrores.js";
+import { salidaDelError } from "./salidaDelError.js";
 
 /**
  * Si una pantalla falla al pintarse, React desmonta todo y la app queda en
  * blanco. Este borde atrapa ese error y enseña qué pasó, con tres salidas:
- * volver a intentar, ir a Hoy o recargar. No toca el modelo: un error al
+ * volver a intentar, ir a Hoy (o a Ajustes si lo que falló es Hoy) o recargar. No toca el modelo: un error al
  * pintar no cambia lo guardado.
  *
  * Al cambiar de ruta (hashchange) se limpia solo, así que basta con ir a otra
@@ -54,6 +55,7 @@ export default class ErrorBoundary extends Component {
     if (!error) {
       return <>{this.props.children}{probar ? <Bomba /> : null}</>;
     }
+    const salida = salidaDelError(window.location.hash);
     return (
       <main className="error-boundary" role="alert" aria-labelledby="error-boundary-title">
         <h1 id="error-boundary-title">Esta pantalla tuvo un error</h1>
@@ -61,7 +63,7 @@ export default class ErrorBoundary extends Component {
         <p className="error-boundary-detail"><span>Detalle:</span> {errorSummary(error)}</p>
         <div className="error-boundary-actions">
           <button type="button" className="error-boundary-primary" onClick={this.reset}>Volver a intentar</button>
-          <button type="button" onClick={() => { window.location.hash = "#/hoy"; this.reset(); }}>Ir a Hoy</button>
+          <button type="button" onClick={() => { window.location.hash = salida.hash; this.reset(); }}>{salida.label}</button>
           <button type="button" onClick={() => window.location.reload()}>Recargar la app</button>
         </div>
       </main>

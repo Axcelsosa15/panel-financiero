@@ -14,7 +14,8 @@ import {
   documentUrl,
   fingerprint,
   hasWaitingWorker,
-  triedFingerprint,
+  rememberAttempts,
+  triedFingerprints,
 } from "../src/appUpdate.js";
 import { amPm, hora12 } from "../src/format.js";
 
@@ -169,8 +170,8 @@ assert.equal(autoUpdateDecision({ status: "new", draft: true, syncing: true, pub
 assert.equal(autoUpdateDecision({ status: "same", published }), "none");
 assert.equal(autoUpdateDecision({ status: "offline", published }), "none");
 assert.equal(autoUpdateDecision({ status: "new", published: [] }), "none");
-assert.equal(autoUpdateDecision({ status: "new", tried: fingerprint(published), published }), "none");
-assert.equal(autoUpdateDecision({ status: "new", tried: "assets/index-VIEJO.js", published }), "reload");
+assert.equal(autoUpdateDecision({ status: "new", tried: [fingerprint(published)], published }), "none");
+assert.equal(autoUpdateDecision({ status: "new", tried: ["assets/index-VIEJO.js"], published }), "reload");
 
 // El service worker nuevo se activa antes de recargar, para no mezclar versiones.
 assert.equal(await hasWaitingWorker(null), false);
@@ -246,10 +247,21 @@ assert.deepEqual(
 // recarga caduca a los 30 min y al volver por la notificación se revisa.
 {
   const now = 1_700_000_000_000;
-  assert.equal(triedFingerprint(`assets/a.js@${now - 1000}`, now), "assets/a.js");
-  assert.equal(triedFingerprint(`assets/a.js@${now - 31 * 60 * 1000}`, now), null);
-  assert.equal(triedFingerprint("assets/a.js", now), "assets/a.js");
-  assert.equal(triedFingerprint(null, now), null);
+  assert.deepEqual(triedFingerprints(`assets/a.js@${now - 1000}`, now), ["assets/a.js"]);
+  assert.deepEqual(triedFingerprints(`assets/a.js@${now - 31 * 60 * 1000}`, now), []);
+  assert.deepEqual(triedFingerprints("assets/a.js", now), ["assets/a.js"]);
+  assert.deepEqual(triedFingerprints(null, now), []);
+  // Mientras se publica, un servidor da la versión nueva y otro la vieja: la que
+  // se deja atrás también cuenta, o la app rebota entre las dos sin parar.
+  const vieja = ["assets/index-VIEJA.js"];
+  const nueva = ["assets/index-NUEVA.js"];
+  const guardado = rememberAttempts(null, [fingerprint(vieja), fingerprint(nueva)], now);
+  const tried = triedFingerprints(guardado, now + 5000);
+  assert.equal(autoUpdateDecision({ status: "new", tried, published: vieja }), "none", "no vuelve a la que acaba de dejar");
+  assert.equal(autoUpdateDecision({ status: "new", tried, published: nueva }), "none", "ni insiste con la que no llegó");
+  assert.equal(autoUpdateDecision({ status: "new", tried, published: ["assets/index-OTRA.js"] }), "reload", "una publicación más sí entra");
+  assert.deepEqual(triedFingerprints(rememberAttempts(guardado, ["assets/z.js"], now + 31 * 60 * 1000), now + 31 * 60 * 1000), ["assets/z.js"], "lo caducado se suelta");
+  assert.equal(Number(guardado.split("@").pop()), now, "vigilantes.js lee la hora del último intento al final");
   const auto = readFileSync(new URL("../src/AutoUpdate.jsx", import.meta.url), "utf8");
   assert.match(auto, /addEventListener\("focus", onFocus\)/);
   assert.match(auto, /addEventListener\("pageshow", onFocus\)/);

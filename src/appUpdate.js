@@ -20,36 +20,57 @@ import { amPm } from "./format.js";
 /** Recuerda, entre la recarga y la página nueva, qué versión se esperaba. */
 export const UPDATE_EXPECTED_KEY = "panel-financiero-update-expected";
 
-/** Recuerda qué versión ya se intentó cargar sola, para no recargar en círculo. */
+/** Recuerda qué versiones ya se intentaron o se dejaron atrás, para no recargar en círculo. */
 export const AUTO_UPDATE_TRIED_KEY = "panel-financiero-auto-update-tried";
 
+const TRIED_MAX_AGE_MS = 30 * 60 * 1000;
+const TRIED_MAX = 10;
+
+function readAttempts(value, now, maxAgeMs) {
+  return String(value || "").split("\n").filter(Boolean).map((line) => {
+    const at = line.lastIndexOf("@");
+    return at < 0 ? { huella: line, when: null } : { huella: line.slice(0, at), when: Number(line.slice(at + 1)) };
+  }).filter(({ when }) => when === null || (Number.isFinite(when) && now - when <= maxAgeMs));
+}
+
 /**
- * La huella intentada, si el intento fue hace poco. En la PWA instalada la
- * sesión puede vivir días: sin caducidad, un intento que siguió en la
- * versión vieja bloqueaba la actualización automática para siempre.
- * Formato guardado: "<huella>@<ms>"; valores viejos sin fecha cuentan como
- * intento reciente una sola vez y luego caducan al reescribirse.
+ * Las huellas de los intentos recientes. En la PWA instalada la sesión puede
+ * vivir días: sin caducidad, un intento que siguió en la versión vieja
+ * bloqueaba la actualización automática para siempre.
+ * Formato guardado: una línea "<huella>@<ms>" por versión, la última al final;
+ * un valor viejo sin fecha cuenta como reciente y se suelta al reescribirse.
+ * @returns {string[]}
  */
-export function triedFingerprint(value, now = Date.now(), maxAgeMs = 30 * 60 * 1000) {
-  if (!value) return null;
-  const at = value.lastIndexOf("@");
-  if (at < 0) return value;
-  const when = Number(value.slice(at + 1));
-  if (!Number.isFinite(when) || now - when > maxAgeMs) return null;
-  return value.slice(0, at);
+export function triedFingerprints(value, now = Date.now(), maxAgeMs = TRIED_MAX_AGE_MS) {
+  return readAttempts(value, now, maxAgeMs).map(({ huella }) => huella);
+}
+
+/**
+ * Suma huellas a lo guardado. Se anotan la versión que se busca y la que se
+ * deja: mientras GitHub Pages publica, un servidor da la nueva y otro la
+ * vieja, y con solo la última la app rebotaba entre las dos.
+ * @param {string|null} value
+ * @param {string[]} huellas
+ */
+export function rememberAttempts(value, huellas, now = Date.now()) {
+  const nuevas = [...new Set(huellas.filter(Boolean))];
+  const previas = readAttempts(value, now, TRIED_MAX_AGE_MS).filter(({ huella, when }) => when !== null && !nuevas.includes(huella));
+  return [...previas, ...nuevas.map((huella) => ({ huella, when: now }))]
+    .slice(-TRIED_MAX).map(({ huella, when }) => `${huella}@${when}`).join("\n");
 }
 
 /**
  * Qué hacer cuando la revisión automática encuentra otra versión publicada.
  * Recargar solo si no hay nada a medio escribir ni una subida en curso; con
  * un borrador abierto se ofrece el botón y la persona decide. Si ya se
- * recargó buscando esa misma versión y el navegador siguió con la anterior,
- * no se insiste: queda el botón de Ajustes.
+ * recargó buscando esa misma versión, o se acaba de dejar atrás, no se
+ * insiste: queda el botón de Ajustes.
+ * @param {{ status?: string, draft?: boolean, syncing?: boolean, tried?: string[], published?: string[] }} [estado]
  * @returns {"reload"|"offer"|"wait"|"none"}
  */
-export function autoUpdateDecision({ status, draft = false, syncing = false, tried = null, published = [] } = {}) {
+export function autoUpdateDecision({ status, draft = false, syncing = false, tried = [], published = [] } = {}) {
   if (status !== "new" || !published?.length) return "none";
-  if (tried && tried === fingerprint(published)) return "none";
+  if (tried.includes(fingerprint(published))) return "none";
   if (draft) return "offer";
   if (syncing) return "wait";
   return "reload";
