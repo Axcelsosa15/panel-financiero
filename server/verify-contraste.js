@@ -22,7 +22,7 @@ const styles = css("src/styles.css");
 assert.match(design, /input::placeholder, textarea::placeholder \{ color: var\(--text-secondary\); opacity: 1; \}/);
 assert.match(simple, /\.simple input::placeholder, \.simple textarea::placeholder \{ color: var\(--s-muted\); opacity: 1; \}/);
 // --text-secondary sobre editable/blanco y --s-muted sobre blanco/fondo simple.
-for (const [fg, bg] of [["#526174", "#FFF7E0"], ["#526174", "#FFFFFF"], ["#5a635e", "#ffffff"], ["#5a635e", "#f3f4ef"]]) {
+for (const [fg, bg] of [["#526174", "#FFF7E0"], ["#526174", "#FFFFFF"], ["#5a635e", "#ffffff"], ["#5a635e", "#f3f4ef"], ["#58615b", "#ffffff"], ["#58615b", "#eef0e8"], ["#2f5446", "#eef0e8"]]) {
   assert.ok(contrastRatio(fg, bg) >= 4.5, `placeholder ${fg} sobre ${bg}: ${contrastRatio(fg, bg).toFixed(2)}:1 < 4.5:1`);
 }
 

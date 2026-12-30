@@ -98,7 +98,7 @@ const revisarTexto = (page) => page.evaluate(() => {
     let tapado = false;
     for (let n = padre; n && !n.matches(".simple"); n = n.parentElement) {
       const s = getComputedStyle(n);
-      if (!velo && s.getPropertyValue("--velo") && s.backgroundColor === "rgba(243, 244, 239, 0.82)") { velo = numeros(s.backgroundColor); continue; }
+      if (!velo && s.getPropertyValue("--velo") && s.backgroundColor === "rgba(238, 240, 232, 0.82)") { velo = numeros(s.backgroundColor); continue; }
       if (alfa(s.backgroundColor) >= 0.85 || s.backgroundImage !== "none") { tapado = true; break; }
     }
     const texto = `«${nodo.data.trim().slice(0, 40)}» (${padre.tagName.toLowerCase()}.${padre.className})`;
@@ -106,7 +106,7 @@ const revisarTexto = (page) => page.evaluate(() => {
     if (!tapado && velo) velados.push({ texto, color: numeros(getComputedStyle(padre).color), velo });
   }
   // El velo sobre una tarjeta blanca se vería como una mancha.
-  const manchas = [...document.querySelectorAll(".s-card *")].filter((n) => getComputedStyle(n).backgroundColor === "rgba(243, 244, 239, 0.82)").map((n) => n.className);
+  const manchas = [...document.querySelectorAll(".s-card *")].filter((n) => getComputedStyle(n).backgroundColor === "rgba(238, 240, 232, 0.82)").map((n) => n.className);
   return { desnudos, velados, manchas, ancho: document.documentElement.scrollWidth - innerWidth };
 });
 
@@ -137,14 +137,14 @@ async function interruptor() {
   await grupo.waitFor();
   const hogar = await page.evaluate((k) => localStorage.getItem(k), key);
   assert.equal(await page.locator("html[data-relieve]").count(), 0, "apagado de inicio: un solo aspecto");
-  assert.equal(await fondo(page), "rgb(243, 244, 239)", "apagado de inicio: el fondo de siempre");
+  assert.equal(await fondo(page), "rgb(238, 240, 232)", "apagado de inicio: el fondo de siempre");
   assert.equal(await grupo.getByRole("button", { name: "Apagado" }).getAttribute("aria-pressed"), "true", "apagado de inicio en el interruptor");
   await grupo.getByRole("button", { name: "Encendido" }).click();
   await listo(page);
   assert.equal(await fondo(page), "rgba(0, 0, 0, 0)", "encendido: deja ver el lienzo");
   await grupo.getByRole("button", { name: "Apagado" }).click();
   assert.equal(await page.locator(".s-relieve").count(), 0, "apagado: sin lienzo");
-  assert.equal(await fondo(page), "rgb(243, 244, 239)", "apagado: el fondo de siempre");
+  assert.equal(await fondo(page), "rgb(238, 240, 232)", "apagado: el fondo de siempre");
   await page.reload();
   await grupo.waitFor();
   assert.equal(await grupo.getByRole("button", { name: "Apagado" }).getAttribute("aria-pressed"), "true", "se recuerda al recargar");
@@ -177,7 +177,7 @@ async function movimiento() {
   // El sistema puede quitar la GPU (memoria, volver de otra app).
   await page.evaluate(() => window.__perder.loseContext());
   await page.locator("html:not([data-relieve])").waitFor();
-  assert.equal(await fondo(page), "rgb(243, 244, 239)", "sin GPU: el fondo de siempre, no un hueco");
+  assert.equal(await fondo(page), "rgb(238, 240, 232)", "sin GPU: el fondo de siempre, no un hueco");
   await page.evaluate(() => window.__perder.restoreContext());
   await listo(page);
   await context.close();
@@ -221,7 +221,7 @@ async function quieto() {
     const antes = await cuadros(page);
     await page.waitForTimeout(500);
     assert.equal(await cuadros(page), antes, `${JSON.stringify(opciones)}: no se anima`);
-    if (opciones.contrast) assert.equal(await fondo(page), "rgb(243, 244, 239)", "más contraste: fondo liso");
+    if (opciones.contrast) assert.equal(await fondo(page), "rgb(238, 240, 232)", "más contraste: fondo liso");
     await context.close();
   }
 }
@@ -232,7 +232,7 @@ async function sinSoporte(webgl) {
   await page.goto(`${base}/herramientas/ajustes`);
   await page.getByText("Este dispositivo no puede dibujarlo").waitFor();
   assert.equal(await page.locator("html[data-relieve]").count(), 0);
-  assert.equal(await fondo(page), "rgb(243, 244, 239)", `${webgl}: queda el fondo de siempre`);
+  assert.equal(await fondo(page), "rgb(238, 240, 232)", `${webgl}: queda el fondo de siempre`);
   await context.close();
 }
 

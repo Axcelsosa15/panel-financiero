@@ -53,7 +53,7 @@
     "test:perf": "node server/verify-perf-browser.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/source-serif-4": "^5.3.2",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
     "@fontsource/source-sans-3": "^5.3.2",
     "@supabase/supabase-js": "^2.121.0",
     "exceljs": "^4.4.0",
