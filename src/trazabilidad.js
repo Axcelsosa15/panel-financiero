@@ -72,6 +72,7 @@ function quePago(ref) {
   if (ref.tipo === "fijo") return ref.atraso ? "Gasto fijo vencido" : "Gasto fijo";
   if (ref.tipo === "movimiento") return ref.transferPending ? "Transferencia por revisar" : "Anotado en Movimientos";
   if (ref.tipo === "transferencia") return "Transferencia";
+  if (ref.tipo === "extraDeuda") return "Pago extra del plan de deudas";
   return null;
 }
 

@@ -11,6 +11,7 @@
  */
 import { asDate, isoDate, simulate } from "../server/finance.js";
 import { planPaycheck } from "./paycheck.js";
+import { extraDelPlan, inicioDelExtra, salidasDelExtra } from "./pagoExtraPlan.js";
 import { parseExtra, simulationDataQuality } from "./simuladorScenarios.js";
 import { centsOf, cerrar, conDiferencia, fila, parte, saldo, salidas } from "./trazabilidad.js";
 
@@ -30,7 +31,6 @@ export const TIPOS = ["deuda", "compra", "sinCobro", "gasto", "entra"];
 const cents = (n) => Math.round(Number(n) * 100);
 const texto = (c) => (c / 100).toFixed(2);
 const known = (value) => String(value ?? "").trim() !== "" && Number.isFinite(Number(value));
-const hoyDe = (state) => asDate(state.today) || new Date();
 export function masDias(iso, dias) {
   const d = asDate(iso);
   return isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + dias));
@@ -40,7 +40,7 @@ const esFecha = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.te
 export const limitesFecha = (state) => ({ min: state.today, max: masDias(state.today, ULTIMO_DIA) });
 
 export const estrategiaDelPlan = (state) => normalizeDebtStrategy(state?.settings?.strategy);
-export const extraDelPlan = (state) => (known(state?.settings?.extraPayment) ? Math.max(0, Number(state.settings.extraPayment)) : 0);
+export { extraDelPlan };
 
 /** Un cambio nuevo, con valores para ver una respuesta desde el primer toque. */
 export function cambioNuevo(state, tipo) {
@@ -122,18 +122,9 @@ function cadaMes(state, fecha) {
   return dias;
 }
 
-const inicioDeuda = (state) => { const d = hoyDe(state); return new Date(d.getFullYear(), d.getMonth() + 1, 1); };
+const inicioDeuda = inicioDelExtra;
 
-/**
- * El pago extra como salida de efectivo: el día 1 de cada mes desde el que
- * viene, mientras quede deuda. El último mes se reserva entero, que es lo prudente.
- */
-export function salidasDelExtra(state, extra, meses) {
-  const c = cents(extra), base = inicioDeuda(state);
-  if (!(c > 0)) return [];
-  const tope = meses == null ? 12 : Math.min(12, Math.max(0, meses));
-  return Array.from({ length: tope }, (_, i) => ({ date: isoDate(new Date(base.getFullYear(), base.getMonth() + i, 1)), name: "Pago extra a deudas", amount: texto(c) }));
-}
+export { salidasDelExtra };
 
 function queFaltaEnCheque(cheque) {
   return [["cash", "tu saldo de banco y efectivo"], ["net", "tu cheque neto"], ["weekly", "tus gastos por semana"], ["essentials", "tus gastos hasta cobrar"]]
@@ -170,7 +161,11 @@ function calcular(state, cheque, cambios) {
   const run = debts.some((debt) => Number(debt.currentBalance) > 0) ? simulate({ debts, strategy: estrategia, extra, start: inicioDeuda(state) }) : null;
   const deuda = run && { meses: run.months, libre: run.freeLabel, interes: run.months == null ? null : run.interest, centPrecisionLimited: run.centPrecisionLimited, calidad: simulationDataQuality(state), extra, estrategia };
 
-  const salen = run ? salidasDelExtra(state, extra, run.months) : [], entran = [], sinCobro = [];
+  // El extra (el del plan o el que pruebas) lo aparta Cheque mismo, el día 1
+  // de cada mes mientras quede deuda; aquí solo se le dice cuál y cuántos meses.
+  // Sin cambio de deuda es tu plan tal cual: Cheque lo calcula igual que siempre.
+  const planExtra = pago ? { extra, meses: run ? run.months : 0 } : undefined;
+  const salen = [], entran = [], sinCobro = [];
   for (const cambio of cambios) {
     const amount = cambio.tipo === "sinCobro" ? null : texto(montoDe(cambio.monto));
     if (cambio.tipo === "compra") salen.push({ date: cambio.fecha, name: "Compra que pruebas", amount });
@@ -181,7 +176,7 @@ function calcular(state, cheque, cambios) {
   }
   const faltan = queFaltaEnCheque(cheque);
   if (faltan.length) return { deuda, faltan };
-  const plan = planPaycheck(state, { ...cheque, extraOutflows: salen, extraInflows: entran, sinCobro });
+  const plan = planPaycheck(state, { ...cheque, planExtra, extraOutflows: salen, extraInflows: entran, sinCobro });
   if (plan.error) return { deuda, faltan, error: plan.error, warnings: plan.warnings };
   const curva = puntos(state, cheque, plan);
   const anio = plan.horizons.at(-1);

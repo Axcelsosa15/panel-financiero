@@ -208,7 +208,7 @@ export function buildCashForecast(state, options = {}) {
   const modeledPayday = shiftDay(payday, delayDays);
   const includePlans = options.includePlans !== false && !matchPaycheck;
   const warnings = [];
-  const schedule = paycheckCashSchedule(state,{replayIndependentIncome:!matchPaycheck});
+  const schedule = paycheckCashSchedule(state,{replayIndependentIncome:!matchPaycheck,pagadoHoy:extraCents});
   warnings.push(...schedule.warnings);
 
   const confidence = paycheckCashConfidence(state);

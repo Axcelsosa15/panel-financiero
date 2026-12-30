@@ -15,6 +15,7 @@ import { monthlyDebtInterest } from "../server/financeSimulator.js";
 import { exactTransferCents, transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
 import { validDate } from "./financialMap.js";
 import { fechaCorta } from "./format.js";
+import { eventosDelExtra } from "./pagoExtraPlan.js";
 
 const cents = (n) => Math.round(roundHalfAway(Number(n), 2) * 100);
 const dollars = (n) => n / 100;
@@ -407,9 +408,15 @@ export function accountLiquidityUntilPayday(state, txns, payday) {
 }
 
 /** Remaining dated outflows after matching recorded payments: fixed bills,
- * debt minimums, installments and future liquid ledger exits. Same rules as
- * Cheque. Does not add the net paycheck, weekly reserve, essentials or extra. */
-export function paycheckCashSchedule(state, { replayIndependentIncome = false } = {}) {
+ * debt minimums, installments, future liquid ledger exits and the debt plan's
+ * monthly extra payment (`settings.extraPayment`, day 1 of each month while
+ * debt remains). Same rules as Cheque. Does not add the net paycheck, weekly
+ * reserve or essentials. `pagadoHoy` (cents, Cheque's «Pago extra hoy") covers
+ * the next plan extra up to its amount so it is not subtracted twice;
+ * `planExtra` ({ extra, meses }) replaces the saved plan for a Simulador scenario.
+ * @param {any} state
+ * @param {{ replayIndependentIncome?: boolean, planExtra?: { extra?: number, meses?: number|null }, pagadoHoy?: number }} [options] */
+export function paycheckCashSchedule(state, { replayIndependentIncome = false, planExtra, pagadoHoy = 0 } = {}) {
   const { bills, warnings, txns, liquidIds, verifiedTransfers, early, omittedBills, unverifiedTransferCount } = obligations(state);
   if (replayIndependentIncome) {
     // The long-range forecast replays independent booked income. Cheque keeps
@@ -489,6 +496,22 @@ export function paycheckCashSchedule(state, { replayIndependentIncome = false } 
     }
   }
 
+  // El pago extra del plan de deudas: el Simulador ya cuenta con ese dinero
+  // para la fecha de salida, así que Cheque y el pronóstico lo apartan.
+  // Un pago a deudas ya anotado con fecha futura cuenta primero contra los
+  // mínimos; lo que sobra es el extra de ese mes y no se aparta otra vez.
+  const pagadoPorMes = new Map();
+  for (const t of txns) {
+    if (!validDate(t.date) || t.date <= state.today || t.amount == null || !liquidIds.has(t.accountId)) continue;
+    if (t.section !== "deuda" || t.transferGroupId != null) continue;
+    const sobra = Math.max(0, cents(t.amount) - (creditedFuture.get(t.id) || 0));
+    if (sobra > 0) pagadoPorMes.set(t.date.slice(0, 7), (pagadoPorMes.get(t.date.slice(0, 7)) || 0) + sobra);
+  }
+  for (const row of eventosDelExtra(state, { ...(planExtra || {}), pagadoHoy, pagadoPorMes })) {
+    if (row.date < state.today) continue;
+    addOutflow(row.date, row.name, row.amount, { tipo: "extraDeuda" });
+  }
+
   // liquidCashToday removes future ledger effects to compute actual cash as
   // of today. Reapply future *outflows* on their dates. Matching payments have
   // already reduced obligation slots above, so they are represented once.
@@ -558,7 +581,10 @@ export function planPaycheck(state, input) {
     return { error: "Revisa las horas extra y el importe neto por hora.", warnings: paycheckScenarioWarnings(state) };
   }
 
-  const schedule = paycheckCashSchedule(state);
+  const planExtra = input.planExtra && typeof input.planExtra === "object"
+    ? { extra: Math.max(0, Number(input.planExtra.extra) || 0), meses: input.planExtra.meses === null || Number.isInteger(input.planExtra.meses) ? input.planExtra.meses : undefined }
+    : undefined;
+  const schedule = paycheckCashSchedule(state, { planExtra, pagadoHoy: extra });
   const { warnings, txns } = schedule;
   const overtime = Math.round((amounts.hours * amounts.hourlyNet) / 100);
   const events = cloneCashEvents(schedule.events);
