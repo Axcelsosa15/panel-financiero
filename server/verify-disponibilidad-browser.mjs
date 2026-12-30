@@ -90,6 +90,7 @@ const SUPERFICIES = [
   ["/hoy", { daily: "actual" }, "hoy-actual"],
   ["/hoy", { daily: "v3" }, "hoy-v3"],
   ["/panorama", { full: "actual" }, "panorama-actual"],
+  ["/patrimonio/panorama", { daily: "actual" }, "panorama-en-el-marco"],
   ["/panorama", { full: "patrimonial" }, "panorama-patrimonial"],
 ];
 
@@ -126,6 +127,8 @@ try {
       const bajos = [...el.querySelectorAll("a, summary, button")].filter((n) => n.getBoundingClientRect().height < 44).map((n) => n.textContent);
       return { fuera, partidas, bajos, desborda: document.documentElement.scrollWidth - innerWidth };
     });
+    // La cifra es un botón, pero sin fondo: dentro del marco salía pintado de verde y tapaba el monto.
+    assert.deepEqual(await card.locator(".disp-cifra-boton, .disp-ojo").evaluateAll((ns) => ns.filter((n) => getComputedStyle(n).backgroundColor !== "rgba(0, 0, 0, 0)").map((n) => n.textContent)), [], `${nombre} ${width}: ninguna cifra tapada`);
     assert.deepEqual(await importesRotos(card), [], `${nombre} ${width}`);
     assert.deepEqual(caja, { fuera: [], partidas: [], bajos: [], desborda: Math.min(0, caja.desborda) }, `${nombre} ${width}`);
     // «¿De dónde sale?»: cada cifra abre su hoja, con el mismo total, cuadrada
@@ -184,8 +187,8 @@ try {
 
   // Lo que falta se dice; ninguna cifra, ni siquiera $0.
   await enParalelo(async ([ruta, prefs, nombre]) => {
-    const cheque = ruta === "/hoy" ? "#/plan/cheque" : "#/cheque";
-    const cuentas = ruta === "/hoy" ? "#/patrimonio" : "#/cuentas";
+    const cheque = ruta !== "/panorama" ? "#/plan/cheque" : "#/cheque";
+    const cuentas = ruta !== "/panorama" ? "#/patrimonio" : "#/cuentas";
     let t = await abrir(ruta, hogar({ paycheck: null }), { ...prefs, width: 320 });
     assert.equal((await cifras(t.card)).length, 0, nombre);
     assert.doesNotMatch(await t.card.innerText(), /\$/, nombre);
