@@ -3,6 +3,7 @@
  * diseños: archivo → revisión → un guardado → un Deshacer. Datos inventados.
  */
 import "./browserFailureAnnotation.mjs";
+import { waitForHouseholdOpen } from "./browserWait.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -60,6 +61,7 @@ try {
     }, { model, key, daily });
     const guardado = () => p.evaluate((k) => localStorage.getItem(k), key);
     await p.goto(BASE_URL + "/panel-financiero/#/plan");
+    await waitForHouseholdOpen(p, key);
     // Switching between two local capture modes must not unmount an unsaved
     // manual draft before asking. Each field can be the only changed field.
     const entrada = p.getByRole("button", { name: "Importar del banco" });

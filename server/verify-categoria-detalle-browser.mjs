@@ -4,6 +4,7 @@
  * editado ahí mismo cambia las cifras.
  */
 import "./browserFailureAnnotation.mjs";
+import { waitForHouseholdOpen } from "./browserWait.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -135,7 +136,7 @@ try {
       await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
       const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
       await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
-      await p.goto(base+"/plan/presupuesto");
+      await p.goto(base+"/plan/presupuesto");await waitForHouseholdOpen(p,key);
       const before=await p.evaluate(k=>localStorage.getItem(k),key);
       await p.getByRole("button",{name:"Ver detalle de Comida"}).click();
       const detail=p.getByRole("region",{name:"Detalle de Comida"});

@@ -3,6 +3,7 @@
  * puede corregir y todo cabe en un iPhone, en los dos diseños.
  */
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -110,7 +111,7 @@ try {
     await p.clock.setFixedTime(new Date("2027-01-01T09:00:00"));
     await p.addInitScript(({finPlan,key})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(finPlan));},{finPlan,key});
     await p.goto(base+"/hoy");
-    await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).months.filter(m=>m.year===2027&&m.month===1).length===1,key);
+    await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).months.filter(m=>m.year===2027&&m.month===1).length===1,key);
     const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
     assert.deepEqual(after.budgetLines,finPlan.budgetLines);
     assert.deepEqual(after.txns,finPlan.txns);

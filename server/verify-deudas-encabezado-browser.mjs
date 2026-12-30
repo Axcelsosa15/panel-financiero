@@ -4,7 +4,7 @@
 // pantalla; todo se toca con 44 px; las tarjetas van una por fila en el
 // teléfono; con «reducir movimiento» no se anima nada.
 import "./browserFailureAnnotation.mjs";
-import {waitForPageState} from "./browserWait.mjs";
+import {waitForHouseholdOpen,waitForPageState} from "./browserWait.mjs";
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {mkdirSync} from "node:fs";
@@ -245,7 +245,7 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
   const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);
   await p.clock.setFixedTime(new Date("2026-12-28T12:00:00-05:00"));
   await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
-  await p.goto(base+"/plan/pasivos");
+  await p.goto(base+"/plan/pasivos");await waitForHouseholdOpen(p,key);
   const before=await p.evaluate(k=>localStorage.getItem(k),key);
   const raw=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
   await p.getByRole("button",{name:"Detalle de Sin ancla QA"}).tap();
