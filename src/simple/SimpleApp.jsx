@@ -163,6 +163,18 @@ export default function SimpleApp({
   function closeSheet() {
     setSheetOpen(false);
   }
+  // Un doble toque en «Guardar» guarda una vez y cierra la hoja; el segundo
+  // toque caía en el + de abajo y abría otra hoja vacía. Tras guardar, el +
+  // y el botón de arriba ignoran ese segundo toque del mismo gesto: un clic
+  // doble (detail > 1) o un toque con el dedo en los 400 ms siguientes.
+  const guardadoEn = useRef(null);
+  const abrirDesdeBoton = (event) => {
+    if (guardadoEn.current != null) {
+      const reciente = performance.now() - guardadoEn.current < 400;
+      if (event?.detail > 1 || (reciente && event?.nativeEvent?.pointerType === "touch")) return;
+    }
+    openQuick();
+  };
   // «#/anotar?monto=12…» (atajo del iPhone): se guarda lo que trae el enlace y
   // se pasa a #/hoy con replace (Atrás no vuelve a abrirlo); el + se abre al
   // llegar a Hoy, después del efecto que cierra la hoja en cada cambio de ruta.
@@ -404,7 +416,7 @@ export default function SimpleApp({
           <button type="button" className="s-icon s-search-btn" onClick={() => setSearchOpen(true)} aria-label="Buscar en el panel" title="Buscar (Ctrl+K)">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
           </button>
-          <button type="button" className="s-primary s-quick-btn" onClick={() => openQuick()} disabled={!state}>
+          <button type="button" className="s-primary s-quick-btn" onClick={abrirDesdeBoton} disabled={!state}>
             + Gasto rápido
           </button>
         </div>
@@ -528,7 +540,7 @@ export default function SimpleApp({
           <FlowGlyph id="mas" />
           <span className="s-flow-label">Más</span>
         </a>
-        <button type="button" className="s-bottom-add" onClick={() => openQuick()} disabled={!state} aria-label="Gasto rápido">
+        <button type="button" className="s-bottom-add" onClick={abrirDesdeBoton} disabled={!state} aria-label="Gasto rápido">
           +
         </button>
         <Gota activa={flow?.id || route} />
@@ -549,6 +561,7 @@ export default function SimpleApp({
             onSaved={(_body, text) => {
               if (borradorRapido && (!borradorRapido.active || (borradorRapido.scope && !borradorRapido.isCurrent()))) return;
               const deRuta = hojaDeRuta.current;
+              guardadoEn.current = performance.now();
               closeSheet();
               if (text) {
                 // Desde Anotar, la nota se muestra ya en Hoy, tras la ruta.
