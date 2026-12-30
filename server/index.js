@@ -548,8 +548,8 @@ app.patch("/api/categories/:id", (req, res) => {
 function pruneOrphanTopesInDb() {
   const row = db.prepare("SELECT topes_json FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
   if (!row?.topes_json) return;
-  let saved = null;
-  try { saved = leerTopes(JSON.parse(row.topes_json)); } catch { return; /* valor viejo ilegible: se conserva */ }
+  let saved;
+  try { saved = leerTopes(JSON.parse(String(row.topes_json))); } catch { return; /* valor viejo ilegible: se conserva */ }
   if (!saved) return;
   const lines = db.prepare("SELECT grp AS \"group\", name FROM budget_line WHERE household_id = ?").all(HOUSEHOLD_ID);
   const topes = pruneOrphanTopes(saved, lines);
