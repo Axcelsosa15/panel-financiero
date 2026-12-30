@@ -30,7 +30,7 @@ import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos } from "../server/retosSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../server/topesSettings.js";
 import { normalizeReglas } from "../server/reglasSettings.js";
-import { emptyLedgerFilter, normalizeLedgerViews, normalizeLedgerViewUpdate } from "../server/ledgerViewsSettings.js";
+import { emptyLedgerFilter, forgetLedgerViewRefs, normalizeLedgerViews, normalizeLedgerViewUpdate } from "../server/ledgerViewsSettings.js";
 import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
@@ -54,6 +54,7 @@ import {
   removeRecurring,
   skipDraft,
   updateRecurring,
+  reconcilePendingDrafts,
 } from "../server/recurring.js";
 import { createUndoHistory } from "../server/undoHistory.js";
 import { mergeModels, sameValue } from "./sync/merge.js";
@@ -522,6 +523,17 @@ async function usarDescartado({ lista, fila, ruta, queda, descartado, viewCreati
   };
   // Se prepara el campo entero, por si lo que chocó está dentro (un tope, una cuota).
   const copia = clone(enSitio(loadModel()));
+  const valor = (raiz) => ruta.reduce((nodo, paso) => nodo?.[paso], raiz);
+  // Si el dato cambió después del aviso, «Usar lo descartado» pisaría lo nuevo
+  // sin decirlo (AUD-056): igual que con las vistas y el mapa bancario, no se aplica.
+  // Un campo vacío que la app agrega al guardar (p. ej. `cuentaId: null`) no es un cambio.
+  const sinVacios = (v) => Array.isArray(v) ? v.map(sinVacios) : v && typeof v === "object"
+    ? Object.fromEntries(Object.entries(v).filter(([, x]) => x != null).map(([k, x]) => [k, sinVacios(x)])) : v;
+  // Una fila entera (cierre del día) se compara en los campos que el aviso guardó.
+  const actual = valor(copia);
+  const vigente = !ruta.length && queda && typeof queda === "object" && !Array.isArray(queda)
+    ? Object.fromEntries(Object.keys(queda).map((k) => [k, actual?.[k]])) : actual;
+  if (!sameValue(sinVacios(vigente ?? null), sinVacios(queda ?? null))) fail("Ese dato cambió desde este aviso. Revísalo antes de resolverlo.");
   if (lista === "journal") {
     return clientApi.saveJournal(ruta.length ? { ...copia, [ruta[0]]: descartado } : { ...copia, ...descartado });
   }
@@ -534,7 +546,6 @@ async function usarDescartado({ lista, fila, ruta, queda, descartado, viewCreati
     await clientApi[EDITORES[lista]](fila, { [ruta[0]]: copia[ruta[0]] });
   }
   // Un campo que ese editor no conoce sigue igual: se pone tal cual venía.
-  const valor = (raiz) => ruta.reduce((nodo, paso) => nodo?.[paso], raiz);
   if (sameValue(valor(enSitio(loadModel())), descartado)) return null;
   return mutate((model) => { ponerValor(enSitio(model), ruta, descartado); });
 }
@@ -989,12 +1000,14 @@ export const clientApi = {
     return Promise.resolve(mutateDestructive("month", (model) => {
       const monthId = Number(id);
       const deleted = model.months.find(row => row.id === monthId);
+      if (!deleted) fail("No encontré ese mes");
       const hoy = dayKey(new Date()).slice(0, 7);
       if (deleted?.kind === "plan" && hoy === `${deleted.year}-${String(deleted.month).padStart(2, "0")}`) {
         model.settings.automaticPlanMonth = hoy; // respetar la baja explícita
       }
       const ids=model.txns.filter(t=>t.monthId===monthId).map(t=>t.id);
       invalidateDeletedReviews(model,ids);invalidateAssistedLinks(model,ids);
+      { const vistas = forgetLedgerViewRefs(model.settings.ledgerViews, { monthId }); if (vistas.changed) model.settings.ledgerViews = vistas.views; }
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
       model.plans = livePlans(model);
       dropDraftsForMonth(model, monthId);
@@ -1246,6 +1259,7 @@ export const clientApi = {
 
   deletePayment(id) {
     return Promise.resolve(mutateDestructive("payment", (model) => {
+      if (!model.manualPayments.some((payment) => payment.id === Number(id))) fail("No encontré ese pago");
       model.manualPayments = model.manualPayments.filter((payment) => payment.id !== Number(id));
     }));
   },
@@ -1441,6 +1455,7 @@ export const clientApi = {
   patchRecurring(id, body = {}) {
     return Promise.resolve(mutate((model) => {
       model.recurring = updateRecurring(model.recurring || [], id, body, fail);
+      reconcilePendingDrafts(model, id);
     }));
   },
 

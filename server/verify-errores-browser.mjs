@@ -48,7 +48,8 @@ try {
   const texto = await aviso().innerText();
   assert.match(texto, /no cambia tus datos guardados/, `falta decir que los datos siguen: «${texto}»`);
   assert.match(texto, /Error de prueba del borde de errores/, `falta el detalle del error: «${texto}»`);
-  for (const name of ["Volver a intentar", "Ir a Hoy", "Recargar la app"]) {
+  // En Hoy, «Ir a Hoy» volvía a la misma pantalla rota: la salida es Ajustes (AUD-083).
+  for (const name of ["Volver a intentar", "Ir a Ajustes", "Recargar la app"]) {
     assert.ok(await aviso().getByRole("button", { name }).isVisible(), `falta el botón ${name}`);
   }
   assert.equal(await hoy().count(), 0, "la pantalla rota no se sigue pintando debajo");
@@ -60,6 +61,17 @@ try {
   await hoy().waitFor();
   assert.equal(await aviso().count(), 0);
   console.log("ok  Volver a intentar trae la pantalla");
+
+  // --- desde Hoy, la salida lleva a Ajustes (Tus datos) --------------------
+  await romper();
+  await aviso().waitFor();
+  assert.equal(await aviso().getByRole("button", { name: "Ir a Hoy" }).count(), 0, "en Hoy no ofrece volver a Hoy");
+  await aviso().getByRole("button", { name: "Ir a Ajustes" }).click();
+  await page.waitForURL(url => url.hash === "#/ajustes", {timeout:30000});
+  await aviso().waitFor({ state: "detached" });
+  await page.evaluate(() => { window.location.hash = "#/hoy"; });
+  await hoy().waitFor();
+  console.log("ok  desde Hoy, la salida es Ajustes");
 
   // --- cambiar de pestaña también lo limpia --------------------------------
   await romper();
@@ -75,7 +87,7 @@ try {
   const { cola } = JSON.parse(await page.evaluate(() => localStorage.getItem("panel-financiero-errores-v1")));
   assert.deepEqual(cola.map((f) => [f.origen, f.mensaje, f.veces]).sort(), [
     ["codigo", "código roto", 1],
-    ["pantalla", "Error de prueba del borde de errores", 2],
+    ["pantalla", "Error de prueba del borde de errores", 3],
     ["promesa", "promesa rota de [monto]", 1],
   ], "pantalla, código y promesa quedan anotados, sin montos");
   assert.ok(cola.every((f) => f.aparato === "móvil" && /\.js$/.test(f.version) && f.pila && f.ruta), "cada fallo dice dónde y en qué versión");

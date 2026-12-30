@@ -369,9 +369,13 @@ function huella(texto) {
 
 const SALE = /debit|debito|cargo|retiro|withdraw|compra|purchase|payment|pago|fee|comision|^dr$/i;
 const ENTRA = /credit|credito|abono|deposit|ingreso|interest|refund|^cr$/i;
-function sentidoTipo(value) {
+// «Payment»/«Pago» sale de una cuenta de banco pero entra a una tarjeta (Chase:
+// Type=Payment con monto positivo). Si el archivo ya trae el signo, esa palabra
+// sola no lo contradice (AUD-054); sin signo, se sigue leyendo como cargo.
+const SALE_SIN_PAGO = /debit|debito|cargo|retiro|withdraw|compra|purchase|fee|comision|^dr$/i;
+function sentidoTipo(value, { conSigno = false } = {}) {
   const tipo = plano(value); // también Débito, Crédito y Comisión
-  const sale = SALE.test(tipo), entra = ENTRA.test(tipo);
+  const sale = (conSigno ? SALE_SIN_PAGO : SALE).test(tipo), entra = ENTRA.test(tipo);
   return sale === entra ? 0 : sale ? -1 : 1;
 }
 const signoExplicito = value => /^[^\d]*[+\-−–]|[+\-−–]\s*$|^\(.*\)$|\b(?:CR|DR)\b\.?$/i.test(String(value ?? "").trim());
@@ -437,7 +441,7 @@ export function leerFilas(datos, { columnas, orden, alReves = false, identidad =
   const vistas = new Map();
   const filas = [];
   for (const { linea, fecha: dia, centavos, crudo, tipo: tipoFila, identidadDeclarada } of leidas) {
-    const sentido = dosColumnas ? 0 : sentidoTipo(tipoFila);
+    const sentido = dosColumnas ? 0 : sentidoTipo(tipoFila, { conSigno: !sinSignoArchivo });
     if (sinSignoArchivo && tipo != null && !sentido) {
       malas.push({ linea, motivo: "el tipo no indica con claridad si es cargo o abono" });
       continue;
