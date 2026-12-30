@@ -184,7 +184,7 @@ const readCss = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 assert.match(rule(".simple .s-icon-btn"), /width:\s*44px;[\s\S]*height:\s*44px/, "las flechas de mes, semana y día deben medir 44 px");
 assert.match(css, /\.panorama-header-actions \.workspace-button \{[^}]*min-height:\s*44px/, "los botones de arriba de Herramientas deben medir 44 px");
 assert.match(css, /\.s-senal-links a \{[^}]*min-width:\s*44px/, "«Anual» y otros enlaces cortos de Señales deben medir 44 px de ancho");
-assert.match(readCss("../src/pages/patrimonio.css"), /padding-block:\s*14px;\s*margin-block:\s*-14px;/, "los enlaces de Patrimonio deben llegar a 44 px sin mover el texto");
+assert.match(readCss("../src/pages/patrimonio.css"), /padding-block:\s*14px;\s*margin-block:\s*-14px;\s*min-width:\s*44px;/, "los enlaces de Patrimonio deben llegar a 44 px sin mover el texto");
 assert.match(readCss("../src/pages/etapas.css"), /\.etapas-list \.etapas-criteria a, \.etapas-list \.etapas-stage-action a \{ min-height: 44px; \}/, "«Revisar» y «Abrir» de Etapas deben medir 44 px");
 assert.match(readCss("../src/pages/ayuda.css"), /\.tower\.ayuda-tower ul a \{ min-width: 44px; \}/, "los enlaces de una palabra de la Guía deben medir 44 px de ancho");
 ok("flechas, Herramientas, Señales, Patrimonio, Etapas y Guía con toques de 44 px");
