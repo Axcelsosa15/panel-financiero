@@ -78,14 +78,21 @@ try {
     document.querySelector(".s-sheet .s-card-head button").click();
     requestAnimationFrame(() => {
       const tapa = document.querySelector(".s-sheet-backdrop");
-      const visto = tapa && { clase: tapa.classList.contains("is-saliendo"), toques: getComputedStyle(tapa).pointerEvents };
+      const dialogo = tapa?.querySelector(".s-sheet-quick");
+      // Even though the exiting sheet is still painted, keyboard and AT must
+      // treat it as closed. A focus attempt must not re-enter a stale editor.
+      dialogo?.querySelector(".s-card-head button")?.focus();
+      const visto = tapa && { clase: tapa.classList.contains("is-saliendo"), toques: getComputedStyle(tapa).pointerEvents,
+        inerte: dialogo?.inert, modal: dialogo?.getAttribute("aria-modal"), focoDentro: dialogo?.contains(document.activeElement) };
       document.querySelector(".s-bottom-add").click();
       resolve(visto);
     });
   }));
-  assert.deepEqual(salida, { clase: true, toques: "none" }, "al cerrar baja y deja pasar los toques");
+  assert.deepEqual(salida, { clase: true, toques: "none", inerte: true, modal: null, focoDentro: false }, "al cerrar baja sin interceptar toques, teclado ni tecnologías de asistencia");
   await page.waitForTimeout(500);
   assert.equal(await page.locator(".s-sheet-backdrop:not(.is-saliendo)").count(), 1, "reabierta, la hoja se queda");
+  assert.equal(await hoja.evaluate(node => node.inert), false, "la hoja reabierta vuelve a recibir foco");
+  assert.equal(await hoja.getAttribute("aria-modal"), "true", "la hoja reabierta vuelve a ser modal");
   assert.deepEqual(errores, []);
   await context.close();
 

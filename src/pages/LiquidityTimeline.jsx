@@ -146,7 +146,7 @@ export default function LiquidityTimeline({state, projection, onOpenDay}) {
     <div className="fm-heading fm-wrap"><div><h2>Liquidez diaria</h2><p className="hint">{fechaCorta(timeline.today)} – {fechaCorta(timeline.horizon)} · proyección desde hoy para {focusName}</p></div>
       <div className="lt-controls">
         <label className="fm-control">Horizonte<select aria-label="Horizonte de liquidez" className="edit" value={days} onChange={e=>setDays(+e.target.value)}>{rangeOptions.map(n=><option key={n} value={n}>{n} días</option>)}</select></label>
-        <label className="fm-control">Cuenta líquida<select aria-label="Cuenta de liquidez" className="edit" value={timeline.focus} onChange={e=>setAccount(e.target.value)}><option value="all">Todas las líquidas</option>{timeline.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+        <label className="fm-control fm-account-control">Cuenta líquida<select aria-label="Cuenta de liquidez" className="edit" value={timeline.focus} onChange={e=>setAccount(e.target.value)}><option value="all">Todas las líquidas</option>{timeline.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       </div>
     </div>
     {!hasAccounts?<p className="fm-empty">Agrega una cuenta líquida con saldo inicial para calcular tu disponibilidad. <a href="#/cuentas">Gestionar cuentas</a></p>:<>

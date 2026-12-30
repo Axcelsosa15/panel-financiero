@@ -55,6 +55,19 @@ async function noOverflow(page, label) {
   assert.ok(w.w <= w.v + 2, `${label}: sin desborde ${JSON.stringify(w)}`);
 }
 
+async function filterLabelsFit(page, tag) {
+  // Native selects can clip the selected label without creating DOM
+  // scrollWidth. Check every option, including the default sorting label.
+  const sizes = await page.locator(".s-pas-filtros select").evaluateAll(controls => controls.map(s => {
+      const c = document.createElement("canvas").getContext("2d");
+      const st = getComputedStyle(s);
+      c.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+      const labels = Array.from(s.options, option => option.text);
+      return { name:s.getAttribute("aria-label"), width:s.clientWidth, needed:Math.ceil(Math.max(...labels.map(label => c.measureText(label).width))+40) };
+    }));
+  assert.ok(sizes.every(x => x.width >= x.needed), `${tag}: todas las opciones deben caber sin corte ${JSON.stringify(sizes)}`);
+}
+
 try {
   for (const [width, height, tag] of [[390, 844, "movil"], [1366, 900, "escritorio"]]) {
     const { context, page, errors } = await open(width, height);
@@ -88,6 +101,7 @@ try {
       return c.measureText(s.options[s.selectedIndex].text).width + 40 <= s.clientWidth;
     });
     assert.ok(cabe, `${tag}: «Todos» cabe en el filtro sin cortarse`);
+    await filterLabelsFit(page, tag);
 
     // Ronda 1 · buscar sin tildes.
     await page.getByLabel("Buscar acreedor").fill("prestamo");
@@ -208,6 +222,18 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
     console.log("PASS creditor edit scope and recovery", width);
+  }
+  for (const width of [320, 430, 550]) {
+    const { context, page, errors } = await open(width, 844);
+    await filterLabelsFit(page, String(width));
+    await noOverflow(page, `filtros ${width}`);
+    await page.locator(".s-pas-filtros").screenshot({ path: `qa-screenshots/pasivos-filtros-${width}.png` });
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    await filterLabelsFit(page, `${width} texto 200%`);
+    await noOverflow(page, `filtros ${width} texto 200%`);
+    await page.locator(".s-pas-filtros").screenshot({ path: `qa-screenshots/pasivos-filtros-${width}-200.png` });
+    assert.deepEqual(errors, []);
+    await context.close();
   }
   console.log("PASS Pasivos en el navegador: detalle a lo ancho, filtro legible, búsqueda sin tildes; lo atrasado primero; más urgente arriba y qué falta; APR ponderado honesto");
 } finally {
