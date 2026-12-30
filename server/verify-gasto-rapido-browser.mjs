@@ -26,9 +26,9 @@ const model = seedToModel(raw);
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open(width, height, daily, fixture = model) {
+async function open(width, height, daily, fixture = model, reducedMotion = "reduce") {
   const movil = width < 700;
-  const context = await browser.newContext({ viewport: { width, height }, isMobile: movil, hasTouch: movil, reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport: { width, height }, isMobile: movil, hasTouch: movil, reducedMotion });
   const page = await context.newPage();
   const errores = [];
   page.on("pageerror", (error) => errores.push(String(error)));
@@ -39,6 +39,24 @@ async function open(width, height, daily, fixture = model) {
     localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
   }, { key, model: fixture, daily });
   await page.goto(url);
+  // Observe the genuine entrance before opening; never force a finished
+  // sheet to replay an animation solely to inspect its opacity.
+  await page.evaluate(() => {
+    window.__quickEntrySamples = [];
+    document.addEventListener("animationstart", (event) => {
+      const node = event.target;
+      if (!event.isTrusted || event.animationName !== "s-hoja-crece" || !node.matches?.(".s-sheet-quick")) return;
+      const animation = node.getAnimations().find(item => item.animationName === event.animationName);
+      if (!animation) {
+        window.__quickEntrySamples.push(null);
+        return;
+      }
+      animation.pause();
+      animation.currentTime = 1;
+      window.__quickEntrySamples.push(getComputedStyle(node).opacity);
+      animation.play();
+    });
+  });
   const abrir = page.locator(movil ? ".s-bottom-add" : ".s-quick-btn");
   await abrir.click();
   const hoja = page.getByRole("dialog", { name: "Gasto rápido" });
@@ -57,21 +75,25 @@ try {
       const { context, page, abrir, hoja, monto, errores } = await open(width, height, daily);
       const movil = width < 700;
       if (!movil) {
+        // Turning motion back on must NOT animate an already-open sheet.
         await page.emulateMedia({ reducedMotion: "no-preference" });
-        const opacity = await hoja.evaluate((node) => {
-          node.style.animation = "none";
-          void node.offsetWidth;
-          node.style.animation = "";
-          node.style.animationDuration = "10s";
-          const a = node.getAnimations().find((item) => item.animationName === "s-hoja-crece");
-          if (!a) throw new Error("Falta animación de entrada");
-          a.pause();
-          a.currentTime = 1;
-          return getComputedStyle(node).opacity;
-        });
-        assert.equal(opacity, "1", `${label}: la hoja entra opaca`);
+        await page.waitForTimeout(300);
+        assert.deepEqual(await page.evaluate(() => window.__quickEntrySamples), [], `${label}: sin reentrada al cambiar preferencia`);
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await hoja.evaluate((node) => { node.style.animationDuration = ""; });
+
+        // A new opening with normal motion must still animate and enter
+        // opaque, as the original assertion required.
+        const fresh = await open(width, height, daily, model, "no-preference");
+        try {
+          for (let i = 0; i < 40; i++) {
+            if (await fresh.page.evaluate(() => window.__quickEntrySamples.length > 0)) break;
+            await fresh.page.waitForTimeout(25);
+          }
+          assert.deepEqual(await fresh.page.evaluate(() => window.__quickEntrySamples), ["1"], `${label}: una entrada real, opaca`);
+          assert.deepEqual(fresh.errores, []);
+        } finally {
+          await fresh.context.close();
+        }
       }
       if (movil) {
         const checks = await hoja.getByRole("group", { name: "Dirección del movimiento" }).locator("button").evaluateAll((buttons) => buttons.map((button) => {

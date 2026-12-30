@@ -35,7 +35,7 @@
 .pf-island-text{max-width:100%;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:.82rem;font-weight:700}
 .pf-island-badge{font-size:.75rem;border-radius:99px;min-width:22px;padding:3px 4px;background:#d8ecad;color:#173d31;flex:none;line-height:1.1}
 .pf-island-trigger.is-urgent .pf-island-badge{background:#ffe3de;color:#81291f}
-.pf-island-popup{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 16px));max-height:min(68vh,560px);max-height:min(68dvh,560px);overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid #b9cbbb;border-radius:18px;box-shadow:0 15px 40px #183c3030;background:#fff;color:#1b3228;z-index:40;animation:pf-notice-in 180ms ease-out}
+.pf-island-popup{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 16px));max-height:min(68vh,560px);max-height:min(68dvh,560px,var(--pf-notice-available-height,100dvh));overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid #b9cbbb;border-radius:18px;box-shadow:0 15px 40px #183c3030;background:#fff;color:#1b3228;z-index:40;animation:pf-notice-in 180ms ease-out}
 .pf-island-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
 .pf-island-head strong{overflow-wrap:anywhere}
 .pf-daily-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -50,7 +50,7 @@
  .pf-island-trigger .pf-island-text{display:none}
  .pf-island-badge{position:absolute;right:-3px;top:-3px;min-width:18px;padding:2px 3px;font-size:.75rem;outline:1px solid #fff}
  .pf-island-popup{top:calc(100% + 5px)}
- .pf-island-preview{display:block;position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);padding:6px 12px;border-radius:999px;background:#285344;color:#fff;box-shadow:0 3px 10px #10251e26;overflow-wrap:anywhere;font-size:.82rem;pointer-events:none;animation:pf-notice-in 180ms ease-out}
+ .pf-island-preview{display:block;position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);padding:6px 12px;border-radius:999px;background:#285344;color:#fff;box-shadow:0 3px 10px #10251e26;overflow-wrap:anywhere;font-size:.82rem;animation:pf-notice-in 180ms ease-out}
 }
 @media(max-width:760px){
  .simple .s-top-inner,.simple.s-v3-layout.s-v3-compact .s-top-inner{gap:6px;padding-inline:7px}
@@ -72,13 +72,13 @@
  .simple:not(.s-v3-layout) .pf-island-trigger .pf-island-text{display:none}
  .simple:not(.s-v3-layout) .pf-island-badge{position:absolute;right:-3px;top:-3px;min-width:18px;padding:2px 3px;font-size:.75rem;outline:1px solid #fff}
  .simple:not(.s-v3-layout) .pf-island-popup{top:calc(100% + 5px)}
- .simple:not(.s-v3-layout) .pf-island-preview{display:block;position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);max-width:calc(100% - 16px);padding:6px 12px;border-radius:999px;background:#285344;color:#fff;pointer-events:none;animation:pf-notice-in 180ms ease-out}
+ .simple:not(.s-v3-layout) .pf-island-preview{display:block;position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);max-width:calc(100% - 16px);padding:6px 12px;border-radius:999px;background:#285344;color:#fff;animation:pf-notice-in 180ms ease-out}
 }
 @container simple-shell (max-width:15rem){
  .simple .pf-island-wrap{grid-area:2/1;justify-self:center;align-self:center;margin:0}
  .simple:not(.s-v3-layout) .pf-island-wrap{grid-area:2/2}
  .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{font-size:inherit;max-width:none;min-width:0}
- .simple .pf-island-popup{max-height:52dvh}
+ .simple .pf-island-popup{max-height:min(52dvh,var(--pf-notice-available-height,100dvh))}
 }
 @media(prefers-reduced-motion:reduce){.simple .pf-island-trigger{transition:none}.pf-island-popup,.pf-island-preview{animation:none}}
 /* Device settings: readable delivery status, local draft and safe preview. */
@@ -156,7 +156,10 @@
 
 /* Schedule controls within each notification rule, with 44px touch targets. */
 .pf-device-hour{display:grid;gap:4px;min-width:0;font-size:.83rem;color:var(--s-muted)}
-.pf-device-hour select{max-width:100%;width:100%;min-height:44px;padding:8px 10px;font:inherit;border:1px solid var(--s-line);border-radius:8px;background:var(--s-card);color:var(--s-ink)}
+.pf-device-hour select{appearance:none;grid-area:2/1;max-width:100%;width:100%;min-height:44px;padding:8px 32px 8px 10px;font:inherit;border:1px solid var(--s-line);border-radius:8px;background:var(--s-card);color:var(--s-ink)}
+
+.pf-device-hour::after{content:"";grid-area:2/1;justify-self:end;align-self:center;margin-right:14px;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);pointer-events:none}
+.pf-device-hour:has(select:disabled)::after{opacity:.5}
 
 /* Android/Chromium can pick broader system digits than the iPhone. At
    320px the non-glass header had only 92px of clock content and wrapped
@@ -165,4 +168,62 @@
 @media(max-width:360px){
  html:not([data-vidrio]) .simple.s-v3-layout.pf-master-design .s-top-inner{padding:5px 4px;gap:4px}
  html:not([data-vidrio]) .simple.s-v3-layout.pf-master-design .s-top-inner>.day-clock.is-simple{padding-inline:0}
+}
+
+/* La cabecera conserva su espacio al desplegar la bandeja. */
+.simple .pf-hoy-notices[data-urgent=true]{border-color:#e7c9bf}
+.simple .pf-hoy-notices[data-urgent=false] .pf-hoy-notice-count{background:#edf2e9;color:#315344}
+.simple .pf-hoy-notice-trigger.s-aviso-urgente{grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;padding:13px 15px}
+.pf-hoy-notice-count{justify-self:start;font-variant-numeric:tabular-nums}
+.pf-hoy-notice-copy{grid-area:2/1/3/3;font-weight:600;text-wrap:pretty}
+.pf-hoy-notice-trigger .s-aviso-ver{display:flex;align-items:center;justify-content:end;gap:4px;min-width:6em;font-size:.85rem;color:#275341}
+.pf-hoy-notice-trigger[aria-expanded=true] svg{transform:rotate(180deg)}
+.simple .pf-hoy-notice-trigger.s-aviso-urgente:is(:hover,[aria-expanded=true]){background:#f6f8f2}
+.simple .pf-hoy-notice-trigger:focus-visible{outline-offset:-4px}
+.pf-hoy-notice-panel{padding-block:5px 14px}
+.simple .pf-island-trigger[aria-expanded=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px #92ac72}
+.pf-island-head{position:sticky;top:-12px;z-index:1;background:#fff;margin:-12px -12px 0;padding:9px 12px;border-bottom:1px solid #e1e8dd}
+.pf-island-popup{scroll-padding-top:66px}
+.pf-daily-notice-copy{width:100%}
+.pf-daily-notice-group .pf-daily-notice{padding:13px 13px 6px;border-radius:15px}
+.pf-daily-notice-group .pf-daily-notice-copy p{line-height:1.45;margin:5px 0 8px}
+.pf-daily-notice-meta{justify-content:space-between;margin-bottom:7px}
+.pf-daily-notice[data-unread=true] .pf-daily-notice-meta span:last-child::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#367454;margin-right:5px}
+.pf-daily-actions{margin-top:10px;border-top:1px solid #e4eae1;gap:0 14px}
+.simple .pf-daily-actions .pf-daily-small{font-size:.84rem;text-decoration:none}
+.simple .pf-daily-actions a.pf-daily-small{flex-basis:100%;gap:6px;font-size:.93rem}
+.simple .pf-daily-actions .pf-pause{color:#536b5e;font-weight:550}
+.simple .pf-daily-actions .pf-daily-small:hover{text-decoration:underline}
+.simple .pf-daily-tray-content :is(a,button):focus-visible,.simple .pf-island-head button:focus-visible{outline:3px solid #627e28;outline-offset:1px}
+@media(prefers-reduced-motion:no-preference){
+ .pf-hoy-notice-trigger svg{transition:transform 200ms ease}
+ .pf-hoy-notice-panel{animation:pf-tray-reveal 200ms cubic-bezier(.2,.75,.25,1)}
+ .simple .pf-island-trigger:active{scale:.96}
+ .simple .pf-island-trigger{transition:width 220ms ease,background 160ms ease,scale 140ms ease,box-shadow 160ms ease}
+}
+@keyframes pf-tray-reveal{from{opacity:0;transform:translateY(-5px)}}
+
+.simple button.pf-island-preview{pointer-events:auto;min-height:44px;border:1px solid #517360;background:#173d31;color:white;line-height:1.35;padding:9px 16px;width:max-content;max-width:calc(100% - 16px);border-radius:18px;box-shadow:0 6px 18px #10251e30}
+.simple button.pf-island-preview:focus-visible{outline:3px solid #627e28;outline-offset:2px}
+.pf-daily-feedback{overflow-wrap:anywhere;line-height:1.4}
+.pf-daily-feedback>span{min-width:0;flex:1 1 10rem}
+.pf-daily-notice-group .pf-daily-subitems li{flex-wrap:wrap;gap:4px 10px}
+.pf-daily-notice-group .pf-daily-subitems li span{min-width:0;max-width:100%;white-space:normal}
+.simple button.pf-island-preview{max-height:35dvh;overflow:auto;overscroll-behavior:contain}
+
+/* Keep the close button and part of the list visible in landscape. */
+@media(max-height:420px){
+ .simple .pf-island-popup{max-height:min(68dvh,var(--pf-notice-available-height,100dvh))}
+ .simple button.pf-island-preview{max-height:min(35dvh,calc(100dvh - 110px))}
+}
+
+/* At enlarged text sizes the flow links need their own row between
+   the phone and desktop layouts. Keep the header controls reachable. */
+@media(min-width:761px) and (max-width:1024px){
+ .simple .s-top{container:notice-header / inline-size}
+ @container notice-header (max-width:32rem){
+  .simple .s-top-inner{flex-wrap:wrap;gap:6px 8px}
+  .simple .s-top-inner>.day-clock.is-simple{flex:1 1 8rem}
+  .simple .s-top-inner>.s-flows-top{flex:1 0 100%;order:1}
+ }
 }

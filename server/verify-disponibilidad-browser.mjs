@@ -458,12 +458,16 @@ try {
       const head = await hoja.locator(".disp-traza-head h2").boundingBox();
       await t.p.mouse.move(head.x + 20, head.y + 4);
       await t.p.mouse.down();
+      // Hoy arranges widgets on a 550ms hold. Holding the native modal's
+      // handle must not activate the card below it, even with a short drag.
+      if (dy === 8 && ruta === "/hoy") await t.p.waitForTimeout(700);
       for (let i = 1; i <= 6; i += 1) await t.p.mouse.move(head.x + 20, head.y + 4 + (dy * i) / 6);
       await t.p.mouse.up();
     };
     let hoja = await abrirHoja();
     await tirar(hoja, 8);
     assert.equal(await hoja.count(), 1, `${nombre}: un tirón corto no la cierra`);
+    if (ruta === "/hoy") assert.equal(await t.p.locator("[data-layout-editing=true]").count(), 0, `${nombre}: el gesto de la hoja no activa ordenar widgets`);
     await tirar(hoja, 420);
     await hoja.waitFor({ state: "detached" });
     hoja = await abrirHoja();
