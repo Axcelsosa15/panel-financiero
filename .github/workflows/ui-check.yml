@@ -54,6 +54,8 @@ jobs:
     env:
       BROWSER_SHARD_COUNT: '4'
       BROWSER_SHARD_INDEX: ${{ matrix.shard }}
+      # Suites a la vez en cada runner (4 CPU). Las que miden tiempo corren solas.
+      BROWSER_JOBS: '3'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -113,7 +115,10 @@ jobs:
   # Ni un fallo, cancelación ni job omitido cuentan como éxito.
   verify:
     needs: [logic, browser]
-    if: ${{ always() }}
+    # Corre aunque falle un shard, para salir en rojo. Si un push nuevo canceló
+    # el run entero, no: hacía cola por un runner y el run nuevo no podía entrar
+    # hasta que terminara (~4 min perdidos en cada push).
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - name: Verify all quality gates
