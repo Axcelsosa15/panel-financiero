@@ -194,6 +194,7 @@ const SUITES = [
   "server/verify-categorias-centavos.js",
   "server/verify-sprint1-renombrar.js",
   "server/verify-finance-centavos.js",
+  "server/verify-sprint1-saldo.js",
   "server/verify-finance-volume-stress.js",
   "server/verify-presupuesto.js",
   "server/verify-presupuesto-centavos.js",

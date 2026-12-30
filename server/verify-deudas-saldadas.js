@@ -41,13 +41,15 @@ assert.equal(debts.totalMin, 40 + 120 + 50 + 25 + 30);
 const heroe = encabezadoDeudas({ ...state, settings: { strategy: "Avalancha" }, today: "2026-12-20" });
 assert.equal(heroe.minimo, debts.activeTotalMin, "el héroe y la página dicen el mismo mínimo");
 
-// Plazo: con el mínimo si no hay pago este mes; con el pago si lo hay.
+// Plazo (sprint I, AUD-006): desde el saldo tras el pago del mes, con el
+// mínimo como cuota recurrente; un abono puntual no se repite cada mes.
 assert.equal(row("Tarjeta cara").paymentThisMonth, 0);
 assert.equal(row("Tarjeta cara").monthsToPayoff, monthsIfConstantPayment(900, 0.29, 40));
 assert.equal(row("Tarjeta cara").payoffBasis, "mínimo");
 assert.ok(row("Tarjeta cara").projectedInterest > 0);
-assert.equal(row("Préstamo").monthsToPayoff, monthsIfConstantPayment(3000, 0.08, 300));
-assert.equal(row("Préstamo").payoffBasis, "pago del mes");
+assert.equal(row("Préstamo").monthsToPayoff, monthsIfConstantPayment(2700, 0.08, 120));
+assert.equal(row("Préstamo").payoffBasis, "mínimo");
+assert.equal(row("Préstamo").owedAfterPayments, 2700, "$3,000 menos el pago de $300");
 assert.equal(row("Sin saldo").monthsToPayoff, null, "sin saldo no hay plazo");
 assert.equal(row("Sin saldo").payoffBasis, null);
 
@@ -64,9 +66,10 @@ assert.equal(debts.totalBalance, 900 + 3000, "el saldo a favor no resta del sald
 assert.equal(row("A favor").monthlyInterest, 0, "un saldo a favor no genera interés");
 assert.equal(row("A favor").monthsToPayoff, 0, "nada que pagar: plazo 0");
 assert.equal(row("A favor").projectedInterest, 0);
-assert.ok(Math.abs(debts.interestMonth - (900 * 0.29 + 3000 * 0.08) / 12) < 1e-9, "interés del mes sin el saldo a favor");
+// Interés y patrimonio sobre lo que se debe tras el pago de $300 del Préstamo (AUD-001/005).
+assert.ok(Math.abs(debts.interestMonth - (900 * 0.29 + 2700 * 0.08) / 12) < 1e-9, "interés del mes sin el saldo a favor");
 assert.ok(Math.abs(debts.weightedApr - (900 * 0.29 + 3000 * 0.08) / 3900) < 1e-9);
-assert.equal(state.balance.debts, 3900, "el patrimonio resta solo lo que se debe");
+assert.equal(state.balance.debts, 900 + 2700, "el patrimonio resta solo lo que se debe, ya sin el pago anotado");
 assert.equal(row("A favor").currentBalance, -15, "el saldo anotado se muestra tal cual");
 console.log("PASS saldo a favor cuenta como 0 en totales, interés y patrimonio");
 
