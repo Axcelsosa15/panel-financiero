@@ -12,6 +12,8 @@
  *   3. «Marcar pagado» los $180 en Pagos fijos (doble toque): saldo $500,
  *      faltan $0, libre $500. Recargar no cambia nada.
  *
+ * En 320, 390, 430, 768 y 1440 px, y con una segunda pestaña abierta en Pagos
+ * fijos durante el primer pago.
  * Cada paso compara con la cuenta hecha aquí en centavos y cuenta los
  * movimientos guardados: un doble toque o una recarga no deben duplicar nada.
  * CAPTURAS=carpeta guarda imágenes de cada paso.
@@ -101,7 +103,7 @@ function cuadraDetalle(detalle, { saldo, falta }) {
   if (falta) assert.ok(importes.includes(falta), `el detalle enseña lo que falta ${falta / 100}: ${detalle}`);
 }
 
-for (const width of [390, 320]) {
+for (const width of [390, 320, 430, 768, 1440]) {
   await check(`caso $800 de punta a punta en ${width}px`, async () => {
     const { cx, p, errores } = await abrir(width);
     try {
@@ -118,7 +120,9 @@ for (const width of [390, 320]) {
       await p.locator(width < 600 ? ".s-bottom-add" : ".s-quick-btn").click();
       const hoja = p.getByRole("dialog", { name: "Gasto rápido" });
       await hoja.waitFor();
-      for (const tecla of ["1", "2", "0"]) await hoja.locator(".s-keypad").getByRole("button", { name: tecla, exact: true }).click();
+      const teclado = hoja.locator(".s-keypad");
+      if (await teclado.isVisible()) for (const tecla of ["1", "2", "0"]) await teclado.getByRole("button", { name: tecla, exact: true }).click();
+      else await hoja.locator("#s-quick-amount").fill("120");
       await hoja.getByRole("group", { name: "Categoría" }).getByRole("button", { name: "Vivienda", exact: true }).click();
       const cuenta = hoja.getByRole("combobox", { name: "Cuenta", exact: true });
       if (await cuenta.count()) await cuenta.selectOption({ label: "Banco Demo · Banco" });
@@ -173,6 +177,44 @@ for (const width of [390, 320]) {
     }
   });
 }
+
+// Dos pestañas: la de Pagos fijos estaba abierta antes del pago de $120 hecho
+// en la otra. Al volver, debe ofrecer solo los $180 que faltan, no $300.
+await check("caso $800 con dos pestañas abiertas (390px)", async () => {
+  const cx = await browser.newContext({ viewport: { width: 390, height: 900 }, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York", hasTouch: true });
+  await cx.route("**/*", (r) => (r.request().url().startsWith(ORIGIN + "/") ? r.continue() : r.abort()));
+  await cx.addInitScript(({ KEY, model }) => { if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(model)); }, { KEY, model: hogar() });
+  try {
+    const a = await cx.newPage(), b = await cx.newPage();
+    const errores = [];
+    for (const p of [a, b]) { p.setDefaultTimeout(10000); p.on("pageerror", (e) => errores.push(String(e))); await p.clock.install({ time: new Date(HOY) }); }
+    await leerPagosFijos(b);
+    await a.goto(BASE + "/hoy");
+    await a.locator(".disp").waitFor();
+    await a.locator(".s-bottom-add").click();
+    const hoja = a.getByRole("dialog", { name: "Gasto rápido" });
+    await hoja.waitFor();
+    for (const tecla of ["1", "2", "0"]) await hoja.locator(".s-keypad").getByRole("button", { name: tecla, exact: true }).click();
+    await hoja.getByRole("group", { name: "Categoría" }).getByRole("button", { name: "Vivienda", exact: true }).click();
+    await hoja.getByRole("combobox", { name: "Cuenta", exact: true }).selectOption({ label: "Banco Demo · Banco" });
+    await hoja.locator("form > .s-primary").click();
+    await hoja.waitFor({ state: "detached" });
+    // La otra pestaña se entera sola, sin recargar.
+    const boton = b.locator(".s-pagos-fijos .s-pf-pay").first();
+    await b.waitForFunction((el) => /\$180/.test(el.getAttribute("aria-label") || ""), await boton.elementHandle(), { timeout: 10000 });
+    await boton.click();
+    const confirmar = b.getByRole("form", { name: "Pago de Vivienda" });
+    await confirmar.getByRole("button", { name: /^Confirmar \$180/ }).click();
+    await confirmar.waitFor({ state: "detached" });
+    assert.deepEqual((await pagosGuardados(b)).map((x) => x.amount).sort((x, y) => x - y), [120, 180], "dos pagos, $120 y $180: ni $300 ni repetidos");
+    const hoy = await leerHoy(a, "dos-pestanas");
+    assert.equal(hoy.semana, 500_00, "libre $500 con todo pagado");
+    cuadraDetalle(hoy.detalle, esperado([120_00, 180_00]));
+    assert.deepEqual(errores, [], "sin errores de página");
+  } finally {
+    await cx.close();
+  }
+});
 
 await browser.close();
 for (const line of checks) console.log(line);
