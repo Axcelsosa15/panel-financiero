@@ -119,6 +119,7 @@ main.tower.balance-tower .sub a {
      dedo; el margen negativo igual deja el texto donde estaba. */
   padding-block: 14px;
   margin-block: -14px;
+  min-width: 44px;
 }
 
 .simple .s-legacy main.tower.cuentas-tower .pw-jump,
