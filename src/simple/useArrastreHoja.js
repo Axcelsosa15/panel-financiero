@@ -22,6 +22,26 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
     let retorno = null;
     const reducido = window.matchMedia("(prefers-reduced-motion: reduce)");
     const telefono = window.matchMedia(TELEFONO);
+    // A CSS media-query change can otherwise replay the entrance of an
+    // already-open sheet. The entry animation and a drag must never own the
+    // same transform. This marker outlives the preferences and breakpoint.
+    const entradaGestionada = hoja.classList.contains("s-sheet-quick") || hoja.classList.contains("disp-traza");
+    const offsetVisible = () => {
+      const transform = getComputedStyle(hoja).transform;
+      if (transform === "none") return 0;
+      try { return Math.max(0, new DOMMatrixReadOnly(transform).m42); } catch { return 0; }
+    };
+    const finalizarEntrada = (conservar = false) => {
+      if (!entradaGestionada || hoja.dataset.entradaFinalizada === "si") return 0;
+      const y = conservar ? offsetVisible() : 0;
+      if (conservar) hoja.style.transform = y ? `translateY(${y}px)` : "";
+      hoja.dataset.entradaFinalizada = "si";
+      return y;
+    };
+    const onEntradaEnd = event => {
+      if (event.target === hoja && !event.pseudoElement && ["s-hoja-sube", "s-hoja-crece", "disp-traza-sube"].includes(event.animationName)) finalizarEntrada();
+    };
+    if (reducido.matches) finalizarEntrada();
 
     const cancelarGesto = (paraCerrar = false) => {
       if (!gesto) return;
@@ -39,10 +59,7 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
       if (!retorno) return 0;
       let y = 0;
       if (conservar) {
-        const transform = getComputedStyle(hoja).transform;
-        if (transform !== "none") {
-          try { y = Math.max(0, new DOMMatrixReadOnly(transform).m42); } catch { /* fallback: rest */ }
-        }
+        y = offsetVisible();
       }
       const animation = retorno;
       retorno = null;
@@ -50,8 +67,12 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
       animation.cancel();
       return y;
     };
-    const onMotionChange = (event) => { if (event.matches && !gesto) pararRetorno(); };
+    const onMotionChange = (event) => {
+      finalizarEntrada();
+      if (event.matches && !gesto) pararRetorno();
+    };
     const onViewportChange = (event) => {
+      finalizarEntrada();
       if (event.matches) return;
       // A mobile vertical swipe has no meaning on the desktop-centered sheet.
       cancelarGesto();
@@ -64,7 +85,8 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
     };
     const onDown = (event) => {
       if (event.button || gesto || event.target.closest("button, a, input") || !telefono.matches) return;
-      const base = pararRetorno(true);
+      const yRetorno = pararRetorno(true);
+      const base = Math.max(yRetorno, finalizarEntrada(true));
       gesto = { id: event.pointerId, inicio: event.clientY, base, y: base, antes: event.clientY, cuando: event.timeStamp, ritmo: 0 };
       asa.setPointerCapture(event.pointerId);
     };
@@ -101,6 +123,7 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
     // Sin esto Chrome toma el gesto por un impulso de scroll y se traga el
     // toque siguiente: «+» no reabría la hoja recién bajada.
     const onTouchMove = (event) => { if (gesto && event.cancelable) event.preventDefault(); };
+    hoja.addEventListener("animationend", onEntradaEnd);
     reducido.addEventListener?.("change", onMotionChange);
     telefono.addEventListener?.("change", onViewportChange);
     asa.addEventListener("touchmove", onTouchMove, { passive: false });
@@ -118,6 +141,7 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
         hoja.style.setProperty("--hoja-y", `${y}px`);
         hoja.style.transform = "";
       }
+      hoja.removeEventListener("animationend", onEntradaEnd);
       reducido.removeEventListener?.("change", onMotionChange);
       telefono.removeEventListener?.("change", onViewportChange);
       asa.removeEventListener("touchmove", onTouchMove);

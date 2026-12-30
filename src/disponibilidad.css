@@ -155,7 +155,7 @@ dialog.disp-traza::backdrop { background: rgba(23, 33, 29, 0.38); }
   dialog.disp-traza { margin: auto; border-radius: 20px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  dialog.disp-traza[open] { animation: disp-traza-sube 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  dialog.disp-traza[open]:not([data-entrada-finalizada="si"]):not(.is-saliendo) { animation: disp-traza-sube 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 }
 @keyframes disp-traza-sube { from { transform: translateY(24px); opacity: 0; } }
 .disp-traza-cuerpo { display: grid; gap: 14px; padding: 0 18px calc(18px + env(safe-area-inset-bottom)); }
