@@ -148,8 +148,12 @@ check("purchase is gasto variable", ledger.variable, 40);
 check("payoff is deuda section", ledger.deuda, 50);
 check("transfer excluded from flow income", ledger.ingreso, 0);
 check("flow = -purchase -payoff", ledger.flow, -90);
-check("debt paidViaMes ignores purchase", visa.paidViaMes, 50);
-check("debt totalPaid is payoff only", visa.totalPaid, 50);
+// PF-AUDIT-004: la transferencia Banco → tarjeta «Visa» ($25, otro monto que el
+// pago «deuda» de $50) también paga la deuda «Visa». Antes esta prueba fijaba
+// 50, que era justo el error: el banco bajó $75 y la deuda solo veía $50.
+// La compra con tarjeta ($40) sigue sin contar como pago.
+check("debt paidViaMes ignores purchase", visa.paidViaMes, 75);
+check("debt totalPaid is payoff + card transfer", visa.totalPaid, 75);
 check("card purchase raises owed", card.balance, 200 + 40 - 25);
 check("banco after payoff+transfer", banco.balance, 1000 - 50 - 25);
 check("liquid excludes tarjeta", state.accounts.totalLiquid, (1000 - 50 - 25) + 100);

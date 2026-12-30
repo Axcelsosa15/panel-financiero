@@ -326,6 +326,18 @@ export function presupuestoPorCuenta(state) {
   const cuentaPara = bar => bar.nameProvisional ? null : linked.get(`${bar.group}:${key(bar.name)}`) ?? null;
   // No full-ledger confidence scan for an unassigned budget.
   const quality = bars.some(bar => cuentaPara(bar) != null) ? calidadSaldos(state) : new Map();
+  // Gastos ya anotados con fecha futura y cargados a la cuenta (AUD-023): están
+  // en «gastado», pero el saldo de hoy todavía no los descontó.
+  const hoy = validDate(state?.today) ? state.today : null;
+  const activo = (state?.ledger || []).find((row) => row?.month?.id === state?.activeMonth?.id);
+  const aFuturo = new Map();
+  for (const txn of hoy && activo ? activo.transactions || [] : []) {
+    if (!txn || isTransfer(txn) || txn.transferLeg != null || txn.accountId == null || !validDate(txn.date) || txn.date <= hoy) continue;
+    const c = exactTransferCents(txn.amount);
+    if (c == null || c <= 0) continue;
+    const k = `${txn.accountId}|${txn.section}:${key(txn.name)}`;
+    aFuturo.set(k, (aFuturo.get(k) || 0) + c);
+  }
   const groups = new Map();
   for (const bar of bars) {
     const cuentaId = cuentaPara(bar);
@@ -343,6 +355,9 @@ export function presupuestoPorCuenta(state) {
       gastado: 0,
       categorias: [],
     };
+    const futuro = cuentaId != null ? aFuturo.get(`${cuentaId}|${bar.group}:${key(bar.name)}`) || 0 : 0;
+    // Solo aparece cuando hay algo anotado a futuro.
+    if (futuro > 0) row.comprometido = cents((row.comprometido || 0) + futuro / 100);
     row.limite = cents(row.limite + bar.limit);
     row.gastado = cents(row.gastado + bar.spent);
     if (bar.limitProvisional) row.limitProvisional = true;
@@ -353,7 +368,9 @@ export function presupuestoPorCuenta(state) {
     .map((row) => {
       const queda = cents(row.limite - row.gastado);
       // El límite ya pasado no implica que un saldo negativo sea suficiente.
-      return { ...row, queda, alcanza: row.saldo == null || row.limitProvisional || row.saldoProvisional ? null : row.saldo >= Math.max(0, queda) };
+      // Lo anotado a futuro sale del saldo antes de compararlo con lo que queda.
+      const disponible = row.saldo == null ? null : cents(row.saldo - (row.comprometido || 0));
+      return { ...row, queda, alcanza: row.saldo == null || row.limitProvisional || row.saldoProvisional ? null : disponible >= Math.max(0, queda) };
     })
     .sort((a, b) => (a.cuentaId == null) - (b.cuentaId == null) || b.limite - a.limite);
 }

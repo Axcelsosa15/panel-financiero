@@ -21,6 +21,7 @@ import {
   isTransfer,
   ledgerMark,
   transferPayoffRisks,
+  debtPaymentView,
 } from "./ledgerRules.js";
 
 import { earlyPayments, splitEarly } from "./earlyPayments.js";
@@ -450,7 +451,8 @@ export function compute(model, todayInput) {
   if (choice && choice.toUpperCase() !== "AUTO") {
     active = plan.find((month) => month.label === choice) || null;
   }
-  if (!active && (!choice || choice.toUpperCase() === "AUTO")) {
+  // Un mes elegido que ya no existe (borrado) cae en AUTO: nunca «sin mes activo».
+  if (!active) {
     active = plan.find((month) => month.year === today.getFullYear() && month.month === today.getMonth() + 1) || null;
   }
   const monthById = new Map(months.map((month) => [month.id, month]));
@@ -499,7 +501,9 @@ export function compute(model, todayInput) {
     if (!scored.length || (scored[1] && scored[0].distance === scored[1].distance && scored[0].amount === scored[1].amount)) return null;
     return scored[0].debt.id;
   };
-  const recordedDebtTxns = txns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex));
+  // PF-AUDIT-004: pagar la tarjeta con «Transferir» también es pagar su deuda.
+  const debtTxns = debtPaymentView(txns, { debts: model.debts, accounts: model.accounts });
+  const recordedDebtTxns = debtTxns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex));
   const recordedManual = model.manualPayments.filter(payment => debtNames.has(payment.debtName));
   const actualDebtTxns = recordedDebtTxns.filter(txn => actualDate(txn.date));
   const actualManual = recordedManual.filter(payment => actualDate(payment.date));
@@ -540,11 +544,11 @@ export function compute(model, todayInput) {
   const dueNameCount = new Map();
   for (const due of monthlyDues) dueNameCount.set(due.name, (dueNameCount.get(due.name) || 0) + 1);
   const early = earlyPayments(
-    txns,
+    debtTxns,
     monthlyDues.filter((due) => due.name && !due.skip && Number(due.dueDay) >= 1 && dueNameCount.get(due.name) === 1),
     (txn) => monthKeyById.get(txn.monthId) ?? null,
   );
-  const paymentTxns = splitEarly(txns, early);
+  const paymentTxns = splitEarly(debtTxns, early);
   const actualEarly = earlyPayments(actualDebtTxns,
     monthlyDues.filter(due => due.name && !due.skip && Number(due.dueDay) >= 1 && dueNameCount.get(due.name) === 1),
     txn => monthKeyById.get(txn.monthId) ?? null);
@@ -628,13 +632,20 @@ export function compute(model, todayInput) {
     const paidInDueMonth = debt.name && due ? (dueMonth ? sumCents(confirmedTxns.filter(txn => txn.monthId === dueMonth.id), txn => txn.amount) : 0) : null;
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
     // Lo que se debe: un saldo a favor (negativo) no es deuda ni genera interés.
-    const owedNow = owedBalance(debt);
+    // Lo que se debe tras los pagos efectivos ya anotados: la misma regla que
+    // «Saldo tras el pago del mes». Si el motor no puede afirmarlo (ancla
+    // dudosa, pagos ambiguos), queda el saldo guardado. Patrimonio, Simulador,
+    // interés y plazo leen esta cifra para no contar un pago dos veces
+    // (el banco baja, la deuda también).
+    const owedNow = balanceAfter != null ? Math.max(0, balanceAfter) : owedBalance(debt);
     const knownApr = typeof debt.apr === "number" && Number.isFinite(debt.apr) && debt.apr >= 0;
     // Un saldo conocido de $0 no genera interés; una tasa desconocida sobre
     // saldo positivo no equivale a 0% ni permite proyectar el plazo.
     const monthlyInterest = owedNow === 0 || knownApr ? monthlyDebtInterest(owedNow, debt.apr) : null;
-    // Plazo e interés con lo pagado este mes; si aún no hay pago, con el mínimo.
-    const payoffPayment = num(actualPaymentThisMonth) > 0 ? actualPaymentThisMonth : (isBlank(debt.minPayment) ? null : Number(debt.minPayment));
+    // Plazo desde el saldo tras el pago, con el mínimo como cuota recurrente:
+    // un abono puntual no se repite cada mes. Sin mínimo, el pago del mes.
+    const payoffPayment = !isBlank(debt.minPayment) && Number(debt.minPayment) > 0 ? Number(debt.minPayment)
+      : num(actualPaymentThisMonth) > 0 ? actualPaymentThisMonth : (isBlank(debt.minPayment) ? null : Number(debt.minPayment));
     const monthsToPayoff = owedNow > 0 && !knownApr ? null : monthsIfConstantPayment(owedNow, debt.apr, payoffPayment);
     let projectedInterest = null;
     if (typeof monthsToPayoff === "number") {
@@ -694,7 +705,8 @@ export function compute(model, todayInput) {
       balanceAfter,
       monthlyInterest,
       monthsToPayoff,
-      payoffBasis: monthsToPayoff == null ? null : num(actualPaymentThisMonth) > 0 ? "pago del mes" : "mínimo",
+      owedAfterPayments: owedNow,
+      payoffBasis: monthsToPayoff == null ? null : payoffPayment === Number(debt.minPayment) ? "mínimo" : "pago del mes",
       projectedInterest,
       avalancheRank: avalancheRank[index],
       snowballRank: snowballRank[index],
@@ -904,7 +916,12 @@ export function compute(model, todayInput) {
   // The list window is a display preference, not the scope of fixed-horizon
   // alerts. Preserve the original default 30-day credit allocation independently
   // from the visible list, including the 7- and 15-day metrics.
-  const horizonRows = (windowDays === 30 ? upcoming : upcomingForWindow(30)).filter(item => item.days <= 15);
+  const upcoming30 = windowDays === 30 ? upcoming : upcomingForWindow(30);
+  const horizonRows = upcoming30.filter(item => item.days <= 15);
+  // Vencimientos para Hoy, Calendario, Liquidez, Deudas y Planificar: nunca
+  // menos de 30 días. Bajar la ventana de Próximos no los recorta (AUD-045);
+  // subirla los alarga como antes.
+  const dueRows = windowDays > 30 ? upcoming : upcoming30;
   function sumUpcoming(maxDays) {
     return horizonRows
       .filter((item) => item.days <= maxDays && item.status !== "Pagado ✓" && !isBlank(item.amount))
@@ -915,8 +932,11 @@ export function compute(model, todayInput) {
   }
 
   const start = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+  // El simulador arranca del saldo tras los pagos ya anotados (misma cifra que Patrimonio).
+  const owedAfterById = new Map(debtRows.map((row) => [row.id, row.owedAfterPayments]));
   const simulator = simulate({
-    debts: model.debts,
+    debts: model.debts.map((debt) => owedAfterById.get(debt.id) != null && !isBlank(debt.currentBalance)
+      ? { ...debt, currentBalance: owedAfterById.get(debt.id) } : debt),
     strategy: normalizeDebtStrategy(model.settings.strategy),
     extra: model.settings.extraPayment,
     start,
@@ -1253,6 +1273,7 @@ export function compute(model, todayInput) {
       windowDays,
       rows: upcoming,
       horizonRows,
+      dueRows,
       sum7: sumUpcoming(7),
       sum15: sumUpcoming(15),
       sumAll: upcoming.filter((item) => item.status !== "Pagado ✓" && !isBlank(item.amount)).reduce((sum, item) => sum + Math.round(item.remaining*100), 0)/100,
@@ -1331,7 +1352,7 @@ export function compute(model, todayInput) {
     savings: savingsBlock,
     equity: buildEquity(investmentsBlock,savingsBlock,activeTotals.ahorro),
     balance: (() => {
-      const debtTotal = debtRows.reduce((sum, row) => sum + centsOf(num(owedBalance(row))), 0)/100;
+      const debtTotal = debtRows.reduce((sum, row) => sum + centsOf(num(row.owedAfterPayments ?? owedBalance(row))), 0)/100;
       const liquid=accountsBlock.totalLiquid,liquidToday=accountsBlock.totalLiquidToday,invest=investmentsBlock.totalValue,save=savingsBlock.totalBalance;
       return {liquid,liquidToday,investments:invest,savings:save,debts:debtTotal,
         propNet:propBlock.net,netWorth:(centsOf(liquid)+centsOf(invest)+centsOf(save)-centsOf(debtTotal))/100,

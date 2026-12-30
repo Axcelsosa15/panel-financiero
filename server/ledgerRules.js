@@ -310,3 +310,73 @@ export function brokenPlanPayments(state) {
   const live = new Set(ledgerRows(state).map((txn) => txn.id));
   return plansOf(state).filter((plan) => plan?.paidTxnId != null && !live.has(plan.paidTxnId));
 }
+
+const cents = (value) => Math.round(Number(value) * 100);
+
+/**
+ * PF-AUDIT-004: pagar la tarjeta con «Transferir» (banco → cuenta tarjeta) es
+ * un pago de la deuda de esa tarjeta. Devuelve los movimientos con la pata
+ * «entra» de esa transferencia vista como pago (`section: "deuda"`, nombre de
+ * la deuda), solo para contar pagos de deudas; Cuentas y el flujo siguen con
+ * los movimientos guardados, que no se tocan.
+ *
+ * - La deuda es la ligada a la tarjeta (`debt.accountId`); sin liga, la única
+ *   deuda con el nombre de la tarjeta que no esté ligada a otra. Con dos
+ *   candidatas no se adivina.
+ * - Solo una transferencia completa: una salida desde una cuenta que no es
+ *   tarjeta, por el mismo monto. Una pata suelta no es evidencia de pago.
+ * - Si el mismo pago ya está anotado con «Pagar deuda» (sección deuda, mismo
+ *   nombre, mes y monto), cuenta una sola vez; `transferPayoffRisks` sigue avisando.
+ */
+export function debtPaymentView(txns, { debts = [], accounts = [] } = {}) {
+  const list = Array.isArray(txns) ? txns : [];
+  const byId = accountsById(accounts);
+  const linked = new Map();
+  const byName = new Map();
+  for (const debt of debts || []) {
+    if (!debt?.name) continue;
+    if (debt.accountId != null) linked.set(debt.accountId, [...(linked.get(debt.accountId) || []), debt]);
+    byName.set(debt.name, [...(byName.get(debt.name) || []), debt]);
+  }
+  const debtFor = (account) => {
+    if (!isCardAccount(account)) return null;
+    if (linked.has(account.id)) {
+      const rows = linked.get(account.id);
+      return rows.length === 1 ? rows[0] : null;
+    }
+    const rows = byName.get(account.name) || [];
+    return rows.length === 1 && rows[0].accountId == null ? rows[0] : null;
+  };
+  const groups = new Map();
+  for (const txn of list) {
+    const group = txn?.transferGroupId ?? txn?.transfer_group_id;
+    if (group == null) continue;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(txn);
+  }
+  const recorded = new Map();
+  for (const txn of list) {
+    if (!isDebtPayoff(txn) || !txn.name) continue;
+    const key = `${txn.monthId}|${txn.name}|${cents(txn.amount)}`;
+    recorded.set(key, (recorded.get(key) || 0) + 1);
+  }
+  let changed = false;
+  const view = list.map((txn) => {
+    if (!isTransfer(txn) || (txn.transferLeg ?? txn.transfer_leg) !== "in") return txn;
+    const debt = debtFor(byId.get(txn.accountId ?? txn.account_id));
+    if (!debt) return txn;
+    const amount = cents(txn.amount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) return txn;
+    const legs = groups.get(txn.transferGroupId ?? txn.transfer_group_id) || [];
+    const outs = legs.filter((leg) => (leg.transferLeg ?? leg.transfer_leg) === "out");
+    if (legs.length !== 2 || outs.length !== 1 || cents(outs[0].amount) !== amount
+      || isCardAccount(byId.get(outs[0].accountId ?? outs[0].account_id))) return txn;
+    const key = `${txn.monthId}|${debt.name}|${amount}`;
+    if (recorded.get(key) > 0) { recorded.set(key, recorded.get(key) - 1); return txn; }
+    changed = true;
+    const rest = { ...txn };
+    for (const field of ["transferGroupId", "transfer_group_id", "transferLeg", "transfer_leg"]) delete rest[field];
+    return { ...rest, section: "deuda", name: debt.name, paidByTransferGroupId: txn.transferGroupId ?? txn.transfer_group_id };
+  });
+  return changed ? view : list;
+}
