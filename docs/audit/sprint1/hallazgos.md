@@ -35,40 +35,40 @@
 
 | ID | Informe unido | Sev | Área | Hallazgo | Estado |
 |---|---|---|---|---|---|
-| AUD-031 | PF-AUDIT-003 | P0 | Integración | Renombrar una categoría de gastos renombra también los pagos de deuda con ese nombre y los despega de la deuda | Corregido (#715) |
-| AUD-048 | PF-AUDIT-002 | P0 | Persistencia y sincronización | Subida confirmada en el servidor pero con respuesta perdida + edición posterior duplica deudas, renglones d… | Corregido (#717); sin creationId en deudas/renglones sigue abierto (AUD-051) |
-| AUD-001 | PF-AUDIT-001 | P1 | Matemática | Pagar una deuda baja el patrimonio neto por el monto pagado (doble conteo hasta que el usuario reescribe el… | Corregido (#713); el total de Pasivos sigue con el saldo guardado |
+| AUD-031 | PF-AUDIT-003 | P0 | Integración | Renombrar una categoría de gastos renombra también los pagos de deuda con ese nombre y los despega de la deuda | Corregido (#715, unido) |
+| AUD-048 | PF-AUDIT-002 | P0 | Persistencia y sincronización | Subida confirmada en el servidor pero con respuesta perdida + edición posterior duplica deudas, renglones d… | Corregido (#717, unido); sin creationId en deudas/renglones sigue abierto (AUD-051) |
+| AUD-001 | PF-AUDIT-001 | P1 | Matemática | Pagar una deuda baja el patrimonio neto por el monto pagado (doble conteo hasta que el usuario reescribe el… | Corregido (#713, unido); el total de Pasivos sigue con el saldo guardado |
 | AUD-004 | PF-AUDIT-004 | P1 | Integración | Pagar la tarjeta con una transferencia (Cuentas) baja lo que debe la cuenta-tarjeta pero la deuda del mismo… | Abierto |
-| AUD-005 | PF-AUDIT-001 | P1 | Integración | Simulador y plazos proyectan desde el saldo antes del pago del mes: un pago registrado no cambia la fecha d… | Corregido (#713) |
-| AUD-007 | PF-AUDIT-028 | P1 | Matemática | Atraso, pago sugerido y reserva de Cheque no se limitan al saldo: sugiere pagar $200 de una deuda de $30 y … | Corregido (#712) |
-| AUD-008 | PF-AUDIT-023 | P1 | Matemática | Cheque/pronóstico reservan el mínimo de cada deuda 13 meses seguidos aunque la deuda se liquide antes | Corregido (#712) |
+| AUD-005 | PF-AUDIT-001 | P1 | Integración | Simulador y plazos proyectan desde el saldo antes del pago del mes: un pago registrado no cambia la fecha d… | Corregido (#713, unido) |
+| AUD-007 | PF-AUDIT-028 | P1 | Matemática | Atraso, pago sugerido y reserva de Cheque no se limitan al saldo: sugiere pagar $200 de una deuda de $30 y … | Corregido (#712, unido) |
+| AUD-008 | PF-AUDIT-023 | P1 | Matemática | Cheque/pronóstico reservan el mínimo de cada deuda 13 meses seguidos aunque la deuda se liquide antes | Corregido (#712, unido) |
 | AUD-014 | PF-AUDIT-008 | P1 | Matemática | Un ingreso (reembolso/abono) anotado en una cuenta tarjeta AUMENTA lo que se debe y cuenta como ingreso del… | Corregido (#724) |
 | AUD-032 | PF-AUDIT-010 | P1 | Lógica de negocio | Un gasto variable/fijo/ahorro con el mismo nombre que una deuda cuenta como pago de esa deuda | Abierto |
-| AUD-033 | PF-AUDIT-003 | P1 | Integridad de datos | Renombrar una deuda renombra categorías, renglones de presupuesto y gastos de OTRAS secciones con el mismo … | Corregido (#715) |
-| AUD-034 | PF-AUDIT-009 | P1 | Integración | Renombrar un renglón de Presupuesto/Límites deja sus gastos huérfanos («sin línea») y el renglón en $0 | Corregido (#715) |
+| AUD-033 | PF-AUDIT-003 | P1 | Integridad de datos | Renombrar una deuda renombra categorías, renglones de presupuesto y gastos de OTRAS secciones con el mismo … | Corregido (#715, unido) |
+| AUD-034 | PF-AUDIT-009 | P1 | Integración | Renombrar un renglón de Presupuesto/Límites deja sus gastos huérfanos («sin línea») y el renglón en $0 | Corregido (#715, unido) |
 | AUD-035 | PF-AUDIT-001 | P1 | Integración | Pagar una deuda baja el Patrimonio neto: el efectivo baja pero «Deudas» no | Duplicado de AUD-001 |
-| AUD-037 | PF-AUDIT-014 | P1 | Integridad de datos | Borrar el pago de un previsto y anotar otro gasto vuelve a marcar el previsto como pagado (id reutilizado) | Corregido (#716) |
-| AUD-042 | PF-AUDIT-025 | P1 | Integración | Topes de día/semana huérfanos al borrar el renglón (o la categoría): siguen en Hoy, no se pueden quitar y b… | Corregido (#721) |
-| AUD-045 | PF-AUDIT-029 | P1 | Integración | La ventana de «Próximos N días» (ajuste `windowDays`) recorta en silencio Hoy, el Calendario, la Liquidez d… | Abierto |
-| AUD-052 | PF-AUDIT-013 | P1 | Persistencia y sincronización | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla cuando el aparato está atrasado | Abierto |
+| AUD-037 | PF-AUDIT-014 | P1 | Integridad de datos | Borrar el pago de un previsto y anotar otro gasto vuelve a marcar el previsto como pagado (id reutilizado) | Corregido (#716, unido) |
+| AUD-042 | PF-AUDIT-025 | P1 | Integración | Topes de día/semana huérfanos al borrar el renglón (o la categoría): siguen en Hoy, no se pueden quitar y b… | Corregido (#721, unido) |
+| AUD-045 | PF-AUDIT-029 | P1 | Integración | La ventana de «Próximos N días» (ajuste `windowDays`) recorta en silencio Hoy, el Calendario, la Liquidez d… | Corregido (#728) |
+| AUD-052 | PF-AUDIT-013 | P1 | Persistencia y sincronización | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla cuando el aparato está atrasado | Corregido (#727) |
 | AUD-058 | PF-AUDIT-006 | P1 | Integridad de datos | Reimportar un extracto que empieza (o termina) el mismo día que el anterior duplica el movimiento cuyo text… | Corregido (#725) |
-| AUD-061 |  | P1 | Persistencia y sincronización | Dos reemplazos seguidos (restaurar copia o importar JSON) borran para siempre el trabajo de hoy | Corregido (#720) |
-| AUD-062 |  | P1 | Integridad de datos | Borrar el mes elegido en «Mes» deja el panel sin mes activo y hace que el JSON descargado ya no se pueda im… | Corregido (#718) |
-| AUD-080 | PF-AUDIT-022 | P1 | Testing | La suite verde fija el patrimonio neto equivocado: 257 aserciones de verify-finance-centavos codifican el d… | Corregido (#713) |
-| AUD-002 | PF-AUDIT-024 | P2 | Matemática | «Mínimos» de deudas saldadas siguen contando en el ratio deuda/ingreso, la alerta del 36% y Detalle | Corregido (#712) |
-| AUD-003 | PF-AUDIT-064 | P2 | Matemática | Alerta «Gasto del mes por encima del ingreso» se dispara con gasto == ingreso (suma en coma flotante) | Corregido (#712) |
-| AUD-006 | PF-AUDIT-027 | P2 | Matemática | «Meses para liquidar» de Pasivos usa el pago de este mes como si se repitiera cada mes (abono puntual o pag… | Corregido (#713) |
+| AUD-061 |  | P1 | Persistencia y sincronización | Dos reemplazos seguidos (restaurar copia o importar JSON) borran para siempre el trabajo de hoy | Corregido (#720, unido) |
+| AUD-062 |  | P1 | Integridad de datos | Borrar el mes elegido en «Mes» deja el panel sin mes activo y hace que el JSON descargado ya no se pueda im… | Corregido (#718, unido) |
+| AUD-080 | PF-AUDIT-022 | P1 | Testing | La suite verde fija el patrimonio neto equivocado: 257 aserciones de verify-finance-centavos codifican el d… | Corregido (#713, unido) |
+| AUD-002 | PF-AUDIT-024 | P2 | Matemática | «Mínimos» de deudas saldadas siguen contando en el ratio deuda/ingreso, la alerta del 36% y Detalle | Corregido (#712, unido) |
+| AUD-003 | PF-AUDIT-064 | P2 | Matemática | Alerta «Gasto del mes por encima del ingreso» se dispara con gasto == ingreso (suma en coma flotante) | Corregido (#712, unido) |
+| AUD-006 | PF-AUDIT-027 | P2 | Matemática | «Meses para liquidar» de Pasivos usa el pago de este mes como si se repitiera cada mes (abono puntual o pag… | Corregido (#713, unido) |
 | AUD-009 | PF-AUDIT-026 | P2 | Integración | Pronóstico 30/60/90 y Cheque no apartan el pago extra mensual que el Simulador da por hecho | Abierto |
 | AUD-015 | PF-AUDIT-018 | P2 | Lógica de negocio | «Disponible» (Hoy/Para gastar) resta «Gastos hasta cobrar» guardado y también cada gasto que ya anotas: lo … | Abierto |
 | AUD-017 | PF-AUDIT-051 | P2 | Lógica de negocio | Patrones: un gasto con emoción (p. ej. Feliz) en un día marcado «planeado» cuenta como impulso en categoría… | Abierto |
 | AUD-018 | PF-AUDIT-021 | P2 | Integración | Movimientos/Detalle «Promedio de N meses» y «N meses cerraron con flujo negativo» incluyen el mes en curso:… | Abierto |
 | AUD-019 | PF-AUDIT-031 | P2 | Integración | «Semana: Lunes a domingo» (Ajustes del ritmo) no cambia el «Presupuesto por semana» de Hoy ni el del widget… | Abierto |
-| AUD-021 | PF-AUDIT-015 | P2 | Integración | Widget y aviso push «deuda vence en 3 días» señalan una deuda ya pagada este ciclo (y tapan la que sí está … | Abierto |
-| AUD-022 |  | P2 | Matemática | «Presupuesto diario del plan» (Detalle) baja con cada gasto de hoy; Hoy usa otra fórmula y no | Abierto |
-| AUD-023 |  | P2 | Lógica de negocio | «¿Alcanza el saldo?» (Presupuesto por cuenta) da «sí» aunque un gasto ya anotado con fecha futura vaya a de… | Abierto |
-| AUD-024 |  | P2 | Matemática | Fondo de exactamente 13 semanas sale «13.0 / 13 semanas · pendiente» (coma flotante) y el objetivo del fond… | Abierto |
+| AUD-021 | PF-AUDIT-015 | P2 | Integración | Widget y aviso push «deuda vence en 3 días» señalan una deuda ya pagada este ciclo (y tapan la que sí está … | Corregido (#730) |
+| AUD-022 |  | P2 | Matemática | «Presupuesto diario del plan» (Detalle) baja con cada gasto de hoy; Hoy usa otra fórmula y no | Corregido (#736) |
+| AUD-023 |  | P2 | Lógica de negocio | «¿Alcanza el saldo?» (Presupuesto por cuenta) da «sí» aunque un gasto ya anotado con fecha futura vaya a de… | Corregido (#733) |
+| AUD-024 |  | P2 | Matemática | Fondo de exactamente 13 semanas sale «13.0 / 13 semanas · pendiente» (coma flotante) y el objetivo del fond… | Corregido (#732) |
 | AUD-025 |  | P2 | Lógica de negocio | Etapas: el gasto semanal (y con él las semanas de fondo) se anula si alguna de las 4 semanas no tiene ingre… | Abierto |
-| AUD-026 |  | P2 | Lógica de negocio | «Meta principal» (widget, notificaciones y sobrante «a tu meta») elige metas pausadas o provisionales, y de… | Abierto |
+| AUD-026 |  | P2 | Lógica de negocio | «Meta principal» (widget, notificaciones y sobrante «a tu meta») elige metas pausadas o provisionales, y de… | Corregido (#730) |
 | AUD-036 | PF-AUDIT-004 | P2 | Integración | Transferir a la tarjeta ligada a una deuda no cuenta como pago: Próximos sigue cobrando y el patrimonio baja | Duplicado de AUD-004 |
 | AUD-038 | PF-AUDIT-019 | P2 | Integración | Los recurrentes («Repetir cada mes») no aparecen en Próximos, Pagos fijos, Calendario ni Liquidez | Abierto |
 | AUD-041 | PF-AUDIT-020 | P2 | Integridad de datos | Borrar una deuda deja sus previstos y pagos sueltos vivos; una deuda nueva con el mismo nombre hereda todo … | Abierto |
@@ -84,7 +84,7 @@
 | AUD-056 | PF-AUDIT-052 | P2 | Persistencia y sincronización | «Usar lo descartado» pisa un valor más nuevo: el aviso sigue diciendo «Quedó $10» aunque el dato ya vale $30 | Abierto |
 | AUD-057 | PF-AUDIT-045 | P2 | Responsive | Excel y CSV sueltan el archivo (revokeObjectURL) enseguida; en iPhone la descarga puede salir vacía o falla… | Abierto |
 | AUD-063 |  | P2 | Persistencia y sincronización | El servidor (SQLite) pierde en silencio los cierres de patrimonio, el horario de cierre, el historial de cu… | Abierto |
-| AUD-064 |  | P2 | Integridad de datos | Se puede borrar una cuenta que usa una transferencia prevista, y la cuenta nueva siguiente hereda ese previ… | Corregido (#716) |
+| AUD-064 |  | P2 | Integridad de datos | Se puede borrar una cuenta que usa una transferencia prevista, y la cuenta nueva siguiente hereda ese previ… | Corregido (#716, unido) |
 | AUD-066 |  | P2 | Integridad de datos | Importar JSON acepta transferencias rotas: una sola pata (dinero que aparece), patas con montos distintos, … | Abierto |
 | AUD-067 |  | P2 | Integridad de datos | Importar JSON acepta valores que la app rechaza al escribir (nombres de deuda repetidos, negativos, fechas … | Abierto |
 | AUD-069 | PF-AUDIT-049 | P2 | Testing | Un fallo con origen «trazabilidad» bloquea la subida de TODO el registro de fallos a la nube | Abierto |
@@ -97,9 +97,9 @@
 | AUD-083 | PF-AUDIT-043 | P2 | Testing | Un solo ErrorBoundary para toda la app: si falla un widget de Hoy (pantalla de inicio), en el iPhone instal… | Abierto |
 | AUD-085 | PF-AUDIT-046 | P2 | Rendimiento | Cada guardado relee, re-serializa y recalcula el hogar entero: el costo crece lineal con el historial y los… | Abierto |
 | AUD-092 | PF-AUDIT-047 | P2 | Rendimiento | El arranque carga 1.59 MB de JS (507 KB gzip) y 461 KB de CSS en un solo bloque, incluidas pantallas raras … | Abierto |
-| AUD-097 | PF-AUDIT-061 | P2 | Integridad de datos | Doble toque en «Agregar ingreso» / «+ Agregar a …» del Mes crea dos filas vacías (botones sin bloqueo) | Corregido (#719) |
-| AUD-098 |  | P2 | Testing | La prueba de actualización real falla por carrera desde #710: cuenta archivos que la app precarga en segund… | Corregido (#722) |
-| AUD-010 | PF-AUDIT-059 | P3 | Lógica de negocio | Con APR empatado, «Mayor APR · conviene pagarla primero» señala otra deuda distinta de la que ataca el Simu… | Corregido (#712) |
+| AUD-097 | PF-AUDIT-061 | P2 | Integridad de datos | Doble toque en «Agregar ingreso» / «+ Agregar a …» del Mes crea dos filas vacías (botones sin bloqueo) | Corregido (#719, unido) |
+| AUD-098 |  | P2 | Testing | La prueba de actualización real falla por carrera desde #710: cuenta archivos que la app precarga en segund… | Corregido (#722, unido) |
+| AUD-010 | PF-AUDIT-059 | P3 | Lógica de negocio | Con APR empatado, «Mayor APR · conviene pagarla primero» señala otra deuda distinta de la que ataca el Simu… | Corregido (#712, unido) |
 | AUD-011 | PF-AUDIT-027 | P3 | Matemática | Plazo de Pasivos (57.5 meses) y del Simulador (58 meses) no coinciden para la misma deuda con solo el mínimo | Abierto |
 | AUD-012 | PF-AUDIT-056 | P3 | UI/UX | Simulador: cuando un mínimo no cubre el interés, «Solo mínimo» y «Ahorro» dan una razón equivocada | Abierto |
 | AUD-013 |  | P3 | Lógica de negocio | Día de cobro sugerido cae en feriado bancario (vie 1-ene-2027, vie 25-dic-2026) sin ajuste ni aviso | Abierto |
@@ -107,14 +107,14 @@
 | AUD-020 | PF-AUDIT-050 | P3 | Integridad de datos | Montos y APR guardados como texto (restaurar copia/nube sin normalizar) se leen distinto en cada módulo: in… | Abierto |
 | AUD-027 |  | P3 | Lógica de negocio | Mismo renglón, dos semáforos: Presupuesto avisa al 90 % (y también en fijos); Organizar/Topes avisa al 80 %… | Abierto |
 | AUD-028 |  | P3 | Lógica de negocio | Tope de día/semana y tope del mes cuentan distinto el mismo gasto cuando la sección no coincide | Abierto |
-| AUD-029 |  | P3 | Integridad de datos | Cambiar la cadencia o el monto de un recurrente deja los borradores pendientes de la regla vieja (5 «semana… | Abierto |
+| AUD-029 |  | P3 | Integridad de datos | Cambiar la cadencia o el monto de un recurrente deja los borradores pendientes de la regla vieja (5 «semana… | Corregido (#737) |
 | AUD-030 |  | P3 | Lógica de negocio | «Semana» significa cinco cosas distintas; solo Presupuesto/Movimientos usa la unidad base 1-7/8-14/15-21/22… | Abierto |
 | AUD-039 | PF-AUDIT-051 | P3 | Lógica de negocio | Hábito (Hoy) ignora las emociones de los gastos; Patrones sí las cuenta como impulso | Abierto |
 | AUD-040 |  | P3 | Integración | Suscripciones (PRs #700-#705) no tienen ninguna superficie y no se enteran de cambios en cuentas/categorías | Abierto |
 | AUD-051 | PF-AUDIT-058 | P3 | Integridad de datos | Crear la misma categoría en dos aparatos sin conexión deja dos categorías con el mismo nombre y grupo | Abierto |
 | AUD-059 | PF-AUDIT-067 | P3 | UI/UX | El CSV exportado no lleva BOM: Excel muestra «SecciÃ³n», «MÃ©todo» y nombres con tildes/ñ rotos | Abierto |
 | AUD-060 | PF-AUDIT-078 | P3 | Arquitectura | docs/RESTAURAR.md: dice «tres copias» y lista cuatro, y nombra un botón que no existe («Descargar respaldo … | Abierto |
-| AUD-065 |  | P3 | Integridad de datos | Las vistas guardadas de Movimientos se re-enganchan a otra cuenta u otro mes después de borrar y crear | Abierto |
+| AUD-065 |  | P3 | Integridad de datos | Las vistas guardadas de Movimientos se re-enganchan a otra cuenta u otro mes después de borrar y crear | Corregido (#738) |
 | AUD-068 |  | P3 | Persistencia y sincronización | Sin IndexedDB, un hogar de más de ~1.5 MB se queda sin copias automáticas, sin aviso | Abierto |
 | AUD-074 | PF-AUDIT-079 | P3 | Defensivo y privacidad | Cualquier cuenta (registro abierto, A13) puede hacer que la Edge Function `ritmo-push` haga POST a una URL … | Abierto |
 | AUD-075 | PF-AUDIT-069 | P3 | Backend | `ritmo-push` decide el rol leyendo el JWT sin verificarlo, y no reconoce las claves nuevas `sb_secret_…`: o… | Abierto |
@@ -137,7 +137,7 @@
 ## Detalle
 
 ### AUD-001 · Pagar una deuda baja el patrimonio neto por el monto pagado (doble conteo hasta que el usuario reescribe el saldo)
-- **Severidad:** P1 · **Área:** Matemática · **Informe unido:** PF-AUDIT-001 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713); el total de Pasivos sigue con el saldo guardado
+- **Severidad:** P1 · **Área:** Matemática · **Informe unido:** PF-AUDIT-001 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713, unido); el total de Pasivos sigue con el saldo guardado
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-math-core.md`
 - **Archivo:** server/finance.js:1314-1319 (`balance.debts`/`netWorth*` usan `owedBalance(row)` = `currentBalance`); server/finance.js:583-602 (`balanceAfter` sí resta los pagos confirmados del mes); src/master/patrimonialSummary.js:51-61; src/trazaCuentas.js:323-345 («Lo que debes hoy» = currentBalance). Páginas: Patrimonio / Balance / Etapas vs Pasivos.
 - **Evidencia:** `node /tmp/audit-math-core/scripts/t2.mjs` — modelo: Banco apertura $1000, deuda «Prestamo» currentBalance $200 (sin ancla), movimiento sección deuda $150 el 2026-12-05 desde Banco, hoy 2026-12-20. Salida: `net 650 debt 200 warnings [] balanceAfter 50 totalBalance 200`.
@@ -149,7 +149,7 @@
 - **Criterios de aceptación:** con el modelo de t2.mjs, `balance.netWorthToday === 800` (o warning presente) y `trazaDeudas` total === balanceAfter cuando aplica.
 
 ### AUD-002 · «Mínimos» de deudas saldadas siguen contando en el ratio deuda/ingreso, la alerta del 36% y Detalle
-- **Severidad:** P2 · **Área:** Matemática · **Informe unido:** PF-AUDIT-024 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#712)
+- **Severidad:** P2 · **Área:** Matemática · **Informe unido:** PF-AUDIT-024 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#712, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-math-core.md`
 - **Archivo:** server/finance.js:752 (`totalMin = sumCents(debtRows, minPayment)` incluye saldadas), :1009-1010 (debtRatio + sugerencia 36%), :1016 (`healthy`), :1087 (`kpis.minVsAverageIncome`), :1160 (`dashboard.totalMin`); src/pages/Detalle.jsx:213 y :255 («Mínimo», «Mínimos del ingreso del mes»). En cambio Pasivos (src/simple/Pasivos.jsx:380-384, src/pages/Deudas.jsx:284) y emergencyPlan (src/financialHealth.js:27-29) usan solo deudas con saldo>0.
 - **Evidencia:** `node /tmp/audit-math-core/scripts/t3.mjs` — ingreso $1000, deuda «Saldada» saldo 0 mínimo $320, deuda «Viva» saldo $500 mínimo $50. Salida: `dash.totalMin 370 activeTotalMin 50` y sugerencia «Tu deuda consume más del 36% de tu ingreso…», `healthy false`, `kpi minVsAvg 0.37`. Con mínimo 300 en la saldada: `healthy true` → el semáforo depende de una deuda ya pagada.
@@ -161,7 +161,7 @@
 - **Criterios de aceptación:** con t3.mjs, `dashboard.totalMin===50`, `kpis.minVsAverageIncome===0.05`, sin sugerencia del 36%.
 
 ### AUD-003 · Alerta «Gasto del mes por encima del ingreso» se dispara con gasto == ingreso (suma en coma flotante)
-- **Severidad:** P2 · **Área:** Matemática · **Informe unido:** PF-AUDIT-064 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#712)
+- **Severidad:** P2 · **Área:** Matemática · **Informe unido:** PF-AUDIT-064 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#712, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-math-core.md`
 - **Archivo:** server/finance.js:1018 (`overIncome = activeTotals.fijo + activeTotals.variable + activeTotals.deuda > income ? 1 : 0`), detalle en :1067-1069 con `moneyPlain` (redondea a dólar entero, :1325-1329). Página: Hoy/Detalle (alerts).
 - **Evidencia:** `node /tmp/audit-math-core/scripts/t4.mjs` — ingreso $1500.11, fijo $1000, variable $500.11: `flow: 0, count: 1, detail: 'Gastos $1,500 vs ingreso $1,500', traffic: 'Justo — entra lo mismo que sale'`. También 0.3 vs 0.1+0.2 → count 1, «Gastos $0 vs ingreso $0». Mismo resultado con 1500.36/500.36, 1500.61/500.61.
@@ -185,7 +185,7 @@
 - **Criterios de aceptación:** t8.mjs → `overdue false`, `paid 150` (o estado explícito «por confirmar»), `balanceAfter 50`; con transferencia + pago «deuda» homónimo sigue saliendo transferPayoffRisks y se cuenta una sola vez.
 
 ### AUD-005 · Simulador y plazos proyectan desde el saldo antes del pago del mes: un pago registrado no cambia la fecha de salida
-- **Severidad:** P1 · **Área:** Integración · **Informe unido:** PF-AUDIT-001 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713)
+- **Severidad:** P1 · **Área:** Integración · **Informe unido:** PF-AUDIT-001 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-math-debt.md`
 - **Archivo:** server/finance.js:907-912 (simulate con `model.debts` crudos), server/finance.js:605-619 (balanceAfter), src/debtPayment.js:13-16 (el pago no toca currentBalance), src/simuladorScenarios.js:37-40, src/simple/deudasEncabezado.js:61, src/simuladorEscenarios.js:170; páginas Simulador, Pasivos (encabezado), Escenarios
 - **Evidencia:** script /tmp/audit-math-debt/scripts/pay2.mjs (deuda Visa saldo 1000, APR 24%, mínimo 50, día 20; movimiento «deuda» de $900 el 2026-12-10).
@@ -200,7 +200,7 @@
 - **Criterios de aceptación:** con el modelo del script, `simulator.rows[0].balance === 100` y `simulator.months === 3` el 2026-12-16; prueba unitaria nueva en verify-simulador.js.
 
 ### AUD-006 · «Meses para liquidar» de Pasivos usa el pago de este mes como si se repitiera cada mes (abono puntual o pago parcial)
-- **Severidad:** P2 · **Área:** Matemática · **Informe unido:** PF-AUDIT-027 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713)
+- **Severidad:** P2 · **Área:** Matemática · **Informe unido:** PF-AUDIT-027 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-math-debt.md`
 - **Archivo:** server/finance.js:633-639 (`payoffPayment = actualPaymentThisMonth > 0 ? actualPaymentThisMonth : minPayment`), server/finance.js:56-67; también cubreInteres src/deudasStats.js:289 (`expected = paid > 0 ? paid : min`)
 - **Evidencia:** mismo modelo de pay2.mjs: saldo 1000, abono único $900 → `monthsToPayoff: 1.13`, `payoffBasis: "pago del mes"`, `projectedInterest: 21.36` (supone $900 todos los meses sobre $1000). Con pago parcial $5 y mínimo $50 (interés $20): `monthsIfConstantPayment(1000,.24,5)` → `"pago no cubre interés"` aunque el mínimo sí lo cubre (fórmula independiente n = −ln(1−P·r/A)/ln(1+r) con A=50 → 25.8 meses).
@@ -212,7 +212,7 @@
 - **Criterios de aceptación:** saldo 1000, APR .24, mínimo 50, pago del mes 5 → monthsToPayoff numérico ≈ 25.8 (o el plazo tras el pago), nunca «pago no cubre interés».
 
 ### AUD-007 · Atraso, pago sugerido y reserva de Cheque no se limitan al saldo: sugiere pagar $200 de una deuda de $30 y deja «balance después» negativo
-- **Severidad:** P1 · **Área:** Matemática · **Informe unido:** PF-AUDIT-028 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#712)
+- **Severidad:** P1 · **Área:** Matemática · **Informe unido:** PF-AUDIT-028 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#712, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-math-debt.md`
 - **Archivo:** server/finance.js:113-128 (`overdueAmount = min×meses − pagado`, sin tope por saldo), src/debtPayment.js:54-69 (`montoSugerido` devuelve overdueAmount o mínimo sin tope), src/paycheck.js:174-183 (`overdueAmt = minPayment × monthsOverdue`), server/finance.js:605 (balanceAfter sin piso); Pasivos › Pagar, Cheque, Hoy
 - **Evidencia:** /tmp/audit-math-debt/scripts/od1.mjs — deuda «Vieja» saldo $30, mínimo $50, 4 meses de atraso; deuda «Casi» saldo $30, mínimo $50:
@@ -227,7 +227,7 @@
 - **Criterios de aceptación:** con el fixture de od1.mjs, `montoSugerido` = "30" para ambas, `overdueAmount` = 30, Cheque `due` ≤ 30.
 
 ### AUD-008 · Cheque/pronóstico reservan el mínimo de cada deuda 13 meses seguidos aunque la deuda se liquide antes
-- **Severidad:** P1 · **Área:** Matemática · **Informe unido:** PF-AUDIT-023 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#712)
+- **Severidad:** P1 · **Área:** Matemática · **Informe unido:** PF-AUDIT-023 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#712, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-math-debt.md`
 - **Archivo:** src/paycheck.js:291-334 (`expandBillSlots`: i = 0..12 para toda factura no `once`), src/paycheck.js:185-193 (slot de deuda con `amount: minPayment`); afecta planPaycheck horizontes 30/90/365, src/cashForecast.js y src/liquidityTimeline.js (consumen paycheckCashSchedule)
 - **Evidencia:** /tmp/audit-math-debt/scripts/pc1.mjs — «Tienda» saldo $60, mínimo $50, APR 20%: eventos reservados para Tienda = 65000 centavos ($650 = 13 × $50). Independiente: $60 → pago 1 $50 (+$1.00 interés) → pago 2 $11.18 ≈ $61.18 en total. Con «Vieja» ($30 saldo) se reservan $850. Horizonte 365 días de planPaycheck: `-400` con caja inicial $1000 y sin otros gastos; lo correcto ≈ +$909.
@@ -251,7 +251,7 @@
 - **Criterios de aceptación:** con extraPayment 200 el pronóstico a 30 días baja 200 respecto a extraPayment 0.
 
 ### AUD-010 · Con APR empatado, «Mayor APR · conviene pagarla primero» señala otra deuda distinta de la que ataca el Simulador
-- **Severidad:** P3 · **Área:** Lógica de negocio · **Informe unido:** PF-AUDIT-059 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#712)
+- **Severidad:** P3 · **Área:** Lógica de negocio · **Informe unido:** PF-AUDIT-059 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#712, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-math-debt.md`
 - **Archivo:** server/finance.js:129-139 (`ranks`: empate = mismo rango), server/finance.js:764 (`highest = first with avalancheRank===1`), server/financeSimulator.js:30-33 (desempate por menor saldo); src/pages/Deudas.jsx:469-470, src/panoramaSignals.js:212-231
 - **Evidencia:** /tmp/audit-math-debt/scripts/tie.mjs — «Grande» $5000 y «Chica» $300, ambas 25%: `highest: Grande`, ranks ambos 1, `sim first: Chica` (Chica liquida en mes 3, Grande en 33).
@@ -395,7 +395,7 @@
 - **Criterios de aceptación:** s5.mjs con texto da exactamente las cifras del caso con números.
 
 ### AUD-021 · Widget y aviso push «deuda vence en 3 días» señalan una deuda ya pagada este ciclo (y tapan la que sí está pendiente)
-- **Severidad:** P2 · **Área:** Integración · **Informe unido:** PF-AUDIT-015 · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P2 · **Área:** Integración · **Informe unido:** PF-AUDIT-015 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#730)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-math2.md`
 - **Archivo:** src/ritmoSnapshot.js:130-137 (`deudaProxima`: filtra solo `currentBalance > 0` y `nextDue >= hoy`, ignora el estado de pago y `balanceAfter`), supabase/functions/ritmo-push/reglas.js:121-131 (`reglaDeudaVence` avisa con ese objeto); frente a `state.upcoming.rows` (Próximos/Hoy), que ya marca «Pagado ✓»
 - **Evidencia:** `node /tmp/audit-math2/scripts/s8.mjs` — Visa (mín. $50, vence día 20) pagada con $50 el 10-dic; Préstamo (mín. $120, vence día 28) sin pagar; hoy 16-dic:
@@ -409,7 +409,7 @@
 - **Criterios de aceptación:** con s8.mjs, `deudaProxima` = Préstamo 2026-12-28, mínimo 120.
 
 ### AUD-022 · «Presupuesto diario del plan» (Detalle) baja con cada gasto de hoy; Hoy usa otra fórmula y no
-- **Severidad:** P2 · **Área:** Matemática · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P2 · **Área:** Matemática · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#736)
 - **Origen:** `docs/audit/sprint1/fuentes/agent-a.md`
 - **Archivo:** server/finance.js:997-1001 y 1100-1101 (dailyBudget/dailyFree); fórmula correcta en src/simple/hoyResumen.js:186-200 (presupuestoRitmo, «lo que había al amanecer»)
 - **Evidencia:** `node /tmp/aud-a/scripts/p3-diario.mjs`. Límite 3100, gastado 1000 hasta ayer, 16-dic (quedan 16 días contando hoy). Luego un gasto de $100 hoy:
@@ -426,7 +426,7 @@
 - **Criterios de aceptación:** después de anotar un gasto variable con fecha de hoy, Detalle y Hoy muestran el mismo presupuesto diario. Una prueba fija el escenario del script.
 
 ### AUD-023 · «¿Alcanza el saldo?» (Presupuesto por cuenta) da «sí» aunque un gasto ya anotado con fecha futura vaya a dejar la cuenta en negativo
-- **Severidad:** P2 · **Área:** Lógica de negocio · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P2 · **Área:** Lógica de negocio · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#733)
 - **Origen:** `docs/audit/sprint1/fuentes/agent-a.md`
 - **Archivo:** src/simple/topes.js:307-317 (saldoCuentaHoy usa balanceToday), 347 (gastado incluye lo anotado a futuro), 356 (alcanza); UI src/simple/Organizar.jsx:704-705
 - **Evidencia:** `node /tmp/aud-a/scripts/p11-alcanza.mjs` (el estado lleva `settings`, como hace `statePayload`). Banco con apertura $500 y renta de $1000 anotada para el 28-dic, ligada al banco. Hoy es 16-dic:
@@ -441,7 +441,7 @@
 - **Criterios de aceptación:** con el escenario del script, `alcanza === false` y la fila dice «no alcanza». Sin gastos a futuro, el resultado no cambia.
 
 ### AUD-024 · Fondo de exactamente 13 semanas sale «13.0 / 13 semanas · pendiente» (coma flotante) y el objetivo del fondo no está en centavos
-- **Severidad:** P2 · **Área:** Matemática · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P2 · **Área:** Matemática · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#732)
 - **Origen:** `docs/audit/sprint1/fuentes/agent-a.md`
 - **Archivo:** src/etapas.js:69, 72, 128, 143; src/simple/metasResumen.js:108, 116-117; prueba que fija la fórmula en flotante: server/verify-resumen-metas.js:123
 - **Evidencia:** `node /tmp/aud-a/scripts/p8-fondo13.mjs` usa `financialStages` y `resumenMetas` reales. Son 4 semanas vie–jue de $500.05 de gasto y un fondo de $6500.65 (= 13 × 500.05):
@@ -474,7 +474,7 @@
 - **Criterios de aceptación:** con cobro quincenal y gastos verificados, `weeklySpend = 400` y `reserveWeeks = 13`. Con cobro semanal, las pruebas actuales siguen en verde.
 
 ### AUD-026 · «Meta principal» (widget, notificaciones y sobrante «a tu meta») elige metas pausadas o provisionales, y descarta una meta al 99.6 %
-- **Severidad:** P2 · **Área:** Lógica de negocio · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P2 · **Área:** Lógica de negocio · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#730)
 - **Origen:** `docs/audit/sprint1/fuentes/agent-a.md`
 - **Archivo:** src/ritmoSnapshot.js:117-127 (metaPrincipal); la usan src/ritmoSnapshot.js:223 (snapshot del widget/push) y src/simple/controlDiario.js:196 → Hoy.jsx:312-313. Las reglas buenas están en src/simple/metasResumen.js:182-205
 - **Evidencia:** `node /tmp/aud-a/scripts/p4-meta-principal.mjs`
@@ -520,7 +520,7 @@
 - **Criterios de aceptación:** en el escenario, día = 30/20 con `over: true` (o provisional), igual que el mes.
 
 ### AUD-029 · Cambiar la cadencia o el monto de un recurrente deja los borradores pendientes de la regla vieja (5 «semanales» en una regla mensual)
-- **Severidad:** P3 · **Área:** Integridad de datos · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P3 · **Área:** Integridad de datos · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#737)
 - **Origen:** `docs/audit/sprint1/fuentes/agent-a.md`
 - **Archivo:** server/recurring.js:223-249 (updateRecurring no toca `recurringDrafts`), 285-334 (proposeDrafts no retira los que ya no corresponden); src/clientStore.js:1427-1431
 - **Evidencia:** `node /tmp/aud-a/scripts/p2-recurrente-cadencia.mjs`
@@ -555,7 +555,7 @@
 - **Criterios de aceptación:** para una misma fecha, el tope semanal y el límite semanal de Presupuesto cubren el mismo rango (o la UI dice explícitamente que son distintos). Hay una prueba por vista.
 
 ### AUD-031 · Renombrar una categoría de gastos renombra también los pagos de deuda con ese nombre y los despega de la deuda
-- **Severidad:** P0 · **Área:** Integración · **Informe unido:** PF-AUDIT-003 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#715)
+- **Severidad:** P0 · **Área:** Integración · **Informe unido:** PF-AUDIT-003 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#715, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/clientEntityApi.js:131-153 (patchCategory, bucle `for (const txn of model.txns)` + `ownName`); server/finance.js:499-503 (pagos de deuda = mismo nombre); Categorías / Presupuesto → Pasivos, Próximos, Pagos fijos, Calendario
 - **Evidencia:** `node /tmp/audit-integration/scripts/s9.mjs` — deuda «Carro» (saldo 5000, mínimo 300, día 31), categoría variable «Carro», mov. deuda «Carro» 300 y variable «Carro» 40. Renombrar la categoría VARIABLE «Carro»→«Gasolina»:
@@ -581,7 +581,7 @@
 - **Criterios de aceptación:** con s9 «before», totalPaid=300 y balanceAfter=4700.
 
 ### AUD-033 · Renombrar una deuda renombra categorías, renglones de presupuesto y gastos de OTRAS secciones con el mismo nombre
-- **Severidad:** P1 · **Área:** Integridad de datos · **Informe unido:** PF-AUDIT-003 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#715)
+- **Severidad:** P1 · **Área:** Integridad de datos · **Informe unido:** PF-AUDIT-003 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#715, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/clientEntityApi.js:75-80 (patchDebt → `renameUses(model, debt.name, name)` sin `section`); src/clientModel.js:251-262 (rama sin sección: todos los txns, budgetLines y categories de cualquier grupo); Pasivos → Categorías, Presupuesto/Límites, Mes
 - **Evidencia:** `node /tmp/audit-integration/scripts/s7.mjs` — deuda «Carro», categoría variable «Carro», renglón variable «Carro» $150, gasto variable «Carro» $40; renombrar la DEUDA a «Préstamo auto»:
@@ -594,7 +594,7 @@
 - **Criterios de aceptación:** s7.mjs deja `categories:["Alimentos","Carro"]`, `budget:["variable:Carro"]`, `txns:["variable:Carro"]`.
 
 ### AUD-034 · Renombrar un renglón de Presupuesto/Límites deja sus gastos huérfanos («sin línea») y el renglón en $0
-- **Severidad:** P1 · **Área:** Integración · **Informe unido:** PF-AUDIT-009 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#715)
+- **Severidad:** P1 · **Área:** Integración · **Informe unido:** PF-AUDIT-009 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#715, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/presupuestoRename.js:25-45 (renameBudgetLine, usado en src/simple/PresupuestoCompleto.jsx:202 y src/pages/Presupuesto.jsx:272) → src/clientEntityApi.js:192-215 (patchBudget solo cambia `line.name`); server/index.js:580-605 igual
 - **Evidencia:** `node /tmp/audit-integration/scripts/s3.mjs` — renglón variable «Alimentos» $300 con gasto «Alimentos» $120; renombrar el renglón a «Supermercado»:
@@ -636,7 +636,7 @@
 - **Criterios de aceptación:** s10.mjs tras transferencia → status «Pagado ✓», upcoming remaining 0.
 
 ### AUD-037 · Borrar el pago de un previsto y anotar otro gasto vuelve a marcar el previsto como pagado (id reutilizado)
-- **Severidad:** P1 · **Área:** Integridad de datos · **Informe unido:** PF-AUDIT-014 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#716)
+- **Severidad:** P1 · **Área:** Integridad de datos · **Informe unido:** PF-AUDIT-014 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#716, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/clientStore.js:1189-1205 (deleteTxn no limpia `plan.paidTxnId`), src/clientStore.js:125-131 (nextId = max+1; sin nube `idFloor` es 0, src/sync/cloud.js:391/935), server/finance.js:1221 (unlinkDeletedTxns solo al calcular, no se persiste); server/index.js:1161-1181 + server/db.js:90-91 (`id INTEGER PRIMARY KEY` sin AUTOINCREMENT: SQLite también reutiliza el rowid máximo); Futuro / Próximos / Liquidez / Mes
 - **Evidencia:** `node /tmp/audit-integration/scripts/s13.mjs`
@@ -704,7 +704,7 @@
 - **Criterios de aceptación:** s14.mjs → deleteDebt pide confirmación o retira el previsto; deuda nueva totalPaid 0.
 
 ### AUD-042 · Topes de día/semana huérfanos al borrar el renglón (o la categoría): siguen en Hoy, no se pueden quitar y bloquean borrar la cuenta
-- **Severidad:** P1 · **Área:** Integración · **Informe unido:** PF-AUDIT-025 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#721)
+- **Severidad:** P1 · **Área:** Integración · **Informe unido:** PF-AUDIT-025 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#721, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-integration2.md`
 - **Archivo:** src/clientEntityApi.js:216-220 (deleteBudget), :159-163 (deleteCategory); server/index.js:607-614, 547-554; src/simple/Organizar.jsx:403,420-422,451-457 (el editor solo ofrece topes para `categoryBars` = renglones); src/simple/topes.js:220-227 (topesHoy pinta todo tope guardado); src/clientEntityApi.js:261 / server/index.js:723 (guardia de deleteAccount)
 - **Evidencia:** `node /tmp/audit-integration2/scripts/t1.mjs` (store real del navegador): crear cuenta Efectivo, categoría+renglón «Antojos» $100, topes `[{Antojos, dia 10, semana 40, cuentaId: Efectivo}]`, borrar el renglón y la categoría →
@@ -749,7 +749,7 @@
 - **Criterios de aceptación:** con el caso de arriba la tarjeta muestra «$480 · en 3 días · apartado»; con un mínimo de deuda a 5 días sin cubrir, la tarjeta prioriza ese mínimo o muestra ambos.
 
 ### AUD-045 · La ventana de «Próximos N días» (ajuste `windowDays`) recorta en silencio Hoy, el Calendario, la Liquidez de 14 días y «próximo pago» de Deudas
-- **Severidad:** P1 · **Área:** Integración · **Informe unido:** PF-AUDIT-029 · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P1 · **Área:** Integración · **Informe unido:** PF-AUDIT-029 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#728)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-integration2.md`
 - **Archivo:** server/finance.js:841,893,897 (`upcoming.rows` = ventana del ajuste; `horizonRows` = 30 días fijos); consumidores de `rows`: src/simple/simpleModel.js:221 (Hoy «Lo próximo» vía `upcomingBills(state,7)`), src/financialMap.js:123 (Calendario/Mapa financiero), src/liquidityTimeline.js:82 (avisos «vencimientos no proyectados» de la liquidez), src/DueCalendar.jsx:5, src/simple/AssistedPlanner.jsx:32, src/simple/Pasivos.jsx:291, src/pages/Deudas.jsx:179,244, src/master/PatrimonialOverview.jsx:15; señales usan `horizonRows` (src/simple/senales.js:179,343). El ajuste se cambia en src/pages/Proximos.jsx:65-69 (1–366 días).
 - **Evidencia:** `node /tmp/audit-integration2/scripts/t6.mjs` (deuda Visa, mínimo $45, vence en 6 días):
@@ -795,7 +795,7 @@
 - **Criterios de aceptación:** `deleteDebt(999)` lanza «No encontré esa deuda» y `undo()` tras el doble borrado devuelve la deuda.
 
 ### AUD-048 · Subida confirmada en el servidor pero con respuesta perdida + edición posterior duplica deudas, renglones de presupuesto y categorías
-- **Severidad:** P0 · **Área:** Persistencia y sincronización · **Informe unido:** PF-AUDIT-002 · **Estado de verificación:** Confirmado (unión real reproducida; camino de cloud.js leído) · **Sprint:** Corregido (#717); sin creationId en deudas/renglones sigue abierto (AUD-051)
+- **Severidad:** P0 · **Área:** Persistencia y sincronización · **Informe unido:** PF-AUDIT-002 · **Estado de verificación:** Confirmado (unión real reproducida; camino de cloud.js leído) · **Sprint:** Corregido (#717, unido); sin creationId en deudas/renglones sigue abierto (AUD-051)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-sync.md`
 - **Archivo:** src/sync/cloud.js:564-571 (pushModel), 594-678 (runOnce: `row.rev !== meta.baseRev` → `mergeModels(meta.base, local, row.model)`), 712-718 (catch de red sin tocar meta); src/sync/merge.js:167-176 (distinctNewRows), 222-227 (reId), 316-329 (specs: debts/budgetLines/categories no están y no tienen creationId); src/clientEntityApi.js:31-50 (deuda sin creationId), 179-188 (budgetLine sin creationId), 124 (categoría sin creationId). Deudas, Presupuesto, Categorías.
 - **Evidencia:** `node /tmp/audit-sync/scripts/p3-ambiguous.mjs /tmp/audit-sync/repo` →
@@ -845,7 +845,7 @@
 - **Criterios de aceptación:** caso F da una sola «Cine».
 
 ### AUD-052 · «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla cuando el aparato está atrasado
-- **Severidad:** P1 · **Área:** Persistencia y sincronización · **Informe unido:** PF-AUDIT-013 · **Estado de verificación:** Confirmado (unión real reproducida; camino leído) · **Sprint:** Abierto
+- **Severidad:** P1 · **Área:** Persistencia y sincronización · **Informe unido:** PF-AUDIT-013 · **Estado de verificación:** Confirmado (unión real reproducida; camino leído) · **Sprint:** Corregido (#727)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-sync.md`
 - **Archivo:** src/TusDatos.jsx:141-157 y 322 (texto: «Reemplazar todo borra lo actual, también en la nube y en tus otros aparatos»); src/clientStore.js:684-702 (importModel → reemplazarHogar → persist → onLocalWrite solo marca dirty); src/sync/cloud.js:812-823 (onLocalWrite), 630-678 (runOnce: rev de la nube ≠ baseRev → `mergeModels(meta.base, importado, nube)`). Contraste: restoreCloudVersion (cloud.js:968-982) sí sincroniza primero y se niega con cambios sin subir; la importación no.
 - **Evidencia:** `node /tmp/audit-sync/scripts/p4-import.mjs /tmp/audit-sync/repo` →
@@ -962,7 +962,7 @@
 - **Criterios de aceptación:** cada etiqueta citada en RESTAURAR.md aparece con `grep -rn` en src.
 
 ### AUD-061 · Dos reemplazos seguidos (restaurar copia o importar JSON) borran para siempre el trabajo de hoy
-- **Severidad:** P1 · **Área:** Persistencia y sincronización · **Informe unido:** no está · **Estado de verificación:** Confirmado (camino localStorage); IndexedDB por lectura de código · **Sprint:** Corregido (#720)
+- **Severidad:** P1 · **Área:** Persistencia y sincronización · **Informe unido:** no está · **Estado de verificación:** Confirmado (camino localStorage); IndexedDB por lectura de código · **Sprint:** Corregido (#720, unido)
 - **Origen:** `docs/audit/sprint1/fuentes/agent-b.md`
 - **Archivo:** src/backupHistory.js:155-170 (`recordDailyCopy` pisa la copia del día con `byDay.set(day, entry)`); src/clientStore.js:321-357 (`snapshotCurrent`/`conRespaldo`, un solo hueco de respaldo), 568-575 (`reemplazarHogar` → `persist` → copia del día), 779-793 (`restoreBackupCopy`), 684-701 (`importModel`); src/copiasDb.js:142-153 (mismo pisado por día en IndexedDB)
 - **Evidencia:** `node /tmp/aud-b/scripts/t11-restore-chain.mjs` y `t11b-import-chain.mjs`
@@ -984,7 +984,7 @@
 - **Criterios de aceptación:** con el script t11 y t11b, tras dos restauraciones o dos importaciones seguidas, el movimiento `SOLO-HOY-QA` sigue recuperable desde Copias o desde Respaldo. La copia del día nunca muestra con fecha de hoy datos de otro día.
 
 ### AUD-062 · Borrar el mes elegido en «Mes» deja el panel sin mes activo y hace que el JSON descargado ya no se pueda importar
-- **Severidad:** P1 · **Área:** Integridad de datos · **Informe unido:** no está · **Estado de verificación:** Confirmado (cliente y servidor) · **Sprint:** Corregido (#718)
+- **Severidad:** P1 · **Área:** Integridad de datos · **Informe unido:** no está · **Estado de verificación:** Confirmado (cliente y servidor) · **Sprint:** Corregido (#718, unido)
 - **Origen:** `docs/audit/sprint1/fuentes/agent-b.md`
 - **Archivo:** src/clientStore.js:982-997 (`deleteMonth` no toca `settings.monthChoice`); server/index.js:636-651 (igual); server/importModel.js:464-466 (rechaza `monthChoice` que no esté en el plan); server/finance.js:445-452 (si la elección no existe, no cae en AUTO)
 - **Evidencia:** `node t06-monthchoice.mjs` (cliente) y `node t09-monthchoice-server.mjs` (servidor)
@@ -1029,7 +1029,7 @@
 - **Criterios de aceptación:** con t03 y t15, `diff(normalizado, loadModel(db))` vacío. `PATCH /api/settings {cierrePorDia:[99]}` responde 400, y uno válido se guarda.
 
 ### AUD-064 · Se puede borrar una cuenta que usa una transferencia prevista, y la cuenta nueva siguiente hereda ese previsto (id reutilizado)
-- **Severidad:** P2 · **Área:** Integridad de datos · **Informe unido:** no está · **Estado de verificación:** Confirmado (cliente y servidor) · **Sprint:** Corregido (#716)
+- **Severidad:** P2 · **Área:** Integridad de datos · **Informe unido:** no está · **Estado de verificación:** Confirmado (cliente y servidor) · **Sprint:** Corregido (#716, unido)
 - **Origen:** `docs/audit/sprint1/fuentes/agent-b.md`
 - **Archivo:** src/clientEntityApi.js:257-274 (`deleteAccount` revisa `txns` y `plans.accountId`, pero no `settings.assistedPlanning.transfers[*].accountId/toAccountId`); server/index.js:716-737 (igual); src/clientStore.js:125-131 y la tabla `account` sin AUTOINCREMENT (id = máximo + 1)
 - **Evidencia:** `node t07-assisted-account.mjs` (cliente) y `node t16-assisted-server.mjs` (servidor)
@@ -1049,7 +1049,7 @@
 - **Criterios de aceptación:** t07 y t16: `deleteAccount(3)` falla con un mensaje claro, o el previsto queda invalidado; una cuenta creada después nunca aparece en un previsto que no se creó para ella.
 
 ### AUD-065 · Las vistas guardadas de Movimientos se re-enganchan a otra cuenta u otro mes después de borrar y crear
-- **Severidad:** P3 · **Área:** Integridad de datos · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P3 · **Área:** Integridad de datos · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#738)
 - **Origen:** `docs/audit/sprint1/fuentes/agent-b.md`
 - **Archivo:** src/clientEntityApi.js:257-274 (`deleteAccount`) y src/clientStore.js:982-997 (`deleteMonth`): no limpian `settings.ledgerViews[*].filter.accountId/fromMonthId/toMonthId`; server/index.js:636-651 y 716-737 (igual, por lectura de código)
 - **Evidencia:** `node t08-ledgerviews.mjs`
@@ -1264,7 +1264,7 @@
 - **Criterios de aceptación:** una prueba que falle si un archivo de supabase/migrations no aparece en la tabla.
 
 ### AUD-080 · La suite verde fija el patrimonio neto equivocado: 257 aserciones de verify-finance-centavos codifican el doble conteo de pagos de deuda
-- **Severidad:** P1 · **Área:** Testing · **Informe unido:** PF-AUDIT-022 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713)
+- **Severidad:** P1 · **Área:** Testing · **Informe unido:** PF-AUDIT-022 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-quality.md`
 - **Archivo:** server/verify-finance-centavos.js:22 (`assert.equal(s.balance.netWorth,-990.8)`) y :30 (`assert.equal(out.balance.netWorth,-900)`, dentro del bucle de 256 casos); server/finance.js:1315-1319. Relacionado: findings-math-core «Pagar una deuda baja el patrimonio neto…» (no se re-reporta el bug, sí la prueba).
 - **Evidencia:** `node /tmp/audit-quality/scripts/nw.mjs /tmp/audit-quality/repo` (mismo modelo que la línea 22) → `{cash: 9.21, debtCurrentBalance: 1000.01, balanceAfter: 999.21, paid: 0.8, balanceDebts: 1000.01, netWorth: -990.8}`. El efectivo ya bajó los $0.80 pagados, pero la deuda sigue en 1000.01; la prueba exige −990.8 (=9.21−1000.01). En el bucle: apertura = suma+100.01, se paga `sum`, saldo 100.01, deuda 1000.01 → la prueba exige −900 en vez de 100.01−(1000.01−sum).
@@ -1480,7 +1480,7 @@
 - **Criterios de aceptación:** `--s-line` definido una vez por capa; conteo de literales en daily-notices.css < 10; capturas antes/después idénticas a ojo.
 
 ### AUD-097 · Doble toque en «Agregar ingreso» / «+ Agregar a …» del Mes crea dos filas vacías (botones sin bloqueo)
-- **Severidad:** P2 · **Área:** Integridad de datos · **Informe unido:** PF-AUDIT-061 · **Estado de verificación:** Confirmado (camino de código; no se pudo reproducir con clics reales por falta de navegador) · **Sprint:** Corregido (#719)
+- **Severidad:** P2 · **Área:** Integridad de datos · **Informe unido:** PF-AUDIT-061 · **Estado de verificación:** Confirmado (camino de código; no se pudo reproducir con clics reales por falta de navegador) · **Sprint:** Corregido (#719, unido)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-ui.md`
 - **Archivo:** diseño nuevo src/simple/MesPlan.jsx:432 (`const add = (weekNum, section) => save(() => api.createTxn({ monthId: current.id, week: weekNum, section }));`) usado por los botones :659 «Agregar ingreso», :690 «+ Agregar a …», :713 chips de sección (ruta /plan/mes); clásico src/pages/Mes.jsx:430, :464, :516 (mismo patrón, `onClick={() => save(() => api.createTxn(…))}`). Mismo patrón con pagos: src/simple/Pasivos.jsx:245 y src/pages/Deudas.jsx:508 «Agregar pago suelto» → `onClick={() => save(() => api.createPayment({}))}` (doble toque = dos pagos vacíos)
 - **Evidencia:** ninguno de esos botones tiene `disabled` ni usa `useSubmitLock` (src/useSubmitLock.js), a diferencia de SemanaDia.jsx:213 (`lock.run(…)`), GastoRapido y Organizar. `save` (src/App.jsx:671) solo serializa con `createSaveQueue` (src/saveQueue.js:7-18): la segunda acción se encola y también se ejecuta. `clientApi.createTxn` (src/clientStore.js:1068-1099) siempre hace `model.txns.push(txn)` con id y `creationId` nuevos, sin deduplicar filas vacías. Ningún test de navegador hace doble clic en estos botones (`grep -rn "Agregar ingreso\|dblclick" server/*.mjs` → vacío).
@@ -1492,7 +1492,7 @@
 - **Criterios de aceptación:** prueba Playwright: en /plan/mes con semana vacía, `dblclick()` en «Agregar ingreso» → `model.txns` de esa semana/sección crece en 1, no en 2; igual en /mes clásico.
 
 ### AUD-098 · La prueba de actualización real falla por carrera desde #710: cuenta archivos que la app precarga en segundo plano
-- **Severidad:** P2 · **Área:** Testing · **Informe unido:** no está · **Estado de verificación:** Confirmado (CI de #717, shard 2) · **Sprint:** Corregido (#722)
+- **Severidad:** P2 · **Área:** Testing · **Informe unido:** no está · **Estado de verificación:** Confirmado (CI de #717, shard 2) · **Sprint:** Corregido (#722, unido)
 - **Origen:** `docs/audit/sprint1/fuentes/sprint-extra.md`
 - **Archivo:** server/verify-auto-update-real-browser.mjs:83 (`fingerprintPage` cuenta todo `<script>`/`<link>` de assets); src/paginasDiferidas.js:19-21 (precarga en `requestIdleCallback`)
 - **Evidencia:** job 163343777895 de #717: `actual 'assets/EmptyState-…|assets/PanelWorkspace-…|assets/Resumen-…|…|assets/index-….css|assets/index-….js'` vs `expected 'assets/index-….css|assets/index-….js'` en la línea 122. `main` 8d8fc2f y los demás PR pasaron la misma prueba.

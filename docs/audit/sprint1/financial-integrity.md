@@ -1,6 +1,6 @@
 # Integridad financiera · Sprint I
 
-Cómo se verifica cada cifra y qué invariantes fija la suite. Base: `main` 8d8fc2f (#712 ya unido a `main`).
+Cómo se verifica cada cifra y qué invariantes fija la suite. Base: `main` d2066ba (con #712, #713, #715 a #722 y #729).
 
 ## Fuentes de verdad
 
@@ -43,3 +43,7 @@ Cómo se verifica cada cifra y qué invariantes fija la suite. Base: `main` 8d8f
 - Un id reutilizado no vuelve a pagar un previsto.
 - Un ingreso en una cuenta tarjeta baja su saldo adeudado; las tres implementaciones (servidor, mapa financiero, Revisar) dan lo mismo (#724).
 - Reimportar un extracto que se solapa un día no duplica el cargo reescrito por el banco (#725).
+- Bajar la ventana de Próximos no esconde vencimientos en Hoy, Calendario, Liquidez ni Deudas (#728).
+- Un fondo de exactamente 1 o 13 semanas de gasto cumple, al centavo (10,001 casos, #732).
+- «¿Alcanza el saldo?» resta lo ya anotado a futuro en la cuenta (#733).
+- El diario de Detalle no baja con el gasto de hoy y coincide con Hoy (#736).
