@@ -8,10 +8,10 @@ import { markInlineError } from "../inlineError.js";
 import { normalizeBankDirectory, bankDirectorySignature } from "../../server/bankDirectory.js";
 import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, filtrarArbol, leerCerrados, guardarCerrados, BUSCAR_DESDE, SIN_BANCO, KIND_LABEL } from "./estructuraCuentas.js";
 
-function Total({ total, card = false, provisional = false }) {
+function Total({ total, card = false, provisional = false, whole = false }) {
   if (total.cents == null) return null;
   const shown = card ? montoTarjeta(total.cents / 100) : { text: money(total.cents / 100), note: "" };
-  return <span className="ec-total">{shown.text}{shown.note ? <small> {shown.note}</small> : null}{total.partial ? <small> · faltan saldos</small> : null}{provisional ? <small> · provisional</small> : null}</span>;
+  return <span className="ec-total">{shown.text}{shown.note ? <small> {shown.note}</small> : null}{total.partial ? <small> · faltan saldos</small> : null}{provisional ? <small> · provisional</small> : null}{whole ? <small> · total del grupo</small> : null}</span>;
 }
 
 function Monto({ value, card = false, empty = "Sin saldo" }) {
@@ -146,7 +146,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
               onToggle={event => { if (!tree.filtered && group.count > 0) toggleGroup(group.id, event.currentTarget.open); }}>
               <summary>
                 <span className="ec-group-name"><strong>{group.label}</strong><small>{group.count ? cuenta(group.count, "registro", "registros") : "Vacío"} · {group.hint}</small></span>
-                <Total total={group.total} card={group.id === "tarjetas" || group.id === "deudas"} provisional={Boolean(saldoCalidadCompleta.get(group.id)?.size)} />
+                <Total total={group.total} whole={tree.filtered && group.matches < group.count} card={group.id === "tarjetas" || group.id === "deudas"} provisional={Boolean(saldoCalidadCompleta.get(group.id)?.size)} />
               </summary>
               {group.note ? <p className="hint ec-note">{group.note}</p> : null}
               {group.banks.map(bank => (
@@ -206,7 +206,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                         <a href={item.href} className="ec-account-name">{item.name}</a>
                         <small>{item.detail} · en {item.source}</small>{item.debtId!=null&&!item.identityValid?<small>Identidad de deuda por confirmar</small>:item.debtId!=null&&!item.linkAllowed?<small>Identidad de tarjeta por confirmar</small>:null}
                       </div>
-                      <Monto value={item.amount} card={item.debtId != null} empty="" />
+                      <Monto value={item.amount} card={item.debtId != null} empty={item.source === "Fondeo" ? "" : "Sin saldo"} />
                       {item.debtId != null && item.linkAllowed && tree.freeCards.length ? (
                         <label className="ec-move">
                           <select className="edit" data-ec-link={item.debtId} disabled={busy} aria-label={`Tarjeta de ${item.name}`} value=""
@@ -218,6 +218,8 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                             {tree.freeCards.map(card => <option key={card.id} value={card.id}>{card.name}</option>)}
                           </select>
                         </label>
+                      ) : item.debtId != null && item.linkAllowed && group.id === "tarjetas" ? (
+                        <small className="hint ec-no-card">Esta tarjeta no está en Cuentas. Agrégala allí si quieres ligarla.</small>
                       ) : null}
                     </li>
                   ))}
