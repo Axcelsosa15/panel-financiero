@@ -48,7 +48,10 @@ check("sin cambios es tu plan: la deuda del Simulador y Cheque con tu pago extra
   const r = evaluar(state, cheque);
   assert.equal(r.deuda.meses, state.simulator.months);
   assert.equal(r.deuda.interes, state.simulator.interest);
-  const directo = planPaycheck(state, { ...cheque, extraOutflows: salidasDelExtra(state, 50, state.simulator.months) }).horizons.at(-1);
+  // Cheque ya aparta el extra del plan el día 1 de cada mes (PF-AUDIT-026),
+  // así que tu plan en Escenarios es la proyección de Cheque tal cual.
+  const directo = planPaycheck(state, cheque).horizons.at(-1);
+  assert.ok(planPaycheck(state, cheque).timeline.some((row) => row.items.some((item) => item.name === "Pago extra a deudas" && item.amount === 50)));
   assert.deepEqual([r.falta, r.bajo], [directo.gap, directo.low]);
   const sinExtra = leer(hogar({ settings: { ...hogar().settings, extraPayment: null } }));
   assert.equal(evaluar(sinExtra.state, sinExtra.cheque).bajo, planPaycheck(sinExtra.state, sinExtra.cheque).horizons.at(-1).low);

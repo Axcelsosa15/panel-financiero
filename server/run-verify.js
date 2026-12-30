@@ -110,6 +110,7 @@ const SUITES = [
   "server/verify-calendar-move.js",
   "server/verify-liquidity-timeline.js",
   "server/verify-cash-forecast.js",
+  "server/verify-fase2-pago-extra.js",
   "server/verify-strategic-recovery.js",
   "server/verify-strategic-scenarios.js",
   "server/verify-liquidez.js",
