@@ -13,14 +13,17 @@ const byKey=rows=>[...rows].sort((a,b)=>String(a[0]).localeCompare(String(b[0]))
 const rowsOf=state=>list(state?.ledger).flatMap(m=>list(m.transactions));
 const accounts=state=>byKey(list(state?.accounts?.rows).map(r=>[r.id,r.kind,r.openingBalance,r.balanceToday,r.name]));
 const debts=state=>byKey(list(state?.debts?.rows).map(r=>[r.id,r.name,r.currentBalance,r.minPayment,r.overdue,r.overdueAmount,r.nextDue,r.monthsOverdue,r.plan]));
-const upcoming=state=>byKey(list(state?.upcoming?.horizonRows||state?.upcoming?.rows).map(r=>[r.id??r.key,r.name,r.date,r.days,r.remaining,r.status,r.contractualLate]));
+// Sin `days` ni `state.today` en la huella (AUD-043): cambian solos cada día y
+// hacían volver a medianoche un aviso oculto «24 horas» con el mismo texto.
+// Lo que el aviso dice ya va en label, value y status; la fecha es absoluta.
+const upcoming=state=>byKey(list(state?.upcoming?.horizonRows||state?.upcoming?.rows).map(r=>[r.id??r.key,r.name,r.date,r.remaining,r.status,r.contractualLate]));
 const budget=state=>Object.entries(state?.budget||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,group])=>[key,group?.total,byKey(list(group?.lines).map(r=>[r.id,r.name,r.monthlyAmount,r.spent,r.nextDue,r.dueDay,r.plan]))]);
 export function noticeForSignal(signal,state){
  if(!signal||!["warn","caution"].includes(signal.level))return null;
  const evidence={level:signal.level,label:signal.label,value:signal.value,status:signal.status,items:signal.items,links:signal.links,
-  source:state&&({plan:()=>[state.activeMonth,budget(state)],payday:()=>[state.today,accounts(state),upcoming(state),debts(state),budget(state),state.settings?.paycheck,byKey(pendingPressureRows(state).map(r=>[r.id,r.name,r.amount,r.dueDate,r.section,r.accountId,r.category,r.saved]))],
-  semana:()=>[state.today,upcoming(state),debts(state),budget(state)],atraso:()=>debts(state),avalanche:()=>debts(state),
-  buffer:()=>[state.settings?.emergencyFund,budget(state),accounts(state)],liquidez:()=>[state.today,accounts(state),upcoming(state),state.settings?.paycheck,rowsOf(state).map(t=>[t.id,t.accountId,t.date,t.amount,t.section,t.transferGroupId,t.transferLeg])],
+  source:state&&({plan:()=>[state.activeMonth,budget(state)],payday:()=>[accounts(state),upcoming(state),debts(state),budget(state),state.settings?.paycheck,byKey(pendingPressureRows(state).map(r=>[r.id,r.name,r.amount,r.dueDate,r.section,r.accountId,r.category,r.saved]))],
+  semana:()=>[upcoming(state),debts(state),budget(state)],atraso:()=>debts(state),avalanche:()=>debts(state),
+  buffer:()=>[state.settings?.emergencyFund,budget(state),accounts(state)],liquidez:()=>[accounts(state),upcoming(state),state.settings?.paycheck,rowsOf(state).map(t=>[t.id,t.accountId,t.date,t.amount,t.section,t.transferGroupId,t.transferLeg])],
   etapa:()=>[state.settings?.emergencyFund,accounts(state),debts(state),upcoming(state),state.weekly],racha:()=>[state.history,state.kpis],fondeo:()=>state.propFirms,evaluaciones:()=>state.propFirms,habit:()=>[budget(state),state.journal?.counts]}[signal.id]?.()??null)};
  const notice=makeNotice({id:"signal:"+signal.id,title:signal.label,detail:signal.status,href:signal.href,level:signal.level,policy:state?"compact":"never",evidence});
  return notice?{...notice,items:list(signal.items),value:signal.value}:null;
