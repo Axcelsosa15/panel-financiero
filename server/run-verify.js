@@ -77,6 +77,7 @@ const SUITES = [
   "server/verify-payday-notice-context.mjs",
   "server/verify-sprint1-avisos-medianoche.js",
   "server/verify-errores-visibles.js",
+  "server/verify-sprint1-error-guardado.js",
   "server/verify-registro-errores.js",
   "server/verify-sprint1-redaccion-fallos.js",
   "server/verify-calidad.js",
