@@ -2753,7 +2753,9 @@ a.s-tag { min-height: 44px; }
 .s-control-ajustes { grid-column: 1 / -1; margin-top: 8px; font-size: 13px; }
 .s-control-ajustes summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .s-control-ajustes label { display: grid; gap: 4px; margin: 8px 0; }
-.s-control-ajustes select { min-height: 44px; border-radius: 10px; padding: 8px; font: inherit; }
+/* Use the form surface and ink instead of inheriting the dark hero's
+   white text on the native light selector (V3). */
+.simple .s-control-ajustes select { min-height: 44px; border-radius: 10px; padding: 8px; font: inherit; color: var(--s-ink); background: var(--s-card); }
 
 .s-veredicto summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
 

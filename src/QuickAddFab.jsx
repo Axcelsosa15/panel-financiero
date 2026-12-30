@@ -178,7 +178,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                 Cerrar
               </button>
             </div>
-            {!payment ? <a href={powerhouse?immersiveHref("#/hoy/anotar"):"#/hoy/anotar"} onClick={closeRequest}>Registrar entrada o salida prevista →</a> : null}
+            {!payment ? <a className="fab-planned-link" href={powerhouse?immersiveHref("#/hoy/anotar"):"#/hoy/anotar"} onClick={closeRequest}>Registrar entrada o salida prevista&nbsp;→</a> : null}
             <label>
               Fecha del movimiento{" "}
               <input

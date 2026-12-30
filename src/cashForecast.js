@@ -10,6 +10,7 @@ import { planIdentityEvidence } from "./planIdentityEvidence.js";
 import { paycheckCashConfidence } from "./paycheckConfidence.js";
 import { nextPaydayReference } from "./paydayReference.js";
 import { roundHalfAway } from "../server/finance.js";
+import { analyzeStrategicRecovery } from "../server/strategicRecovery.js";
 
 export const FORECAST_HORIZONS = [30, 60, 90];
 
@@ -318,7 +319,7 @@ export function buildCashForecast(state, options = {}) {
   const viewRows = rows.slice(0, days);
   const horizons = FORECAST_HORIZONS.map((span) => snapshotHorizon(rows, Math.min(span, rows.length), floorCents));
   const selected = snapshotHorizon(viewRows, viewRows.length, floorCents);
-  return {
+  const forecast = {
     today: state.today,
     horizon: shiftDay(state.today, days - 1),
     days,
@@ -347,4 +348,5 @@ export function buildCashForecast(state, options = {}) {
     readOnly: true,
     projectedLiquid: projection.currentLiquid,
   };
+  return { ...forecast, recovery: analyzeStrategicRecovery(forecast) };
 }

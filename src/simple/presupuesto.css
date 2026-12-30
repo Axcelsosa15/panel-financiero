@@ -11,6 +11,18 @@
   width: 44px;
   height: 44px;
 }
+/* Give the category its own row on narrow screens. The amount and
+   confirmation remain together, without clipping the native selected label. */
+@media (max-width: 480px) {
+  .s-budget-simple .s-add-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .s-budget-simple .s-add-line > select,
+  .s-budget-simple .s-add-line > .s-problem { grid-column: 1 / -1; }
+  .s-budget-simple .s-add-line > :is(select, input) { min-width: 0; width: 100%; }
+}
 .s-budget-full .s-eyebrow {
   font-size: 0.8rem;
 }
