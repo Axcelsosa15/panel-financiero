@@ -16,6 +16,11 @@
 .s-fallo { display:grid; gap:2px; padding:10px 12px; border:1px solid var(--s-border); border-radius:12px; background:var(--s-card); min-width:0; }
 .s-fallo-mensaje { overflow-wrap:anywhere; font-weight:600; }
 .s-fallo-meta { font-size:0.85rem; overflow-wrap:anywhere; }
+.s-fallo-cabeza { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.s-fallo-cabeza > .s-pill { flex:none; }
+.s-fallo-hacer { font-size:0.9rem; overflow-wrap:anywhere; }
+.s-fallo-tecnico > summary, .s-fallos-anteriores > summary { display:flex; align-items:center; min-height:44px; cursor:pointer; font-size:0.85rem; font-weight:600; color:var(--s-green-2); }
+.s-fallos-anteriores > .s-fallos-lista { margin-top:8px; }
 
 /* Herramientas tiene una sola entrada principal en Más; sus otras pestañas
    se mantienen como accesos explícitos. */

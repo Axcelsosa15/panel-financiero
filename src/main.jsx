@@ -5,6 +5,7 @@ import ErrorBoundary from "./ErrorBoundary.jsx";
 import { applyPaletteFromPrefs } from "./colorPalettes";
 import { loadUiPrefs } from "./uiPrefs";
 import { vigilarErrores } from "./registroErrores.js";
+import { vigilarExperiencia } from "./vigilantes.js";
 import { requestPersistentStorage } from "./persistentStorage.js";
 import "./fonts.css";
 import "./styles.css";
@@ -20,6 +21,7 @@ import "./motionPolish.css";
 
 /* Antes que nada: un fallo al arrancar también queda anotado. */
 vigilarErrores();
+vigilarExperiencia();
 
 /* Pages y local: pedir que el navegador no borre el origen. Si no hay API o
    rechaza, la app arranca igual. El hogar activo sigue en localStorage. */
