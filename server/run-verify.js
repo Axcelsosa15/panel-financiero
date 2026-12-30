@@ -154,6 +154,7 @@ const SUITES = [
   "server/verify-transfer-groups.js",
   "server/verify-import-integridad.js",
   "server/verify-undo-despues.js",
+  "server/verify-sprint1-borrar-inexistente.js",
   "server/verify-multitab-undo.js",
   "server/verify-regla-montos.js",
   "server/verify-date-amount-type-stress.js",
