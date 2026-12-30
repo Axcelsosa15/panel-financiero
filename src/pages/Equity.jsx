@@ -143,6 +143,19 @@ export default function Equity({ state, save }) {
       <p className="hint">
         Anota cada ahorro con su % de interés al año. Para mover dinero, usa <a href="#/cuentas#transferencia">una transferencia</a>.
       </p>
+      {savings.pendingLedger?.count > 0 ? (() => {
+        // PF-AUDIT-005: el banco ya bajó por lo ahorrado; el saldo de aquí no.
+        const pending = savings.pendingLedger;
+        const firstWithBalance = savings.rows.find((row) => row.balance != null);
+        return (
+          <p className="hint cta-warn" role="status">
+            {money(pending.amount, { digits: 2 })} de ahorro anotado{pending.sinFirma ? " este mes" : ""} ({pending.count === 1 ? "1 movimiento" : `${pending.count} movimientos`}) todavía no figura{pending.count === 1 ? "" : "n"} en el saldo de tus ahorros, así que el patrimonio sale más bajo.{" "}
+            {firstWithBalance ? <>Actualiza el saldo del ahorro, o si ya lo incluye,{" "}
+              <button type="button" onClick={() => save(() => api.patchSaving(firstWithBalance.id, { balance: firstWithBalance.balance }))}>Ya está en el saldo</button></>
+              : "Agrega el ahorro abajo con su saldo."}
+          </p>
+        );
+      })() : null}
       <form
         className="add-form"
         onSubmit={(event) => {

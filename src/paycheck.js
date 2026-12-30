@@ -164,19 +164,19 @@ function obligations(state) {
       omittedBills.push(name);
       continue;
     }
-    if (d.plan && partsFor(d.plan, state.today.slice(0,7),d.minPayment)) {
-      const day = d.dueDay || 1;
-      bills.push({ key: "deuda:" + d.id, name: d.name, day, week: d.week,
-        date: state.today, amount: cents(d.minPayment), kind: "deuda", plan: d.plan, ref: { tipo: "deuda", id: d.id } });
-      continue;
-    }
     if (d.overdue && (d.overdueAmount == null || d.overdueAmount > 0)) {
       // The debt engine's overdueAmount is already net of recorded payments.
       // Use gross contractual arrears for this slot, or explicit remaining
       // override with only future payments eligible; never deduct past credit twice.
       const manualRemainder=d.overdueOverride!=null;
+      // With a valid installment plan, this month's installments already
+      // reserve the current cycle. When that cycle is past due it is counted
+      // in monthsOverdue too, so only the earlier months are arrears here.
+      const planCovers=Boolean(d.plan&&partsFor(d.plan,state.today.slice(0,7),d.minPayment));
+      const currentCycleCounted=Boolean(d.cycleDue)&&state.today>d.cycleDue;
+      const arrearsMonths=Math.max(1,d.monthsOverdue||1)-(planCovers&&currentCycleCounted?1:0);
       // Gross arrears never exceed what is still owed (stored balance).
-      const grossArrears=Math.min(d.minPayment*Math.max(1,d.monthsOverdue||1),Math.max(0,Number(d.currentBalance)));
+      const grossArrears=Math.min(d.minPayment*arrearsMonths,Math.max(0,Number(d.currentBalance)));
       const overdueAmt=manualRemainder?d.overdueOverride:grossArrears;
       if(overdueAmt>0) {
         const atraso=d.monthsOverdue>1?`${d.name} lleva ${d.monthsOverdue} meses atrasado`:`${d.name} venció el ${d.cycleDue?fechaCorta(d.cycleDue):"ciclo actual"}`;
@@ -184,6 +184,14 @@ function obligations(state) {
           eventDate:state.today,day:d.dueDay,amount:cents(overdueAmt),kind:"deuda",once:true,overdueWarning:atraso,
           creditAfter:manualRemainder?state.today:null,ref:{tipo:"deuda",id:d.id,atraso:true}});
       }
+    }
+    // A valid installment plan replaces the cycle's minimum, never the
+    // arrears: those are evaluated above for both kinds of debt (PF-AUDIT-011).
+    if (d.plan && partsFor(d.plan, state.today.slice(0,7),d.minPayment)) {
+      const day = d.dueDay || 1;
+      bills.push({ key: "deuda:" + d.id, name: d.name, day, week: d.week,
+        date: state.today, amount: cents(d.minPayment), kind: "deuda", plan: d.plan, ref: { tipo: "deuda", id: d.id } });
+      continue;
     }
     // The recurring minimum stops once the stored balance (plus its monthly
     // interest, when the APR is known) is covered; what the arrears slot
