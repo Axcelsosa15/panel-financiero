@@ -36,6 +36,16 @@ const { mesDeFecha, mesesTrasPago, montoSugerido } = await import("../src/debtPa
 const { submitDebtPayment, newPaymentRow } = await import("../src/debtPaymentSubmission.js");
 const { normalizeOverdueApplied, appliedCentsIn, overdueKey } = await import("../src/overdueApplied.js");
 const { mergeModels } = await import("../src/sync/merge.js");
+const { planPaycheck } = await import("../src/paycheck.js");
+
+/** Lo que Cheque aparta para el atraso de cada deuda (cobro el viernes 1 ene). */
+function chequeArrears(state) {
+  const plan = planPaycheck(state, { payday: "2027-01-01", cash: "0", net: "800", essentials: "0", weekly: "0", floor: "0", extra: "0", hours: "0", hourlyNet: "0" });
+  assert.equal(plan.error, undefined, plan.error);
+  const found = [];
+  JSON.stringify(plan, (key, value) => { if (value?.ref?.atraso && value.ref.tipo === "deuda") found.push(value.amount); return value; });
+  return found;
+}
 
 const failures = [];
 async function check(name, fn) {
@@ -49,12 +59,12 @@ const DATE = "2026-12-30";
 const findDebt = (state) => state.debts.rows.find((row) => row.name === NAME);
 
 /** Lo que hace la hoja «Pagar» al guardar (PagoDeuda.jsx). */
-async function pagarDesdeHoja(api, state, amount, date = DATE) {
+async function pagarDesdeHoja(api, state, amount, date = DATE, accountId = null) {
   const debt = findDebt(state);
   const quedan = mesesTrasPago(debt, amount);
   const month = mesDeFecha(state, date);
   return submitDebtPayment(api, {
-    txn: { monthId: month.id, week: 5, section: "deuda", name: debt.name, amount, date, accountId: null },
+    txn: { monthId: month.id, week: 5, section: "deuda", name: debt.name, amount, date, accountId },
     debtId: debt.id, overdueMonths: quedan,
     before: state, debt, appliedAmount: quedan == null ? null : (Number(debt.overdueMonths) - quedan) * MIN,
   });
@@ -92,6 +102,29 @@ await check("pagar $200 baja 1 mes y los $50 de más siguen restando: $400", asy
   assert.equal(debt.overdueMonths, 3);
   assert.equal(debt.overdueAmount, 400);
   assert.equal(debt.overdueApplied[0].amount, 150);
+});
+
+/** Deuda atrasada y una cuenta de banco con saldo, para que Cheque abone los pagos. */
+async function freshDebtWithBank() {
+  await freshDebt();
+  const state = await clientApi.createAccount({ name: "Banco QA", kind: "banco", openingBalance: 2000 });
+  return { state, bank: state.accounts.rows.find((row) => row.name === "Banco QA").id };
+}
+
+await check("Cheque aparta lo que sigue atrasado: $300 tras pagar $300, $400 tras $200", async () => {
+  assert.deepEqual(chequeArrears(await freshDebt()), [600]);
+  let { state, bank } = await freshDebtWithBank();
+  assert.deepEqual(chequeArrears((await pagarDesdeHoja(clientApi, state, 300, DATE, bank)).state), [300], "antes no apartaba nada");
+  ({ state, bank } = await freshDebtWithBank());
+  assert.deepEqual(chequeArrears((await pagarDesdeHoja(clientApi, state, 200, DATE, bank)).state), [400]);
+  ({ state } = await freshDebtWithBank());
+  assert.deepEqual(chequeArrears((await pagarDesdeHoja(clientApi, state, 300)).state), [300], "sin cuenta, igual");
+});
+
+await check("Cheque con «Anotar» desde el banco sigue igual: $300 apartados", async () => {
+  const { state, bank } = await freshDebtWithBank();
+  const after = await clientApi.createTxn({ monthId: mesDeFecha(state, DATE).id, week: 5, section: "deuda", name: NAME, amount: 300, date: DATE, accountId: bank });
+  assert.deepEqual(chequeArrears(after), [300]);
 });
 
 await check("pagar los $600 completos deja la deuda al día", async () => {
