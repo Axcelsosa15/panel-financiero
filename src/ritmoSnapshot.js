@@ -25,6 +25,7 @@ import { esGastoVariable, estadoRitmoHoy, presupuestoRitmo, ritmoDisponible } fr
 import { validDate } from "./financialMap.js";
 import { exactTransferCents } from "./transferEvidence.js";
 import { isTransfer } from "../server/ledgerRules.js";
+import { metasDe } from "./simple/metasResumen.js";
 
 const ESTADOS = { bien: "vas-bien", apretado: "apretado", pasado: "pasado" };
 
@@ -113,27 +114,41 @@ export function ritmoSnapshot(input) {
 function isoValida(v){return validDate(v)?v:null;}
 function diasEntre(a,b){if(!isoValida(a)||!isoValida(b))return null;const [y1,m1,d1]=a.split("-").map(Number);const [y2,m2,d2]=b.split("-").map(Number);return Math.round((Date.UTC(y2,m2-1,d2)-Date.UTC(y1,m1-1,d1))/86400000);}
 
-/** Meta principal: la incompleta más cerca de cumplirse (mayor %). */
+/**
+ * Meta principal: la incompleta más cerca de cumplirse (mayor %). Usa las
+ * reglas de Metas (AUD-026): no elige una pausada ni una con valoración por
+ * confirmar, y una meta al 99.6 % sigue incompleta (se mira lo que falta en
+ * centavos, no el % redondeado).
+ */
 export function metaPrincipal(state){
-  const rows=(state?.investments?.goals?.rows||[]).filter(r=>r&&typeof r==="object");
-  const metas=rows.map(r=>{
-    const objetivo=num(r.targetAmount), actual=num(r.scopeValue);
-    const pctRaw=r.progressPct!=null?num(r.progressPct):(objetivo>0?actual/objetivo:null);
-    if(!(objetivo>0)||pctRaw==null)return null;
-    const pct=Math.min(100,Math.max(0,Math.round(pctRaw*100)));
-    return {nombre:String(r.name||"Meta"),actual:cents(actual),objetivo:cents(objetivo),pct,falta:cents(Math.max(0,objetivo-actual)),fecha:isoValida(r.targetDate)};
-  }).filter(Boolean).filter(m=>m.pct<100);
-  metas.sort((a,b)=>b.pct-a.pct||String(a.fecha||"9999").localeCompare(String(b.fecha||"9999")));
+  const hoy=isoValida(state?.today)||undefined;
+  const metas=metasDe(state&&typeof state==="object"?state:{},hoy).rows
+    .filter(g=>!g.done&&!g.paused&&!g.pauseUnknown&&!g.scopeIncomplete&&!g.targetInvalid&&g.progress!=null&&g.remaining>0&&g.target>0)
+    .map(g=>({nombre:String(g.name||"Meta"),actual:cents(g.current),objetivo:cents(g.target),pct:Math.min(99,Math.max(0,Math.round(g.progress*100))),falta:cents(g.remaining),fecha:isoValida(g.date)}));
+  metas.sort((a,b)=>b.pct-a.pct||a.falta-b.falta||String(a.fecha||"9999").localeCompare(String(b.fecha||"9999")));
   return metas[0]??null;
 }
 
-/** Deuda con saldo cuyo vencimiento viene primero (hoy o futuro). */
+/**
+ * Deuda con saldo cuyo vencimiento viene primero (hoy o futuro). Si Próximos
+ * ya marca ese vencimiento como pagado, pasa a la siguiente (AUD-021); si
+ * queda una parte, el mínimo es lo que falta y el saldo, el que queda tras los
+ * pagos anotados.
+ */
 export function deudaProxima(state){
   const hoy=isoValida(state?.today); if(!hoy)return null;
-  const rows=(state?.debts?.rows||[]).filter(r=>r&&num(r.currentBalance)>0&&isoValida(r.nextDue)&&r.nextDue>=hoy);
-  rows.sort((a,b)=>a.nextDue.localeCompare(b.nextDue));
-  const d=rows[0]; if(!d)return null;
-  return {nombre:String(d.name||"Deuda"),fecha:d.nextDue,dias:diasEntre(hoy,d.nextDue),minimo:d.minPayment==null?null:cents(d.minPayment),balance:cents(d.currentBalance)};
+  const vencimientos=[...(state?.upcoming?.dueRows||[]),...(state?.upcoming?.rows||[])].filter(r=>r&&r.source==="deuda");
+  const filas=(state?.debts?.rows||[]).filter(r=>r&&isoValida(r.nextDue)&&r.nextDue>=hoy).map(d=>{
+    const saldo=Number.isFinite(Number(d.balanceAfter))&&d.balanceAfter!=null?num(d.balanceAfter):num(d.currentBalance);
+    const venc=vencimientos.find(r=>r.id===d.id&&r.date===d.nextDue);
+    const falta=venc?num(venc.remaining):null;
+    return {d,saldo,venc,falta};
+  }).filter(({saldo,venc,falta})=>saldo>0&&(!venc||(venc.status!=="Pagado ✓"&&falta>0)));
+  filas.sort((a,b)=>a.d.nextDue.localeCompare(b.d.nextDue));
+  const f=filas[0]; if(!f)return null;
+  const {d}=f;
+  const minimo=f.venc?cents(f.falta):d.minPayment==null?null:cents(d.minPayment);
+  return {nombre:String(d.name||"Deuda"),fecha:d.nextDue,dias:diasEntre(hoy,d.nextDue),minimo,balance:cents(f.saldo)};
 }
 
 function salidasPorDia(state){

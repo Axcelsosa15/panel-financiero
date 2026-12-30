@@ -14,6 +14,7 @@ import { firmaAhorros } from "./ahorroAnotado.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
 import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
+import { forgetLedgerViewRefs } from "../server/ledgerViewsSettings.js";
 
 /**
  * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
@@ -299,6 +300,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           }
           if (model.settings.bankDirectory != null) model.settings.bankDirectory = unlinkBankDirectoryAccount(model.settings.bankDirectory, accountId);
           unlinkDebtsFromAccount(model.debts, accountId);
+          { const vistas = forgetLedgerViewRefs(model.settings.ledgerViews, { accountId }); if (vistas.changed) model.settings.ledgerViews = vistas.views; }
           for (const rows of [model.recurring || [], model.recurringDrafts || []]) {
             for (const row of rows) if (row.accountId === accountId) row.accountId = null;
           }

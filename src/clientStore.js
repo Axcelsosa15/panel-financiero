@@ -30,7 +30,7 @@ import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos } from "../server/retosSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../server/topesSettings.js";
 import { normalizeReglas } from "../server/reglasSettings.js";
-import { emptyLedgerFilter, normalizeLedgerViews, normalizeLedgerViewUpdate } from "../server/ledgerViewsSettings.js";
+import { emptyLedgerFilter, forgetLedgerViewRefs, normalizeLedgerViews, normalizeLedgerViewUpdate } from "../server/ledgerViewsSettings.js";
 import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
@@ -54,6 +54,7 @@ import {
   removeRecurring,
   skipDraft,
   updateRecurring,
+  reconcilePendingDrafts,
 } from "../server/recurring.js";
 import { createUndoHistory } from "../server/undoHistory.js";
 import { mergeModels, sameValue } from "./sync/merge.js";
@@ -995,6 +996,7 @@ export const clientApi = {
       }
       const ids=model.txns.filter(t=>t.monthId===monthId).map(t=>t.id);
       invalidateDeletedReviews(model,ids);invalidateAssistedLinks(model,ids);
+      { const vistas = forgetLedgerViewRefs(model.settings.ledgerViews, { monthId }); if (vistas.changed) model.settings.ledgerViews = vistas.views; }
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
       model.plans = livePlans(model);
       dropDraftsForMonth(model, monthId);
@@ -1441,6 +1443,7 @@ export const clientApi = {
   patchRecurring(id, body = {}) {
     return Promise.resolve(mutate((model) => {
       model.recurring = updateRecurring(model.recurring || [], id, body, fail);
+      reconcilePendingDrafts(model, id);
     }));
   },
 

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isClientStore } from "./api";
 import { clientApi, isBlankHousehold } from "./clientStore";
 import { downloadHouseholdJson } from "./downloadBackup";
+import { descargar } from "./descargar.js";
 import useSyncStatus from "./sync/useSyncStatus.js";
+import { prepareReplace } from "./sync/cloud.js";
 import { amPm, cuenta } from "./format";
 import { cloudOnFor, destructiveConfirm, importBlocker } from "./ayudaStats";
 import { storageStatusCopy } from "./persistentStorage.js";
@@ -35,15 +37,7 @@ async function downloadXlsx() {
   const { buildWorkbook } = await import("../server/export.js");
   const state = await api.state();
   const buffer = await buildWorkbook(state);
-  const blob = new Blob([buffer], {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "panel-financiero.xlsx";
-  link.click();
-  URL.revokeObjectURL(url);
+  descargar(buffer, "panel-financiero.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 }
 
 function readFileAsText(file) {
@@ -150,6 +144,12 @@ export default function TusDatos({ state, save, resetHref = "" }) {
       parsed = JSON.parse(text);
     } catch {
       throw new Error("JSON no válido");
+    }
+    // Con la nube activa, traer antes su última versión: si no, el reemplazo
+    // se uniría con lo que otro aparato subió y este no había visto (AUD-052).
+    if (isClientStore) {
+      const motivo = await prepareReplace();
+      if (motivo) throw new Error(motivo);
     }
     await save(() => api.importModel(parsed, { replace: true }));
     refreshBackup();
