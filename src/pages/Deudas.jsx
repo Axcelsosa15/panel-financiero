@@ -176,7 +176,7 @@ export default function Deudas({ state, save }) {
   const debts = state.debts;
   const missingBalances = debts.rows.filter((debt) => debt.currentBalance == null).length;
   const progress = debtProgress(debts.rows);
-  const nextDue = nextDueDebt(debts.rows, state.today, state.upcoming?.rows);
+  const nextDue = nextDueDebt(debts.rows, state.today, state.upcoming?.dueRows || state.upcoming?.rows);
   const loosePaid = paymentsTotal(state.manualPayments);
   const pendingName = useRef(null);
   const expandedRow = useRef(null);
@@ -241,7 +241,7 @@ export default function Deudas({ state, save }) {
   }, [debts.rows, query, statusFilter, sort]);
   const selectedDebt=visibleDebts.find(debt=>debt.id===opened);
   const selectedPending=powerhouse&&selectedDebt
-    ? nextDueDebt([selectedDebt], state.today, state.upcoming?.rows?.filter(row=>row.id===selectedDebt.id))
+    ? nextDueDebt([selectedDebt], state.today, (state.upcoming?.dueRows || state.upcoming?.rows)?.filter(row=>row.id===selectedDebt.id))
     : null;
   const inspectorRef=useRef(null);
   useEffect(()=>{if(powerhouse&&opened&&window.matchMedia("(max-width: 850px)").matches){requestAnimationFrame(()=>inspectorRef.current?.scrollIntoView({block:"start"}));}},[opened,powerhouse]);

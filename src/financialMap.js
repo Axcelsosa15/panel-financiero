@@ -120,7 +120,7 @@ export function buildCalendarEvents(state) {
       href: "#/metas", note: p.notes || null,
     }, state.today));
   }
-  for (const due of state.upcoming?.rows || []) {
+  for (const due of state.upcoming?.dueRows || state.upcoming?.rows || []) {
     if (due.status === "Pagado ✓" || (due.remaining != null && Number(due.remaining) <= 0)) continue;
     events.push(normalEvent("due", {
       id: "due:" + due.key, entityId: due.id, name: due.name || "Vencimiento sin concepto", date: due.date, time: null, amount: due.remaining,

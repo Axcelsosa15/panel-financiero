@@ -28,8 +28,11 @@ export function applyInstallmentChange(model,body,fail,today=new Date()) {
   const item=uniqueObligationById(source==="deuda"?model.debts:model.budgetLines,id);
   if(!item||(source==="fijo"&&item.group!=="fijo")) return fail("Identidad de cuota ambigua o no válida.",409);
   const state=compute(model,today);
-  const matching=state.upcoming.rows.filter(r=>r.source===source&&r.id===id&&r.cycle===cycle&&r.index===index);
-  const row=matching.length===1?matching[0]:null;
+  // La cuota puede venir de Próximos (`rows`) o del Calendario (`dueRows`, que
+  // no se recorta con la ventana de Próximos, AUD-045): vale la que coincide.
+  const pick=list=>{const m=(list||[]).filter(r=>r.source===source&&r.id===id&&r.cycle===cycle&&r.index===index);return m.length===1?m[0]:null;};
+  const fromRows=pick(state.upcoming.rows), fromDue=pick(state.upcoming.dueRows);
+  const row=[fromRows,fromDue].find(r=>r&&installmentKey(r)===expected)??fromRows??fromDue;
   if(!item||!row||installmentKey(row)!==expected) return fail("El calendario o los abonos cambiaron. Recarga antes de editar.",409);
   if(!(row.remaining>0)) return fail("La cuota no tiene saldo pendiente.",409);
   const plan=editablePlan(item,row);

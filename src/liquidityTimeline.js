@@ -79,7 +79,7 @@ export function buildLiquidityTimeline(state, days = 14, selected = "all") {
     if(!allAccountIds.has(id(plan.accountId))){trackUnassigned(plan,amount);continue;}
     add({key:"plan:"+plan.id,date:plan.dueDate,time:plan.dueTime,name:plan.name||plan.category||"Previsto",kind:"planned",txn:plan,accountId:plan.accountId,amount});
   }
-  for(const due of state.upcoming?.rows||[]) {
+  for(const due of state.upcoming?.dueRows||state.upcoming?.rows||[]) {
     const amount=cents(due.remaining);
     if(due.status==="Pagado ✓" || (amount!=null && amount<=0) || !validDate(due.date) || due.date>horizon)continue;
     excluded.due++;
