@@ -36,6 +36,19 @@ export async function verifySubscriptionBook(){
  }
  const prior={subscriptionsV1:old},next={subscriptionsV1:price};
  assert.doesNotThrow(()=>assertSubscriptionBookPreserved(prior,next));
+ // Match SQL JSONB's Unicode scalar domain. An old client must not create
+ // a locally accepted label that hosted PostgreSQL cannot represent.
+ for(const name of ["QA\u0000name","QA\uD800","\u00a0QA","QA\uFEFF","😀".repeat(101)]){
+  assert.throws(()=>normalizeSubscriptionBook({version:1,contracts:{[id]:{...contract,name}}}),/Suscripciones/);
+ }
+ assert.equal(normalizeSubscriptionBook({version:1,contracts:{[id]:{...contract,name:"😀".repeat(100)}}}).contracts[id].name,"😀".repeat(100));
+ const pauseOriginal={...contract,pauses:[{from:"2027-04-01",until:"2027-05-01"}]};
+ const pauseSettings=c=>({subscriptionsV1:{version:1,contracts:{[id]:c}}});
+ assert.doesNotThrow(()=>assertSubscriptionBookPreserved(pauseSettings(pauseOriginal),pauseSettings({...pauseOriginal,pauses:[...pauseOriginal.pauses,{from:"2027-06-01",until:null}]})));
+ assert.throws(()=>assertSubscriptionBookPreserved(pauseSettings(pauseOriginal),pauseSettings({...pauseOriginal,pauses:[{from:"2027-02-01",until:"2027-03-01"},...pauseOriginal.pauses]})),/evidencia histórica/);
+ assert.throws(()=>assertSubscriptionBookPreserved(prior,pauseSettings({...contract,trialUntil:"2027-02-01"})),/evidencia histórica/);
+ const archived={...contract,cancelAt:"2027-05-01",archivedAt:"2027-05-02"};
+ assert.throws(()=>assertSubscriptionBookPreserved(pauseSettings(archived),pauseSettings({...archived,archivedAt:null})),/evidencia histórica/);
  const retroactive={subscriptionsV1:{version:1,contracts:{[id]:{...price.contracts[id],terms:[
    price.contracts[id].terms[0],{effectiveFrom:"2027-02-01",amountMinor:1},price.contracts[id].terms[1]
  ]}}}};
