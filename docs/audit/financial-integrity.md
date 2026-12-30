@@ -1,7 +1,7 @@
 # Integridad financiera · Panel Financiero
 
 - **Commit auditado:** `main` `a8a6fb86b0ffdd4f01b08573503414f7c6066248` (30 dic 2026).
-- **Qué es:** la parte de la auditoría dedicada a la matemática y a la consistencia del dinero. El detalle de cada problema, con evidencia y criterios de aceptación, está en [`master-audit-100.md`](master-audit-100.md) (108 hallazgos); aquí van el mapa de fuentes de verdad, lo que se comprobó que está bien y el análisis por tipo de error.
+- **Qué es:** la parte de la auditoría dedicada a la matemática y a la consistencia del dinero. El detalle de cada problema, con evidencia y criterios de aceptación, está en [`master-audit-100.md`](master-audit-100.md) (114 hallazgos); aquí van el mapa de fuentes de verdad, lo que se comprobó que está bien y el análisis por tipo de error.
 - **Método:** cada cálculo se rehízo por separado (fórmulas propias en Node, centavo por centavo) y se comparó con lo que devuelven los módulos reales sobre hogares inventados. Cuando una misma cifra sale en varias pantallas, se calculó por cada camino sobre el mismo hogar y se compararon los resultados. No se usaron datos reales.
 
 ## 1. Conclusión
@@ -64,7 +64,7 @@ Comprobado con datos inventados sobre los módulos reales. Sirve de línea base:
 | Editar o borrar sin recalcular bien | PF-AUDIT-001 (el pago se olvida al cambiar de mes), PF-AUDIT-014 (id reutilizado), PF-AUDIT-020 (borrar deuda), PF-AUDIT-016 (borrar cuenta de inversión), PF-AUDIT-003 y 009 (renombrar) |
 | Supuestos de proyección | PF-AUDIT-001, PF-AUDIT-027 (el pago del mes como si se repitiera), PF-AUDIT-023, PF-AUDIT-026, PF-AUDIT-056 |
 | Datos viejos en cálculos nuevos | PF-AUDIT-015 (widget y push), PF-AUDIT-024 (mínimos de deudas saldadas) |
-| Redondeo | PF-AUDIT-064 (comparación en coma flotante, solo con gasto exactamente igual al ingreso). En totales no se encontró ninguno. |
+| Redondeo | PF-AUDIT-064 (comparación en coma flotante, solo con gasto exactamente igual al ingreso), PF-AUDIT-110 (el widget redondea el avance de una meta antes de decidir si está cumplida). En totales no se encontró ninguno. |
 | Tipos | PF-AUDIT-050 (montos y APR en texto si llegan así de una copia vieja o de un JSON editado a mano) |
 | Totales que no cuadran en la misma pantalla | PF-AUDIT-099 («Lo que más se pasó» ignora las líneas por semana), PF-AUDIT-055 (Planificar), PF-AUDIT-054 (gráfica de Anual), PF-AUDIT-060 (total de Capital) |
 

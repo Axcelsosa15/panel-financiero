@@ -7,14 +7,14 @@
 
 ## Resumen ejecutivo
 
-**Se encontraron 108 problemas reales y distintos, y ninguno se agregó para llegar a 100.** De 95 candidatos en bruto de las rondas 1 a 3, la revalidación independiente rechazó 2 por ser comportamiento a propósito, y 11 se unieron con otros porque repetían la misma causa raíz. Eso dejó 84. La cuarta ronda cerró huecos de cobertura y agregó 8. La quinta revisó las páginas del panel clásico y los componentes sueltos, que nadie había auditado, y agregó 16. Un candidato más de esa ronda se unió a PF-AUDIT-041 por tener la misma causa.
+**Se encontraron 114 problemas reales y distintos, y ninguno se agregó para llegar a 100.** De 95 candidatos en bruto de las rondas 1 a 3, la revalidación independiente rechazó 2 por ser comportamiento a propósito, y 11 se unieron con otros porque repetían la misma causa raíz. Eso dejó 84. La cuarta ronda cerró huecos de cobertura y agregó 8. La quinta revisó las páginas del panel clásico y los componentes sueltos, que nadie había auditado, y agregó 16; un candidato más de esa ronda se unió a PF-AUDIT-041 por tener la misma causa. La sexta leyó las últimas piezas sin revisar y agregó 6.
 
 | Medida | Valor |
 |---|---|
-| Problemas confirmados (reproducidos o inequívocos en el código) | **98** |
+| Problemas confirmados (reproducidos o inequívocos en el código) | **104** |
 | Sospechas pendientes de verificar (necesitan navegador o iPhone, o un ajuste de despliegue que no está en el repo) | **8** |
 | Oportunidades de optimización | **2** |
-| Por severidad | **P0: 1 · P1: 12 · P2: 48 · P3: 47** |
+| Por severidad | **P0: 1 · P1: 11 · P2: 49 · P3: 53** |
 | Pruebas existentes en `main` | 210 suites en verde (`npm test`, 61.3 s). Una de ellas exige hoy un valor de patrimonio equivocado (PF-AUDIT-022). |
 | Preparación para producción | **No está listo para que confíes en el patrimonio ni en las cifras de deudas.** Guardado, validación y acceso a la nube están bien. El riesgo está en las cuentas de dinero alrededor de las deudas y en el vínculo por nombre entre deudas, categorías y movimientos. Ver [`quality-scorecard.md`](quality-scorecard.md). |
 
@@ -22,19 +22,19 @@
 
 | Categoría | Objetivo | Encontrados | P0 | P1 | P2 | P3 |
 |---|---:|---:|---:|---:|---:|---:|
-| Matemática y cálculos financieros | 15 | 20 | 1 | 4 | 8 | 7 |
+| Matemática y cálculos financieros | 15 | 21 | 1 | 4 | 8 | 8 |
 | Lógica de negocio | 10 | 13 | 0 | 4 | 3 | 6 |
-| Integridad y consistencia de datos | 10 | 18 | 0 | 2 | 12 | 4 |
+| Integridad y consistencia de datos | 10 | 18 | 0 | 1 | 13 | 4 |
 | Backend y Supabase | 10 | 3 | 0 | 0 | 1 | 2 |
-| UI/UX y calidad visual | 10 | 13 | 0 | 0 | 3 | 10 |
+| UI/UX y calidad visual | 10 | 17 | 0 | 0 | 3 | 14 |
 | Responsive y móvil | 8 | 4 | 0 | 0 | 2 | 2 |
 | Rendimiento | 8 | 2 | 0 | 0 | 2 | 0 |
 | Integración entre módulos | 8 | 7 | 0 | 1 | 6 | 0 |
-| Persistencia, sincronización y offline | 7 | 10 | 0 | 1 | 6 | 3 |
+| Persistencia, sincronización y offline | 7 | 11 | 0 | 1 | 6 | 4 |
 | Arquitectura y deuda técnica | 5 | 6 | 0 | 0 | 0 | 6 |
 | Seguridad y privacidad | 5 | 7 | 0 | 0 | 1 | 6 |
 | Testing y manejo de errores | 4 | 5 | 0 | 0 | 4 | 1 |
-| **Total** | **100** | **108** | **1** | **12** | **48** | **47** |
+| **Total** | **100** | **114** | **1** | **11** | **49** | **53** |
 
 Matemática, Lógica, Integridad y UI superan su objetivo, porque es donde estaban los problemas. Backend, móvil y Rendimiento quedan por debajo por razones distintas. En Backend la revisión encontró poco: las políticas de acceso cubren todas las tablas, las migraciones aplican limpias y dos guardados a la vez dejan exactamente uno. En UI, móvil y rendimiento no se pudo abrir la app en un navegador, porque este entorno bloquea la descarga de Chromium. Esas categorías se revisaron leyendo el código y la build, y es probable que una revisión en el iPhone encuentre más. Ver [`audit-coverage.md`](audit-coverage.md).
 
@@ -48,7 +48,7 @@ Matemática, Lógica, Integridad y UI superan su objetivo, porque es donde estab
 **Riesgos financieros** (cifras que pueden llevarte a una mala decisión)
 
 - El patrimonio baja con cada pago de deuda registrado, y el Simulador proyecta desde el saldo de antes del pago (PF-AUDIT-001). En el ejemplo: $650.00 en vez de $800.00, y 26 meses en vez de unos 3.
-- Pagar la tarjeta con «Transferir» no cuenta como pago, y la deuda sale atrasada (PF-AUDIT-004). Cambiar el tipo de una tarjeta en Cuentas desliga su deuda y la convierte en dinero (PF-AUDIT-093).
+- Pagar la tarjeta con «Transferir» no cuenta como pago, y la deuda sale atrasada (PF-AUDIT-004). Cambiar el tipo de una tarjeta en Cuentas desliga su deuda sin preguntar y sin Deshacer (PF-AUDIT-093).
 - Un reembolso en la tarjeta sube lo que debes (PF-AUDIT-008), y anotar un ahorro baja el patrimonio (PF-AUDIT-005).
 - Pagar la mitad de un atraso lo deja en $0 y Cheque deja de apartar lo que falta (PF-AUDIT-106). Cheque tampoco aparta el atraso de una deuda con cuotas (PF-AUDIT-011), y en cambio reserva de más en deudas casi liquidadas (PF-AUDIT-023, PF-AUDIT-028).
 - «Disponible» cuenta dos veces lo planeado (PF-AUDIT-018), y el mismo día salen tres cifras distintas de «semana» (PF-AUDIT-031).
@@ -61,6 +61,7 @@ Matemática, Lógica, Integridad y UI superan su objetivo, porque es donde estab
 - «Reemplazar todo» se une con la nube en vez de reemplazarla si el aparato va atrasado (PF-AUDIT-013).
 - Si editas las reglas del banco o los topes en dos aparatos, se pierde la lista de uno (PF-AUDIT-032).
 - Un fallo al guardar puede desaparecer sin aviso (PF-AUDIT-017), y quitar o marcar pagados varios movimientos a la vez se aplica a medias si falla uno (PF-AUDIT-104).
+- Si sale una versión nueva mientras llenas un formulario de Capital, Retos, Reglas u otros que no guardan borrador, la app se recarga sola y pierdes lo escrito (PF-AUDIT-109).
 - Anotar con Gasto rápido en un mes que ya existe como «Hist» crea otro mes y el mismo mes queda partido en dos libros (PF-AUDIT-105).
 - Si IndexedDB tarda más de 10 s, la copia del día de quien salió de la cuenta puede sobrevivir al borrado (PF-AUDIT-086, sospecha).
 
@@ -75,10 +76,10 @@ Matemática, Lógica, Integridad y UI superan su objetivo, porque es donde estab
 **Evidencia de las pruebas realizadas**
 
 - `npm test` completo en `a8a6fb8`: 210 suites en verde (61.3 s).
-- 144 archivos de prueba propios (escenarios y ayudantes) que ejecutan en Node los módulos reales con datos inventados: `server/finance.js`, `src/clientStore.js`, `src/sync/merge.js` y otros. Cada hallazgo confirmado trae en «Evidencia verificable» su entrada mínima y su salida real, para que se pueda repetir sin esos archivos.
+- Más de 140 archivos de prueba propios (escenarios y ayudantes) que ejecutan en Node los módulos reales con datos inventados: `server/finance.js`, `src/clientStore.js`, `src/sync/merge.js` y otros. Cada hallazgo confirmado trae en «Evidencia verificable» su entrada mínima y su salida real, para que se pueda repetir sin esos archivos.
 - Base de datos: las 17 migraciones aplicadas en orden a un PostgreSQL 16 desechable. Los 12 `supabase/verify_*.sql` y los 2 scripts de concurrencia pasan. Encima, pruebas propias de restauración, registro de fallos y concurrencia.
 - `npm run build:pages`, `npm run lint` (línea base: 84 errores) y `npm run typecheck` (148 errores), solo para medir.
-- Revalidación: dos revisores independientes volvieron a correr las pruebas e intentaron tumbar cada hallazgo de las rondas 1 y 2. Rechazaron 2, bajaron la severidad de 15 y corrigieron números de línea. Las rondas 3, 4 y 5 las revalidé yo, volviendo a correr sus pruebas, y bajé una más (PF-AUDIT-092). Subí la severidad de 2: PF-AUDIT-001 (a P0) y la parte de PF-AUDIT-004 que venía como P2.
+- Revalidación: dos revisores independientes volvieron a correr las pruebas e intentaron tumbar cada hallazgo de las rondas 1 y 2. Rechazaron 2, bajaron la severidad de 15 y corrigieron números de línea. Las rondas 3 y 6 las revalidé yo, volviendo a correr sus pruebas. Las rondas 4 y 5 pasaron además por un tercer revisor independiente, que escribió sus propias pruebas: no rechazó ninguno y bajó la severidad de 2 (PF-AUDIT-086 y PF-AUDIT-093). Yo bajé una más (PF-AUDIT-092). Subí la severidad de 2: PF-AUDIT-001 (a P0) y la parte de PF-AUDIT-004 que venía como P2.
 
 ## Las 20 correcciones de mayor impacto
 
@@ -97,8 +98,8 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | 9 | PF-AUDIT-008 | Un ingreso (reembolso) anotado en una tarjeta sube lo que se debe en vez de bajarlo | P1 | 53.0 |
 | 10 | PF-AUDIT-009 | Renombrar un renglón de Límites deja sus gastos «sin línea» y el renglón en $0 | P1 | 52.2 |
 | 11 | PF-AUDIT-010 | Un gasto variable, fijo o de ahorro con el nombre de una deuda cuenta como pago de esa deuda | P1 | 52.0 |
-| 12 | PF-AUDIT-093 | Cambiar el «Tipo» de una tarjeta en Cuentas desliga su deuda y pasa lo que se debe a dinero, sin confirmar | P1 | 52.0 |
-| 13 | PF-AUDIT-011 | Una deuda con cuotas a medida y meses de atraso no aparta el atraso en Cheque ni en Para gastar | P1 | 50.8 |
+| 12 | PF-AUDIT-011 | Una deuda con cuotas a medida y meses de atraso no aparta el atraso en Cheque ni en Para gastar | P1 | 50.8 |
+| 13 | PF-AUDIT-093 | Cambiar el «Tipo» de una tarjeta en Cuentas desliga su deuda y pasa lo que se debe a dinero, sin confirmar | P2 | 52.0 |
 | 14 | PF-AUDIT-012 | Extracto de tarjeta Chase: todos los pagos a la tarjeta se descartan por «el signo contradice el tipo» | P2 | 50.8 |
 | 15 | PF-AUDIT-013 | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla si el aparato está atrasado | P2 | 47.2 |
 | 16 | PF-AUDIT-085 | Importar el banco: un cargo asentado 4 días o más después de anotarlo a mano entra como nuevo y queda duplicado | P2 | 47.0 |
@@ -112,7 +113,7 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 - **Severidad:** P0 crítico (pérdida de datos o cifras de dinero equivocadas en un flujo central) · P1 alto · P2 medio · P3 bajo.
 - **Estado:** Confirmado (reproducido con datos inventados sobre el código real, o inequívoco al leerlo) · Sospecha (falta navegador, iPhone o un ajuste de despliegue para cerrarlo) · Optimización (no es un error, es costo evitable).
 - **Puntuación (0 a 100):** impacto financiero 30 % · integridad de datos 25 % · impacto funcional 20 % · frecuencia 15 % · experiencia 10 %. Cada dimensión se califica de 0 a 100, y el total es el promedio ponderado. El método está en [`quality-scorecard.md`](quality-scorecard.md).
-- **Orden:** por severidad y, dentro de cada severidad, por puntuación. Los ID 001 a 084 siguen ese orden. Los ID 085 a 092 (cuarta ronda) y 093 a 108 (quinta ronda) se agregaron al final para no renumerar los anteriores. El índice de abajo los ordena todos por severidad y puntuación.
+- **Orden:** por severidad y, dentro de cada severidad, por puntuación. Los ID 001 a 084 siguen ese orden. Los ID 085 a 092 (cuarta ronda), 093 a 108 (quinta ronda) y 109 a 114 (sexta ronda) se agregaron al final para no renumerar los anteriores. El índice de abajo los ordena todos por severidad y puntuación.
 - **Antecedente:** id de una auditoría anterior (AUDITORIA.md, TECH_DEBT.md, docs/mejoras-existentes-30.md) cuando el hallazgo ya estaba registrado y sigue vigente.
 
 ## Índice
@@ -130,8 +131,8 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-008 | Un ingreso (reembolso) anotado en una tarjeta sube lo que se debe en vez de bajarlo | Matemática y cálculos financieros | P1 | Confirmado | 53.0 |
 | PF-AUDIT-009 | Renombrar un renglón de Límites deja sus gastos «sin línea» y el renglón en $0 | Lógica de negocio | P1 | Confirmado | 52.2 |
 | PF-AUDIT-010 | Un gasto variable, fijo o de ahorro con el nombre de una deuda cuenta como pago de esa deuda | Lógica de negocio | P1 | Confirmado | 52.0 |
-| PF-AUDIT-093 | Cambiar el «Tipo» de una tarjeta en Cuentas desliga su deuda y pasa lo que se debe a dinero, sin confirmar | Integridad y consistencia de datos | P1 | Confirmado | 52.0 |
 | PF-AUDIT-011 | Una deuda con cuotas a medida y meses de atraso no aparta el atraso en Cheque ni en Para gastar | Lógica de negocio | P1 | Confirmado | 50.8 |
+| PF-AUDIT-093 | Cambiar el «Tipo» de una tarjeta en Cuentas desliga su deuda y pasa lo que se debe a dinero, sin confirmar | Integridad y consistencia de datos | P2 | Confirmado | 52.0 |
 | PF-AUDIT-012 | Extracto de tarjeta Chase: todos los pagos a la tarjeta se descartan por «el signo contradice el tipo» | Integridad y consistencia de datos | P2 | Confirmado | 50.8 |
 | PF-AUDIT-013 | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla si el aparato está atrasado | Persistencia, sincronización y offline | P2 | Confirmado | 47.2 |
 | PF-AUDIT-085 | Importar el banco: un cargo asentado 4 días o más después de anotarlo a mano entra como nuevo y queda duplicado | Integridad y consistencia de datos | P2 | Confirmado | 47.0 |
@@ -160,6 +161,7 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-032 | Reglas del banco y topes editados en dos aparatos: se descarta la lista entera de uno de los dos | Persistencia, sincronización y offline | P2 | Confirmado | 35.2 |
 | PF-AUDIT-033 | Renombrar una categoría en un aparato y anotar con el nombre viejo en otro deja gastos huérfanos sin aviso | Persistencia, sincronización y offline | P2 | Confirmado | 35.0 |
 | PF-AUDIT-034 | Hoy «Lo próximo» muestra $0 para un previsto ya apartado y lo pone delante de un pago real | Integración entre módulos | P2 | Confirmado | 34.2 |
+| PF-AUDIT-109 | La actualización automática recarga sola y borra formularios a medio llenar que no avisan de su borrador (Capital, Retos, Reglas, Horario de cierre…) | Persistencia, sincronización y offline | P2 | Confirmado | 34.2 |
 | PF-AUDIT-035 | 21 suites de navegador nunca corren en CI y la guardia de registro las da por registradas | Testing y manejo de errores | P2 | Confirmado | 34.0 |
 | PF-AUDIT-099 | Presupuesto › Mes: «Lo que más se pasó» ignora las líneas por semana aunque el total del mes sí las cuenta | Lógica de negocio | P2 | Confirmado | 34.0 |
 | PF-AUDIT-036 | Etapas › Protección manda a Ahorros, pero su criterio no lee Ahorros | Integración entre módulos | P2 | Confirmado | 33.5 |
@@ -174,7 +176,6 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-090 | Metas › Próximos e Ideas: con `#plan-N` en la dirección, cada guardado reabre ese previsto y cierra el que estás editando | UI/UX y calidad visual | P2 | Confirmado | 24.0 |
 | PF-AUDIT-044 | Falta `viewport-fit=cover` y en el iPhone las zonas seguras del CSS valen 0 | Responsive y móvil | P2 | Sospecha | 23.5 |
 | PF-AUDIT-045 | Excel y CSV sueltan el archivo enseguida y en iPhone la descarga puede salir vacía | Responsive y móvil | P2 | Sospecha | 23.0 |
-| PF-AUDIT-086 | Copias del día en IndexedDB: tras el tope de 10 s una escritura tardía sobrevive al cierre de sesión y pisa una copia más nueva | Persistencia, sincronización y offline | P2 | Sospecha | 23.0 |
 | PF-AUDIT-102 | Cancelar la confirmación de un renombre deja la celda en rojo con «No guardado. cancelado» y un borrador sucio | UI/UX y calidad visual | P2 | Confirmado | 21.8 |
 | PF-AUDIT-046 | Cada guardado relee, re-serializa y recalcula el hogar entero | Rendimiento | P2 | Optimización | 21.2 |
 | PF-AUDIT-047 | El arranque carga 1.59 MB de JavaScript y 461 KB de CSS en un solo bloque | Rendimiento | P2 | Optimización | 20.5 |
@@ -183,6 +184,7 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-103 | Renombrar un método de pago no actualiza las vistas guardadas que filtran por él: la vista queda vacía en silencio | Integridad y consistencia de datos | P3 | Confirmado | 27.5 |
 | PF-AUDIT-092 | Un reto por categoría da «logrado» sin avisar que hay gastos sin categoría en su ventana | Lógica de negocio | P3 | Confirmado | 27.0 |
 | PF-AUDIT-050 | Tipos sin normalizar al cargar, restaurar o importar: montos en texto y nombres no textuales dan cifras distintas o rompen pantallas | Integridad y consistencia de datos | P3 | Confirmado | 26.8 |
+| PF-AUDIT-086 | Copias del día en IndexedDB: tras el tope de 10 s una escritura tardía sobrevive al cierre de sesión y pisa una copia más nueva | Persistencia, sincronización y offline | P3 | Sospecha | 23.0 |
 | PF-AUDIT-051 | Dos reglas distintas de «día impulsivo»: Patrones y Hábito no cuadran con los gastos con emoción | Lógica de negocio | P3 | Confirmado | 22.8 |
 | PF-AUDIT-052 | «Usar lo descartado» pisa un valor editado después del choque y el aviso sigue mostrando el valor viejo | Persistencia, sincronización y offline | P3 | Confirmado | 22.5 |
 | PF-AUDIT-053 | Etapas «4 semanas sin déficit» falla siempre en la semana de la renta con cobro semanal | Lógica de negocio | P3 | Confirmado | 22.5 |
@@ -190,6 +192,7 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-098 | Semana 4 clásica dice «$300 más que la semana 3» con el mismo gasto diario: compara 10 días contra 7 | Matemática y cálculos financieros | P3 | Confirmado | 21.0 |
 | PF-AUDIT-054 | Anual: la gráfica «Gastos» no incluye los pagos de deuda y no cuadra con el flujo | Matemática y cálculos financieros | P3 | Confirmado | 20.5 |
 | PF-AUDIT-096 | Balance › Composición: con sobregiro la leyenda dice «Líquido $0» mientras la tarjeta de arriba dice −$200 | Matemática y cálculos financieros | P3 | Confirmado | 20.5 |
+| PF-AUDIT-110 | Widget «Tu meta»: una meta al 99.5 %–99.99 % se da por cumplida y el widget muestra otra | Matemática y cálculos financieros | P3 | Confirmado | 19.8 |
 | PF-AUDIT-108 | Conciliación: «El disponible es provisional … ($X)» suma ingresos y gastos sin cuenta como si tuvieran el mismo signo | Matemática y cálculos financieros | P3 | Confirmado | 18.2 |
 | PF-AUDIT-055 | Futuro › Planificar: «Previsto», «Ya apartado» y «Falta apartar» no cuadran entre sí | Matemática y cálculos financieros | P3 | Confirmado | 17.8 |
 | PF-AUDIT-101 | «Borrar todos los datos» también borra el nombre del hogar, las categorías propias y los ajustes, y el aviso no lo dice | Integridad y consistencia de datos | P3 | Confirmado | 17.8 |
@@ -202,8 +205,10 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-062 | Hoy › Cierre: el día propuesto no cambia al pasar el corte de las 5 AM | Lógica de negocio | P3 | Sospecha | 16.0 |
 | PF-AUDIT-063 | El aviso para «0.005» sugiere escribir «0005», es decir $5.00 | UI/UX y calidad visual | P3 | Confirmado | 15.0 |
 | PF-AUDIT-091 | Organizar › Movimientos: con `#mov-N` en la dirección, cada guardado devuelve el filtro a «Todo el mes» | UI/UX y calidad visual | P3 | Confirmado | 15.0 |
+| PF-AUDIT-111 | Excel exportado: el APR sale como fracción (0.2499), la hora en 24 h y la fecha de cada exclusión en UTC | UI/UX y calidad visual | P3 | Confirmado | 15.0 |
 | PF-AUDIT-064 | Alerta «Gasto del mes por encima del ingreso» cuando el gasto es exactamente igual al ingreso | Matemática y cálculos financieros | P3 | Confirmado | 14.0 |
 | PF-AUDIT-087 | Un 401 «JWT expired» al subir no intenta renovar la sesión y manda a salir de la cuenta | Persistencia, sincronización y offline | P3 | Sospecha | 14.0 |
+| PF-AUDIT-112 | Vistas guardadas no guardan ni restablecen los widgets ocultos de Cuentas ni los grupos cerrados de Estructura | UI/UX y calidad visual | P3 | Confirmado | 13.8 |
 | PF-AUDIT-088 | «Tus datos» mide el espacio contra la cuota del navegador en GB, no contra los ~5 MB de localStorage donde vive el hogar | UI/UX y calidad visual | P3 | Confirmado | 13.5 |
 | PF-AUDIT-094 | Cuentas › «Detalle de actividad por cuenta» muestra la hora en 24 h («14:30») y no en AM/PM | UI/UX y calidad visual | P3 | Confirmado | 12.5 |
 | PF-AUDIT-065 | Los errores de la nube llegan en inglés crudo a la tarjeta de sincronización | UI/UX y calidad visual | P3 | Confirmado | 12.0 |
@@ -215,6 +220,8 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-097 | Día clásico: el filtro «Transferencias» siempre da «Sin coincidencias» aunque haya una transferencia ese día | UI/UX y calidad visual | P3 | Confirmado | 11.0 |
 | PF-AUDIT-071 | Los dos almacenes ya divergen: el servidor local crea movimientos sin `creationId` | Arquitectura y deuda técnica | P3 | Confirmado | 10.5 |
 | PF-AUDIT-072 | Tres campos de dinero abren el teclado equivocado en el iPhone | Responsive y móvil | P3 | Confirmado | 10.0 |
+| PF-AUDIT-114 | Estructura de cuentas: tocar una cuenta con identidad por confirmar dice que la tabla de Cuentas está quitada, aunque esté visible | UI/UX y calidad visual | P3 | Confirmado | 9.8 |
+| PF-AUDIT-113 | El historial de cambios de pagos dice «Se guarda solo en este navegador», pero se sincroniza con el hogar | UI/UX y calidad visual | P3 | Confirmado | 8.2 |
 | PF-AUDIT-073 | Al salir de la cuenta el aparato sigue recibiendo los avisos push de esa cuenta | Seguridad y privacidad | P3 | Confirmado | 8.0 |
 | PF-AUDIT-074 | La redacción de fallos deja pasar montos enteros, nombres y tokens no JWT; en `pila` el mensaje va sin tapar | Seguridad y privacidad | P3 | Confirmado | 7.8 |
 | PF-AUDIT-075 | Centro de avisos muestra la hora de regreso en formato de 24 horas | UI/UX y calidad visual | P3 | Confirmado | 7.0 |
@@ -2435,8 +2442,8 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 
 ### PF-AUDIT-086 · Copias del día en IndexedDB: tras el tope de 10 s una escritura tardía sobrevive al cierre de sesión y pisa una copia más nueva
 - **Categoría:** Persistencia, sincronización y offline
-- **Severidad:** P2
-- **Estado de verificación:** Sospecha; carrera reproducida con un almacén falso lento sobre el código real (tope acortado a 100 ms); falta probarlo en Safari iOS real.
+- **Severidad:** P3
+- **Estado de verificación:** Sospecha; carrera reproducida con un almacén falso lento sobre el código real (tope acortado a 100 ms); falta probarlo en Safari iOS real. Bajado P2→P3 por la revisión independiente (revisión independiente): necesita que IndexedDB se trabe más de 10 s y luego termine; con un solo usuario, el caso de otra cuenta en el mismo aparato no aplica.
 - **Archivo y línea:** `src/copiasDb.js:15`, `src/copiasDb.js:95-101`, `src/copiasDb.js:104-115`, `src/copiasDb.js:129-139`, `src/copiasDb.js:142-153`, `src/copiasDb.js:165-173`, `src/clientStore.js:173-194`, `src/clientStore.js:657`
 - **Página o módulo afectado:** Guía › Historial de copias; cierre de sesión en un aparato compartido.
 - **Descripción:** `conLimite` rechaza la operación a los 10 s, pero no la cancela: `hacer(db)` sigue corriendo. Como `cola = turno.catch(() => {})`, la fila se suelta y la siguiente operación corre a la vez que la que «falló». Si la tardía es una copia del día, puede escribir después del borrado al salir de la cuenta, o después de una copia más nueva del mismo día.
@@ -2645,8 +2652,8 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 
 ### PF-AUDIT-093 · Cambiar el «Tipo» de una tarjeta en Cuentas desliga su deuda y pasa lo que se debe a dinero, sin confirmar
 - **Categoría:** Integridad y consistencia de datos
-- **Severidad:** P1
-- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`clientStore` + `finance.js` en Node).
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`clientStore` + `finance.js` en Node). Bajado P1→P2 por la revisión independiente (revisión independiente): desligar la deuda al cambiar el tipo es a propósito (comentario en clientEntityApi.js:249); lo que falla es que no pregunta, no se puede deshacer y volver a «Tarjeta» no repara el vínculo.
 - **Archivo y línea:** `src/pages/Cuentas.jsx:310-316`, `src/clientEntityApi.js:247-251`, `server/financeBalances.js:22-33`, `server/financeBalances.js:68-73`
 - **Página o módulo afectado:** Cuentas (tabla de cuentas, columna «Tipo»); Pasivos, Mapa bancario y Estructura de cuentas (liga deuda–tarjeta).
 - **Descripción:** El select «Tipo de …» guarda en cuanto cambia, sin preguntar. Si la cuenta era tarjeta, la tienda borra `debt.accountId` de su deuda. El saldo cambia de signo: lo que se debía pasa a contar como dinero. Volver a «Tarjeta» repone el saldo, pero la deuda sigue sin tarjeta.
@@ -3096,3 +3103,175 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 - **Prueba para verificar la corrección:** Extender `server/verify-reconciliation.js` con los dos movimientos del ejemplo, sacando el cálculo del aviso a una función pura y esperando 800 de neto.
 - **Antecedente:** —
 - **Puntuación:** financiero 20 · integridad 5 · funcional 15 · frecuencia 30 · experiencia 35 → **18.2**
+
+## Agregados en la sexta ronda
+
+### PF-AUDIT-109 · La actualización automática recarga sola y borra formularios a medio llenar que no avisan de su borrador (Capital, Retos, Reglas, Horario de cierre…)
+- **Categoría:** Persistencia, sincronización y offline
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado; lectura de código con un camino sin ambigüedad (`AutoUpdate.jsx` + `draftGuard.js`) y grep de los formularios sin guardia. Falta probar en un iPhone real que el campo ya perdió el foco al volver de otra app.
+- **Archivo y línea:** `src/AutoUpdate.jsx:35-43`, `src/AutoUpdate.jsx:72-77`, `src/AutoUpdate.jsx:101-122`, `src/AutoUpdate.jsx:127-141`, `src/AutoUpdate.jsx:163-175`, `src/appUpdate.js:50-56`, `src/draftGuard.js:49-51`, `src/pages/Equity.jsx:70-85`, `src/pages/Equity.jsx:146-148`, `src/pages/Equity.jsx:277-279`, `src/pages/Equity.jsx:371-373`, `src/pages/Equity.jsx:499-501`, `src/simple/Retos.jsx:223`, `src/simple/Retos.jsx:280`, `src/simple/Reglas.jsx:83`, `src/pages/HorarioCierre.jsx:56`, `src/simple/Pasivos.jsx:464`, `src/pages/Deudas.jsx:303`, `src/pages/Mes.jsx:248`, `src/pages/Mes.jsx:564`, `src/simple/MesPlan.jsx:121`, `src/simple/FondeoRapido.jsx:56`, `src/pages/PropFirms.jsx:213-215`, `src/simple/BankStatementCheck.jsx:33`
+- **Página o módulo afectado:** Actualización automática del panel publicado; formularios en línea de Capital (ahorro, cuenta de inversión, posición, meta), Retos, Reglas, Ajustes › Horario de cierre, Pasivos y Deudas (crear acreedor), Mes y Plan del mes (crear mes), Fondeo rápido, Prop firms y revisión de estado de cuenta.
+- **Descripción:** La regla «no recargar con algo a medio escribir» tiene dos patas: el registro de borradores (`hasUnsaved()`) y el foco en un campo (`hasInteractionSurface()`). Los formularios de la lista nunca llaman `useDraftGuard` ni `setDraft`, así que para la app no tienen borrador. Si además el campo ya no tiene el foco, la recarga va directa con `window.location.reload()`, sin `confirm`, y lo escrito se pierde.
+- **Evidencia verificable:** En Capital › Metas escribe nombre y monto meta, toca fuera (el foco pasa a `body`), cambia a otra app más de 60 s y vuelve con una versión nueva publicada. `pageshow`/`focus` llama a `check()`; `autoUpdateDecision({ draft: false })` devuelve `"reload"`; a los 900 ms `defer()` devuelve `false` y:
+  ```
+  const discardApproved=hasUnsaved();          // false: el formulario no se registró
+  if(discardApproved&&!window.confirm(...)) {…} // no pregunta
+  window.location.reload();
+  ```
+  El grep `for f in $(grep -rl "onSubmit\|<form" src --include=*.jsx); do grep -q "useDraftGuard\|setDraft" $f || echo $f; done` lista 13 archivos; quitando `LoginPage` y `ResetHousehold` quedan los 11 de arriba.
+- **Comportamiento actual:** La página se recarga sola y los campos vuelven vacíos. Tampoco salta el aviso del navegador al salir, porque `installDraftUnloadGuard` solo escucha cuando hay borrador.
+- **Comportamiento esperado:** Igual que Gasto rápido o Captura rápida: mientras un formulario tenga algo escrito, mostrar «Hay una versión nueva… Actualiza cuando termines» (fase `offer`) y no recargar.
+- **Causa raíz:** La protección depende de que cada formulario se registre en `draftGuard`; los formularios en línea más viejos no lo hacen. El respaldo por foco solo cubre el campo que sigue enfocado.
+- **Impacto:** Funcional: se pierde la captura (no datos ya guardados) de formularios con varias cifras, como valor actual y costo base de una inversión, que justo obligan a ir a la app del bróker a buscarlas. Sin efecto en saldos.
+- **Condiciones en las que ocurre:** Panel publicado (no localhost), una versión nueva publicada, formulario en línea con texto, el campo sin foco y una revisión disparada (a los 3 s, al volver visible tras 5 min, con `focus`/`pageshow` tras 60 s o con `online`).
+- **Solución recomendada:** Añadir `useDraftGuard(Boolean(campo1 || campo2 || …))` en cada formulario de la lista, como `src/QuickAddFab.jsx:42`. Como red de seguridad, que `AutoUpdate` trate como borrador cualquier `input`/`textarea` visible dentro de un `form` cuyo `value` no esté vacío antes de recargar.
+- **Dependencias afectadas:** `AutoUpdate`, `useDayRollover` (también lee `draftGuard`: el cambio de día a las 12:00 AM dejará de remontar esos formularios, efecto deseado), los 11 formularios citados, `server/verify-app-update.js`, `server/verify-auto-update-draft-browser.mjs`, `server/verify-inline-draft-browser.mjs`.
+- **Riesgo de regresión:** Bajo: el hook ya existe y está probado; el riesgo es marcar un formulario como sucio cuando solo tiene valores por defecto (por ejemplo, el select de clase de activo) y dejar la actualización en «ofrecer» para siempre.
+- **Esfuerzo estimado:** M (uno o dos días)
+- **Criterios de aceptación:** Con texto en «Nueva meta» y el foco fuera, una versión nueva muestra el botón «Actualizar» y no recarga · un formulario vacío o recién guardado no frena la recarga · cada archivo con `onSubmit` llama `useDraftGuard` o está en una lista de excepciones justificada (login, reinicio).
+- **Prueba para verificar la corrección:** Extender `server/verify-inline-draft-browser.mjs`: abrir Capital, escribir nombre y monto de una meta, `document.activeElement.blur()`, servir HTML con otra huella de assets y disparar `pageshow`; comprobar que aparece el botón «Actualizar» y que no hubo navegación. Añadir en `server/verify-app-update.js` la comprobación por grep de que ningún `.jsx` con `onSubmit` queda sin guardia fuera de la lista de excepciones.
+- **Antecedente:** mejoras-existentes-30 #9 y #12 (mismo patrón: formularios sin guardia de borrador en Límites y en Semana y Día).
+- **Puntuación:** financiero 15 · integridad 30 · funcional 55 · frecuencia 35 · experiencia 60 → **34.2**
+
+
+### PF-AUDIT-110 · Widget «Tu meta»: una meta al 99.5 %–99.99 % se da por cumplida y el widget muestra otra
+- **Categoría:** Matemática y cálculos financieros
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`metaPrincipal` en Node).
+- **Archivo y línea:** `src/ritmoSnapshot.js:116-128`, `src/simple/controlDiario.js:196`, `src/simple/Hoy.jsx:312-313`, `scriptable/PanelMetaWidget.js:44-58`, `scriptable/PanelRitmoWidget.js:148-150`, `server/financeBalances.js:140-141`
+- **Página o módulo afectado:** Widget de iPhone «Tu meta», línea de meta del widget «Mi ritmo» y, con el ajuste de sobrante «a la meta», la frase de sobrante en Hoy.
+- **Descripción:** `metaPrincipal` promete elegir «la incompleta más cerca de cumplirse». Primero redondea el progreso a entero y después descarta las de 100 %. Una meta al 99.6 % redondea a 100 y se descarta aunque le falte dinero.
+- **Evidencia verificable:** Metas «Fondo de emergencia» $996.00 de $1,000.00 (`progressPct` 0.996) y «Laptop» $200.00 de $2,000.00 (0.1):
+  ```
+  {"nombre":"Laptop","actual":200,"objetivo":2000,"pct":10,"falta":1800,"fecha":null}
+  ```
+  El código: `pct=Math.min(100,Math.max(0,Math.round(pctRaw*100)))` y luego `.filter(m=>m.pct<100)`.
+- **Comportamiento actual:** El widget dice «Laptop 10 % · Faltan $1,800.00 de $2,000.00». Hoy sugiere mandar el sobrante a «Laptop».
+- **Comportamiento esperado:** «Fondo de emergencia 99 % · Faltan $4.00 de $1,000.00». El 100 % solo cuando `falta` es $0.00, igual que la app (`progressPct < 1` y `remaining > 0` en `financeBalances.js`).
+- **Causa raíz:** El filtro usa el porcentaje redondeado en vez del progreso real.
+- **Impacto:** Funcional y de motivación: se esconde justo la meta a punto de lograrse (los últimos $5.00 de cada $1,000.00) y el sobrante del día se sugiere para otra meta. No cambia saldos.
+- **Condiciones en las que ocurre:** Una meta con progreso de 99.5 % o más y menos de 100 %.
+- **Solución recomendada:** Filtrar por `pctRaw < 1` (o `falta > 0`) y mostrar `Math.min(99, Math.floor(pctRaw * 100))` mientras falte dinero.
+- **Dependencias afectadas:** `ritmoSnapshot` (snapshot que lee Scriptable y la notificación inteligente), `controlDiario.sobranteHoy`, Hoy, `server/verify-ritmo-snapshot.js`, `server/verify-ritmo-push.js` (cambio material de la meta). Otro fallo de widget, de causa distinta: PF-AUDIT-015.
+- **Riesgo de regresión:** Bajo: un solo filtro y un redondeo; las metas cumplidas siguen fuera.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** El caso de arriba devuelve «Fondo de emergencia», `pct` 99 y `falta` 4 · una meta con $1,000.00 de $1,000.00 sigue fuera · una meta al 99.4 % sigue mostrando 99 %.
+- **Prueba para verificar la corrección:** Extender `server/verify-ritmo-snapshot.js` con `metaPrincipal` sobre las dos metas del ejemplo y una tercera cumplida; esperar «Fondo de emergencia», `pct` 99, `falta` 4.
+- **Antecedente:** —
+- **Puntuación:** financiero 15 · integridad 10 · funcional 35 · frecuencia 15 · experiencia 35 → **19.8**
+
+
+### PF-AUDIT-111 · Excel exportado: el APR sale como fracción (0.2499), la hora en 24 h y la fecha de cada exclusión en UTC
+- **Categoría:** UI/UX y calidad visual
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`buildWorkbook` en Node y lectura del libro con ExcelJS).
+- **Archivo y línea:** `server/export.js:3-17`, `server/export.js:34`, `server/export.js:47`, `server/export.js:63`, `server/export.js:69-71`, `server/export.js:73-77`, `src/TusDatos.jsx:35-37`, `src/format.js:64-76`
+- **Página o módulo afectado:** Ajustes › Datos y respaldo y Guía › «Descargar Excel» (hojas Resumen, Deudas, Movimientos, Revisión exclusiones y Simulador).
+- **Descripción:** El libro copia los valores internos tal cual. `addSheet` no fija `numFmt` en ninguna columna. El APR se guarda como fracción, así que en Excel se lee 0.2499. La hora sale «14:30:00» y el «Registro de decisión» de cada exclusión sale en ISO UTC.
+- **Evidencia verificable:** Deuda «Visa» con saldo $1,000.00 y APR 24.99 %, un gasto con hora 14:30 y una exclusión de duplicado:
+  ```
+  ["APR promedio",0.2499]
+  ["Visa",null,null,1000,0.2499,50,15,0,20.83,"Pendiente",0,1,1,"2027-01-15"]
+  [1,"Visa",1000,0.2499,50,27,"Mar-2029",306.93,27,"Mar-2029",306.93]
+  ["Dic-2026","plan",4,"variable","Comida","2026-12-28",20,null,"",null,"14:30:00",""]
+  ["Excluido de los totales",1,2,"Comida","2026-12-28",20,"dup","2026-12-30T15:22:27.564Z",""]
+  ```
+- **Comportamiento actual:** En Excel aparece «0.2499» (parece 0.25 %) en Resumen, Deudas y Simulador; la hora «14:30:00»; y una exclusión hecha a las 10:22 AM en Pensilvania se lee «15:22».
+- **Comportamiento esperado:** APR con formato `0.00%` («24.99 %»), hora «2:30 PM» y fecha y hora locales legibles, como en el panel.
+- **Causa raíz:** El export no aplica presentación: ni formato de porcentaje ni `hora12` ni conversión de la marca UTC a la hora local.
+- **Impacto:** Lectura equivocada del APR y de la hora al revisar o compartir el Excel. No cambia ningún dato.
+- **Condiciones en las que ocurre:** Siempre que se descarga el Excel con deudas, movimientos con hora o exclusiones.
+- **Solución recomendada:** En `export.js`, fijar `numFmt = "0.00%"` en la celda «APR promedio» y en las columnas APR de Deudas y Simulador. Pasar `txn.time` por `hora12` y `e.at` a texto local con «AM/PM» (o a celda Date con `numFmt "d mmm yyyy h:mm AM/PM"`).
+- **Dependencias afectadas:** `server/export.js` (lo usan `/api/export.xlsx` y `TusDatos.jsx` en el navegador). Mismo tema de hora que PF-AUDIT-075 y PF-AUDIT-094; otros fallos del export: PF-AUDIT-045 y PF-AUDIT-067.
+- **Riesgo de regresión:** Bajo: solo cambia formato y texto de celdas; quien lea el número del APR con fórmulas sigue viendo 0.2499 como valor.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Las celdas de APR tienen `numFmt` `0.00%` · la columna Hora dice «2:30 PM» · «Registro de decisión» muestra la hora local con AM/PM · los montos no cambian.
+- **Prueba para verificar la corrección:** Extender `server/verify-tus-datos.js` (o un caso nuevo junto a `server/verify-csv.js`): generar el libro con la deuda y el gasto del ejemplo, releerlo con ExcelJS y comprobar `numFmt` de las columnas APR, la hora «2:30 PM» y que «Registro de decisión» no termine en «Z».
+- **Antecedente:** —
+- **Puntuación:** financiero 10 · integridad 5 · funcional 25 · frecuencia 15 · experiencia 35 → **15.0**
+
+
+### PF-AUDIT-112 · Vistas guardadas no guardan ni restablecen los widgets ocultos de Cuentas ni los grupos cerrados de Estructura
+- **Categoría:** UI/UX y calidad visual
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`capture`/`restore` de `views.js` en Node).
+- **Archivo y línea:** `src/views.js:7-8`, `src/views.js:17-22`, `src/views.js:38-53`, `src/accountWidgetPrefs.js:5`, `src/pages/estructuraCuentas.js:218`, `src/Views.jsx:46`, `src/Views.jsx:60`
+- **Página o módulo afectado:** Ajustes › Vistas guardadas (Guardar, Aplicar, «Restablecer presentación actual»); Cuentas (widgets) y Estructura de cuentas (grupos cerrados).
+- **Descripción:** El texto dice «Incluye paneles, columnas, colores y densidad». Pero la lista blanca `allowed` solo acepta el acomodo del tablero, las prefs de UI y los prefijos de paneles y tablas. Las claves de widgets de Cuentas y de grupos cerrados de Estructura quedan fuera. Una vista no las guarda y «Restablecer» no las toca.
+- **Evidencia verificable:** Almacenamiento con `panel-financiero-account-widgets-v1 = {"hidden":["cash-today","distribution"]}` y prefs de UI:
+  ```
+  captured keys: [ 'panel-financiero-ui-prefs-v1' ]
+  after 'Restablecer presentación': {"hidden":["cash-today","distribution"]} null
+  ```
+- **Comportamiento actual:** Aplicar una vista o «Restablecer presentación actual» deja «Efectivo y banco hoy» y «Distribución por tipo» ocultos.
+- **Comportamiento esperado:** La vista incluye y restablece los widgets de Cuentas y los grupos cerrados de Estructura, o el texto dice qué no incluye.
+- **Causa raíz:** La lista blanca de `views.js` se escribió antes de que existieran esas dos preferencias.
+- **Impacto:** Funcional menor: un widget ocultado no vuelve con «Restablecer», y la vista guardada no reproduce Cuentas. Sin pérdida de datos.
+- **Condiciones en las que ocurre:** Quien oculta widgets de Cuentas o cierra grupos en Estructura y luego usa Vistas guardadas.
+- **Solución recomendada:** Añadir `ACCOUNT_WIDGET_PREFS_KEY` y `CERRADOS_KEY` a `allowed` en `views.js`, y comprobar que el ámbito patrimonial las lee con `presentationKey` como las demás.
+- **Dependencias afectadas:** `views.js`, `Views.jsx`, `accountWidgetPrefs.js`, `estructuraCuentas.js`, `server/verify-presentation-scope.js`, `server/verify-account-widget-prefs.js`.
+- **Riesgo de regresión:** Bajo: al aplicar una vista vieja sin esas claves, la preferencia actual se borra (el «reemplazar» ya funciona así) y los widgets vuelven a verse.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** `capture` devuelve las claves de widgets de Cuentas y de grupos cerrados · «Restablecer presentación actual» deja `hidden: []` · el ámbito patrimonial sigue separado del actual.
+- **Prueba para verificar la corrección:** Extender `server/verify-presentation-scope.js` con el almacenamiento del ejemplo: `capture` incluye `panel-financiero-account-widgets-v1` y `panel-financiero-estructura-cerrados-v1`, y tras `restore(store, {})` ninguna de las dos queda.
+- **Antecedente:** —
+- **Puntuación:** financiero 0 · integridad 10 · funcional 30 · frecuencia 15 · experiencia 30 → **13.8**
+
+
+### PF-AUDIT-113 · El historial de cambios de pagos dice «Se guarda solo en este navegador», pero se sincroniza con el hogar
+- **Categoría:** UI/UX y calidad visual
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; lectura de código (texto del componente y fusión de `cycleHistory` en la sincronización).
+- **Archivo y línea:** `src/CycleLog.jsx:13`, `src/sync/merge.js:509-523`, `src/clientModel.js:266`, `src/clientStore.js:301`
+- **Página o módulo afectado:** Ajustes › «Últimos 30 cambios que hiciste a mano en pagos».
+- **Descripción:** El texto afirma que el historial es local. Pero `cycleHistory` es parte del modelo del hogar: cuenta como dato del hogar y la sincronización la fusiona entre aparatos, con tope de 30 entradas. Un cambio de fechas hecho en el iPhone aparece, y se puede revertir, en la computadora.
+- **Evidencia verificable:**
+  ```
+  <p>Se guarda solo en este navegador. Si importas un archivo JSON, esta lista se reemplaza.</p>
+  ...
+  const theirs = Array.isArray(remote?.cycleHistory) ? remote.cycleHistory : null;
+  return { ...merged, cycleHistory: all.slice(0, 30) };
+  ```
+- **Comportamiento actual:** La pantalla dice que el historial vive solo en este navegador.
+- **Comportamiento esperado:** «Se sincroniza con tu hogar y guarda los últimos 30 cambios. Si importas un archivo JSON, esta lista se reemplaza.»
+- **Causa raíz:** Texto de cuando el historial vivía solo en localStorage; #173 lo pasó a la nube y no se actualizó.
+- **Impacto:** De confianza: la persona puede creer que no puede revertir desde otro aparato, o que borrar los datos del navegador borra el historial.
+- **Condiciones en las que ocurre:** Siempre que se abre la sección.
+- **Solución recomendada:** Corregir el texto de `CycleLog.jsx:13`.
+- **Dependencias afectadas:** Solo `CycleLog.jsx`. Relacionado con la documentación desactualizada de PF-AUDIT-078 (otro texto viejo).
+- **Riesgo de regresión:** Bajo: solo texto.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** El texto ya no dice «solo en este navegador» · dice que se sincroniza y el tope de 30 · se conserva la advertencia de importar JSON.
+- **Prueba para verificar la corrección:** Extender `server/verify-tus-datos.js` (prueba de textos de Ajustes) con una lectura de `src/CycleLog.jsx` que no contenga «solo en este navegador» y sí «sincroniza».
+- **Antecedente:** AUDITORIA.md B8 y B10 (arreglados en #173: desde entonces `cycleHistory` viaja con la nube y con el JSON; el texto quedó viejo).
+- **Puntuación:** financiero 0 · integridad 5 · funcional 10 · frecuencia 20 · experiencia 20 → **8.2**
+
+
+### PF-AUDIT-114 · Estructura de cuentas: tocar una cuenta con identidad por confirmar dice que la tabla de Cuentas está quitada, aunque esté visible
+- **Categoría:** UI/UX y calidad visual
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; lectura de código (ancla de la fila, `onJump` y mensaje de Estructura).
+- **Archivo y línea:** `src/pages/Cuentas.jsx:73-81`, `src/pages/Cuentas.jsx:207-213`, `src/pages/Cuentas.jsx:305`, `src/pages/EstructuraCuentas.jsx:162-168`
+- **Página o módulo afectado:** Cuentas › Estructura de cuentas (enlace del nombre de cada cuenta).
+- **Descripción:** La fila de la tabla solo lleva `id="cuenta-N"` si su id es único (`accountIdentity.anchor`). Una cuenta con id repetido se pinta en Estructura con «Identidad por confirmar · banco bloqueado». Al tocar su nombre, `onJump` no encuentra la fila, devuelve `false` y Estructura muestra el único mensaje que tiene para ese caso.
+- **Evidencia verificable:** Dos cuentas con `id: 3`. En Estructura, tocar la primera:
+  ```
+  <tr ... id={accountIdentity.anchor(account)?`cuenta-${account.id}`:undefined} ...>
+  const row = mainRef.current?.querySelector(`#cuenta-${accountId}`);  // null
+  if (!row) return false;
+  if (!onJump(account.id)) { setUndo(null); setStatus("La tabla de Cuentas está quitada de la vista. Agrégala desde Distribución de paneles para ver esta cuenta."); }
+  ```
+- **Comportamiento actual:** Manda a «Distribución de paneles» a reponer una tabla que ya está en pantalla.
+- **Comportamiento esperado:** Bajar a la fila (marcada con `data-account-identity-uncertain`) o decir «Esta cuenta tiene la identidad por confirmar; revísala en la tabla de Cuentas».
+- **Causa raíz:** `onJump` devuelve `false` por dos causas distintas (no hay tabla o la fila no tiene ancla) y Estructura solo conoce la primera.
+- **Impacto:** Instrucción equivocada justo cuando hay un problema de datos que revisar. Sin efecto en saldos.
+- **Condiciones en las que ocurre:** Cuentas con id repetido o sin id, típicamente tras importar o tras choques de sincronización.
+- **Solución recomendada:** Que `onJump` devuelva un motivo (`"sin-tabla"` o `"sin-ancla"`) y que el mensaje dependa de él; o dar a la fila ambigua un id propio (por índice) y saltar a ella.
+- **Dependencias afectadas:** `Cuentas.jsx`, `EstructuraCuentas.jsx`, `server/verify-estructura-cuentas.js`.
+- **Riesgo de regresión:** Bajo: solo cambia el valor de retorno de un callback local y el texto del aviso.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con dos cuentas `id: 3`, tocar su nombre en Estructura no menciona «quitada de la vista» · con la tabla quitada de verdad, el mensaje actual sigue saliendo · una cuenta normal sigue bajando a su fila.
+- **Prueba para verificar la corrección:** Extender `server/verify-estructura-cuentas.js` con el caso de dos cuentas `id: 3`: el motivo de `onJump` es «sin-ancla» y el texto elegido no contiene «quitada de la vista».
+- **Antecedente:** —
+- **Puntuación:** financiero 0 · integridad 10 · funcional 20 · frecuencia 5 · experiencia 25 → **9.8**

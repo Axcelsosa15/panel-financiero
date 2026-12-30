@@ -1,9 +1,9 @@
 # Plan de corrección · Panel Financiero
 
 - **Commit auditado:** `main` `a8a6fb86b0ffdd4f01b08573503414f7c6066248` (30 dic 2026).
-- **De dónde sale:** los 108 hallazgos de [`master-audit-100.md`](master-audit-100.md). Cada fila enlaza por ID al detalle, con su arreglo, sus criterios de aceptación y la prueba que lo cierra.
+- **De dónde sale:** los 114 hallazgos de [`master-audit-100.md`](master-audit-100.md). Cada fila enlaza por ID al detalle, con su arreglo, sus criterios de aceptación y la prueba que lo cierra.
 - **Cómo se ordenó:** primero lo que cambia el dinero, luego lo que daña datos, y al final lo de forma. Dentro de cada fase cuentan las dependencias, luego la severidad y luego la puntuación. Un hallazgo fácil no sube por ser fácil.
-- **Esfuerzo:** S = una tarde · M = uno o dos días · L = una semana o más. Hay 75 de esfuerzo S y 33 de esfuerzo M. Ninguno salió L por separado; el único que se vuelve L es ligar por id en la fase 3, si decides hacerlo.
+- **Esfuerzo:** S = una tarde · M = uno o dos días · L = una semana o más. Hay 80 de esfuerzo S y 34 de esfuerzo M. Ninguno salió L por separado; el único que se vuelve L es ligar por id en la fase 3, si decides hacerlo.
 
 ## Reglas para ejecutar este plan
 
@@ -28,16 +28,16 @@ Son las reglas que ya tiene el repo (`AGENTS.md`, `CLAUDE.md`), aplicadas a esta
 
 | Fase | Hallazgos | P0 | P1 | P2 | P3 | Qué consigue |
 |---|---:|---:|---:|---:|---:|---|
-| Fase 1 · Una sola cifra de lo que debes y lo que tienes | 8 | 1 | 5 | 2 | 0 | El patrimonio y el saldo de las deudas cuadran después de cada pago |
+| Fase 1 · Una sola cifra de lo que debes y lo que tienes | 8 | 1 | 4 | 3 | 0 | El patrimonio y el saldo de las deudas cuadran después de cada pago |
 | Fase 2 · Lo que se aparta y lo que se proyecta | 11 | 0 | 1 | 7 | 3 | Cheque, Disponible y el pronóstico apartan lo justo |
 | Fase 3 · Vínculos por nombre | 7 | 0 | 3 | 4 | 0 | Renombrar o borrar ya no mueve dinero de lugar |
-| Fase 4 · Integridad, importación y sincronización | 23 | 0 | 2 | 14 | 7 | Sin duplicados al importar ni al sincronizar |
-| Fase 5 · Coherencia entre pantallas | 22 | 0 | 1 | 10 | 11 | La misma cifra en todas las pantallas |
+| Fase 4 · Integridad, importación y sincronización | 24 | 0 | 2 | 14 | 8 | Sin duplicados al importar ni al sincronizar |
+| Fase 5 · Coherencia entre pantallas | 23 | 0 | 1 | 10 | 12 | La misma cifra en todas las pantallas |
 | Fase 6 · Pruebas y errores | 6 | 0 | 0 | 3 | 3 | El CI ve lo que hoy no ve |
-| Fase 7 · iPhone y pantallas | 15 | 0 | 0 | 4 | 11 | El iPhone sin fricciones |
+| Fase 7 · iPhone y pantallas | 19 | 0 | 0 | 4 | 15 | El iPhone sin fricciones |
 | Fase 8 · Backend, seguridad y privacidad | 10 | 0 | 0 | 2 | 8 | Backend más cerrado y registros sin datos |
 | Fase 9 · Rendimiento, arquitectura y documentos | 6 | 0 | 0 | 2 | 4 | Menos costo por guardado y documentos al día |
-| **Total** | **108** | **1** | **12** | **48** | **47** | |
+| **Total** | **114** | **1** | **11** | **49** | **53** | |
 
 ## Fase 1 · Una sola cifra de lo que debes y lo que tienes
 
@@ -52,7 +52,8 @@ Arregla el P0 y los errores que cambian el patrimonio o el saldo de una deuda. V
 | 5 | PF-AUDIT-005 | Anotar un ahorro baja el patrimonio neto en el monto ahorrado | P1 | 57.5 | S | Bajo | PF-AUDIT-001 |
 | 6 | PF-AUDIT-024 | Los mínimos de deudas ya saldadas siguen inflando el ratio deuda/ingreso y la alerta del 36 % | P2 | 40.0 | S | Bajo | — |
 | 7 | PF-AUDIT-106 | Pagar una deuda atrasada resta el pago dos veces: paga $300 de $600 atrasados y queda «atrasada · $0» | P1 | 64.5 | M | Medio | — |
-| 8 | PF-AUDIT-093 | Cambiar el «Tipo» de una tarjeta en Cuentas desliga su deuda y pasa lo que se debe a dinero, sin confirmar | P1 | 52.0 | S | Bajo | PF-AUDIT-004 |
+| 8 | PF-AUDIT-093 | Cambiar el «Tipo» de una tarjeta en Cuentas desliga su deuda y pasa lo que se debe a dinero, sin confirmar | P2 | 52.0 | S | Bajo | PF-AUDIT-004 |
+
 
 ## Fase 2 · Lo que se aparta y lo que se proyecta
 
@@ -72,6 +73,7 @@ Cheque, Disponible y pronóstico. Depende de la fase 1 porque todos leen el sald
 | 10 | PF-AUDIT-030 | «Meses que cubre el fondo» usa el gasto de pocos días como si fuera un mes completo | P2 | 36.8 | S | Medio | — |
 | 11 | PF-AUDIT-108 | Conciliación: «El disponible es provisional … ($X)» suma ingresos y gastos sin cuenta como si tuvieran el mismo signo | P3 | 18.2 | S | Bajo | — |
 
+
 ## Fase 3 · Vínculos por nombre
 
 Primero el freno barato: filtrar por sección al renombrar y al contar pagos (S). El arreglo de fondo, ligar por id, es TD21: necesita una migración del modelo y tu decisión, y entonces este bloque se vuelve una sola tarea M o L.
@@ -85,6 +87,7 @@ Primero el freno barato: filtrar por sección al renombrar y al contar pagos (S)
 | 5 | PF-AUDIT-025 | Topes de día/semana huérfanos al borrar el renglón o la categoría: siguen en Hoy y bloquean borrar la cuenta | P2 | 39.2 | S | Bajo | PF-AUDIT-009 |
 | 6 | PF-AUDIT-033 | Renombrar una categoría en un aparato y anotar con el nombre viejo en otro deja gastos huérfanos sin aviso | P2 | 35.0 | M | Medio | PF-AUDIT-003 |
 | 7 | PF-AUDIT-016 | Quitar una cuenta de inversión cambia sus metas a «todo el portafolio» sin avisar | P2 | 44.0 | S | Medio | — |
+
 
 
 
@@ -109,7 +112,7 @@ Evita duplicados y pérdidas. Cada uno va en su PR y con su prueba de unión.
 | 13 | PF-AUDIT-041 | Fechas y horas se guardan en cada tecla y aceptan años intermedios como 0202 | P2 | 30.0 | M | Medio | — |
 | 14 | PF-AUDIT-067 | El CSV exportado no lleva BOM y Excel muestra las tildes rotas | P3 | 11.8 | S | Bajo | — |
 | 15 | PF-AUDIT-085 | Importar el banco: un cargo asentado 4 días o más después de anotarlo a mano entra como nuevo y queda duplicado | P2 | 47.0 | M | Medio | PF-AUDIT-006 |
-| 16 | PF-AUDIT-086 | Copias del día en IndexedDB: tras el tope de 10 s una escritura tardía sobrevive al cierre de sesión y pisa una copia más nueva | P2 | 23.0 | M | Medio | — |
+| 16 | PF-AUDIT-086 | Copias del día en IndexedDB: tras el tope de 10 s una escritura tardía sobrevive al cierre de sesión y pisa una copia más nueva | P3 | 23.0 | M | Medio | — |
 | 17 | PF-AUDIT-087 | Un 401 «JWT expired» al subir no intenta renovar la sesión y manda a salir de la cuenta | P3 | 14.0 | S | Bajo | — |
 | 18 | PF-AUDIT-104 | «Quitar» y «Marcar pagado» en lote se aplican a medias si falla una fila, y el reintento falla siempre | P2 | 45.0 | M | Medio | — |
 | 19 | PF-AUDIT-105 | Captura rápida y Gasto rápido crean un mes plan duplicado de un mes que ya existe como «Hist …» | P2 | 44.5 | M | Medio | — |
@@ -117,6 +120,7 @@ Evita duplicados y pérdidas. Cada uno va en su PR y con su prueba de unión.
 | 21 | PF-AUDIT-100 | Categorías: renombrar acepta un nombre que solo cambia mayúsculas, y el uso mezcla nombres que Presupuesto separa | P2 | 36.0 | S | Medio | PF-AUDIT-058 |
 | 22 | PF-AUDIT-103 | Renombrar un método de pago no actualiza las vistas guardadas que filtran por él: la vista queda vacía en silencio | P3 | 27.5 | S | Bajo | — |
 | 23 | PF-AUDIT-101 | «Borrar todos los datos» también borra el nombre del hogar, las categorías propias y los ajustes, y el aviso no lo dice | P3 | 17.8 | S | Bajo | — |
+| 24 | PF-AUDIT-109 | La actualización automática recarga sola y borra formularios a medio llenar que no avisan de su borrador (Capital, Retos, Reglas, Horario de cierre…) | P2 | 34.2 | M | Bajo | — |
 
 ## Fase 5 · Coherencia entre pantallas
 
@@ -146,6 +150,7 @@ El mismo dato con la misma cifra en Hoy, Próximos, avisos, widget, Etapas, Fond
 | 20 | PF-AUDIT-098 | Semana 4 clásica dice «$300 más que la semana 3» con el mismo gasto diario: compara 10 días contra 7 | P3 | 21.0 | S | Bajo | — |
 | 21 | PF-AUDIT-096 | Balance › Composición: con sobregiro la leyenda dice «Líquido $0» mientras la tarjeta de arriba dice −$200 | P3 | 20.5 | S | Bajo | — |
 | 22 | PF-AUDIT-107 | Salud de los datos cuenta como «Deuda incompleta» una deuda ya saldada que solo no tiene APR o día límite | P3 | 21.5 | S | Bajo | — |
+| 23 | PF-AUDIT-110 | Widget «Tu meta»: una meta al 99.5 %–99.99 % se da por cumplida y el widget muestra otra | P3 | 19.8 | S | Bajo | — |
 
 ## Fase 6 · Pruebas y errores
 
@@ -159,6 +164,7 @@ Que el CI vea lo que hoy no ve, y que ningún fallo se pierda en silencio.
 | 4 | PF-AUDIT-077 | Prueba que no puede fallar: «client requires replace» lanza y atrapa su propio error | P3 | 6.5 | S | Bajo | — |
 | 5 | PF-AUDIT-068 | El chequeo de tipos no mira los 139 archivos .jsx ni los nulos | P3 | 11.2 | M | Bajo | — |
 | 6 | PF-AUDIT-065 | Los errores de la nube llegan en inglés crudo a la tarjeta de sincronización | P3 | 12.0 | S | Bajo | — |
+
 
 
 
@@ -183,6 +189,10 @@ Casi todo es de esfuerzo S. Hay que confirmarlo en tu iPhone: aquí no hubo nave
 | 13 | PF-AUDIT-102 | Cancelar la confirmación de un renombre deja la celda en rojo con «No guardado. cancelado» y un borrador sucio | P2 | 21.8 | S | Bajo | — |
 | 14 | PF-AUDIT-094 | Cuentas › «Detalle de actividad por cuenta» muestra la hora en 24 h («14:30») y no en AM/PM | P3 | 12.5 | S | Bajo | — |
 | 15 | PF-AUDIT-097 | Día clásico: el filtro «Transferencias» siempre da «Sin coincidencias» aunque haya una transferencia ese día | P3 | 11.0 | S | Bajo | — |
+| 16 | PF-AUDIT-111 | Excel exportado: el APR sale como fracción (0.2499), la hora en 24 h y la fecha de cada exclusión en UTC | P3 | 15.0 | S | Bajo | — |
+| 17 | PF-AUDIT-112 | Vistas guardadas no guardan ni restablecen los widgets ocultos de Cuentas ni los grupos cerrados de Estructura | P3 | 13.8 | S | Bajo | — |
+| 18 | PF-AUDIT-113 | El historial de cambios de pagos dice «Se guarda solo en este navegador», pero se sincroniza con el hogar | P3 | 8.2 | S | Bajo | — |
+| 19 | PF-AUDIT-114 | Estructura de cuentas: tocar una cuenta con identidad por confirmar dice que la tabla de Cuentas está quitada, aunque esté visible | P3 | 9.8 | S | Bajo | — |
 
 ## Fase 8 · Backend, seguridad y privacidad
 
@@ -200,6 +210,7 @@ Nada de esto expone tus datos a otras personas. Algunos tocan migraciones: cada 
 | 8 | PF-AUDIT-083 | La CSP deja enviar datos a cualquier proyecto `*.supabase.co`, no solo al del panel | P3 | 2.0 | S | Bajo | — |
 | 9 | PF-AUDIT-057 | Volver a una versión guardada anterior al libro de Suscripciones o a un pago parcial vinculado falla siempre | P3 | 17.5 | M | Medio | pantalla futura de Suscripciones |
 | 10 | PF-AUDIT-066 | Un hogar grande choca con el tope de 4 MB de la nube antes que con el del navegador, sin aviso previo | P3 | 12.0 | S | Bajo | — |
+
 
 
 
