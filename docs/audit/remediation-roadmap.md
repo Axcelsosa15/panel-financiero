@@ -1,9 +1,9 @@
 # Plan de corrección · Panel Financiero
 
 - **Commit auditado:** `main` `a8a6fb86b0ffdd4f01b08573503414f7c6066248` (30 dic 2026).
-- **De dónde sale:** los 92 hallazgos de [`master-audit-100.md`](master-audit-100.md). Cada fila enlaza por ID al detalle, con su arreglo, sus criterios de aceptación y la prueba que lo cierra.
+- **De dónde sale:** los 108 hallazgos de [`master-audit-100.md`](master-audit-100.md). Cada fila enlaza por ID al detalle, con su arreglo, sus criterios de aceptación y la prueba que lo cierra.
 - **Cómo se ordenó:** primero lo que cambia el dinero, luego lo que daña datos, y al final lo de forma. Dentro de cada fase cuentan las dependencias, luego la severidad y luego la puntuación. Un hallazgo fácil no sube por ser fácil.
-- **Esfuerzo:** S = una tarde · M = uno o dos días · L = una semana o más. Hay 62 de esfuerzo S y 30 de esfuerzo M. Ninguno salió L por separado; el único que se vuelve L es ligar por id en la fase 3, si decides hacerlo.
+- **Esfuerzo:** S = una tarde · M = uno o dos días · L = una semana o más. Hay 75 de esfuerzo S y 33 de esfuerzo M. Ninguno salió L por separado; el único que se vuelve L es ligar por id en la fase 3, si decides hacerlo.
 
 ## Reglas para ejecutar este plan
 
@@ -41,7 +41,7 @@ Son las reglas que ya tiene el repo (`AGENTS.md`, `CLAUDE.md`), aplicadas a esta
 
 ## Fase 1 · Una sola cifra de lo que debes y lo que tienes
 
-Arregla el P0 y los errores que cambian el patrimonio. Va primero porque PF-AUDIT-004, 005 y 008 se apoyan en la misma regla, y porque la prueba PF-AUDIT-022 tiene que cambiar en el mismo PR que PF-AUDIT-001.
+Arregla el P0 y los errores que cambian el patrimonio o el saldo de una deuda. Va primero porque PF-AUDIT-004, 005, 008 y 093 se apoyan en la misma regla, y porque la prueba PF-AUDIT-022 tiene que cambiar en el mismo PR que PF-AUDIT-001.
 
 | Orden | ID | Qué arreglar | Sev. | Punt. | Esfuerzo | Riesgo | Depende de |
 |---:|---|---|---|---:|---|---|---|
