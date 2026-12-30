@@ -41,6 +41,7 @@ import {
   removeRecurring,
   skipDraft,
   updateRecurring,
+  reconcilePendingDrafts,
 } from "./recurring.js";
 import { asDate, compute, isoDate, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
@@ -1426,6 +1427,7 @@ app.post("/api/recurring", (req, res) => {
 app.patch("/api/recurring/:id", (req, res) => {
   saveRecurringState((model) => {
     model.recurring = updateRecurring(model.recurring || [], req.params.id, req.body || {}, fail);
+    reconcilePendingDrafts(model, req.params.id);
   });
   sendState(req, res);
 });
