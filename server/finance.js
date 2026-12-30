@@ -450,7 +450,8 @@ export function compute(model, todayInput) {
   if (choice && choice.toUpperCase() !== "AUTO") {
     active = plan.find((month) => month.label === choice) || null;
   }
-  if (!active && (!choice || choice.toUpperCase() === "AUTO")) {
+  // Un mes elegido que ya no existe (borrado) cae en AUTO: nunca «sin mes activo».
+  if (!active) {
     active = plan.find((month) => month.year === today.getFullYear() && month.month === today.getMonth() + 1) || null;
   }
   const monthById = new Map(months.map((month) => [month.id, month]));

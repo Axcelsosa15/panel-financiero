@@ -993,6 +993,9 @@ export const clientApi = {
       model.plans = livePlans(model);
       dropDraftsForMonth(model, monthId);
       model.months = model.months.filter((month) => month.id !== monthId);
+      // Borrar el mes elegido vuelve a AUTO: si no, el panel queda sin mes
+      // activo y el respaldo descargado ya no se puede importar.
+      if (deleted?.kind === "plan" && model.settings.monthChoice === deleted.label) model.settings.monthChoice = "AUTO";
     }));
   },
 
