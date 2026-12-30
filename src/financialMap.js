@@ -120,7 +120,7 @@ export function buildCalendarEvents(state) {
       href: "#/metas", note: p.notes || null,
     }, state.today));
   }
-  for (const due of state.upcoming?.rows || []) {
+  for (const due of state.upcoming?.dueRows || state.upcoming?.rows || []) {
     if (due.status === "Pagado ✓" || (due.remaining != null && Number(due.remaining) <= 0)) continue;
     events.push(normalEvent("due", {
       id: "due:" + due.key, entityId: due.id, name: due.name || "Vencimiento sin concepto", date: due.date, time: null, amount: due.remaining,
@@ -187,7 +187,8 @@ export function accountDelta(account, txn) {
   if (txn.transferGroupId != null || txn.section === "transferencia") {
     return txn.transferLeg === "out" ? (card ? amount : -amount) : txn.transferLeg === "in" ? (card ? -amount : amount) : 0;
   }
-  if (txn.section === "ingreso") return amount;
+  // Igual que accountEffect: en una tarjeta un ingreso (reembolso) es un abono.
+  if (txn.section === "ingreso") return card ? -amount : amount;
   if (!OUT.has(txn.section)) return 0;
   return card && ["fijo", "variable"].includes(txn.section) ? amount : -amount;
 }

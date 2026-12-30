@@ -181,9 +181,11 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
   }
   const enArchivo = new Set(filas.map((fila) => fila.ref));
   const fechas = filas.map((fila) => fila.fecha).sort();
-  // Importado antes, su fila ya no está y el archivo cubre su fecha: el banco la reescribió.
+  // Importado antes, su fila ya no está y el archivo cubre su fecha, extremos
+  // incluidos (AUD-058): el banco la reescribió. Un falso positivo cuesta un
+  // toque en «revisar»; uno negativo, un gasto duplicado.
   const reescritos = new Set(txns.filter((txn) => txn.bank && txn.accountId === cuentaId && !enArchivo.has(txn.bank.ref)
-    && txn.date > fechas[0] && txn.date < fechas.at(-1)).map((txn) => txn.id));
+    && txn.date >= fechas[0] && txn.date <= fechas.at(-1)).map((txn) => txn.id));
 
   const salida = filas.map((fila) => {
     const fuera = (motivo) => ({ ...fila, grupo: "fuera", motivo, candidatos: [], sugerida: "omitir" });
