@@ -6,6 +6,8 @@
 import { asDate, simulate, sumCents } from "../server/finance.js";
 import { optionalUserAmount } from "../server/fieldParsers.js";
 import { normalizeDebtStrategy } from "../server/debtStrategy.js";
+import { monthlyDebtInterest } from "../server/financeSimulator.js";
+import { money } from "./format.js";
 
 export const EXTRA_STEPS = [50, 100, 200];
 
@@ -101,5 +103,37 @@ export function simulationDataQuality(state = {}) {
   const active=rows.filter(d=>d?.name&&!missing(d.currentBalance)&&Number(d.currentBalance)>0);
   const noApr=active.filter(d=>missing(d.apr)||Number(d.apr)<0).map(d=>d.name);
   const noMinimum=active.filter(d=>missing(d.minPayment)||Number(d.minPayment)<=0).map(d=>d.name);
-  return {unknownBalance,closed,noApr,noMinimum,provisional:unknownBalance.length+noApr.length+noMinimum.length>0};
+  // Mínimo que no cubre el interés del mes: con solo mínimos esa deuda nunca
+  // baja, aunque tenga mínimo (PF-AUDIT-056). No cambia el cálculo, solo la razón.
+  const minimumBelowInterest=active.filter(d=>!missing(d.minPayment)&&Number(d.minPayment)>0&&!missing(d.apr)&&Number(d.apr)>0)
+    .map(d=>({name:d.name,minimum:Number(d.minPayment),interest:monthlyDebtInterest(Number(d.currentBalance),Number(d.apr))}))
+    .filter(d=>d.interest!=null&&d.minimum<=d.interest);
+  return {unknownBalance,closed,noApr,noMinimum,minimumBelowInterest,provisional:unknownBalance.length+noApr.length+noMinimum.length>0};
+}
+
+function nombres(names) {
+  if (names.length <= 1) return names[0] || "";
+  return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+}
+
+/** Por qué «Solo mínimo» no termina: falta un mínimo, o un mínimo no cubre su interés. */
+export function minimumOnlyReason({ noMinimum = [], minimumBelowInterest = [] } = {}) {
+  if (noMinimum.length) return `${nombres(noMinimum)} ${noMinimum.length === 1 ? "no tiene" : "no tienen"} pago mínimo, así que con solo mínimos nunca se paga${noMinimum.length === 1 ? "" : "n"}`;
+  if (minimumBelowInterest.length === 1) {
+    const [d] = minimumBelowInterest;
+    return `El mínimo de ${d.name} (${money(d.minimum)}) no cubre su interés (~${money(d.interest)}): con solo mínimos nunca se paga`;
+  }
+  if (minimumBelowInterest.length) return `Los mínimos de ${nombres(minimumBelowInterest.map(d => d.name))} no cubren su interés: con solo mínimos nunca se pagan`;
+  return "No se puede calcular el interés total";
+}
+
+/** Por qué «Ahorro estimado en interés» no compara. */
+export function savingsReason({ noMinimum = [], minimumBelowInterest = [] } = {}) {
+  if (!noMinimum.length && minimumBelowInterest.length) {
+    const lista = nombres(minimumBelowInterest.map(d => d.name));
+    return minimumBelowInterest.length === 1
+      ? `Sin comparación: el mínimo de ${lista} no cubre su interés`
+      : `Sin comparación: los mínimos de ${lista} no cubren su interés`;
+  }
+  return "Se compara cuando todas las deudas tengan pago mínimo";
 }

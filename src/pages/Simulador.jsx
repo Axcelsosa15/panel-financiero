@@ -11,7 +11,7 @@ import { simulatorOrderTotals } from "../../server/finance.js";
 import { DEBT_STRATEGIES, normalizeDebtStrategy } from "../../server/debtStrategy.js";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
-import { extraScenarios, parseDraftExtra, previewSimulation, simulationDataQuality } from "../simuladorScenarios";
+import { extraScenarios, minimumOnlyReason, parseDraftExtra, previewSimulation, savingsReason, simulationDataQuality } from "../simuladorScenarios";
 import { DebtExitPlan } from "../PaymentPlan";
 import SimuladorEscenarios from "./SimuladorEscenarios.jsx";
 import "./simulador.css";
@@ -96,7 +96,8 @@ export default function Simulador({ state, save }) {
       setBusy(false);
     }
   }
-  const {noMinimum,noApr,unknownBalance,closed,provisional: datosProvisionales}=simulationDataQuality(state);
+  const calidad=simulationDataQuality(state);
+  const {noMinimum,noApr,unknownBalance,closed,minimumBelowInterest,provisional: datosProvisionales}=calidad;
   const provisional = datosProvisionales || sim.centPrecisionLimited;
   const hasProjection=sim.count>0;
   const [open, setOpen] = useState(false);
@@ -170,8 +171,8 @@ export default function Simulador({ state, save }) {
         <ExpandableCard as="article" className="ops-cell" label="Solo mínimo" summary={<>
           <div className="ops-label">Solo mínimo</div>
           <div className="ops-value ops-value-sm">{/^\d+$/.test(String(sim.minimumMonthsLabel)) ? cuenta(Number(sim.minimumMonthsLabel), "mes", "meses") : sim.minimumMonthsLabel}</div>
-          <div className={sim.minimumMonths == null && noMinimum.length ? "ops-meta warn-text" : "ops-meta"}>{sim.minimumMonths == null
-            ? (noMinimum.length ? `${listaNombres(noMinimum)} ${noMinimum.length === 1 ? "no tiene" : "no tienen"} pago mínimo, así que con solo mínimos nunca se paga${noMinimum.length === 1 ? "" : "n"}` : "No se puede calcular el interés total")
+          <div className={sim.minimumMonths == null && (noMinimum.length || minimumBelowInterest.length) ? "ops-meta warn-text" : "ops-meta"}>{sim.minimumMonths == null
+            ? minimumOnlyReason(calidad)
             : "Pagarías " + money(sim.minimumInterest) + " de interés"}</div>
          </>} details={<KpiRows rows={(sim.rows||[]).map(r=>[r.name,r.minimumPayoffLabel+(r.minimumPayoff!=null?" · interés "+money(r.minimumInterest):"")])} note="Escenario sin pago extra; no representa pagos registrados."/>} />
         <ExpandableCard as="article" className="ops-cell" label="Interés proyectado" summary={<>
@@ -182,7 +183,7 @@ export default function Simulador({ state, save }) {
         <ExpandableCard as="article" className="ops-cell ops-good" label="Ahorro estimado en interés" summary={<>
           <div className="ops-label">Ahorro estimado en interés</div>
           <div className="ops-value">{sim.monthsSaved == null ? "—" : money(sim.savings)}</div>
-          <div className="ops-meta">{sim.monthsSaved == null ? "Se compara cuando todas las deudas tengan pago mínimo" : `Terminas ${cuenta(sim.monthsSaved, "mes", "meses")} antes`}</div>
+          <div className="ops-meta">{sim.monthsSaved == null ? savingsReason(calidad) : `Terminas ${cuenta(sim.monthsSaved, "mes", "meses")} antes`}</div>
          </>} details={<KpiRows rows={[["Solo mínimo",sim.minimumMonths==null?"No liquidado":money(sim.minimumInterest)],["Plan elegido",sim.months==null?"No liquidado":money(sim.interest)],["Diferencia",sim.monthsSaved==null?null:money(sim.savings)]]} note="Comparación de escenarios, no dinero cobrado ni ahorrado."/>} />
         <ExpandableCard as="article" data-sim-metric="deudas" className={`ops-cell ${unknownBalance.length ? "ops-warn" : ""}`} label="Deudas incluidas" summary={<>
           <div className="ops-label">Deudas incluidas</div>
