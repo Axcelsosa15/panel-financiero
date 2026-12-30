@@ -150,7 +150,9 @@ await check("una transferencia es un solo aviso y cambia sus dos partes", async 
 });
 
 await check("renombrar una deuda en los dos aparatos es un solo aviso", async () => {
-  const conPagos = cambiar(base, (m) => { m.txns[0].name = "Tarjeta"; m.txns[1].name = "Tarjeta"; });
+  // Los pagos de una deuda van en la sección «deuda»: renombrar la deuda solo
+  // arrastra esa sección (sprint I, AUD-033), no gastos de otra con el mismo nombre.
+  const conPagos = cambiar(base, (m) => { for (const t of m.txns.slice(0, 2)) { t.name = "Tarjeta"; t.section = "deuda"; } });
   const nombre = (n) => (m) => { m.debts[0].name = n; m.txns[0].name = n; m.txns[1].name = n; };
   const choques = unir(conPagos, cambiar(conPagos, nombre("Visa A")), cambiar(conPagos, nombre("Visa B")));
   assert.equal(choques.length, 1);
