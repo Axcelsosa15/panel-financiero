@@ -179,6 +179,7 @@ suite node server/verify-menu-tras-navegar-browser.mjs
 suite node server/verify-dia-a-dia-browser.mjs
 
 suite node server/verify-sync-card-draft-browser.mjs
+suite node server/verify-gasto-rapido-fijo-browser.mjs
 }
 if (( shard_count > 1 )); then
   phase=list
