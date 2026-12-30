@@ -156,7 +156,9 @@ const clearedOverride = compute({
 check("clear override restores amount", clearedOverride.debts.rows.find((d) => d.name === "Carro").overdueAmount, 455);
 
 const closed = monthsIfConstantPayment(15420.5, 0.189, 455);
-check("closed form carro near 48.8", Math.abs(closed - 48.83) < 0.05, true);
+// La fórmula continua daba 48.83 meses; el plazo ahora es el número entero de
+// pagos, el mismo del Simulador (PF-AUDIT-027): 49.
+check("carro: 49 pagos, como el Simulador", closed, 49);
 
 const extra = compute({ ...model, settings: { ...model.settings, extraPayment: 200 } }, today);
 if (!(extra.simulator.months < 31)) failures.push(`extra payment should shorten payoff, got ${extra.simulator.months}`);
