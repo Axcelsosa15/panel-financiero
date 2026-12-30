@@ -7,7 +7,7 @@ import { isoDate, optionalBudgetWeek } from "../server/finance.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
-import { leerTopes, pruneOrphanTopes, topesLinkedToAccount } from "../server/topesSettings.js";
+import { leerTopes, pruneTopesOfDeletedLine, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
 import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
@@ -159,12 +159,6 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
       deleteCategory(id) {
         return Promise.resolve(mutateDestructive("category", (model) => {
           model.categories = model.categories.filter((category) => category.id !== Number(id));
-          // Su tope de día/semana se va con el último renglón de ese nombre.
-          const leidos = model.settings.topes != null ? leerTopes(model.settings.topes) : null;
-          if (leidos) { // un valor viejo ilegible se conserva tal cual
-            const topes = pruneOrphanTopes(leidos, model.budgetLines);
-            if (topes) model.settings.topes = topes; else delete model.settings.topes;
-          }
         }));
       },
 
@@ -221,11 +215,12 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
 
       deleteBudget(id) {
         return Promise.resolve(mutateDestructive("budget", (model) => {
+          const deleted = model.budgetLines.find((line) => line.id === Number(id));
           model.budgetLines = model.budgetLines.filter((line) => line.id !== Number(id));
           // Su tope de día/semana se va con el último renglón de ese nombre.
           const leidos = model.settings.topes != null ? leerTopes(model.settings.topes) : null;
-          if (leidos) { // un valor viejo ilegible se conserva tal cual
-            const topes = pruneOrphanTopes(leidos, model.budgetLines);
+          if (deleted && leidos) { // un valor viejo ilegible se conserva tal cual
+            const topes = pruneTopesOfDeletedLine(leidos, deleted, model.budgetLines);
             if (topes) model.settings.topes = topes; else delete model.settings.topes;
           }
         }));

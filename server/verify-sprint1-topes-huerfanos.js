@@ -1,7 +1,8 @@
 /**
- * Sprint I (30 dic 2026) · AUD-042: borrar el renglón (o su categoría) quita su
- * tope de día/semana. Antes el tope seguía en Hoy, no se podía quitar y
- * bloqueaba borrar la cuenta ligada. Navegador y servidor Node.
+ * Sprint I (30 dic 2026): borrar el renglón quita su tope de día/semana. Antes
+ * el tope seguía en Hoy, no se podía quitar y bloqueaba borrar la cuenta
+ * ligada. Borrar solo la categoría conserva el tope, como avisa la pantalla
+ * (#664). Navegador y servidor Node.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -19,14 +20,20 @@ async function historia(api, label) {
   await api.patchSettings({ topes: [
     { categoria: "QA Antojos", seccion: "variable", dia: 10, semana: 40, cuentaId: cuenta },
     { categoria: "QA Café", seccion: "variable", dia: 5, semana: null },
+    { categoria: "QA Sin renglón", seccion: "variable", dia: 7, semana: null },
   ] });
+  // Borrar solo la categoría no borra sus referencias.
+  await api.createCategory({ group: "variable", name: "QA Café" });
   m = await api.model();
+  await api.deleteCategory(m.categories.find((c) => c.group === "variable" && c.name === "QA Café").id);
+  m = await api.model();
+  assert.deepEqual((m.settings.topes || []).map((t) => t.categoria), ["QA Antojos", "QA Café", "QA Sin renglón"], `${label}: borrar la categoría conserva los topes`);
   await api.deleteBudget(m.budgetLines.find((b) => b.name === "QA Antojos").id);
   await api.deleteCategory(m.categories.find((c) => c.group === "variable" && c.name === "QA Antojos").id);
   m = await api.model();
   const topes = (m.settings.topes || []).map((t) => t.categoria);
   assert.ok(!topes.includes("QA Antojos"), `${label}: el tope del renglón borrado se va`);
-  assert.ok(topes.includes("QA Café"), `${label}: los demás topes se quedan`);
+  assert.deepEqual(topes, ["QA Café", "QA Sin renglón"], `${label}: los demás topes se quedan, tengan renglón o no`);
   await api.deleteAccount(cuenta);
   m = await api.model();
   assert.ok(!m.accounts.some((a) => a.id === cuenta), `${label}: la cuenta ya se puede borrar`);

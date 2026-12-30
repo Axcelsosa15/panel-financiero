@@ -51,7 +51,7 @@ import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./va
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
-import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount, pruneOrphanTopes } from "./topesSettings.js";
+import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount, pruneTopesOfDeletedLine } from "./topesSettings.js";
 import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
 import { normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
 import {
@@ -544,27 +544,12 @@ app.patch("/api/categories/:id", (req, res) => {
   sendState(req, res);
 });
 
-/** Quita los topes que se quedaron sin renglón ni categoría (igual que el navegador). */
-function pruneOrphanTopesInDb() {
-  const row = db.prepare("SELECT topes_json FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
-  if (!row?.topes_json) return;
-  let saved;
-  try { saved = leerTopes(JSON.parse(String(row.topes_json))); } catch { return; /* valor viejo ilegible: se conserva */ }
-  if (!saved) return;
-  const lines = db.prepare("SELECT grp AS \"group\", name FROM budget_line WHERE household_id = ?").all(HOUSEHOLD_ID);
-  const topes = pruneOrphanTopes(saved, lines);
-  db.prepare("UPDATE settings SET topes_json = ? WHERE household_id = ?").run(topes ? JSON.stringify(topes) : null, HOUSEHOLD_ID);
-}
-
 app.delete("/api/categories/:id", (req, res) => {
   const id = Number(req.params.id);
   const category = db.prepare("SELECT id FROM category WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!category) fail("No encontré esa categoría", 404);
   recordUndo("category");
-  tx(db, () => {
-    db.prepare("DELETE FROM category WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
-    pruneOrphanTopesInDb();
-  });
+  db.prepare("DELETE FROM category WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
 
@@ -619,14 +604,26 @@ app.patch("/api/budget/:id", (req, res) => {
   sendState(req, res);
 });
 
+/** El tope del renglón borrado se va con él (igual que en el navegador). */
+function pruneTopesOfDeletedLineInDb(line) {
+  const row = db.prepare("SELECT topes_json FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
+  if (!row?.topes_json) return;
+  let saved;
+  try { saved = leerTopes(JSON.parse(String(row.topes_json))); } catch { return; /* valor viejo ilegible: se conserva */ }
+  if (!saved) return;
+  const lines = db.prepare("SELECT grp AS \"group\", name FROM budget_line WHERE household_id = ?").all(HOUSEHOLD_ID);
+  const topes = pruneTopesOfDeletedLine(saved, line, lines);
+  db.prepare("UPDATE settings SET topes_json = ? WHERE household_id = ?").run(topes ? JSON.stringify(topes) : null, HOUSEHOLD_ID);
+}
+
 app.delete("/api/budget/:id", (req, res) => {
   const id = Number(req.params.id);
-  const line = db.prepare("SELECT id FROM budget_line WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  const line = db.prepare("SELECT grp AS \"group\", name FROM budget_line WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!line) fail("No encontré esa línea", 404);
   recordUndo("budget");
   tx(db, () => {
     db.prepare("DELETE FROM budget_line WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
-    pruneOrphanTopesInDb();
+    pruneTopesOfDeletedLineInDb(line);
   });
   sendState(req, res);
 });
