@@ -37,6 +37,13 @@ export function verifySubscriptionBookMerge(){
   const lp=book([{...a,pauses:[{from:"2027-04-01",until:"2027-05-01"}]}]);
   const rp=book([{...a,pauses:[{from:"2027-04-15",until:null}]}]);
   rejected(base,lp,rp);
+  const retroPause=book([{...a,pauses:[{from:"2027-02-01",until:"2027-03-01"},...lp.contracts[id].pauses]}]);
+  rejected(lp,retroPause,lp);
+  const laterPause=book([{...a,pauses:[...lp.contracts[id].pauses,{from:"2027-06-01",until:null}]}]);
+  assert.deepEqual(merge(lp,laterPause,lp),laterPause);
+  rejected(base,book([{...a,trialUntil:"2027-02-15"}]),base);
+  const archived=book([{...a,cancelAt:"2027-06-01",archivedAt:"2027-06-02"}]);
+  rejected(archived,book([{...a,cancelAt:"2027-06-01",archivedAt:null}]),archived);
   rejected(base,book([{...a,cancelAt:"2027-08-01"}]),book([{...a,cancelAt:"2027-09-01"}]));
   assert.throws(()=>mergeSubscriptionBooks(settings(base),{subscriptionsV1:{version:3,contracts:{}}},settings(base)),isConflict);
 

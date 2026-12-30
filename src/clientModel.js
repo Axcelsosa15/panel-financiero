@@ -246,6 +246,15 @@ export function renameUses(model, oldName, newName, { section = null } = {}) {
     for (const line of model.budgetLines) {
       if (line.group === section && line.name === oldName) line.name = newName;
     }
+    for (const category of model.categories || []) {
+      if (category.group === section && category.name === oldName) category.name = newName;
+    }
+    // Los pagos sueltos solo existen para deudas: se ligan por su nombre.
+    if (section === "deuda") {
+      for (const payment of model.manualPayments || []) {
+        if (payment.debtName === oldName) payment.debtName = newName;
+      }
+    }
     return;
   }
   for (const txn of model.txns) {
