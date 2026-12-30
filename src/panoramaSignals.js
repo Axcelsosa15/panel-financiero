@@ -271,6 +271,10 @@ export function bufferHealth(state) {
     level = "caution";
     value = moneyWhole(fund);
     status = "Gasto medio por confirmar · revisa el historial";
+  } else if (state.kpis?.averageFromCurrentMonth) {
+    level = "caution";
+    value = moneyWhole(fund);
+    status = "Se calcula al cerrar el primer mes";
   } else if (months == null) {
     level = "caution";
     value = moneyWhole(fund);

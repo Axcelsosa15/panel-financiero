@@ -129,7 +129,7 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
       <div className="pw-toolbar">
         {toolbarExtra?<div className="ph-panorama-tools"><div className="pw-label">{title}</div>{toolbarExtra}</div>:<div className="pw-label">{title}</div>}
         <div className="pw-actions">
-          {visible.length>1 && <select className="edit pw-jump" value="" aria-label="Ir a panel" onChange={event=>{
+          {visible.length>1 && <select className="edit is-nav pw-jump" value="" aria-label="Ir a panel" onChange={event=>{
             const panel = Array.from(grid.current.children).find(node=>node.dataset.panel===event.target.value);
             panel?.focus({preventScroll:true});
             panel?.scrollIntoView({block:"start",behavior:"instant"});
