@@ -110,6 +110,7 @@ const SUITES = [
   "server/verify-datos-perdidos.js",
   "server/verify-union-extra.js",
   "server/verify-topes.js",
+  "server/verify-sprint1-alcanza-saldo.js",
   "server/verify-topes-sync-accounts.js",
   "server/verify-account-identities.js",
   "server/verify-overdue-months.js",
