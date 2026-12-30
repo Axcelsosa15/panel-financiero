@@ -27,10 +27,10 @@ const actionLabel = notice => {
 // Header previews never include amounts. The expanded view uses a device
 // preference and masks monetary literals instead of treating a missing value as zero.
 const privateDetail = text => String(text||"").replace(/[-+−]?\s*(?:US\$|\$|USD\s+)[\s−-]*\d[\d,.]*/gi," importe oculto");
-function NoticeIcon(){return <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16v12H4zM4 7l4-4h8l4 4M4 13h5l2 2h2l2-2h5" strokeLinejoin="round"/></svg>;}
+function NoticeIcon(){return <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 5 2 8H4c0-3 2-3 2-8ZM10 20q2 2 4 0" strokeLinejoin="round"/></svg>;}
 
 function NoticeRow({notice, hidden, showAmounts, today, center, onChange, onNavigate}){
-  return <li className="pf-daily-notice" data-notice-id={notice.id} data-level={notice.level}>
+  return <li className="pf-daily-notice" data-notice-id={notice.id} data-level={notice.level} data-unread={!hidden&&!notice.read}>
     <div className="pf-daily-notice-copy">
       <div className="pf-daily-notice-meta"><span>{notice.level==="critical"?"Protegido":urgent(notice)?"Urgente":"Por revisar"}</span><span>{hidden?"Oculto temporalmente":notice.read?"Leído":"Sin leer"}</span></div>
       <strong>{notice.title}</strong>
@@ -42,33 +42,43 @@ function NoticeRow({notice, hidden, showAmounts, today, center, onChange, onNavi
       {hidden?<button className="pf-daily-small" type="button" onClick={()=>onChange("restore",notice)} aria-label={`Restaurar ${notice.title}`}>Restaurar</button>:<div className="pf-daily-actions">
         {notice.href?<a className="pf-daily-small" href={notice.href} onClick={onNavigate} aria-label={`${actionLabel(notice)}: ${notice.title}`}>{actionLabel(notice)} <span aria-hidden="true">→</span></a>:null}
         {!notice.read&&center.markRead?<button type="button" className="pf-daily-small" onClick={()=>onChange("read",notice)}>Marcar leído</button>:null}
+        {hasNoticeControl(notice)?<button type="button" title="Ocultar durante 24 horas" className="pf-daily-small pf-pause" aria-label={`Ocultar ${notice.title} durante 24 horas`} onClick={()=>onChange("hide",notice)}>Ocultar 24 h</button>:null}
       </div>}
     </div>
-    {!hidden&&hasNoticeControl(notice)?<button type="button" title="Ocultar durante 24 horas" className="pf-daily-close" aria-label={`Ocultar ${notice.title}`} onClick={()=>onChange("hide",notice)}>×</button>:null}
   </li>;
 }
 
 function NoticeList({rows,center,today,forcePrivate=false,suggestion=null,onNavigate=undefined}){
-  const [hidden,setHidden]=useState(false),[feedback,setFeedback]=useState(null);
+  const [hidden,setHidden]=useState(!rows.some(n=>!n.hidden)&&rows.some(n=>n.hidden)),[feedback,setFeedback]=useState(null);
   const tab=useRef(null);
   const visible=sort(rows.filter(n=>!n.hidden)),ocultas=sort(rows.filter(n=>n.hidden)),list=hidden?ocultas:visible;
   const showAmounts=Boolean(center.displayPrefs?.showAmounts)&&!forcePrivate;
-  const focusTab=()=>tab.current?.focus({preventScroll:true});
+  const focusTab=()=>{
+    const button=tab.current;
+    button?.focus({preventScroll:true});
+    const popup=button?.closest(".pf-island-popup");
+    if(popup)popup.scrollTop=0;
+    else if(button?.getBoundingClientRect().top<72)button.scrollIntoView({block:"center"});
+  };
   const change=(action,notice)=>{
     let ok=false;
     if(action==="hide"){ok=center.hide(notice,"24h");}
     else if(action==="restore"){ok=center.restore(notice.id);}
     else if(action==="read")ok=center.markRead?.(notice);
-    setFeedback(ok?{text:action==="hide"?"Aviso oculto durante 24 horas. El origen no cambió.":action==="restore"?"Aviso restaurado.":"Marcado como leído. Sigue activo hasta resolverse.",ok:true}:{text:"No se pudo guardar la preferencia de este aparato.",ok:false});
+    setFeedback(ok?(action==="hide"?null:{text:action==="restore"?"Aviso restaurado.":"Marcado como leído. Sigue activo hasta resolverse.",ok:true}):{text:"No se pudo guardar la preferencia de este aparato.",ok:false});
     focusTab();
   };
   const undo=rows.find(n=>n.id===center.lastHidden?.id&&n.revision===center.lastHidden?.revision&&n.hidden);
   return <div className="pf-daily-tray-content">
     <div className="pf-daily-tray-tabs" role="group" aria-label="Mostrar avisos">
-      <button ref={!hidden?tab:null} type="button" aria-pressed={!hidden} onClick={()=>setHidden(false)}>Activas <b>{visible.length}</b></button>
-      <button ref={hidden?tab:null} type="button" aria-pressed={hidden} onClick={()=>setHidden(true)}>Ocultas <b>{ocultas.length}</b></button>
+      <button ref={!hidden?tab:null} type="button" aria-pressed={!hidden} onClick={()=>{setHidden(false);setFeedback(null);}}>Activas <b>{visible.length}</b></button>
+      <button ref={hidden?tab:null} type="button" aria-pressed={hidden} onClick={()=>{setHidden(true);setFeedback(null);}}>Ocultas <b>{ocultas.length}</b></button>
     </div>
-    {feedback||undo?<div className="pf-daily-feedback" role={feedback?.ok===false?"alert":"status"}><span>{feedback?.text||"Último aviso oculto."}</span>{undo?<button type="button" className="pf-daily-small" onClick={()=>change("restore",undo)}>Deshacer</button>:null}</div>:null}
+    {feedback?<div className="pf-daily-feedback" role={feedback.ok?"status":"alert"}>{feedback.text}</div>:null}
+    {undo&&!hidden?<div className="pf-daily-feedback" role="status">
+      <span>«{undo.title}» se ocultó temporalmente.</span>
+      <button type="button" className="pf-daily-small" onClick={()=>change("restore",undo)}>Deshacer</button>
+    </div>:null}
     {list.length?[
       ["Urgentes",list.filter(urgent)],
       ["Por revisar",list.filter(n=>!urgent(n))]
@@ -89,13 +99,20 @@ export function HoyNoticeTray({signals,state,showBalance,showUrgent}){
   // Preserve the existing non-interruptive rule for informational/caution-only Hoy.
   // Hidden notices remain reachable even when every urgent item is dismissed.
   if(!showUrgent&&!hidden&&!open)return null;
-  return <section className="pf-hoy-notices" aria-label="Avisos de Hoy">
-    <button ref={button} className="s-aviso-urgente pf-hoy-notice-trigger" type="button" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(v=>!v)}>
+  return <section className="pf-hoy-notices" data-urgent={visible.some(urgent)} aria-label="Avisos de Hoy"
+    onKeyDown={e=>{
+      if(open&&e.key==="Escape"){
+        e.stopPropagation();
+        setOpen(false);
+        button.current?.focus();
+      }
+    }}>
+    <button ref={button} className="s-aviso-urgente pf-hoy-notice-trigger" type="button" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(v=>!v)}>
       <span className="pf-hoy-notice-count">{countLabel(visible)||"Sin activos"}{hidden?` · ${hidden} ${hidden===1?"oculto":"ocultos"}`:""}</span>
-      <span className="pf-hoy-notice-copy">{visible.map(n=>n.title).join(" · ")||"Puedes recuperar los avisos ocultos"}</span>
-      <span className="s-aviso-ver">{open?"Ocultar":"Ver"} <span aria-hidden="true">{open?"↑":"↓"}</span></span>
+      <span className="pf-hoy-notice-copy">{visible[0]?.title||(hidden?"Puedes recuperar los avisos ocultos":"No hay avisos activos")}</span>
+      <span className="s-aviso-ver">{open?"Cerrar":"Ver avisos"} <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
     </button>
-    {open?<div id={id} className="pf-hoy-notice-panel" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setOpen(false);button.current?.focus({preventScroll:true});}}}>
+    {open?<div id={id} className="pf-hoy-notice-panel">
       <NoticeList key={center.store?.scope||"inactive"} rows={rows} center={center} today={state.today} forcePrivate={!showBalance}/>
     </div>:null}
   </section>;
@@ -117,19 +134,37 @@ function contextSuggestion(state,route,now){
  * not in normal document flow, so expanding cannot move or scroll the page. */
 export function DailyNoticeIsland({state,route}){
   const center=useNoticeCenter(state),trigger=useRef(null),wrap=useRef(null),id=useId();
-  const [open,setOpen]=useState(false),[arrival,setArrival]=useState(null),[now,setNow]=useState(()=>new Date());
+  const [openedAt,setOpenedAt]=useState(null),[arrival,setArrival]=useState(null),[now,setNow]=useState(()=>new Date());
   const rows=center.notices,visible=useMemo(()=>sort(rows.filter(n=>!n.hidden)),[rows]),hidden=rows.filter(n=>n.hidden).length;
   const prev=useRef({scope:null,seen:new Set()}),start=useRef(null),stop=useRef(null);
   const scope=center.store?.scope||null,hasState=Boolean(state);
+  const urgentCount=visible.filter(urgent).length;
   const pulse=arrival?.scope===scope?arrival.text:"";
+  const open=openedAt!==null&&openedAt.route===route&&openedAt.scope===scope;
+  const showTray=()=>setOpenedAt({route,scope});
+  const closeTray=()=>setOpenedAt(null);
+  const preview=useRef(null);
+  const previewHovered=useRef(false);
+  const pausePreview=()=>clearTimeout(stop.current);
+  const clearPreview=()=>{
+    clearTimeout(start.current);
+    pausePreview();
+    previewHovered.current=false;
+    setArrival(null);
+  };
+  const resumePreview=(leavingFocus=false)=>{
+    clearTimeout(stop.current);
+    if(previewHovered.current||(!leavingFocus&&preview.current===document.activeElement))return;
+    stop.current=setTimeout(()=>setArrival(null),5000);
+  };
   const suggestion=visible.some(urgent)?null:contextSuggestion(state,route,now);
   useEffect(()=>{
     if(!hasState)return;
     const timer=setInterval(()=>setNow(new Date()),60000);return ()=>clearInterval(timer);
   },[hasState]);
   useEffect(()=>{
-    const before=prev.current,keys=visible.map(n=>n.id+":"+n.revision);
-    if(before.scope!==scope){clearTimeout(start.current);clearTimeout(stop.current);prev.current={scope,seen:new Set(keys)};start.current=setTimeout(()=>setArrival(null),0);return;}
+    const before=prev.current,keys=rows.map(n=>n.id+":"+n.revision);
+    if(before.scope!==scope){previewHovered.current=false;clearTimeout(start.current);clearTimeout(stop.current);prev.current={scope,seen:new Set(keys)};start.current=setTimeout(()=>setArrival(null),0);return;}
     if(!scope)return;
     const arrivals=visible.filter(n=>!n.read&&!before.seen.has(n.id+":"+n.revision));
     // A restore is not a new arrival; remember every revision seen on this
@@ -139,28 +174,53 @@ export function DailyNoticeIsland({state,route}){
     if(!arrivals.length)return;
     clearTimeout(start.current);clearTimeout(stop.current);
     start.current=setTimeout(()=>setArrival({scope,text:arrivals.length===1?arrivals[0].title:`${arrivals.length} avisos · ${arrivals[0].title}`}),0);
-    stop.current=setTimeout(()=>setArrival(null),3200);
-  },[scope,visible]);
+    resumePreview();
+  },[scope,visible,rows]);
   useEffect(()=>()=>{clearTimeout(start.current);clearTimeout(stop.current);},[]);
   useEffect(()=>{
+    if(openedAt&&!open)setOpenedAt(null);
+  },[openedAt,open]);
+  useEffect(()=>{
     if(!open)return;
-    const outside=e=>{if(!wrap.current?.contains(e.target))setOpen(false);};
-    const escape=e=>{if(e.key==="Escape"){e.stopPropagation();setOpen(false);trigger.current?.focus({preventScroll:true});}};
+    const outside=e=>{
+      if(wrap.current?.contains(e.target))return;
+      if(wrap.current?.contains(document.activeElement))trigger.current?.focus({preventScroll:true});
+      closeTray();
+    };
+    const escape=e=>{if(e.key==="Escape"&&!e.defaultPrevented){e.stopPropagation();closeTray();trigger.current?.focus({preventScroll:true});}};
     document.addEventListener("pointerdown",outside,true);
     document.addEventListener("keydown",escape);
     return ()=>{document.removeEventListener("pointerdown",outside,true);document.removeEventListener("keydown",escape);};
   },[open]);
   // The visible count is all active notices; no duplicate bell elsewhere.
-  return <div ref={wrap} className="pf-island-wrap">
-    <button className={`pf-island-trigger${visible.some(urgent)?" is-urgent":""}${pulse&&!open?" is-pulse":""}${!visible.length&&!hidden&&!suggestion?" is-idle":""}`} ref={trigger} type="button" aria-label={`Avisos del panel: ${visible.length} activos, ${hidden} ocultos`} aria-expanded={open} aria-controls={id} onClick={()=>setOpen(v=>!v)}>
-      <NoticeIcon/><span className="pf-island-text">{pulse&&!open?pulse:visible.some(urgent)?`${visible.filter(urgent).length} urgente${visible.filter(urgent).length===1?"":"s"}`:visible.length?"Por revisar":suggestion?"Ahora":hidden?"Ocultas":"Modo diario"}</span>
+  return <div ref={wrap} className="pf-island-wrap" onBlur={e=>{
+    if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))closeTray();
+  }}>
+    <button className={`pf-island-trigger${visible.some(urgent)?" is-urgent":""}${pulse&&!open?" is-pulse":""}${!visible.length&&!hidden&&!suggestion?" is-idle":""}`} ref={trigger} type="button" aria-label={`Avisos del panel: ${visible.length} activos, ${urgentCount} urgente${urgentCount===1?"":"s"}, ${hidden} ocultos`} aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>{clearPreview();if(open)closeTray();else showTray();}}>
+      <NoticeIcon/><span className="pf-island-text">{pulse&&!open?pulse:urgentCount?`${urgentCount} urgente${urgentCount===1?"":"s"}`:visible.length?"Por revisar":suggestion?"Ahora":hidden?"Ocultas":"Modo diario"}</span>
       {visible.length?<b className="pf-island-badge">{visible.length}</b>:hidden?<b className="pf-island-badge">{hidden}</b>:null}
     </button>
-    {pulse&&!open?<span className="pf-island-preview" aria-hidden="true">{pulse}</span>:null}
+    {pulse&&!open?<button type="button" className="pf-island-preview" ref={preview}
+      onFocus={pausePreview}
+      onBlur={()=>resumePreview(true)}
+      onPointerEnter={e=>{if(e.pointerType!=="touch"){previewHovered.current=true;pausePreview();}}}
+      onPointerLeave={()=>{previewHovered.current=false;resumePreview();}}
+      onKeyDown={e=>{
+        if(e.key==="Escape"){
+          e.stopPropagation();
+          trigger.current?.focus({preventScroll:true});
+          clearPreview();
+        }
+      }}
+      onClick={()=>{
+      trigger.current?.focus({preventScroll:true});
+      clearPreview();
+      showTray();
+    }}>{pulse} <span aria-hidden="true">→</span></button>:null}
     <span className="pf-daily-sr" aria-live="polite">{pulse}</span>
     {open?<div id={id} className="pf-island-popup" role="region" aria-label="Avisos del panel">
-      <div className="pf-island-head"><strong>Avisos del panel</strong><button type="button" className="pf-daily-close" aria-label="Cerrar avisos" onClick={()=>{setOpen(false);trigger.current?.focus({preventScroll:true});}}>×</button></div>
-      <NoticeList key={scope||"inactive"} rows={rows} center={center} today={state?.today} suggestion={suggestion} onNavigate={event=>{if(!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey)setOpen(false);}}/>
+      <div className="pf-island-head"><strong>Avisos del panel</strong><button type="button" className="pf-daily-close" aria-label="Cerrar avisos" onClick={()=>{closeTray();trigger.current?.focus({preventScroll:true});}}>×</button></div>
+      <NoticeList key={scope||"inactive"} rows={rows} center={center} today={state?.today} suggestion={suggestion} onNavigate={event=>{if(!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey)closeTray();}}/>
     </div>:null}
   </div>;
 }
