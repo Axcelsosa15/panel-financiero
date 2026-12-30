@@ -5,7 +5,7 @@ import {asDate,weekOf} from "../server/finance.js";
 function fail(message){throw new Error(message);}
 export function calendarDueContext(state,event){
  if(event?.kind!=="due")return null;
- const matches=state.upcoming?.rows?.filter(r=>"due:"+r.key===event.id)??[];
+ const matches=(state.upcoming?.dueRows||state.upcoming?.rows)?.filter(r=>"due:"+r.key===event.id)??[];
  const row=matches.length===1?matches[0]:null;
  if(!row||!(row.remaining>0))return null;
  const item=uniqueObligationById(row.source==="deuda"?state.debts?.rows:state.budget?.fijo?.lines,row.id);

@@ -424,7 +424,8 @@ fixedAmount.ledger[0].transactions.at(-1).amount=0.01;
 const observedFixed=resumenMetas(fixedAmount,"2026-12-16");
 assert.equal(observedFixed.fondo.unverified,0);
 assert.equal(observedFixed.fondo.weeklySpend,100.0125);
-assert.equal(observedFixed.fondo.target,100.0125*FONDO_SEMANAS.completa);
+// AUD-024: la meta va en centavos enteros, redondeada hacia arriba (13 × $100.0125 = $1,300.1625 → $1,300.17).
+assert.equal(observedFixed.fondo.target,Math.ceil(FONDO_SEMANAS.completa*10001.25)/100);
 console.log("PASS resumen metas: provisional weekly amounts cannot claim reserve coverage");
 
 // The raw setting is the source: a legacy string may have been coerced by

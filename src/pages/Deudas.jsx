@@ -18,6 +18,7 @@ import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal
 import { anchorRecordId } from "../hashRoute.js";
 import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
 import { DeudaSaldoSugerido, TarjetaIntereses } from "../DeudaSaldoSugerido.jsx";
+import { useSubmitLock } from "../useSubmitLock.js";
 
 const COL_CREDITORS = [
   { id: 'name', label: 'Acreedor', width: 188, required: true, pin: 'start' },
@@ -168,6 +169,8 @@ function CreditorDetail({ debt, save, today, state }) {
 }
 
 export default function Deudas({ state, save }) {
+  // Un doble toque en «Agregar pago suelto» no crea dos pagos vacíos (AUD-097).
+  const addLock = useSubmitLock();
   const {powerhouse}=useMaster();
   const CreditGrid=powerhouse?"div":Fragment;
   const [narrow,setNarrow]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(max-width:850px)").matches);
@@ -176,7 +179,7 @@ export default function Deudas({ state, save }) {
   const debts = state.debts;
   const missingBalances = debts.rows.filter((debt) => debt.currentBalance == null).length;
   const progress = debtProgress(debts.rows);
-  const nextDue = nextDueDebt(debts.rows, state.today, state.upcoming?.rows);
+  const nextDue = nextDueDebt(debts.rows, state.today, state.upcoming?.dueRows || state.upcoming?.rows);
   const loosePaid = paymentsTotal(state.manualPayments);
   const pendingName = useRef(null);
   const expandedRow = useRef(null);
@@ -241,7 +244,7 @@ export default function Deudas({ state, save }) {
   }, [debts.rows, query, statusFilter, sort]);
   const selectedDebt=visibleDebts.find(debt=>debt.id===opened);
   const selectedPending=powerhouse&&selectedDebt
-    ? nextDueDebt([selectedDebt], state.today, state.upcoming?.rows?.filter(row=>row.id===selectedDebt.id))
+    ? nextDueDebt([selectedDebt], state.today, (state.upcoming?.dueRows || state.upcoming?.rows)?.filter(row=>row.id===selectedDebt.id))
     : null;
   const inspectorRef=useRef(null);
   useEffect(()=>{if(powerhouse&&opened&&window.matchMedia("(max-width: 850px)").matches){requestAnimationFrame(()=>inspectorRef.current?.scrollIntoView({block:"start"}));}},[opened,powerhouse]);
@@ -505,7 +508,7 @@ export default function Deudas({ state, save }) {
           Transferencia a la tarjeta y además pago de deuda: {(debts.transferPayoffRisks || []).map((row) => row.name).join(", ")}. Puede ser el mismo pago anotado dos veces. <a href="#/cuentas">Revisar Cuentas</a>
         </p>
       ) : null}
-      <button type="button" onClick={() => save(() => api.createPayment({}))}>Agregar pago suelto</button>
+      <button type="button" disabled={addLock.busy} onClick={() => addLock.run(() => save(() => api.createPayment({})))}>Agregar pago suelto</button>
       {state.manualPayments.length > 0 && <TableWorkspace id="manual-payments" title="Historial de pagos sueltos" columns={COL_MANUAL_PAYMENTS}>
             {state.manualPayments.map((payment) => (
               <tr key={payment.id}>
