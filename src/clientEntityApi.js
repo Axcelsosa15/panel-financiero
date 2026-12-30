@@ -7,12 +7,13 @@ import { isoDate, optionalBudgetWeek } from "../server/finance.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
-import { leerTopes, topesLinkedToAccount } from "../server/topesSettings.js";
+import { leerTopes, pruneTopesOfDeletedLine, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
 import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
 import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
+import { forgetLedgerViewRefs } from "../server/ledgerViewsSettings.js";
 
 /**
  * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
@@ -239,7 +240,14 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
 
       deleteBudget(id) {
         return Promise.resolve(mutateDestructive("budget", (model) => {
+          const deleted = model.budgetLines.find((line) => line.id === Number(id));
           model.budgetLines = model.budgetLines.filter((line) => line.id !== Number(id));
+          // Su tope de día/semana se va con el último renglón de ese nombre.
+          const leidos = model.settings.topes != null ? leerTopes(model.settings.topes) : null;
+          if (deleted && leidos) { // un valor viejo ilegible se conserva tal cual
+            const topes = pruneTopesOfDeletedLine(leidos, deleted, model.budgetLines);
+            if (topes) model.settings.topes = topes; else delete model.settings.topes;
+          }
         }));
       },
     },
@@ -291,6 +299,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           }
           if (model.settings.bankDirectory != null) model.settings.bankDirectory = unlinkBankDirectoryAccount(model.settings.bankDirectory, accountId);
           unlinkDebtsFromAccount(model.debts, accountId);
+          { const vistas = forgetLedgerViewRefs(model.settings.ledgerViews, { accountId }); if (vistas.changed) model.settings.ledgerViews = vistas.views; }
           for (const rows of [model.recurring || [], model.recurringDrafts || []]) {
             for (const row of rows) if (row.accountId === accountId) row.accountId = null;
           }
