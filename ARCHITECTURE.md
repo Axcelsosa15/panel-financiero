@@ -44,7 +44,9 @@ Formulario (src/simple/*.jsx o src/pages/*.jsx)
 ## 4. Errores y monitoreo
 
 - `src/ErrorBoundary.jsx`: si una pantalla falla al pintarse, sale un aviso con salidas en vez de una pantalla en blanco (#224).
-- `src/registroErrores.js`: anota cada fallo en el aparato, tapa montos, correos y claves, y lo sube a `panel_errors` (#246).
+- `src/registroErrores.js`: anota cada fallo en el aparato, tapa montos, correos y claves, y lo sube a `panel_errors` (#246). La base solo acepta cuatro orígenes; lo demás va como `[tipo]` al principio del mensaje.
+- `src/vigilantes.js`: anota lo que se siente roto sin lanzar error (congelones, saltos, parpadeos, recargas en bucle, app en blanco). Los saltos y los congelones solo los mide Chrome. Apagado en navegadores automatizados salvo con `panel.vigilar`.
+- «Fallos de la app» en Más: explica cada fallo, separa los de versiones anteriores y prueba la cadena con «Probar el registro».
 - Una prueba falla si aparece un `catch {}` mudo en `src/`.
 
 ## 5. Archivos grandes
