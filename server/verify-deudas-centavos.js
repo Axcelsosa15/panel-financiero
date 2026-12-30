@@ -51,7 +51,9 @@ assert.equal(compute(vacia, today).debts.rows[0].balanceAfter, null);
 assert.equal(compute(vacia, today).debts.totalMin, 0);
 
 // Pasivos solo suma mínimos de obligaciones con saldo positivo y nombre.
-// El mínimo histórico que consumen los ratios de Movimientos no debe cambiar.
+// La fila «todas» de la tabla conserva el mínimo general; los ratios y alertas
+// (Movimientos, Detalle) ya no cuentan el mínimo de una deuda saldada
+// (sprint I, AUD-002): una deuda pagada no es carga del mes.
 const mixed = structuredClone(base);
 mixed.txns = [{ id: 1, monthId: month.id, week: 1, section: "ingreso", name: "QA ingreso", amount: 1000, date: "2026-12-04", sortOrder: 1 }];
 mixed.debts = [
@@ -67,8 +69,8 @@ assert.equal(header.minimo, 20.01);
 assert.equal(state.debts.activeTotalBalance, header.total, "saldo activo coincide con encabezado");
 assert.equal(state.debts.activeTotalMin, header.minimo, "mínimo activo coincide con encabezado");
 assert.equal(state.debts.totalMin, 83.11, "mínimo general conserva su contrato");
-assert.equal(state.dashboard.totalMin, 83.11);
-assert.equal(state.kpis.minVsAverageIncome, 83.11 / 1000, "ratio de Movimientos no cambia");
+assert.equal(state.dashboard.totalMin, 33.11, "sin el mínimo de «Saldada»");
+assert.equal(state.kpis.minVsAverageIncome, 33.11 / 1000, "ratio sin deudas saldadas; saldo desconocido sigue contando");
 assert.ok(header.provisional);
 assert.ok(header.saldosDesconocidos.includes("Sin saldo conocido"));
 assert.ok(header.faltan.includes("Sin mínimo"));

@@ -133,7 +133,7 @@ export function normalizeImportModel(raw) {
   );
   for(const [label,list] of core)if(!Array.isArray(list))fail(`Respaldo incompleto: falta la lista ${label}. No se reemplazaron tus datos.`);
 
-  const monthChoice = String(settingsIn.monthChoice || "AUTO");
+  let monthChoice = String(settingsIn.monthChoice || "AUTO");
   const strategy = String(settingsIn.strategy || "Avalancha");
   if (!STRATEGIES.has(strategy)) fail("Estrategia no válida");
   const windowDays = Number(settingsIn.windowDays ?? 30);
@@ -461,8 +461,11 @@ export function normalizeImportModel(raw) {
     };
   });
 
+  // Un mes elegido que ya no existe (se borró) no invalida el respaldo entero:
+  // vuelve a AUTO, como hace el panel al borrar ese mes (sprint I, AUD-062).
   if (monthChoice !== "AUTO" && !months.some((month) => month.label === monthChoice && month.kind === "plan")) {
-    fail("Ese mes no está en el plan");
+    monthChoice = "AUTO";
+    settings.monthChoice = monthChoice;
   }
 
   for (const [rows, label] of [
