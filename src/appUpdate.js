@@ -197,11 +197,13 @@ export async function hasWaitingWorker(serviceWorker = globalThis.navigator?.ser
  * recarga siguiente sirva solo archivos de esa versión.
  *
  * Si no hay uno en espera, no hace nada: la recarga sigue como siempre.
+ * `buscar: false` activa solo el que ya estaba en camino, sin pedir otro.
  * @returns {Promise<{ activated: boolean }>}
  */
 export async function activateUpdatedWorker({
   serviceWorker = globalThis.navigator?.serviceWorker,
   timeoutMs = 12000,
+  buscar = true,
 } = {}) {
   if (!serviceWorker?.getRegistration) return { activated: false };
   let registration;
@@ -211,7 +213,7 @@ export async function activateUpdatedWorker({
     return { activated: false };
   }
   if (!registration) return { activated: false };
-  if (typeof registration.update === "function") {
+  if (buscar && typeof registration.update === "function") {
     try {
       await registration.update();
     } catch {

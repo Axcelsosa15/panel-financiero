@@ -5,7 +5,7 @@ import NavIcon from "../NavIcon";
 import BotonAccion from "../BotonAccion.jsx";
 import { useReacomodo } from "../movimientoCajas.js";
 import { api, isClientStore } from "../api";
-import { backupReminder, postponeBackupReminder, readBackupSnooze, readLastDownload } from "../backupHistory";
+import { backupReminder, postponeBackupReminder, readBackupSnooze, readLastDownload, settledSyncStatus } from "../backupHistory";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { isBlankHousehold } from "../clientStore";
 import { downloadHouseholdJson } from "../downloadBackup";
@@ -716,7 +716,9 @@ function householdHasData(state) {
 
 /** Aviso suave: copia independiente, aunque la nube esté al día. */
 function RecordatorioRespaldo({ state }) {
-  const syncStatus = useSyncStatus();
+  const live = useSyncStatus();
+  const [syncStatus, setSettled] = useState(() => isClientStore ? settledSyncStatus(live) : live);
+  useEffect(() => { setSettled(previous => isClientStore ? settledSyncStatus(live, previous) : live); }, [live]);
   const [, refresh] = useState(0);
   const [error, setError] = useState("");
   const now = new Date();
@@ -744,11 +746,14 @@ function RecordatorioRespaldo({ state }) {
   const text = reminder.never
     ? "Todavía no descargas un respaldo."
     : `Hace ${reminder.days} ${reminder.days === 1 ? "día" : "días"} que no descargas un respaldo.`;
+  // Depende de tener cuenta, no de cómo va la subida: cambiar la frase le sumaba
+  // y quitaba un renglón, y Hoy saltaba en el teléfono con cada sincronización.
+  const sinNube = syncStatus.state === "signed-out" || syncStatus.state === "needs-config";
   return (
     <section className="s-note" role="status" aria-label="Recordatorio de respaldo">
-      <p>{text} {reminder.cloudCurrent
-        ? "Tu nube está al día; el JSON es tu copia fuera de ella."
-        : "Si borras los datos de este sitio, se pierde lo que no esté en la nube."}</p>
+      <p>{text} {sinNube
+        ? "Si borras los datos de este sitio, se pierde lo que no esté en la nube."
+        : "El archivo es tu copia aparte: sirve aunque pierdas este aparato o la nube."}</p>
       <div className="s-actions-inline">
         <button
           type="button"

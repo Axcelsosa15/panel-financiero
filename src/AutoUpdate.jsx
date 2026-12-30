@@ -155,6 +155,12 @@ export default function AutoUpdate() {
     // Sin red no se recarga: el service worker ya sirve la versión guardada.
     if (result.status === "offline" || result.status === "error") return;
     if (result.status !== "new" && !waiting) return;
+    // Esta página ya es la publicada: lo que espera es su propia copia para abrir
+    // sin internet. Se activa en silencio; recargar solo reiniciaba la pantalla.
+    if (result.status === "same") {
+      activateUpdatedWorker({ buscar: false }).catch(() => {});
+      return;
+    }
     publishedRef.current = result.status === "new" ? result.published : assetsFromDocument(document);
     if (!publishedRef.current.length) return;
     decide();

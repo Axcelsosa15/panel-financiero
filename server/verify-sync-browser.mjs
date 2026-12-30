@@ -328,6 +328,49 @@ async function verifyDailyExpense(width) {
 }
 
 /** Independent transfers with an identical clock, amount and account pair. */
+/** Volver a la app sincroniza en un instante: Hoy no puede moverse por eso.
+ * Sin respaldo el aviso cambiaba de frase (22 px); con uno de 10 días aparecía y se iba entero. */
+async function verifyHoyQuieta(days) {
+  rows.clear();
+  versiones.clear();
+  const household = structuredClone(model);
+  household.accounts = [{ id: 1, name: "Banco QA", kind: "banco", openingBalance: 50, sortOrder: 1 }];
+  household.txns = [{ id: 1, monthId: household.months[0].id, week: 3, section: "variable", name: "Mercado QA", date: today, amount: 7.25, accountId: 1, sortOrder: 1 }];
+  const phone = await device(390, 844, household);
+  const { page } = phone;
+  try {
+    if (days) await page.addInitScript(({ key, stamp }) => localStorage.setItem(`${key}.ultima-descarga`, stamp),
+      { key, stamp: new Date(Date.parse(`${today}T12:00:00`) - days * 86400000).toISOString() });
+    await signIn(page);
+    await page.locator(".s-sync").getByText("Sincronizado", { exact: true }).first().waitFor();
+    await page.goto(`${base}/hoy`);
+    await page.locator(".disp").first().waitFor();
+    await page.waitForTimeout(800);
+    assert.equal(await page.getByRole("status", { name: "Recordatorio de respaldo" }).count(), days ? 0 : 1);
+    // Se retiene la consulta a la nube para que «Sincronizando…» dure lo bastante y se vea siempre.
+    releaseRev = null;
+    holdPage = page;
+    const watching = page.evaluate(async () => {
+      const tops = new Set(), states = new Set(), until = performance.now() + 2500;
+      window.dispatchEvent(new Event("focus"));
+      while (performance.now() < until) {
+        tops.add(Math.round(document.querySelector(".disp").getBoundingClientRect().top + scrollY));
+        states.add(document.querySelector(".s-sync-chip").textContent);
+        await new Promise(requestAnimationFrame);
+      }
+      return { tops: [...tops], states: [...states] };
+    });
+    await waitRemote(() => releaseRev, "volver a la app no consultó la nube");
+    await page.waitForTimeout(400);
+    releaseRev();
+    const seen = await watching;
+    assert.ok(seen.states.includes("Sincronizando…"), `la prueba necesita ver una sincronización: ${seen.states}`);
+    assert.equal(seen.tops.length, 1, `Hoy saltó al sincronizar (respaldo: ${days ?? "nunca"}): ${seen.tops}`);
+    assert.deepEqual(phone.errors, []);
+    console.log(`PASS Hoy quieta al sincronizar, respaldo ${days ? `hace ${days} días` : "nunca"}`);
+  } finally { await phone.context.close(); }
+}
+
 async function verifyTransferCollision() {
   rows.clear(); versiones.clear(); fallosSubidos.length=0;
   const household=structuredClone(model);
@@ -1086,6 +1129,8 @@ if(process.env.QA_SYNC_SUBSCRIPTIONS_ONLY==="1"){
   try{await verifyTransferCollision();}finally{await browser.close();}
 }else if(process.env.QA_DAILY_EXPENSES_ONLY==="1"){
   try{for (const width of [320, 390, 430]) await verifyDailyExpense(width);}finally{await browser.close();}
+}else if(process.env.QA_HOY_QUIETA_ONLY==="1"){
+  try{await verifyHoyQuieta(null);await verifyHoyQuieta(10);}finally{await browser.close();}
 }else if(process.env.QA_BANK_REVIEW_ONLY==="1"){
   try{await verifyBankCollisionReview();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_LOSS_ONLY==="1"){
@@ -1098,6 +1143,8 @@ if(process.env.QA_SYNC_SUBSCRIPTIONS_ONLY==="1"){
   try{await verifySinBase();}finally{await browser.close();}
 }else{
 try {
+  await verifyHoyQuieta(null);
+  await verifyHoyQuieta(10);
   for (const width of [320, 390, 430]) await verifyDailyExpense(width);
   await verifyTransferCollision();
   await verifyPlanCreationCollision();
