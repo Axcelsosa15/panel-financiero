@@ -8,6 +8,7 @@ import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnA
 import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
 import { parseDebtAccountLink } from "./debtAccountLink.js";
 import { stampBalanceAnchor } from "../src/debtBalanceAnchor.js";
+import { normalizeOverdueApplied } from "../src/overdueApplied.js";
 import { assertSuggestedBalance } from "../src/deudasStats.js";
 import { applyBatchMethod } from "../src/batchMethod.js";
 import { budgetRenameCascades } from "../src/clientEntityApi.js";
@@ -433,6 +434,7 @@ app.patch("/api/debts/:id", (req, res) => {
     balance_confirmed_txn_keys: debt.balance_confirmed_txn_keys ?? null,
     balance_confirmed_pay_keys: debt.balance_confirmed_pay_keys ?? null,
     balance_anchor_evidence: debt.balance_anchor_evidence ?? null,
+    overdue_applied: debt.overdue_applied ?? null,
   };
   let renameFrom = null;
   if ("name" in body) {
@@ -472,7 +474,12 @@ app.patch("/api/debts/:id", (req, res) => {
   if ("settlementDeadline" in body) next.settlement_deadline = optionalDate(body.settlementDeadline);
   if ("decision" in body) next.decision = optionalText(body.decision);
   if ("overdueOverride" in body) next.overdue_override = optionalAmount(body.overdueOverride);
-  if ("overdueMonths" in body) next.overdue_months = optionalMonths(body.overdueMonths);
+  if ("overdueMonths" in body) {
+    next.overdue_months = optionalMonths(body.overdueMonths);
+    // PF-AUDIT-106: solo un pago desde «Pagar» trae la marca; una edición a mano la borra.
+    const marks = "overdueApplied" in body && next.overdue_months != null ? normalizeOverdueApplied(body.overdueApplied) : null;
+    next.overdue_applied = marks ? JSON.stringify(marks) : null;
+  }
   if ("accountId" in body) {
     const model = loadModel(db);
     next.account_id = parseDebtAccountLink(body.accountId, model, id, fail);
@@ -486,14 +493,14 @@ app.patch("/api/debts/:id", (req, res) => {
       status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
       overdue_override=?, overdue_months=?, account_id=?, plan=?,
       balance_confirmed_at=?, balance_confirmed_txn_id=?, balance_confirmed_pay_id=?,
-      balance_confirmed_txn_keys=?, balance_confirmed_pay_keys=?, balance_anchor_evidence=?
+      balance_confirmed_txn_keys=?, balance_confirmed_pay_keys=?, balance_anchor_evidence=?, overdue_applied=?
       WHERE id=?`).run(
       next.name, next.debt_type, next.original_balance, next.current_balance, next.apr, next.min_payment, next.due_day,
       next.status, next.notes, next.in_collection, next.collector, next.collection_date, next.settlement_offer,
       next.settlement_deadline, next.decision, next.overdue_override, next.overdue_months, next.account_id,
       JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(debt.plan), next.min_payment, fail)),
       next.balance_confirmed_at, next.balance_confirmed_txn_id, next.balance_confirmed_pay_id,
-      next.balance_confirmed_txn_keys, next.balance_confirmed_pay_keys, next.balance_anchor_evidence, id,
+      next.balance_confirmed_txn_keys, next.balance_confirmed_pay_keys, next.balance_anchor_evidence, next.overdue_applied, id,
     );
   });
   sendState(req, res);

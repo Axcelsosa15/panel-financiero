@@ -160,6 +160,10 @@ try {
     const state=compute(saved,now);
     assert.equal(state.accounts.rows[0].balanceToday,69.85);
     assert.equal(state.debts.rows[0].paidViaMes,30.15);
+    // PF-AUDIT-106: the sheet records which payment lowered the months, so the
+    // same $30.15 is not subtracted again: 5 months × $10.05 remain overdue.
+    assert.deepEqual(saved.debts[0].overdueApplied,[{key:"c:"+saved.txns[0].creationId,amount:30.15}]);
+    assert.equal(state.debts.rows[0].overdueAmount,50.25);
     await c.close();
     console.log("PASS mobile exact arrears months and ledger cash",width);
   }

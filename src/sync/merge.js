@@ -58,7 +58,7 @@ function isIdList(value) {
 }
 
 /** Campos que chocan sin que nadie pierda un dato, o que ya tienen su propio aviso. */
-const SIN_AVISO = new Set(["sortOrder", "version", "cycleHistory", "syncConflicts", "planConfirmationConflicts", "installmentHistory", "paidTxnId", "bank"]);
+const SIN_AVISO = new Set(["sortOrder", "version", "cycleHistory", "syncConflicts", "planConfirmationConflicts", "installmentHistory", "paidTxnId", "bank", "overdueApplied"]);
 
 function dentro(ctx, campo) {
   if (!ctx || SIN_AVISO.has(campo)) return null;

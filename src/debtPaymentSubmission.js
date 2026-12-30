@@ -4,6 +4,8 @@
  * a App conserva el movimiento visible y evita pedir al usuario que lo repita.
  * No reintentar createTxn de forma automática.
  */
+import { overdueKey, withOverdueApplied } from "./overdueApplied.js";
+
 const rows = (state) => (Array.isArray(state?.ledger) ? state.ledger : [])
   .flatMap(month => Array.isArray(month?.transactions) ? month.transactions : []);
 const paymentFields = ["monthId", "section", "name", "date", "amount", "accountId"];
@@ -27,11 +29,32 @@ function retainsPayment(created, read, txn) {
   });
 }
 
-export async function submitDebtPayment(api, { txn, debtId, overdueMonths }) {
+/** PF-AUDIT-106: el movimiento que acaba de crearse, si se puede señalar sin
+ * dudas (exactamente uno igual que no estaba antes). Sin certeza, null. */
+export function newPaymentRow(before, created, txn) {
+  if (!before || !Array.isArray(before.ledger)) return null;
+  const old = rows(before);
+  const known = row => old.some(other => immutableId(row.creationId)
+    ? other?.creationId === row.creationId
+    : other?.creationId == null && Number.isSafeInteger(row.id) && other?.id === row.id);
+  const fresh = rows(created).filter(row => samePayment(row, txn) && !known(row));
+  return fresh.length === 1 && overdueKey(fresh[0]) ? fresh[0] : null;
+}
+
+/** `overdueMonths` llega solo cuando el pago cubre mínimos enteros. Junto con
+ * los meses se guarda qué pago los bajó (`appliedAmount` = meses bajados ×
+ * mínimo), para que el motor no vuelva a restar ese mismo dinero del atraso.
+ * Si el movimiento nuevo no se puede señalar, los meses no se tocan: el motor
+ * ya resta el pago del atraso, que es el cálculo correcto sin la marca. */
+export async function submitDebtPayment(api, { txn, debtId, overdueMonths, before = null, appliedAmount = null, debt = null }) {
   const created = await api.createTxn(txn);
   if (overdueMonths == null) return { state: created, overdueError: null };
+  const row = newPaymentRow(before, created, txn);
+  const amount = row ? Math.min(Number(appliedAmount), Number(row.amount)) : NaN;
+  const marks = Number.isFinite(amount) && amount > 0 ? withOverdueApplied(debt, overdueKey(row), amount) : null;
+  if (!marks) return { state: created, overdueError: null };
   try {
-    return { state: await api.patchDebt(debtId, { overdueMonths }), overdueError: null };
+    return { state: await api.patchDebt(debtId, { overdueMonths, overdueApplied: marks }), overdueError: null };
   } catch (error) {
     // A network response can fail after a write. Read current state if possible,
     // otherwise return the acknowledged transaction rather than stale UI data.
