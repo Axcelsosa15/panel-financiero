@@ -246,6 +246,7 @@ const SUITES = [
   "server/verify-pago-anticipado.js",
   "server/verify-backup-generated.js",
   "server/verify-rechazo-nube.js",
+  "server/verify-sprint1-mensajes-nube.js",
   "server/verify-migration-guard.js",
   "server/verify-carga-diferida.js",
   "server/verify-browser-shard-plan.js",
