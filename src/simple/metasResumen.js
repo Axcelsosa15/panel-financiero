@@ -248,7 +248,8 @@ function sharesFundingScope(goals) {
   return false;
 }
 
-function metasDe(state, today) {
+/** Metas con las reglas de Metas (pausa, provisional, cumplida). La meta principal del widget sale de aquí. */
+export function metasDe(state, today) {
   const rows = rowsOf(state?.investments?.goals);
   const holdings = rowsOf(state?.investments?.rows);
   const goals = rows.map((row, index) => metaDe(row, index, today, holdings,state));
