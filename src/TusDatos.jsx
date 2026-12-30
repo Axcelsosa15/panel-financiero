@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isClientStore } from "./api";
 import { clientApi, isBlankHousehold } from "./clientStore";
 import { downloadHouseholdJson } from "./downloadBackup";
+import { descargar } from "./descargar.js";
 import useSyncStatus from "./sync/useSyncStatus.js";
 import { amPm, cuenta } from "./format";
 import { cloudOnFor, destructiveConfirm, importBlocker } from "./ayudaStats";
@@ -35,15 +36,7 @@ async function downloadXlsx() {
   const { buildWorkbook } = await import("../server/export.js");
   const state = await api.state();
   const buffer = await buildWorkbook(state);
-  const blob = new Blob([buffer], {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "panel-financiero.xlsx";
-  link.click();
-  URL.revokeObjectURL(url);
+  descargar(buffer, "panel-financiero.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 }
 
 function readFileAsText(file) {
