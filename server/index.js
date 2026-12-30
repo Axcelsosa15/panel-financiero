@@ -44,6 +44,7 @@ import {
 import { asDate, compute, isoDate, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
+import { applySubscriptionAction } from "./subscriptionActions.js";
 import { createUndoHistory } from "./undoHistory.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
@@ -299,6 +300,7 @@ app.put("/api/bank-directory", (req,res) => {
 app.patch("/api/settings", (req, res) => {
   const body = req.body || {};
   if ("bankDirectory" in body) fail("Usa el editor del mapa bancario para guardar los cambios");
+    if ("subscriptionsV1" in body) fail("Usa las acciones de Suscripciones para guardar los cambios");
   const current = db.prepare("SELECT * FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
   let monthChoice = current.month_choice;
   let extra = current.extra_payment;
@@ -1339,6 +1341,24 @@ app.post("/api/plans/:id/pay", (req, res) => {
     db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
     writePlans(db, next, HOUSEHOLD_ID);
   });
+  sendState(req, res);
+});
+
+app.post("/api/subscriptions/action", (req, res) => {
+  let changed=false;
+  tx(db, () => {
+    const model = loadModel(db);
+    let result;
+    try { result = applySubscriptionAction(model, req.body || {}, isoDate(new Date())); }
+    catch (error) { fail(error instanceof Error ? error.message : "Suscripciones: acción no válida"); }
+    changed=result.changed;
+    if (changed) db.prepare("UPDATE settings SET subscriptions_v1_json=? WHERE household_id=?")
+      .run(JSON.stringify(result.book), HOUSEHOLD_ID);
+  });
+  // Publish fresh undo state immediately and do not invalidate unrelated undo
+  // for an exact no-op retry.
+  recordedThisRequest.add(req);
+  if (changed) undoHistory.noteWrite();
   sendState(req, res);
 });
 

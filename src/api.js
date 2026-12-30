@@ -98,6 +98,7 @@ const serverApi = {
   deletePlan: (id) => request(`/api/plans/${id}`, { method: "DELETE" }),
   saveJournal: (body) => request("/api/journal", { method: "PUT", body }),
   deleteJournal: (date) => request(`/api/journal/${date}`, { method: "DELETE" }),
+  changeSubscription: (body) => request("/api/subscriptions/action", { method: "POST", body }),
   createRecurring: (body) => request("/api/recurring", { method: "POST", body }),
   patchRecurring: (id, body) => request(`/api/recurring/${id}`, { method: "PATCH", body }),
   deleteRecurring: (id) => request(`/api/recurring/${id}`, { method: "DELETE" }),

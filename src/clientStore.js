@@ -20,10 +20,11 @@ import { applyInstallmentChange } from "../server/installmentChanges.js";
  * Personal workbook goldens live in server/seed-data.json for SQLite tests only.
  */
 import { initialData } from "../server/initial.js";
-import { asDate, compute, monthLabel, weekOf } from "../server/finance.js";
+import { asDate, compute, isoDate, monthLabel, weekOf } from "../server/finance.js";
 import { applyDuplicateReview, invalidateDeletedReviews, resolveExclusions } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
-import { assertSubscriptionBookPreserved } from "../server/subscriptionBook.js";
+import { assertSubscriptionBookPreserved, SUBSCRIPTION_BOOK_KEY } from "../server/subscriptionBook.js";
+import { applySubscriptionAction } from "../server/subscriptionActions.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos } from "../server/retosSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../server/topesSettings.js";
@@ -866,6 +867,7 @@ export const clientApi = {
 
   patchSettings(body = {}) {
     if ("bankDirectory" in body) fail("Usa el editor del mapa bancario para guardar los cambios");
+    if ("subscriptionsV1" in body) fail("Usa las acciones de Suscripciones para guardar los cambios");
     return Promise.resolve(mutate((model) => {
       if ("monthChoice" in body) {
         let monthChoice = String(body.monthChoice || "AUTO");
@@ -1376,6 +1378,21 @@ export const clientApi = {
 
   requestPersistentStorage() {
     return requestPersistentStorage();
+  },
+
+  changeSubscription(body = {}, generation = getHouseholdGeneration()) {
+    if (generation !== getHouseholdGeneration()) fail("El hogar cambió. No se guardaron los cambios de Suscripciones.");
+    // Metadata-only: no automatic month closing and no financial row writes.
+    invalidateStaleUndo();
+    const model = loadModel();
+    const result = applySubscriptionAction(model, body, isoDate(new Date()));
+    if (!result.changed) return Promise.resolve(statePayload(model));
+    model.settings[SUBSCRIPTION_BOOK_KEY] = result.book;
+    persist(model);
+    undoHistory.noteWrite();
+    undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+    saveUndo();
+    return Promise.resolve(statePayload(model));
   },
 
   createRecurring(body = {}) {
