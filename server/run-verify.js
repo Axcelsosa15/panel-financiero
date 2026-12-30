@@ -131,6 +131,7 @@ const SUITES = [
   "server/verify-nav-memory.js",
   "server/verify-login.js",
   "server/verify-sync-offline.js",
+  "server/verify-sprint1-sync.js",
   "server/verify-prop-firms.js",
   "server/verify-app-update.js",
   "server/verify-day-clock.js",
