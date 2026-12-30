@@ -17,6 +17,7 @@
 | Build | `npm run build:pages` | Que la app compila para Pages | Cada shard de `browser`, antes de sus pruebas |
 | Navegador | `bash .github/scripts/browser-verify.sh` | 127 suites con Playwright en escritorio y móvil (390 px) contra la build de Pages | `browser (shard 0–3)`: cada línea de `browser-verify.sh` cae en un shard |
 | Teléfono | `MOBILE_STRICT=1 node server/verify-mobile-audit-browser.mjs` | Toques, contraste y desborde en tamaño iPhone | `browser (shard 0)` |
+| Safari (WebKit) | `node server/iphone-webkit-audit.mjs` | Cada pantalla con el motor de Safari a 320, 390 y 430 px, claro y oscuro: desborde, texto cortado, toques de menos de 44 px, zoom en campos, errores, la barra de abajo al cambiar de pestaña y la hoja de Gasto rápido. Solo informa | Workflow `iphone-webkit.yml`: ramas `claude/iphone-*` y a mano. Capturas en el artefacto y en el log (tar en base64) |
 | Rendimiento | `npm run test:perf` | Abrir Hoy, guardar en un mes de 360 movimientos, layout al recorrer. Techos fijos en el encabezado de `server/verify-perf-browser.mjs` | Un shard de `browser` |
 | Base de datos | `.github/workflows/backend-check.yml` | Aplica las 13 migraciones a un PostgreSQL 17 desechable y corre `supabase/verify_*.sql`: RLS con dos usuarios inventados, concurrencia, retención, validación | `backend`, en cada PR |
 | Migraciones | `node server/migration-guard.js` | Que un PR con migración tenga la etiqueta `migracion-aprobada` y no edite una ya aplicada | `migration-guard` |
