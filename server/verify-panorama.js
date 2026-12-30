@@ -187,7 +187,12 @@ check("avalanche progress ~0.2", Math.round((avalanche.progress || 0) * 100), 20
 
 const buffer = bufferHealth(state);
 check("buffer id", buffer.id, "buffer");
-check("buffer has months", buffer.months != null, true);
+// El fixture solo tiene diciembre, el mes en curso: sin un mes cerrado no hay
+// gasto medio de un mes completo, así que los meses del colchón quedan por
+// calcular (PF-AUDIT-030). Antes esta línea exigía una cifra sacada de los
+// días que van del mes.
+check("buffer months wait for a closed month", buffer.months, null);
+check("buffer says when it is computed", buffer.status, "Se calcula al cerrar el primer mes");
 
 const habit = habitSignal(state);
 check("habit id", habit.id, "habit");
