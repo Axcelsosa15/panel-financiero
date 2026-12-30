@@ -1,6 +1,6 @@
 # Integridad financiera · Sprint I
 
-Cómo se verifica cada cifra y qué invariantes fija la suite. Base: `main` d2066ba (con #712, #713, #715 a #722 y #729).
+Cómo se verifica cada cifra y qué invariantes fija la suite. Base: `main` 2a7066c (con #712, #713, #715 a #722 y #729). Los borradores #723 a #757 se probaron juntos sobre esa base: 241 suites en verde.
 
 ## Fuentes de verdad
 
@@ -26,7 +26,8 @@ Cómo se verifica cada cifra y qué invariantes fija la suite. Base: `main` d206
 1. **Dos cifras de «lo que debes»** (AUD-001, 005, 006, 080): corregido en #713 para Patrimonio, Simulador, interés y plazo; el total de Pasivos sigue sumando saldos guardados (decisión pendiente).
 2. **Pagos ligados por nombre** (AUD-031, 032, 033, 034, 041): renombres corregidos en #715; AUD-032 (gasto de otra sección con el nombre de la deuda) y AUD-041 (borrar deuda deja previstos) siguen abiertos.
 3. **Tarjeta como cuenta y como deuda** (AUD-004, AUD-014): el reembolso en la cuenta tarjeta ya baja lo que se debe (#724); una transferencia a la tarjeta sigue sin contar como pago de la deuda del mismo nombre (AUD-004, decisión de Axcel).
-4. **«Semana» con cinco significados** (AUD-019, AUD-030).
+4. **«Semana» con cinco significados** (AUD-019, AUD-030): sin tocar en el bloque 1 (AUD-019 es M y cambia la cifra principal de Hoy).
+5. **«Lo próximo» de Hoy** (AUD-044): mostraba lo que falta apartar como monto; corregido en #756.
 
 ## Cómo comprobar una cifra
 
@@ -47,3 +48,9 @@ Cómo se verifica cada cifra y qué invariantes fija la suite. Base: `main` d206
 - Un fondo de exactamente 1 o 13 semanas de gasto cumple, al centavo (10,001 casos, #732).
 - «¿Alcanza el saldo?» resta lo ya anotado a futuro en la cuenta (#733).
 - El diario de Detalle no baja con el gasto de hoy y coincide con Hoy (#736).
+- El promedio de Movimientos y el conteo de meses negativos usan solo meses cerrados (#739).
+- «Lo próximo» muestra lo que se paga, no lo que falta apartar; lo no apartado va primero (#756).
+- Un pago a una tarjeta Chase (Type «Payment», monto positivo) entra como abono, no se descarta (#746).
+- Importar JSON: `paid:"0"` no cuenta como pagado; un nombre numérico no rompe el Calendario (#753).
+- Un fallo al guardar un cambio de dinero se avisa aunque otra acción espere en la cola (#749).
+- «Usar lo descartado» nunca pisa un valor anotado después del aviso (#743).

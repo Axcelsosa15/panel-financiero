@@ -16,6 +16,12 @@ Documentos del sprint en `docs/audit/sprint1/`. Los nombres que pedía el sprint
 | 15:43 | #729 arregla `main`. Axcel lo une a las 16:01. |
 | 15:50–16:16 | #730 (widget y push), #732 (fondo en centavos), #733 («¿Alcanza el saldo?»), #736 (diario de Detalle), #737 (borradores de recurrentes), #738 (vistas guardadas tras borrar). |
 | 16:16 | Axcel une #713, #718, #719, #720 y #721. `main` d2066ba: 217 suites en verde y `build:pages` bien. |
+| 16:20–16:42 | #739 (promedio de meses cerrados), #740 (descargas), #741 (avisos a medianoche), #742 (borrar lo que ya no existe), #743 («Usar lo descartado»). |
+| 16:46–17:03 | #744 (rechazos de la nube en español y aserciones que no corrían), #746 (extracto Chase), #749 (fallo al guardar que se perdía). |
+| 16:58 | Axcel: «continua». |
+| 17:05 | AUD-069 ya estaba arreglado en `main` (0e39726); no hace falta PR. |
+| 17:10–17:20 | #753 (importar JSON: textos y «pagado»), #756 («Lo próximo» de Hoy), #757 (redacción de la pila de fallos). |
+| 17:00 | Otra sesión une #735 (diseño); `main` 2a7066c. La misma sesión pasa a la fase 2 del plan unido (#747, #750, #751, #752). |
 
 ## Ramas y PR
 
@@ -42,6 +48,17 @@ Documentos del sprint en `docs/audit/sprint1/`. Los nombres que pedía el sprint
 | #736 | `claude/sprint1-diario-detalle` | AUD-022 | `verify-sprint1-diario-detalle.js` | borrador |
 | #737 | `claude/sprint1-recurrente-borradores` | AUD-029 | `verify-sprint1-recurrente-borradores.js` (navegador + servidor) | borrador |
 | #738 | `claude/sprint1-vistas-tras-borrar` | AUD-065 | `verify-sprint1-vistas-tras-borrar.js` (navegador + servidor) | borrador |
+| #739 | `claude/sprint1-promedio-meses-cerrados` | AUD-018 | `verify-sprint1-promedio-cerrado.js` | borrador |
+| #740 | `claude/sprint1-descargas` | AUD-057, 059 | `verify-sprint1-descargas.js` | borrador |
+| #741 | `claude/sprint1-avisos-medianoche` | AUD-043 | `verify-sprint1-avisos-medianoche.js` | borrador |
+| #742 | `claude/sprint1-borrar-inexistente` | AUD-047 | `verify-sprint1-borrar-inexistente.js` | borrador |
+| #743 | `claude/sprint1-usar-descartado` | AUD-056 | `verify-sprint1-usar-descartado.js` | borrador |
+| #744 | `claude/sprint1-mensajes-nube` | AUD-084, parte de AUD-078 | `verify-sprint1-mensajes-nube.js` (lee todos los `raise exception`) | borrador |
+| #746 | `claude/sprint1-chase-pagos` | AUD-054 | `verify-sprint1-chase-pagos.js` | borrador |
+| #749 | `claude/sprint1-error-guardado` | AUD-082 | `verify-sprint1-error-guardado.js` | borrador |
+| #753 | `claude/sprint1-import-textos` | AUD-055 | `verify-sprint1-import-textos.js` | borrador |
+| #756 | `claude/sprint1-lo-proximo` | AUD-044 | `verify-sprint1-lo-proximo.js` | borrador |
+| #757 | `claude/sprint1-redaccion-fallos` | parte de AUD-070 | `verify-sprint1-redaccion-fallos.js` | borrador |
 | #723 | `claude/sprint1-audit-docs` | estos documentos | — | borrador |
 
 Cada PR: `npm test` completo en verde, `npm run lint` y `npm run typecheck` sin problemas nuevos, y `git merge-tree` sin conflictos contra `main` y los demás PR abiertos. Los de interfaz, también `npm run build:pages`.
@@ -66,17 +83,35 @@ Cada PR: `npm test` completo en verde, `npm run lint` y `npm run typecheck` sin 
 - Diario de Detalle (#736): suma de vuelta el gasto variable de hoy, como Hoy; un fijo pagado hoy sí lo baja.
 - Recurrentes (#737): editar la regla quita los pendientes que ya no le tocan y actualiza el monto de los que sí.
 - Vistas guardadas (#738): la cuenta borrada vuelve a «todas» y el mes borrado a «sin límite».
+- Promedio de Movimientos (#739): solo meses cerrados; el mes en curso no entra al promedio ni al conteo de meses negativos.
+- Descargas (#740): el enlace del archivo se suelta 60 s después (en iPhone salía vacío); CSV con BOM para Excel.
+- Avisos (#741): «Ocultar 24 h» y «Leído» ya no dependen de la fecha de hoy en la huella del aviso.
+- Borrar algo que ya no existe (#742): falla con «No encontré…» en vez de guardar sin cambios y pisar el Deshacer.
+- «Usar lo descartado» (#743): si el dato cambió después del aviso, no se aplica y se avisa; un campo vacío que la app agrega al guardar no cuenta como cambio.
+- Rechazos de la nube (#744): español con el texto original como «(detalle: …)»; la prueba lee las migraciones, así un rechazo nuevo sin traducir la hace fallar. `verify-rechazo-nube` tenía un `process.exit(0)` antes de sus últimas aserciones; ahora corren.
+- Chase (#746): en un archivo con signo, «Payment»/«Pago» solo no fija la dirección; sin signo, la regla de antes.
+- Fallo al guardar (#749): el aviso global ya no se filtra por «última acción»; se va cuando la persona hace otra acción después de verlo.
+- Importar JSON (#753): número → texto en nombre, nota y método; objeto → error con la fila; «pagado» acepta 1/0/true/false también en texto (respaldos viejos) y rechaza lo demás.
+- «Lo próximo» (#756): muestra lo que se paga y « · apartado» o « · faltan $X por apartar»; lo no apartado va antes que un previsto ya apartado.
+- Redacción de fallos (#757): la cabecera de la pila se cambia por el mensaje limpio; se tapan «…_token=» y hex de 32+. Nombres de cuentas siguen sin taparse (decisión de diseño).
 - Aserciones viejas cambiadas: cada una fijaba la incoherencia del hallazgo y lleva su comentario (verify.js «highest apr», verify-deudas-centavos, verify-finance-centavos, verify-deudas-saldadas, verify-recurring, verify-datos-perdidos, verify-bank-flow, verify-bank-cent-stress, verify-household-lifecycle-scale, verify-resumen-metas).
 
 ## Riesgos
 
 - Unir PR en cadena sin correr la suite sobre el resultado ya rompió `main` una vez (15:37). Antes de unir otro, `npm test` sobre la unión.
-- Otra sesión trabaja el plan del informe unido (fase 1: #731 ahorro, #734 transferir a tarjeta). Este sprint toma hallazgos que ese plan no tiene, o que no están en su fase 1, para no hacer el mismo arreglo dos veces.
+- Otra sesión trabaja el plan del informe unido (fase 1: #731 ahorro, #734 transferir a tarjeta; desde las 17:00, fase 2: #747, #750, #751, #752). Este sprint toma hallazgos que ese plan no tiene, o que no están en su fase 1, para no hacer el mismo arreglo dos veces.
 - Fusionar #712 y #713 juntos (ya unidos los dos): ambos tocan `server/finance.js` en zonas distintas; `merge-tree` limpio, pero conviene correr `npm test` sobre la unión (ver handoff).
 - #719 no se probó con un doble clic real (sin Chromium aquí).
 - El camino IndexedDB de #720 solo se revisó leyendo código.
+- #749 y #756 cambian pantallas (`App.jsx`, `Hoy.jsx`): probados en Node y con `build:pages`; falta verlos en un navegador (CI corre las suites de navegador).
+- #750 (otra sesión, fondo de emergencia sin mes cerrado) y #732 (fondo en centavos) tocan la misma regla: unir uno, correr la suite, y luego el otro.
+- Sospecha sin confirmar: con hoy 30 dic, una deuda nueva con día de pago 4 no salió en `upcoming.rows` en una prueba rápida. Puede ser la ventana del mes (AUD-045, #728) o falta de un dato de la deuda; queda para el bloque 2.
 
 ## Prueba de la unión
+
+17:25 · todos los borradores del sprint juntos (#723 a #757, que ya traen #726 y #734 por la cadena de abajo) sobre `main` 2a7066c, en una rama local no publicada: se unen sin conflicto y `npm test` da **241 suites en verde** (113 s); lint y typecheck sin problemas nuevos; `build:pages` bien. Esa unión tampoco choca con #731, #745, #747, #748, #750, #751 ni #752.
+
+**Cadena entre #723 y #740.** Otra sesión unió en cada una de esas ramas `main` y los PR anteriores («Integrar main y #7xx, que entra antes»), igual que a las 15:22. Unir #740 trae también #723 a #739, #726 y #734. Hay que unirlos en orden (#723, #724, … #740) o revisar el diff de cada uno contra el anterior. #741 a #757 siguen sueltos: cada uno trae solo su arreglo.
 
 16:20 · `main` d2066ba (con #712, #713, #715 a #722 y #729 unidos): `npm test` 217 suites en verde y `build:pages` bien. Los PR en borrador se unen limpios sobre esa cabeza.
 
