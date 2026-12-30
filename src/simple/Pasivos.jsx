@@ -19,6 +19,7 @@ import { money, shortDate } from "./simpleModel.js";
 import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
 import { DeudaSaldoSugerido } from "../DeudaSaldoSugerido.jsx";
 import "./deudas.css";
+import { useSubmitLock } from "../useSubmitLock.js";
 
 /**
  * Deudas › Pasivos, nativo del diseño nuevo (25 dic). Antes envolvía la página
@@ -222,6 +223,7 @@ function Detalle({ debt, state, save }) {
 
 /** Los pagos que no están en Mes, con los mismos avisos de doble conteo. */
 function PagosSueltos({ state, save }) {
+  const addLock = useSubmitLock();
   const debts = state.debts;
   const pagos = state.manualPayments || [];
   const total = paymentsTotal(pagos);
@@ -242,7 +244,7 @@ function PagosSueltos({ state, save }) {
     <section className="s-card" aria-labelledby="s-pas-sueltos">
       <header className="s-card-head">
         <h2 id="s-pas-sueltos">Pagos sueltos</h2>
-        <button type="button" className="s-ghost" onClick={() => save(() => api.createPayment({}))}>Agregar pago suelto</button>
+        <button type="button" className="s-ghost" disabled={addLock.busy} onClick={() => addLock.run(() => save(() => api.createPayment({})))}>Agregar pago suelto</button>
       </header>
       <p className="s-muted">Registra aquí solo pagos que no figuren en Mes.{pagos.length ? ` ${cuenta(pagos.length, "pago", "pagos")} · ${money(total)} en total.` : ""}</p>
       {riesgos.map(([rows, tail, head, href, label]) => (
