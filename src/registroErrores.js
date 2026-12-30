@@ -5,7 +5,12 @@
  * `panel_errors` después de una sincronización. Lleva solo texto técnico:
  * nunca el hogar, y antes de guardar se tapan montos, correos y claves.
  *
- * Nada de aquí puede romper la app: todo falla en silencio.
+ * Nada de aquí puede romper la app, pero tampoco falla callado: el resultado
+ * del último envío queda guardado y la tarjeta «Fallos de la app» lo enseña.
+ *
+ * La base solo acepta los orígenes de ORIGENES_NUBE y rechaza el lote entero si
+ * una fila no cumple. Lo que la app distingue de más va como «[tipo]» al
+ * principio del mensaje.
  */
 import { errorSummary } from "./errorSummary.js";
 import { isNetworkFailure } from "./sync/authMessages.js";
@@ -15,6 +20,12 @@ const MAX_COLA = 20;
 const MAX_VISTOS = 50;
 /** Quedarse sin red no es un fallo de la app, y ResizeObserver avisa sin que nada se rompa. */
 const RUIDO = /ResizeObserver loop|^Script error\.?$|AbortError|aborted/i;
+
+const ORIGENES_NUBE = ["pantalla", "codigo", "promesa", "sync"];
+/** Orígenes de la app que la base no conoce: se guardan como «codigo» con su tipo. */
+const TIPO_DE_ORIGEN = { trazabilidad: "cifra" };
+/** Una página o su estilo no bajó. Dice «failed to fetch», pero la pantalla queda rota. */
+const TROZO = /dynamically imported module|importing a module script failed|unable to preload css/i;
 
 /** Tapa lo que podría ser de la persona: montos, correos, claves y lo que va tras «?». */
 export function limpiar(texto) {
@@ -29,7 +40,9 @@ export function limpiar(texto) {
 function leer() {
   try {
     const guardado = JSON.parse(localStorage.getItem(ERRORES_KEY) || "null");
-    if (Array.isArray(guardado?.cola) && guardado.vistos && typeof guardado.vistos === "object") return guardado;
+    if (Array.isArray(guardado?.cola) && guardado.vistos && typeof guardado.vistos === "object") {
+      return { ...guardado, cola: guardado.cola.filter((fallo) => typeof fallo?.mensaje === "string").map(conOrigenValido) };
+    }
   } catch {
     // ilegible: se empieza de nuevo
   }
@@ -44,70 +57,188 @@ function guardar(registro) {
   }
 }
 
+const conTipo = (tipo, mensaje) => `[${tipo}] ${mensaje}`.slice(0, 300);
+
+function conOrigenValido(fallo) {
+  if (ORIGENES_NUBE.includes(fallo.origen)) return fallo;
+  return { ...fallo, origen: "codigo", mensaje: conTipo(TIPO_DE_ORIGEN[fallo.origen] || "otro", fallo.mensaje) };
+}
+
 const firmaDe = (fallo) => `${fallo.origen}|${fallo.mensaje}|${fallo.ruta}`;
+/** El mismo fallo sube una vez al día por versión. */
+const claveSubida = (fallo) => `${firmaDe(fallo)}|${fallo.version}`;
+const hoy = () => new Date().toISOString().slice(0, 10);
 
 /** El archivo principal lleva un hash por build: dice qué versión falló. */
-function version() {
+export function versionActual() {
   const src = document.querySelector('script[type="module"][src]')?.getAttribute("src") || "";
   return src.split("/").pop().slice(0, 60) || null;
 }
 
-/** @param {"pantalla"|"codigo"|"promesa"|"sync"} origen */
+/** Sin lo que va tras «?»: el atajo de anotar lleva ahí el monto y la nota. */
+const rutaActual = () => limpiar(window.location.hash.split("?")[0]);
+
+/** Las últimas pantallas visitadas: sin ellas no se sabe cómo repetir un fallo. */
+const rastro = [];
+function seguirRastro() {
+  const ruta = rutaActual().slice(0, 60);
+  if (ruta && ruta !== rastro.at(-1)) rastro.push(ruta);
+  if (rastro.length > 5) rastro.shift();
+}
+
+function apuntar({ origen, mensaje, pila }) {
+  const camino = rastro.length > 1 ? `Camino: ${rastro.join(" > ")}` : "";
+  const fallo = conOrigenValido({
+    ocurrio_at: new Date().toISOString(),
+    origen,
+    mensaje: mensaje.slice(0, 300) || "Error sin mensaje",
+    pila: [limpiar(pila).slice(0, 1150), camino].filter(Boolean).join("\n") || null,
+    ruta: rutaActual().slice(0, 120) || null,
+    version: versionActual(),
+    aparato: window.matchMedia("(max-width: 760px)").matches ? "móvil" : "computadora",
+    veces: 1,
+  });
+  const registro = leer();
+  const firma = firmaDe(fallo);
+  const repetido = registro.cola.find((otro) => firmaDe(otro) === firma);
+  if (repetido) {
+    // La última vez y la versión donde pasó: es lo que dice si sigue vivo.
+    Object.assign(repetido, { ocurrio_at: fallo.ocurrio_at, version: fallo.version, veces: Math.min(repetido.veces + 1, 100000) });
+  } else {
+    registro.cola = [...registro.cola, fallo].slice(-MAX_COLA);
+  }
+  guardar(registro);
+}
+
+/** «/assets/Cuentas-D1EFyTkf.css» → «Cuentas.css»: la huella cambia en cada versión. */
+function nombreDeArchivo(texto) {
+  const archivo = /([\w.-]+)\.(js|css)\b/i.exec(String(texto || "").split("/").pop());
+  return archivo ? `${archivo[1].replace(/-[\w-]{8}$/, "")}.${archivo[2]}` : "";
+}
+
+function anotarTrozo(texto, pila) {
+  // Sin red y sin la copia instalada es normal; con la copia, tenía que abrir.
+  if (navigator.onLine === false && !navigator.serviceWorker?.controller) return;
+  apuntar({ origen: "codigo", mensaje: conTipo("carga", `No cargó ${nombreDeArchivo(texto) || "una página"}`), pila });
+}
+
+/** @param {"pantalla"|"codigo"|"promesa"|"sync"|"trazabilidad"} origen */
 export function anotarError(error, origen) {
   try {
     const crudo = errorSummary(error);
+    if (TROZO.test(crudo)) { anotarTrozo(crudo, error?.stack); return; }
     if (RUIDO.test(crudo) || error?.name === "AbortError" || isNetworkFailure(error)) return;
-    const fallo = {
-      ocurrio_at: new Date().toISOString(),
-      origen,
-      // En el mensaje sobran los números largos; en la pila son líneas de código.
-      mensaje: limpiar(crudo).replace(/\d{3,}/g, "[n]").slice(0, 300) || "Error sin mensaje",
-      pila: limpiar(error?.stack).slice(0, 1500) || null,
-      ruta: limpiar(window.location.hash).slice(0, 120) || null,
-      version: version(),
-      aparato: window.matchMedia("(max-width: 760px)").matches ? "móvil" : "computadora",
-      veces: 1,
-    };
-    const registro = leer();
-    const firma = firmaDe(fallo);
-    const repetido = registro.cola.find((otro) => firmaDe(otro) === firma);
-    if (repetido) {
-      repetido.veces = Math.min(repetido.veces + 1, 100000);
-    } else {
-      // El mismo fallo sube una vez al día: uno en bucle no llena nada.
-      if (registro.vistos[firma] === fallo.ocurrio_at.slice(0, 10)) return;
-      registro.cola = [...registro.cola, fallo].slice(-MAX_COLA);
-    }
-    guardar(registro);
+    // En el mensaje sobran los números largos; en la pila son líneas de código.
+    apuntar({ origen, mensaje: limpiar(crudo).replace(/\d{3,}/g, "[n]"), pila: error?.stack });
+  } catch {
+    // anotar un fallo nunca provoca otro
+  }
+}
+
+/** Algo que se siente roto sin lanzar ningún error (vigilantes.js). */
+export function anotarSenal(tipo, mensaje, detalle = "") {
+  try {
+    apuntar({ origen: "codigo", mensaje: conTipo(tipo, mensaje), pila: detalle });
   } catch {
     // anotar un fallo nunca provoca otro
   }
 }
 
 let subiendo = false;
+/** Postgres rechazó los datos (22xxx y 23xxx): reintentar igual no sirve. */
+const datosRechazados = (error) => /^2[23]/.test(String(error?.code || ""));
 
-/** Sube lo anotado. Si la tabla no existe o algo falla, queda para la próxima. */
+/**
+ * Sube lo anotado. Si la tabla no existe o algo falla, queda para la próxima.
+ * Si la base rechaza el lote, va fila por fila: una mala no frena a las demás.
+ */
 export async function subirErrores(supabase) {
   if (subiendo) return;
   subiendo = true;
   try {
-    const { cola } = leer();
-    if (!cola.length) return;
-    const { error } = await supabase.from("panel_errors").insert(cola);
-    if (error) return;
+    const { cola, vistos } = leer();
+    const dia = hoy();
+    // Lo que ya subió hoy espera aquí, sumando sus veces, hasta mañana.
+    const listas = cola.filter((fallo) => vistos[claveSubida(fallo)] !== dia);
+    if (!listas.length) return;
+    const insertar = async (filas) => (await supabase.from("panel_errors").insert(filas)).error || null;
+    let error;
+    let subidas = [];
+    const rechazadas = [];
+    try {
+      error = await insertar(listas);
+      if (!error) subidas = listas;
+      else if (datosRechazados(error)) {
+        for (const fallo of listas) {
+          const rechazo = await insertar([fallo]);
+          if (!rechazo) subidas.push(fallo);
+          else if (datosRechazados(rechazo)) rechazadas.push(fallo);
+          else break;
+        }
+        if (subidas.length === listas.length) error = null;
+      }
+    } catch (fallo) {
+      error = { code: isNetworkFailure(fallo) ? "sin-red" : "sin-respuesta" };
+    }
     // Se vuelve a leer: pudo entrar otro fallo mientras subía.
     const ahora = leer();
-    const subidas = new Set(cola.map(firmaDe));
-    const vistos = Object.entries(ahora.vistos).concat(cola.map((fallo) => [firmaDe(fallo), fallo.ocurrio_at.slice(0, 10)]));
-    guardar({ cola: ahora.cola.filter((fallo) => !subidas.has(firmaDe(fallo))), vistos: Object.fromEntries(vistos.slice(-MAX_VISTOS)) });
+    const enviadas = new Map(subidas.map((fallo) => [firmaDe(fallo), fallo.veces]));
+    const marcas = [...subidas, ...rechazadas].map((fallo) => [claveSubida(fallo), dia]);
+    guardar({
+      cola: ahora.cola
+        .map((fallo) => ({ ...fallo, veces: fallo.veces - (enviadas.get(firmaDe(fallo)) || 0) }))
+        .filter((fallo) => fallo.veces > 0),
+      vistos: Object.fromEntries([...Object.entries(ahora.vistos), ...marcas].slice(-MAX_VISTOS)),
+      envio: { at: new Date().toISOString(), ok: !error, codigo: error ? String(error.code || "desconocido").slice(0, 40) : null },
+    });
   } catch {
-    // sin red: queda para la próxima
+    // queda para la próxima
   } finally {
     subiendo = false;
   }
 }
 
+/** Cómo va el registro en este aparato: cuántos esperan y cómo salió el último envío. */
+export function estadoRegistro() {
+  const { cola, envio } = leer();
+  return { enEspera: cola.length, envio: envio && typeof envio.at === "string" ? envio : null };
+}
+
+const PRUEBA = conTipo("prueba", "Comprobación del registro");
+
+/**
+ * Recorre la cadena de verdad: escribe en el aparato, sube una fila y la lee de
+ * vuelta. Dice en qué eslabón se rompe. La fila de prueba no sale en la lista.
+ * @returns {Promise<{ok: boolean, paso: "aparato"|"sesion"|"subir"|"leer"|"todo", codigo?: string}>}
+ */
+export async function probarRegistro(supabase) {
+  const sello = new Date().toISOString();
+  try {
+    localStorage.setItem(`${ERRORES_KEY}.prueba`, sello);
+    const vuelta = localStorage.getItem(`${ERRORES_KEY}.prueba`);
+    localStorage.removeItem(`${ERRORES_KEY}.prueba`);
+    if (vuelta !== sello) return { ok: false, paso: "aparato" };
+  } catch {
+    return { ok: false, paso: "aparato" };
+  }
+  if (!supabase) return { ok: false, paso: "sesion" };
+  /** @type {"subir"|"leer"} */
+  let paso = "subir";
+  try {
+    const { error } = await supabase.from("panel_errors").insert([{ ocurrio_at: sello, origen: "codigo", mensaje: PRUEBA, version: versionActual(), veces: 1 }]);
+    if (error) return { ok: false, paso, codigo: String(error.code || "desconocido") };
+    paso = "leer";
+    const filas = await leerFallosNube(supabase, 5);
+    const llego = filas.some((fila) => fila.mensaje === PRUEBA && Date.parse(fila.ocurrio_at) === Date.parse(sello));
+    return llego ? { ok: true, paso: "todo" } : { ok: false, paso };
+  } catch (error) {
+    return { ok: false, paso, codigo: isNetworkFailure(error) ? "sin-red" : String(error?.code || "desconocido") };
+  }
+}
+
 export function vigilarErrores() {
+  seguirRastro();
+  window.addEventListener("hashchange", seguirRastro);
   window.addEventListener("error", (event) => { if (event.error) anotarError(event.error, "codigo"); });
   window.addEventListener("unhandledrejection", (event) => anotarError(event.reason, "promesa"));
 }
@@ -117,7 +248,7 @@ export function fallosPendientes() {
   return leer().cola.map((fallo) => ({ ...fallo }));
 }
 
-const COLUMNAS = "ocurrio_at, origen, mensaje, ruta, version, aparato, veces";
+const COLUMNAS = "ocurrio_at, origen, mensaje, pila, ruta, version, aparato, veces";
 
 /**
  * Los fallos más recientes que ya subieron (la nube guarda 200 por persona y
@@ -142,7 +273,7 @@ export async function leerFallosNube(supabase, limite = 50) {
 export function juntarFallos(locales = [], nube = [], limite = 20) {
   const grupos = new Map();
   const sumar = (fallo, pendiente) => {
-    if (!fallo || typeof fallo.mensaje !== "string") return;
+    if (!fallo || typeof fallo.mensaje !== "string" || fallo.mensaje === PRUEBA) return;
     const firma = firmaDe(fallo);
     const veces = Number.isFinite(Number(fallo.veces)) && Number(fallo.veces) > 0 ? Number(fallo.veces) : 1;
     const cuando = String(fallo.ocurrio_at || "");
@@ -155,12 +286,14 @@ export function juntarFallos(locales = [], nube = [], limite = 20) {
       veces: 0,
       aparatos: [],
       versiones: [],
+      pila: null,
       pendiente: false,
     };
     grupo.veces += veces;
     if (cuando > grupo.ultima) grupo.ultima = cuando;
     if (fallo.aparato && !grupo.aparatos.includes(fallo.aparato)) grupo.aparatos.push(fallo.aparato);
     if (fallo.version && !grupo.versiones.includes(fallo.version)) grupo.versiones.push(fallo.version);
+    if (fallo.pila && (!grupo.pila || cuando >= grupo.ultima)) grupo.pila = fallo.pila;
     if (pendiente) grupo.pendiente = true;
     grupos.set(firma, grupo);
   };
