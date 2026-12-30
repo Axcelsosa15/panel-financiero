@@ -80,7 +80,11 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(fn,why,timeout=30000){const limit=Date.now()+timeout;for(;;){try{if(await fn())return;}catch{/* The page may be between navigations while the real worker activates. */}if(Date.now()>limit)throw Error(why);await sleep(100);}}
 const storage=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||"null"),key);
 const pending=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k+".sync")||"{}"),key);
-const fingerprintPage=p=>p.evaluate(()=>[...new Set([...document.querySelectorAll("script[src],link[href]")].map(el=>(el.getAttribute("src")||el.getAttribute("href")||"").match(/assets\/[^"'\s>?#]+\.(?:js|css)/)?.[0]).filter(Boolean))].sort().join("|"));
+// Solo los archivos de entrada de A o B (los de su index.html). La app precarga
+// en segundo plano las pestañas diferidas (#710) y Vite añade sus <link>: si se
+// contaran, la huella dependería de cuándo termina esa precarga (carrera).
+const entryAssets=[...new Set(htmls.flatMap(html=>assetsFromHtml(html)))];
+const fingerprintPage=p=>p.evaluate(entries=>[...new Set([...document.querySelectorAll("script[src],link[href]")].map(el=>(el.getAttribute("src")||el.getAttribute("href")||"").match(/assets\/[^"'\s>?#]+\.(?:js|css)/)?.[0]).filter(asset=>asset&&entries.includes(asset)))].sort().join("|"),entryAssets);
 function checkExpense(household){assert.equal(household.txns.length,1);assert.equal(household.txns[0].amount,7.25);assert.equal(household.txns[0].accountId,1);assert.equal(compute(household,day).accounts.rows[0].balanceToday,42.75);}
 try{
  for(const width of [320,390,430]){

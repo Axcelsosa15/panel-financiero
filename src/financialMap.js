@@ -187,7 +187,8 @@ export function accountDelta(account, txn) {
   if (txn.transferGroupId != null || txn.section === "transferencia") {
     return txn.transferLeg === "out" ? (card ? amount : -amount) : txn.transferLeg === "in" ? (card ? -amount : amount) : 0;
   }
-  if (txn.section === "ingreso") return amount;
+  // Igual que accountEffect: en una tarjeta un ingreso (reembolso) es un abono.
+  if (txn.section === "ingreso") return card ? -amount : amount;
   if (!OUT.has(txn.section)) return 0;
   return card && ["fijo", "variable"].includes(txn.section) ? amount : -amount;
 }
