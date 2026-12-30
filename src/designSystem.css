@@ -30,6 +30,14 @@ a { text-underline-offset: 3px; }
 /* Títulos en líneas parejas; en los párrafos, sin una palabra sola al final. */
 :where(h1, h2, h3, h4) { text-wrap: balance; }
 :where(p) { text-wrap: pretty; }
+/* Safari (WebKit) no: con balance o pretty parte en dos líneas títulos y
+   frases que caben en una («Para / gastar», «Topes por / categoría», la fecha
+   de arriba), aunque la caja tenga sitio: medido el 30 dic 2026 con WebKit a
+   390px en Hoy, Presupuesto, Deudas y Cheque. Ahí se queda el corte normal.
+   La primera condición es el WebKit de las pruebas; la segunda, el iPhone. */
+@supports (-webkit-backdrop-filter: none) or (-webkit-touch-callout: none) {
+  :where(h1, h2, h3, h4, p), .simple .s-cat-comparacion strong, .simple .pf-hoy-notice-copy { text-wrap: wrap; }
+}
 /* Cifras del mismo ancho: no bailan al cambiar de mes o de filtro. */
 .fm-page, .cat-count, .side-conexiones-count { font-variant-numeric: tabular-nums; }
 ::selection { background: var(--primary-subtle); color: var(--text-primary); }
