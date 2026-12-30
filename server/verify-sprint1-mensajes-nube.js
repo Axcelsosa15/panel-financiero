@@ -27,4 +27,13 @@ for (const crudo of crudos) {
 // El detalle original se conserva para poder reportarlo (no se oculta el error).
 assert.match(syncErrorMessage({ message: "Invalid or duplicate record id: 7" }), /detalle: Invalid or duplicate record id: 7\)$/);
 assert.equal(syncErrorMessage({ message: "Snapshot no longer available" }), "Esa versión ya no está guardada en la nube.");
+// Sin red al restaurar o sincronizar: se dice en español.
+assert.match(syncErrorMessage(new TypeError("Failed to fetch")), /^Sin conexión con Supabase\..*no se tocó/);
+// Un hogar que pasa el tope de 4 MB de la nube: se dice por qué.
+const { clientApi } = await import("../src/clientStore.js");
+await clientApi.resetToSeed();
+const grande = clientApi.exportModel();
+grande.settings.notaQA = "x".repeat(4_100_000);
+clientApi.applySyncedModel(grande);
+assert.match(syncErrorMessage({ code: "23514", message: "Invalid panel model root" }), /pesan casi o más de lo que la nube acepta/);
 console.log(`PASS sprint1 mensajes de la nube: ${crudos.size} rechazos en español`);

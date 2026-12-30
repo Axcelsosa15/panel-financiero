@@ -531,6 +531,12 @@ function txnRechazado(campo, id) {
 }
 
 /** Lo que dice Supabase, en palabras que dicen qué hacer. */
+/** Tope de `panel_private.validate_model` (octet_length del modelo en la nube). */
+const TOPE_NUBE = 4000000;
+function pesoLocal() {
+  try { return new TextEncoder().encode(JSON.stringify(clientApi.exportModel())).length; } catch { return 0; }
+}
+
 export function syncErrorMessage(error) {
   const code = String(error?.code || "");
   const text = String(error?.message || "");
@@ -551,7 +557,9 @@ export function syncErrorMessage(error) {
   if (/^Panel owner (mismatch|cannot be changed)$/.test(text)) return `La nube no reconoce esta cuenta como dueña del panel. Sal y vuelve a entrar; tus cambios locales se conservan.${detalle}`;
   if (/^(Invalid expected revision|Revision must advance by exactly one|Initial revision must be 1)$/.test(text)) return `La nube cambió mientras se guardaba. Vuelve a sincronizar; tus cambios locales se conservan.${detalle}`;
   if (/^Invalid or duplicate record id: /.test(text)) return `La nube rechazó los datos porque un registro tiene un número repetido o inválido. Tus cambios locales se conservan; descarga un respaldo antes de seguir.${detalle}`;
+  if (text === "Invalid panel model root" && pesoLocal() > TOPE_NUBE * 0.9) return `Tus datos pesan casi o más de lo que la nube acepta (unos 4 MB), así que no se subieron. Tus cambios locales se conservan; descarga un respaldo.${detalle}`;
   if (/^Invalid panel (collection: |model root$)/.test(text)) return `La nube rechazó la forma de los datos. Actualiza P. Finance; tus cambios locales se conservan.${detalle}`;
+  if (isNetworkFailure(error)) return `Sin conexión con Supabase. Revisa tu internet e inténtalo de nuevo; lo de este aparato no se tocó.${detalle}`;
   if (/^(Invalid restore revision|Snapshot no longer available)$/.test(text)) return "Esa versión ya no está guardada en la nube.";
   return text || "No se pudo sincronizar.";
 }
