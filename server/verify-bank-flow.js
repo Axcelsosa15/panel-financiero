@@ -93,7 +93,8 @@ function oracleAccount(id,filter){
   for(const t of effective)if(t.accountId===id&&filter(t)){
     const amount=c(t.amount);
     if((t.section==="ingreso")===(amount>=0))inCents+=Math.abs(amount);else outCents+=Math.abs(amount);
-    deltaCents+=t.section==="ingreso"||(id===2&&["fijo","variable"].includes(t.section))?amount:-amount;count++;
+    // Cuenta 2 es tarjeta: compra sube lo debido; ingreso (reembolso) lo baja (sprint I, AUD-014).
+    deltaCents+=id===2?(["fijo","variable"].includes(t.section)?amount:-amount):(t.section==="ingreso"?amount:-amount);count++;
   }
   for(const [out,inn] of complete)if(filter(out)){
     if(out.accountId===id){transferOutCents+=c(out.amount);deltaCents+=(id===2?1:-1)*c(out.amount);count++;}

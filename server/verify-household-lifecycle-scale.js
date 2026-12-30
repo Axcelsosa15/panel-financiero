@@ -50,7 +50,8 @@ for(let w=0;w<weeks;w++){
  function book(section,id,amount,debtId){
   totals.get(month.id)[section]+=amount;
   if(debtId!=null)debtPaid.set(debtId,debtPaid.get(debtId)+amount);
-  shift(id,kind.get(id)==="tarjeta"?["ingreso","fijo","variable"].includes(section)?amount:-amount:section==="ingreso"?amount:-amount);
+  // Tarjeta: compra sube lo debido; ingreso (reembolso), deuda y ahorro lo bajan (sprint I, AUD-014).
+  shift(id,kind.get(id)==="tarjeta"?["fijo","variable"].includes(section)?amount:-amount:section==="ingreso"?amount:-amount);
   txCount++;
  }
  async function txn(section,id,amount,name,debtId){

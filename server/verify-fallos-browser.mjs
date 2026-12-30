@@ -10,7 +10,8 @@
  *  - Abrir la tarjeta no cambia el hogar guardado.
  *  - Lo de versiones anteriores va aparte, plegado.
  *  - Los vigilantes de verdad: un congelón, un salto, una recarga en bucle y
- *    una página que no baja salen en la tarjeta; un «¿seguro?» abierto no.
+ *    una página que no baja salen en la tarjeta; un «¿seguro?» abierto o
+ *    recargar a mano, no.
  *  - Con cuenta, un fallo atascado de antes sube y «Probar el registro» recorre
  *    la cadena entera con el cliente real de Supabase (servidor falso que
  *    rechaza orígenes como la base). Si no deja subir, la tarjeta lo dice.
@@ -244,8 +245,15 @@ try {
     await espera("carga");
 
     await page.evaluate(() => { window.location.hash = "#/hoy"; });
-    for (let i = 0; i < 3; i += 1) await page.reload();
+    // F5 o el botón del navegador: lo pide la persona, no es un fallo.
+    for (let i = 0; i < 5; i += 1) await page.reload();
+    await page.waitForTimeout(500);
+    assert.equal((await cola()).filter((m) => m.startsWith("[recargas]")).length, 0, "recargar a mano no es un bucle");
+    // La app recargándose sola sí lo es.
+    for (let i = 0; i < 3; i += 1) await Promise.all([page.waitForEvent("load"), page.evaluate(() => { setTimeout(() => window.location.reload(), 0); })]);
     await espera("recargas");
+    const detalle = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).cola.find((f) => f.mensaje.startsWith("[recargas]")).pila, ERRORES_KEY);
+    assert.match(detalle, /la pidió la app/);
 
     await page.goto(`${base}/mas`);
     const tarjeta = page.locator("section.s-fallos");
