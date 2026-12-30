@@ -18,12 +18,15 @@ export default function SideNav({
     <nav id="main-nav" className="nav side-nav" aria-label="Secciones">
       {navGroups.map((group) => (
         <div className="nav-group" data-group={group.id} key={group.id}>
-          <div className="nav-group-head">
-            <p className="nav-group-title">{group.title}</p>
-            {group.blurb ? (
-              <p className="nav-group-blurb">{group.blurb}</p>
-            ) : null}
-          </div>
+          {/* Un grupo de un solo enlace con su mismo nombre («Hoy» › «Hoy») no lleva título. */}
+          {group.links.length === 1 && group.links[0].label === group.title ? null : (
+            <div className="nav-group-head">
+              <p className="nav-group-title">{group.title}</p>
+              {group.blurb ? (
+                <p className="nav-group-blurb">{group.blurb}</p>
+              ) : null}
+            </div>
+          )}
           <div className="nav-group-links">
             {group.links.map((link) => {
               const { href, label, mark: explicitMark, hidden, destination=href } = link;

@@ -777,6 +777,30 @@ export async function syncNow() {
   }
 }
 
+/**
+ * Antes de «Reemplazar todo» o «Empezar de cero» con la nube activa (AUD-052):
+ * trae primero la última versión de la nube, para que el reemplazo se suba
+ * contra ella y no se una con lo que otro aparato subió y este no había visto.
+ * Devuelve el motivo para no seguir, o null. Sin cuenta no hay nada que traer.
+ */
+export async function prepareReplace() {
+  const owner = userId;
+  if (!owner) return null;
+  clearTimeout(pushTimer);
+  pushTimer = null;
+  await waitIdle();
+  await syncNow();
+  await waitIdle();
+  if (userId !== owner) return "Cambió la cuenta mientras preparaba el reemplazo. No se cambió nada.";
+  if (status.state === "offline") return "Sin internet no puedo reemplazar también en la nube. Conéctate y vuelve a intentar; no se cambió nada.";
+  if (running || status.state === "syncing") return "Estoy sincronizando. Espera un momento y vuelve a intentar; no se cambió nada.";
+  const meta = readMeta();
+  if (status.state !== "ok" || meta.userId !== owner || needsSync(meta)) {
+    return "No pude traer la última versión de la nube. Toca «Sincronizar ahora» y vuelve a intentar; no se cambió nada.";
+  }
+  return null;
+}
+
 /** La persona eligió qué hogar manda la primera vez que conecta este aparato. */
 export async function resolveFirstLink(choice) {
   const owner = userId;
