@@ -135,3 +135,15 @@ export function pruneTopesAccounts(topes, accounts) {
 export function topesLinkedToAccount(topes, id) {
   return (topes || []).filter(row=>row.cuentaId != null && Number(row.cuentaId)===Number(id));
 }
+
+/**
+ * Topes cuyo renglón ya no existe en su sección (se borró). El editor de topes
+ * va por renglones: sin esto el tope seguía en Hoy, no se podía quitar desde
+ * Presupuesto y bloqueaba borrar la cuenta ligada. null si no queda ninguno.
+ */
+export function pruneOrphanTopes(topes, budgetLines) {
+  const list = Array.isArray(topes) ? topes : [];
+  const vivos = new Set((budgetLines || []).map((row) => `${row.group}:${row.name}`));
+  const out = list.filter((row) => vivos.has(`${row.seccion}:${row.categoria}`));
+  return out.length ? out : null;
+}
