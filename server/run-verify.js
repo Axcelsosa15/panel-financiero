@@ -60,6 +60,7 @@ const SUITES = [
   "server/verify-ledger-confirm.js",
   "server/verify-panorama.js",
   "server/verify-etapas.js",
+  "server/verify-sprint1-fondo-centavos.js",
   "server/verify-dashboard-layout.js",
   "server/verify-table-layout.js",
   "server/verify-panel-layout.js",
