@@ -77,7 +77,7 @@ const { clientApi } = await import("../src/clientStore.js");
   await clientApi.patchSaving(1, { balance: 5500 });
   let model = clientApi.exportModel();
   const fila = model.savings.find((row) => row.id === 1);
-  assert.deepEqual(fila.balanceTxnKeys, [HEX(1)], "la firma guarda lo anotado hasta hoy, no lo futuro");
+  assert.deepEqual(fila.balanceTxnKeys, [`${HEX(1)}:50000`], "la firma guarda lo anotado hasta hoy (con su monto), no lo futuro");
   let state = compute(model, hoy);
   assert.equal(state.balance.netWorthToday, 7000, "el saldo reescrito ya incluye los $500");
   assert.deepEqual(state.savings.pendingLedger, { count: 0, amount: 0, sinFirma: false });
@@ -108,14 +108,53 @@ const { clientApi } = await import("../src/clientStore.js");
 // 4. La firma sobrevive a exportar e importar, y lo que no es una clave se descarta.
 {
   const exportado = clientApi.exportModel();
-  exportado.savings[0].balanceTxnKeys = [...exportado.savings[0].balanceTxnKeys, "no-es-clave", 7, "id:12"];
+  exportado.savings[0].balanceTxnKeys = [...exportado.savings[0].balanceTxnKeys, "no-es-clave", 7, "f:2026-12-01|1|HYSA:12000"];
   const importado = normalizeImportModel(exportado);
-  assert.ok(importado.savings[0].balanceTxnKeys.includes(HEX(1)));
-  assert.ok(importado.savings[0].balanceTxnKeys.includes("id:12"));
+  assert.ok(importado.savings[0].balanceTxnKeys.includes(`${HEX(1)}:50000`));
+  assert.ok(importado.savings[0].balanceTxnKeys.includes("f:2026-12-01|1|HYSA:12000"));
   assert.ok(!importado.savings[0].balanceTxnKeys.includes("no-es-clave"));
   assert.ok(!importado.savings[0].balanceTxnKeys.includes(7));
   const sinFirma = normalizeImportModel({ ...exportado, savings: [{ ...exportado.savings[0], balanceTxnKeys: undefined }] });
   assert.ok(!Object.hasOwn(sinFirma.savings[0], "balanceTxnKeys"), "sin firma no se inventa una");
   console.log("ok  la firma del saldo pasa por el respaldo JSON");
+}
+// 5. Revisión: borrar el saldo no firma; editar el monto vuelve a avisar;
+//    un duplicado excluido no se firma; sin creationId la firma no depende del id.
+{
+  const { ahorroSinSumar, firmaAhorros, claveAhorro } = await import("../src/ahorroAnotado.js");
+  await clientApi.importModel(hogar([ahorro(1, 500, "2026-12-10")]), { replace: true });
+  await clientApi.patchSaving(1, { balance: 5500 });
+  await clientApi.createTxn({ monthId: 2, week: 3, section: "ahorro", name: "HYSA", amount: 200, date: "2026-12-15", accountId: 1 });
+  await clientApi.patchSaving(1, { balance: null });
+  let model = clientApi.exportModel();
+  assert.ok(!Object.hasOwn(model.savings[0], "balanceTxnKeys"), "un saldo borrado no deja firma");
+  let state = compute(model, hoy);
+  assert.equal(state.savings.pendingLedger.sinFirma, true, "sin saldo escrito no hay firma que valga");
+
+  await clientApi.patchSaving(1, { balance: 5700 });
+  const pago = clientApi.exportModel().txns.find((t) => t.amount === 500);
+  await clientApi.patchTxn(pago.id, { amount: 800 });
+  state = compute(clientApi.exportModel(), hoy);
+  assert.deepEqual(state.savings.pendingLedger, { count: 1, amount: 800, sinFirma: false }, "editar el monto de un ahorro firmado vuelve a avisar");
+
+  // Una fila sin saldo no tapa el aviso aunque traiga firma vieja.
+  const conFilaVacia = hogar([ahorro(1, 500, "2026-12-10")], [
+    { id: 1, creationId: HEX("a"), name: "HYSA", balance: 5000, sortOrder: 1, balanceTxnKeys: [] },
+    { id: 2, creationId: HEX("b"), name: "Viejo", balance: null, sortOrder: 2, balanceTxnKeys: [`${HEX(1)}:50000`] },
+  ]);
+  assert.equal(ahorroSinSumar(conFilaVacia, conFilaVacia.txns, "2026-12-20").count, 1);
+
+  // Duplicado excluido al conciliar: no entra en la firma; si se restaura, avisa.
+  const excluido = hogar([ahorro(1, 500, "2026-12-10"), ahorro(2, 500, "2026-12-10")]);
+  const { applyDuplicateReview, resolveExclusions, pairKey } = await import("./reconciliationReviews.js");
+  applyDuplicateReview(excluido, { action: "exclude", ids: [1, 2], key: pairKey(excluido.txns[0], excluido.txns[1]), keepId: 1, excludeId: 2, reason: "Duplicado QA" }, (m) => { throw new Error(m); });
+  assert.deepEqual(resolveExclusions(excluido).effectiveTxns.map((t) => t.id), [1], "el duplicado quedó excluido");
+  assert.deepEqual(firmaAhorros(excluido, "2026-12-20"), [claveAhorro(excluido.txns[0])], "la firma sigue lo que cuenta el patrimonio");
+
+  // Sin creationId: renumerar el id no cambia la clave; cambiar el monto sí.
+  const viejo = { id: 1, section: "ahorro", name: "HYSA", amount: 500, date: "2026-12-10", accountId: 1 };
+  assert.equal(claveAhorro(viejo), claveAhorro({ ...viejo, id: 2 }));
+  assert.notEqual(claveAhorro(viejo), claveAhorro({ ...viejo, amount: 501 }));
+  console.log("ok  revisión: saldo borrado, monto editado, fila vacía, duplicado excluido e id renumerado");
 }
 console.log("PASS fase 1 · PF-AUDIT-005: el ahorro anotado que no figura en Ahorros avisa en el patrimonio");

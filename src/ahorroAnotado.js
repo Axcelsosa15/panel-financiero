@@ -13,12 +13,19 @@
  */
 import { isCardAccount, isTransfer } from "../server/ledgerRules.js";
 import { centsOf, num, isBlank } from "../server/financePrimitives.js";
+import { resolveExclusions } from "../server/reconciliationReviews.js";
 
-export const CLAVE_AHORRO = /^(?:[a-f0-9]{32}|id:\d+)$/;
+// Clave = identidad + monto en centavos: si editas el monto, la firma ya no lo cubre.
+// Sin creationId (datos viejos) la identidad es fecha, cuenta y nombre, no el id,
+// porque la sincronización puede renumerar los ids.
+export const CLAVE_AHORRO = /^(?:[a-f0-9]{32}|f:[^\n]{0,200}):-?\d+$/;
 
-/** Identidad estable del movimiento: su creationId, o su id si no lo tiene. */
+/** Identidad estable del movimiento con su monto. */
 export function claveAhorro(txn) {
-  return typeof txn?.creationId === "string" && /^[a-f0-9]{32}$/.test(txn.creationId) ? txn.creationId : `id:${Number(txn?.id)}`;
+  const identidad = typeof txn?.creationId === "string" && /^[a-f0-9]{32}$/.test(txn.creationId)
+    ? txn.creationId
+    : `f:${txn?.date ?? ""}|${txn?.accountId ?? ""}|${String(txn?.name ?? "").slice(0, 120)}`;
+  return `${identidad}:${centsOf(num(txn?.amount))}`;
 }
 
 /** Ahorro que sale de una cuenta líquida (no tarjeta, no transferencia). */
@@ -31,11 +38,14 @@ function sacaDeCuentaLiquida(txn, cuentas) {
 const cuentasDe = (model) => new Map((Array.isArray(model?.accounts) ? model.accounts : []).map((cuenta) => [cuenta.id, cuenta]));
 const hastaHoy = (txn, todayIso) => !txn.date || txn.date <= todayIso;
 
-/** Claves que firma un saldo guardado hoy: lo anotado hasta hoy. */
+/**
+ * Claves que firma un saldo guardado hoy: lo anotado hasta hoy, con los mismos
+ * movimientos que usa el patrimonio (sin los duplicados excluidos al conciliar).
+ */
 export function firmaAhorros(model, todayIso) {
   const cuentas = cuentasDe(model);
   const claves = new Set();
-  for (const txn of Array.isArray(model?.txns) ? model.txns : []) {
+  for (const txn of resolveExclusions(model).effectiveTxns) {
     if (sacaDeCuentaLiquida(txn, cuentas) && hastaHoy(txn, todayIso)) claves.add(claveAhorro(txn));
   }
   return [...claves].sort();
@@ -51,7 +61,8 @@ export function clavesFirmadas(row) {
  * `sinFirma` dice que ningún saldo se ha firmado y solo se miró el mes en curso.
  */
 export function ahorroSinSumar(model, txns, todayIso) {
-  const firmas = (Array.isArray(model?.savings) ? model.savings : []).map(clavesFirmadas).filter(Boolean);
+  // Solo firma un saldo escrito: una fila sin saldo no incluye ningún ahorro.
+  const firmas = (Array.isArray(model?.savings) ? model.savings : []).filter((row) => !isBlank(row?.balance)).map(clavesFirmadas).filter(Boolean);
   const sinFirma = firmas.length === 0;
   const firmadas = new Set(firmas.flat());
   const mes = String(todayIso || "").slice(0, 7);

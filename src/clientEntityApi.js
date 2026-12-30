@@ -548,7 +548,9 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
             row.balance = optionalAmount(body.balance);
             // PF-AUDIT-005: guardar el saldo (aunque sea el mismo) confirma que ya
             // incluye lo ahorrado hasta hoy; lo anotado después vuelve a avisar.
-            row.balanceTxnKeys = firmaAhorros(model, isoDate(new Date()));
+            // Un saldo borrado no incluye nada: quita la firma de esa fila.
+            if (row.balance != null) row.balanceTxnKeys = firmaAhorros(model, isoDate(new Date()));
+            else delete row.balanceTxnKeys;
           }
           if ("apr" in body) row.apr = assertApr(optionalNumber(body.apr), fail);
           if ("notes" in body) row.notes = optionalText(body.notes);
