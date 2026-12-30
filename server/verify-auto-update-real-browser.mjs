@@ -87,6 +87,24 @@ const entryAssets=[...new Set(htmls.flatMap(html=>assetsFromHtml(html)))];
 const fingerprintPage=p=>p.evaluate(entries=>[...new Set([...document.querySelectorAll("script[src],link[href]")].map(el=>(el.getAttribute("src")||el.getAttribute("href")||"").match(/assets\/[^"'\s>?#]+\.(?:js|css)/)?.[0]).filter(asset=>asset&&entries.includes(asset)))].sort().join("|"),entryAssets);
 function checkExpense(household){assert.equal(household.txns.length,1);assert.equal(household.txns[0].amount,7.25);assert.equal(household.txns[0].accountId,1);assert.equal(compute(household,day).accounts.rows[0].balanceToday,42.75);}
 try{
+ {
+ // Volver después de una publicación: la navegación ya trae la página nueva y
+ // solo su copia sin internet queda en espera. Se activa sin recargar Hoy.
+ published=0;remote=null;
+ const cx=await browser.newContext({viewport:{width:390,height:844},timezoneId:"America/New_York",serviceWorkers:"allow"});
+ await cx.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+ const controls=(p,cache)=>p.evaluate(async cache=>{const r=await navigator.serviceWorker.getRegistration();return !!navigator.serviceWorker.controller&&r.active===navigator.serviceWorker.controller&&!r.waiting&&!r.installing&&(await (await (await caches.open("panel-shell-meta")).match("current"))?.text())===cache;},cache);
+ const seed=await cx.newPage();await seed.goto(root+"#/hoy");await until(()=>controls(seed,caches[0]),"worker A never controlled a first visit");await seed.close();
+ published=1;const p=await cx.newPage();let navs=0;p.on("request",req=>{if(req.isNavigationRequest()&&req.url().startsWith(root))navs++;});
+ await p.goto(root+"#/hoy");assert.equal(await fingerprintPage(p),fingerprints[1],"the return visit already runs B");
+ await p.evaluate(()=>{window.__misma=true;});
+ await until(()=>controls(p,caches[1]),"worker B never took over a page that already runs B");
+ await sleep(3000);
+ assert.equal(navs,1,"a page that already runs the published version must not reload itself");
+ assert.equal(await p.evaluate(()=>window.__misma),true);
+ await cx.setOffline(true);await p.reload();await p.getByRole("button",{name:/Gasto rápido/}).first().waitFor();assert.equal(await fingerprintPage(p),fingerprints[1]);
+ await cx.close();console.log("PASS return visit after a publish: B takes over without reloading Hoy");
+ }
  for(const width of [320,390,430]){
  published=0;remote=null;allowCommit=true;rejected=0;applied=0;revisions.clear();bRequests.clear();
  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:"reduce",timezoneId:"America/New_York",serviceWorkers:"allow"});

@@ -14,6 +14,14 @@ if [[ "$mode" == "candidate" ]]; then
       candidate=${SHA:-}; manual=true
       ;;
     workflow_run)
+      # GitHub cancela el verify que espera cuando entra otra fusión. Ese SHA ya
+      # no es main: se omite sin error. Si aún es la punta, nadie más lo prueba.
+      if [[ "${RUN_EVENT:-}" == push && "${CONCLUSION:-}" == cancelled ]] &&
+        sha_ok "${HEAD_SHA:-}" && [[ "$HEAD_SHA" != "$tip" ]]; then
+        printf 'sha=%s\nmanual=false\npublish=false\n' "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+        echo "::notice title=Verificación superada::verify de $HEAD_SHA se canceló y main ya está en $tip. No se publica ese SHA."
+        exit 0
+      fi
       [[ "${RUN_EVENT:-}" == push && "${CONCLUSION:-}" == success ]] ||
         fail "verify terminó en ${CONCLUSION:-sin veredicto} (evento ${RUN_EVENT:-desconocido}). No se publica."
       candidate=${HEAD_SHA:-}; manual=false

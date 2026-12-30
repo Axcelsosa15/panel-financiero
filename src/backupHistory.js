@@ -268,6 +268,19 @@ export function backupCloudCurrent(syncStatus, now = new Date()) {
     && last != null && elapsed >= 0 && elapsed <= DAY_MS;
 }
 
+/**
+ * El estado de la nube con el que se decide el recordatorio. Subir dura un
+ * instante y pasa a cada rato (al anotar, al volver a la app): mientras tanto
+ * vale el último estado asentado. Si aún no hay ninguno, se supone la nube al
+ * día, para no enseñar un aviso que se iría un segundo después.
+ * @returns {object|null}
+ */
+export function settledSyncStatus(status, previous = null, now = new Date()) {
+  const passing = ["off", "syncing"].includes(status?.state) || (status?.state === "ok" && status.pending === true);
+  if (!passing) return status ?? null;
+  return previous || { state: "ok", pending: false, lastSync: now.toISOString() };
+}
+
 function activeSnooze(until, now) {
   const expires = validTimestamp(until);
   const remaining = expires == null ? NaN : expires - now.getTime();

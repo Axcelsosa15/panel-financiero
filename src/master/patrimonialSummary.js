@@ -40,6 +40,8 @@ export function patrimonialSummary(state = {}){
   [errores(calidadPatrimonio.deudas),"deudas con importes por revisar","/deudas"],
   [cardBalances,"tarjetas por conciliar con acreedores","/deudas"],
   [(state.planConfirmationConflicts||[]).filter(e=>e.pending).length,"confirmaciones simultáneas por revisar","/detalle#duplicados"],
+ // PF-AUDIT-005: el banco ya bajó por lo ahorrado, pero Ahorros todavía no lo tiene.
+ [state.savings?.pendingLedger?.count||0,"ahorros anotados que no figuran en Ahorros","/equity#ahorros"],
  ].filter(([n])=>n>0);
  // Account balances computed from a missing opening balance are partial, not a verified zero.
  const hasLiquid=cashRows.some(a=>known(a.openingBalance)||Number(a.balance)!==0);

@@ -68,6 +68,7 @@ const Balance = lazy(() => import("./pages/Balance"));
 const Etapas = lazy(() => import("./pages/Etapas"));
 import Avisos from "./Avisos.jsx";
 import {isInlineError} from "./inlineError.js";
+import { createSaveNotice } from "./saveNotice.js";
 import { tomarScrollRecarga } from "./scrollRecarga.js";
 import SimpleApp from "./simple/SimpleApp";
 import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
@@ -672,10 +673,9 @@ export default function App() {
    * de más con su carga y recálculo completos). Si una acción devuelve otra
    * cosa, se recarga como antes.
    */
-  const saveGeneration=useRef(0);
+  const saveNotice=useMemo(()=>createSaveNotice(setError,isInlineError),[]);
   const save = useCallback((action) => queue.current.run(async () => {
-    const generation=++saveGeneration.current;
-    setError("");
+    saveNotice.start();
     // Un identificador por gesto del usuario: todo lo que la acción haga dentro
     // (p. ej. doce bajas de un borrado múltiple) se deshace de una sola vez.
     api.beginUndoGroup?.(`a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
@@ -687,17 +687,14 @@ export default function App() {
       void api.requestPersistentStorage?.();
       return result;
     } catch (saveError) {
-      // The editor's rejection handler gets the same error in a microtask.
-      // Delay the global notice one task: a mounted editor will show its own
-      // message plus recovery actions; all other failures still get an alert.
-      setTimeout(() => {
-        if(saveGeneration.current===generation&&!isInlineError(saveError))setError(saveError?.message||"No se pudo guardar");
-      },0);
+      // Un editor montado muestra su propio error; los demás fallos se avisan
+      // arriba aunque otra acción ya espere en la cola (src/saveNotice.js).
+      saveNotice.fail(saveError);
       throw saveError;
     } finally {
       api.beginUndoGroup?.(null);
     }
-  }), [reload]);
+  }), [reload,saveNotice]);
 
   /** Lo que pinta la barra de deshacer, o null si no hay nada que deshacer. */
   const undoInfo = state?.undo || null;

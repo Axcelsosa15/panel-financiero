@@ -953,6 +953,7 @@ export function compute(model, todayInput) {
     extra: model.settings.extraPayment,
     start,
   });
+  const focusDebt = simulator.rows?.length ? debtRows.find((debt) => debt.id === simulator.rows[0].id) || null : null;
 
   // El plan registrado se conserva íntegro, pero una previsión no es una
   // observación. Solo un mes cerrado con fechas civiles del mes y montos
@@ -1191,7 +1192,7 @@ export function compute(model, todayInput) {
 
   const accountsBlock=buildAccounts(model,txns,isoDate(today));
   const investmentsBlock=buildInvestments(model);
-  const savingsBlock=buildSavings(model);
+  const savingsBlock=buildSavings(model,txns,isoDate(today));
   const propBlock=buildPropFirms(model,isoDate(today));
   return {
     today: isoDate(today),
@@ -1253,6 +1254,9 @@ export function compute(model, todayInput) {
       paymentThisMonth: sumCents(debtRows, (debt) => debt.paymentThisMonth),
       highest: highest ? { name: highest.name, apr: highest.apr, months: highest.monthsToPayoff } : null,
       smallest: smallest ? { name: smallest.name, balance: smallest.currentBalance } : null,
+      // Primer objetivo del plan con la estrategia guardada: el mismo que da
+      // dashboard.freeLabel, para que foco y fecha salgan del mismo plan.
+      focus: focusDebt ? { name: focusDebt.name, apr: focusDebt.apr, months: focusDebt.monthsToPayoff, strategy: normalizeDebtStrategy(model.settings.strategy) } : null,
       collections: {
         count: inCollection.length,
         balance: collectionBalance,
