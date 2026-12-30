@@ -17,6 +17,7 @@ import { transferEvidenceGroups, transferEvidenceLookups, transferIdentityKey, v
 import { simpleSummary } from "./simple/simpleModel.js";
 import { budgetLineEvidence, budgetNameUncertain, budgetLineDisplay } from "./presupuestoStats.js";
 import { centsOf, cerrar, conDiferencia, fila, hrefDe, parte } from "./trazabilidad.js";
+import { money } from "./format.js";
 
 const blank = (value) => value == null || value === "";
 const GRUPOS = { fijo: "Fijo", variable: "Variable", ahorro: "Ahorro", deuda: "Deuda", ingreso: "Ingreso" };
@@ -320,9 +321,14 @@ const partesInversiones = (state) => (state?.investments?.rows || []).filter((ro
   parte(row.name || "Inversión sin nombre", registrado(row.currentValue), 1, { nota: [row.accountName, "Valor de hoy, escrito por ti", notaPrecision(row.currentValue)].filter(Boolean).join(" · ") }));
 const partesAhorros = (state) => (state?.savings?.rows || []).filter((row) => valorLegible(row.balance)).map((row) =>
   parte(row.name || "Ahorro sin nombre", registrado(Number(row.balance)), 1, { nota: ["Saldo escrito por ti", notaPrecision(row.balance)].filter(Boolean).join(" · ") }));
+// Misma cifra que el neto (server/finance.js `owedAfterPayments`): el saldo
+// guardado menos los pagos efectivos ya anotados cuando el motor lo conoce.
+const debeTrasPagos = (row) => valorLegible(row.owedAfterPayments) ? Math.max(0, Number(row.owedAfterPayments)) : Math.max(0, Number(row.currentBalance));
 const partesDeudas = (state, signo) => (state?.debts?.rows || []).filter((row) => valorLegible(row.currentBalance)).map((row) =>
-  parte(row.name || "Deuda sin nombre", registrado(Math.max(0, Number(row.currentBalance))), signo, {
-    nota: [Number(row.currentBalance) > 0 ? "Lo que debes hoy" : "Saldada", notaPrecision(row.currentBalance)].filter(Boolean).join(" · "), href: hrefDe({ tipo: "deuda", id: row.id }),
+  parte(row.name || "Deuda sin nombre", registrado(debeTrasPagos(row)), signo, {
+    nota: [debeTrasPagos(row) > 0 ? "Lo que debes hoy" : "Saldada",
+      centsOf(debeTrasPagos(row)) < centsOf(Math.max(0, Number(row.currentBalance))) ? `Saldo guardado ${money(Number(row.currentBalance))} menos los pagos anotados` : null,
+      notaPrecision(row.currentBalance)].filter(Boolean).join(" · "), href: hrefDe({ tipo: "deuda", id: row.id }),
   }));
 const filaInversiones = (hijos) => (hijos.length ? fila("inversiones", "Inversiones", sumar(hijos), 1, "escrito", hijos, { origenLabel: "Valor de hoy, escrito por ti en Capital" }) : null);
 const filaAhorros = (hijos) => (hijos.length ? fila("ahorros", "Ahorro registrado", sumar(hijos), 1, "escrito", hijos, { origenLabel: "Escrito por ti en Capital" }) : null);
