@@ -25,4 +25,6 @@ console.log("verify-rechazo-nube: ok");
 process.exit(0);
 
 const evidenceMessage=syncErrorMessage({code:"23514",message:"panel_plan_evidence_update_required"});
+const subscriptionMessage=syncErrorMessage({code:"23514",message:"panel_subscription_book_update_required"});
+assert.match(subscriptionMessage,/protegió el historial de Suscripciones.*cambios locales se conservan/);
 assert.match(evidenceMessage,/pagos vinculados/);assert.match(evidenceMessage,/Actualiza P. Finance/);assert.match(evidenceMessage,/cambios locales se conservan/);

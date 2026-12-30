@@ -6,6 +6,8 @@ import { subscriptionScheduleError } from "./subscriptionSchedule.js";
 import { validDate } from "../src/financialMap.js";
 
 export const SUBSCRIPTION_BOOK_KEY="subscriptionsV1";
+// Bound metadata before copying/merging it alongside the rest of a household.
+export const SUBSCRIPTION_BOOK_MAX_CHARS=250_000;
 const ID=/^[a-f0-9]{32}$/;
 const has=(o,k)=>Object.hasOwn(o,k);
 const plain=o=>o!=null&&typeof o==="object"&&!Array.isArray(o)&&(Object.getPrototypeOf(o)===Object.prototype||Object.getPrototypeOf(o)===null);
@@ -30,6 +32,9 @@ export function normalizeSubscriptionBook(value,fail=failDefault) {
     if(c.archivedAt!=null&&(!date(c.archivedAt)||!c.cancelAt||c.archivedAt<c.cancelAt))reject("no se archiva un contrato aún activo");
     if(c.terms.some(t=>!keysOnly(t,["effectiveFrom","amountMinor"]))||c.pauses.some(p=>!keysOnly(p,["from","until"])))reject("campos de términos o pausa no válidos");
   }
+  // Never let a large book consume an entire local backup/sync payload.
+  // Reject explicitly; the previous value stays intact.
+  if(JSON.stringify(value).length>SUBSCRIPTION_BOOK_MAX_CHARS)reject("el libro supera el límite de almacenamiento");
   // Preserve exact valid metadata; do not normalize away any evidence.
   return structuredClone(value);
 }

@@ -1018,7 +1018,59 @@ async function verifyBankCollisionReview(){
   rows.clear();versiones.clear();fallosSubidos.length=0;
 }
 
-if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
+async function verifySubscriptionSyncGuard(){
+  rows.clear();versiones.clear();
+  const household=structuredClone(model),id="a".repeat(32);
+  household.settings.subscriptionsV1={version:1,contracts:{[id]:{
+    creationId:id,currency:"USD",name:"Suscripción QA",anchorDate:today,
+    intervalUnit:"month",intervalCount:1,calendarPolicy:"last-day",
+    terms:[{effectiveFrom:today,amountMinor:999}],pauses:[],
+  }}};
+  const d=await device(390,844,household);
+  try{
+    await signIn(d.page);
+    const card=d.page.locator(".s-sync"),sync=()=>card.getByRole("button",{name:"Sincronizar ahora"});
+    await card.getByText("Sincronizado",{exact:true}).first().waitFor();
+    const original=structuredClone(rows.get(userId));
+    assert.deepEqual(original.model.settings.subscriptionsV1,household.settings.subscriptionsV1);
+    const initialRaw=await localModel(d.page);
+
+    // Older device/cloud row omits the new book. A clean current device
+    // must preserve its local evidence rather than silently adopt it.
+    const removed=structuredClone(original.model);delete removed.settings.subscriptionsV1;
+    const removedRev=original.rev+1;
+    rows.set(userId,{...original,model:removed,rev:removedRev,device:"old-device"});
+    await sync().click();
+    await card.getByText(/Hay cambios incompatibles en Suscripciones/).waitFor();
+    assert.equal(await localModel(d.page),initialRaw);
+    assert.equal(rows.get(userId).rev,removedRev,"no automatic write");
+    // A verified newer row with an appended price can be adopted normally.
+    const recovered=structuredClone(original.model);
+    recovered.settings.subscriptionsV1.contracts[id].terms.push({effectiveFrom:today.slice(0,8)+"16",amountMinor:1001});
+    recovered.settings.emergencyFund=5.5;
+    rows.set(userId,{...original,model:recovered,rev:removedRev+1,device:"verified-device"});
+    await sync().click();
+    await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).settings.subscriptionsV1.contracts["a".repeat(32)].terms.length===2,key,"verified subscription did not arrive");
+    await card.getByText("Sincronizado",{exact:true}).first().waitFor();
+    const preserved=JSON.parse(await localModel(d.page));
+    assert.equal(preserved.settings.emergencyFund,5.5);
+    assert.equal(rows.get(userId).rev,removedRev+1,"clean adoption does not write");
+    // A stale browser write from an old build cannot delete the book when
+    // the same cloud revision is still current.
+    const stale=structuredClone(preserved);delete stale.settings.subscriptionsV1;
+    await d.page.evaluate(({key,stale})=>{localStorage.setItem(key,JSON.stringify(stale));window.dispatchEvent(new Event("online"));},{key,stale});
+    await sync().click();
+    await card.getByText(/Hay cambios incompatibles en Suscripciones/).waitFor();
+    assert.deepEqual(rows.get(userId).model.settings.subscriptionsV1,recovered.settings.subscriptionsV1);
+    assert.equal(rows.get(userId).rev,removedRev+1);
+    assert.deepEqual(d.errors,[]);
+    console.log("PASS subscription book cloud mock: clean pull and same-rev push loss blocked, verified append adopted; no real data");
+  }finally{await d.context.close();rows.clear();versiones.clear();}
+}
+
+if(process.env.QA_SYNC_SUBSCRIPTIONS_ONLY==="1"){
+  try{await verifySubscriptionSyncGuard();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
   try{await verifyManualPaymentCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_PATRIMONY_ONLY==="1"){
   try{await verifyPatrimonyCollision();}finally{await browser.close();}
@@ -1054,6 +1106,7 @@ try {
   await verifyReservationCollision();
   await verifyPatrimonyCollision();
   await verifyManualPaymentCollision();
+  await verifySubscriptionSyncGuard();
   await verifyPlanConfirmationConflict();
   await verifyPlanConfirmationConflict(true);
   await verifyBankCollisionReview();

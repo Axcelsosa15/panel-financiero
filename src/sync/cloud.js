@@ -1,3 +1,4 @@
+import { protectSubscriptionTransition } from "../../server/subscriptionBookMerge.js";
 import { resetNoticeScope, noticeRevision } from "../noticeStore.js";
 /**
  * Sincronización con Supabase (solo en la versión del navegador / Pages).
@@ -540,6 +541,7 @@ export function syncErrorMessage(error) {
     return "Supabase no dejó guardar: verifica tu sesión y las reglas de acceso.";
   }
   if (text === "panel_plan_evidence_update_required") return "No se sincronizó el previsto porque tiene pagos vinculados. Actualiza P. Finance y revisa los vínculos; tus cambios locales se conservan.";
+  if (text === "panel_subscription_book_update_required") return "La nube protegió el historial de Suscripciones. Actualiza P. Finance y revisa los contratos; tus cambios locales se conservan.";
   const malo = /^panel_txn_invalid:(amount|date):(\d+)$/.exec(text);
   if (malo) return txnRechazado(malo[1], Number(malo[2]));
   if (/jwt|refresh token|not authenticated/i.test(text)) return "Tu sesión venció. Sal y vuelve a entrar.";
@@ -609,6 +611,7 @@ async function runOnce(supabase, owner) {
     if (!current()) return "retry";
     if (rev === meta.baseRev && meta.base) {
       if (!needsSync(meta, local)) return "ok";
+      protectSubscriptionTransition(meta.base,local);
       if (!(await pushModel(supabase, owner, local, rev))) return "retry";
       return finish(rev + 1, local);
     }
@@ -647,6 +650,7 @@ async function runOnce(supabase, owner) {
   // Same remote revision implies the local difference is a user write even
   // if saving its dirty marker previously failed. Do not silently skip it.
   if (row.rev === meta.baseRev) {
+    protectSubscriptionTransition(row.model,local);
     if (!(await pushModel(supabase, owner, local, row.rev))) return "retry";
     return finish(row.rev + 1, local);
   }
@@ -660,6 +664,9 @@ async function runOnce(supabase, owner) {
     const choques = [];
     next = guardarChoques(mergeModels(base, local, row.model, choques), choques);
   }
+  // Even a clean same-owner device must not apply a remote backup that
+  // omits or changes subscription history. A known conflict leaves both.
+  protectSubscriptionTransition(local,next);
   if (!sameValue(next, local)) {
     // Last synchronous check before overwriting the browser's shared model.
     if (!current()) return "retry";

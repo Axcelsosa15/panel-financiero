@@ -1,3 +1,5 @@
+import { mergeSubscriptionBooks, withoutSubscriptions } from "../../server/subscriptionBookMerge.js";
+import { SUBSCRIPTION_BOOK_KEY } from "../../server/subscriptionBook.js";
 import { readAssistedMetadata, remapAssistedMetadata, mergeAssistedMetadata } from "../../server/assistedMetadata.js";
 import { partialTxnIds, remapPartialLinks, mergePartialLinks } from "../../server/partialPlanLinks.js";
 import { assertGoalContributionIdentities, mergeGoalContributions } from "../../server/goalProgress.js";
@@ -238,9 +240,14 @@ function mergeIdList(base, local, remote, ctx = null, collection = null) {
  * @param {object[]} [choques] recibe los valores de la nube que se descartaron
  */
 export function mergeModels(base, local, remote, choques = null) {
-  const [b, l, r] = [base, local, remote].map(sinPatrimonioMensual);
+  // Validate the subscription book before the generic merge can select one
+  // device's incompatible history. No finance result or other conflict is
+  // computed until the subscription evidence itself can be preserved.
+  const subscriptions=mergeSubscriptionBooks(base?.settings,local?.settings,remote?.settings);
+  const [b, l, r] = [base, local, remote].map(sinPatrimonioMensual).map(withoutSubscriptions);
   const unido = unirHogares(b, l, r, choques);
-  const merged = unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
+  const joined = unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
+  const merged=subscriptions===undefined?joined:{...joined,settings:{...joined.settings,[SUBSCRIPTION_BOOK_KEY]:subscriptions}};
   // Fast paths may bypass mergeDebtSnapshot for a one-sided edit. A bound
   // amount must still match the resulting debt, including old-client rows.
   return Array.isArray(merged.debts) && merged.debts.some(hasBalanceAnchor)
