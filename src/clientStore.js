@@ -990,6 +990,7 @@ export const clientApi = {
     return Promise.resolve(mutateDestructive("month", (model) => {
       const monthId = Number(id);
       const deleted = model.months.find(row => row.id === monthId);
+      if (!deleted) fail("No encontré ese mes");
       const hoy = dayKey(new Date()).slice(0, 7);
       if (deleted?.kind === "plan" && hoy === `${deleted.year}-${String(deleted.month).padStart(2, "0")}`) {
         model.settings.automaticPlanMonth = hoy; // respetar la baja explícita
@@ -1248,6 +1249,7 @@ export const clientApi = {
 
   deletePayment(id) {
     return Promise.resolve(mutateDestructive("payment", (model) => {
+      if (!model.manualPayments.some((payment) => payment.id === Number(id))) fail("No encontré ese pago");
       model.manualPayments = model.manualPayments.filter((payment) => payment.id !== Number(id));
     }));
   },
