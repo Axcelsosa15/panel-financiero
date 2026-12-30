@@ -1,0 +1,50 @@
+name: iPhone (WebKit) audit
+# Revisión con el motor de Safari en tamaños de iPhone. No bloquea nada: solo
+# informa. Corre en las ramas claude/iphone-* y a mano.
+on:
+  push:
+    branches: ["claude/iphone-*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-webkit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build:pages
+      - name: Install pinned browser test runner
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0
+          npx playwright install --with-deps webkit
+      - name: WebKit audit at iPhone sizes
+        run: |
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
+          node server/iphone-webkit-audit.mjs
+      - name: Screenshots in the log (base64 tar)
+        if: always()
+        run: |
+          cd qa-screenshots && tar czf /tmp/iphone.tgz iphone-webkit
+          ls -la /tmp/iphone.tgz
+          echo "::group::IPHONE-TGZ"
+          echo "IPHONE-TGZ-BEGIN"
+          base64 -w 0 /tmp/iphone.tgz | fold -w 8000
+          echo
+          echo "IPHONE-TGZ-END"
+          echo "::endgroup::"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: iphone-webkit
+          path: qa-screenshots/iphone-webkit
+          retention-days: 7
