@@ -635,7 +635,7 @@ app.post("/api/months", (req, res) => {
 
 app.delete("/api/months/:id", (req, res) => {
   const id = Number(req.params.id);
-  const month = db.prepare("SELECT id FROM month WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  const month = db.prepare("SELECT id, label, kind FROM month WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!month) fail("No encontré ese mes", 404);
   // Borrar el mes y sus movimientos juntos: si no, quedan movimientos sin mes.
   recordUndo("month");
@@ -647,6 +647,8 @@ app.delete("/api/months/:id", (req, res) => {
     db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     db.prepare("DELETE FROM recurring_draft WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     db.prepare("DELETE FROM month WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+    // El mes elegido que se borra vuelve a AUTO (igual que en el navegador).
+    if (month.kind === "plan") db.prepare("UPDATE settings SET month_choice = 'AUTO' WHERE household_id = ? AND month_choice = ?").run(HOUSEHOLD_ID, month.label);
   });
   sendState(req, res);
 });
