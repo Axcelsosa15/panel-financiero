@@ -116,6 +116,8 @@ try{for(const [width,daily,full,route,glass] of [[320,"v3","patrimonial","/herra
  await hiddenTab.click();assert.equal(await rows.count(),eligibleBefore);
  assert.equal(await center.getByText(/Hasta /).count()>=1,true);
  assert.ok(await center.locator(".nc-next-expiry").isVisible());
+ assert.match(await center.locator(".nc-next-expiry").innerText(),/12:00\s+PM/,"next recovery uses AM/PM at noon");
+ for(const line of await center.locator(".nc-hidden-line").allInnerTexts())assert.match(line,/12:00\s+PM/,"timed rows use the same AM/PM label");
  assert.match(await center.locator(".nc-remaining").first().innerText(),/Quedan 24 h/);
  assert.ok(await center.locator('[data-notice-group="reduced"]').isVisible());
  if(evidence){await center.locator('.nc-list-head').scrollIntoViewIfNeeded();await p.screenshot({path:`${evidence}/center-timed-${width}.png`});}
@@ -146,7 +148,9 @@ if(!baseline){
  await row.getByRole("button",{name:/Ocultar temporalmente/}).click();
  await notice.waitFor({state:"detached"});await row.waitFor({state:"detached"});
  await center.getByRole("button",{name:/^Temporales/}).click();await row.waitFor();
- assert.match(await row.innerText(),/Oculto/);assert.equal(await row.locator("xpath=ancestor::section[@data-notice-group][1]").getAttribute("data-notice-group"),"hidden");
+ assert.match(await row.innerText(),/Oculto/);
+ assert.match(await row.locator(".nc-hidden-line").innerText(),/12:00\s+AM/,"until tomorrow means local midnight in AM/PM");
+ assert.match(await center.locator(".nc-next-expiry").innerText(),/12:00\s+AM/,"next recovery matches midnight deadline");assert.equal(await row.locator("xpath=ancestor::section[@data-notice-group][1]").getAttribute("data-notice-group"),"hidden");
  if(evidence){await row.scrollIntoViewIfNeeded();await p.screenshot({path:evidence+"/rollover-hidden-390.png"});}
  await row.getByRole("button",{name:/Restaurar/}).click();await notice.waitFor();
  await center.getByRole("button",{name:/^Activos/}).click();await row.waitFor();
