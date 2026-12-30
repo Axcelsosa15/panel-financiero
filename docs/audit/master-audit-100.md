@@ -70,7 +70,7 @@ Matemática, Lógica, Integridad y UI superan su objetivo, porque es donde estab
 - PF-AUDIT-004, PF-AUDIT-005 y PF-AUDIT-008 dependen de la misma decisión que PF-AUDIT-001: una sola cifra de «lo que debes» y de «lo que tienes».
 - Los vínculos por nombre se pueden frenar con un filtro por sección (esfuerzo S). El arreglo de fondo, ligar por id, es la deuda TD21 y necesita una migración del modelo. Esa decisión es tuya.
 - Siguen abiertos de antes, fuera del alcance de esta auditoría: proteger `main` exigiendo `verify`, `backend` y `migration-guard` (TD2), y cerrar el registro de cuentas (A13). PF-AUDIT-048 y PF-AUDIT-079 dependen de eso.
-- Las 8 sospechas necesitan un iPhone o un navegador con Chromium para cerrarse.
+- De las 8 sospechas, 6 necesitan un iPhone o un navegador con Chromium para cerrarse, y 2 (PF-AUDIT-069 y PF-AUDIT-087) dependen de cómo está desplegado tu Supabase.
 
 **Evidencia de las pruebas realizadas**
 
