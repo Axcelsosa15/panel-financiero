@@ -64,6 +64,15 @@ async function check(viewport, label, maxHeight) {
     await page.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
     await page.waitForTimeout(600);
 
+    // La «P.» de la marca va centrada: heredaba flex-end y salía cortada a la derecha.
+    const marca = await page.evaluate(() => {
+      const box = document.querySelector(".topbar .brand-mark.is-p");
+      const range = document.createRange();
+      range.selectNodeContents(box);
+      const outer = box.getBoundingClientRect(), text = range.getBoundingClientRect();
+      return Math.abs((text.left + text.right) / 2 - (outer.left + outer.right) / 2);
+    });
+    assert.ok(marca <= 1.5, `la «P.» de la marca está descentrada ${marca.toFixed(1)}px`);
     const stats = await page.locator(".shell-stat").count();
     assert.equal(stats, 3, `${label}: esperaba las tres cifras para medir el caso peor, hay ${stats}`);
 
