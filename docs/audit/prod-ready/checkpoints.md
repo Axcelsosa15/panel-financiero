@@ -29,3 +29,11 @@ Sin merge a main, sin deploy, sin migraciones, sin datos reales.
 - **Anchos:** 20 pantallas × 320/390/430/768/1440 px: sin scroll lateral, sin importes cortados (también con importes ×1000). Los importes fuera de pantalla están en tablas con scroll horizontal propio.
 - **Abierto, sin arreglar aquí:** PF-AUDIT-106 (P1) reproducido en `7ab2cb0`: pagar $300 de $600 atrasados desde la hoja «Pagar» deja «atrasada · 2 meses · $0» y Cheque no aparta los $300. Arreglarlo bien exige un dato nuevo en la deuda (qué pago ya bajó los meses), que toca SQLite, validación de la nube e importación. AUD-038 / PF-AUDIT-019 (P2): los recurrentes no se descuentan en «Para gastar».
 - **Siguiente acción:** integrar #771–#775 en una rama temporal y correr build, `npm test`, cliente, navegador completo, backend y migration-guard.
+
+## Checkpoint 3 · 21:58 UTC (1 h 12 min trabajadas) · cierre
+
+- **Candidato:** `claude/prod-candidato-integrado` `dcf0ccc` = main `9e44ded` + #771–#775. CI completa en verde (PR #778, no unir). En local: `npm test` 250/250, cliente, builds, calidad, 12 recorridos críticos y auditoría móvil.
+- **Nuevo:** el caso de $800 corre en 320/390/430/768/1440 px y con dos pestañas (la de Pagos fijos se actualiza sola y ofrece $180).
+- **CI de los PR:** #772–#775 en verde; #771 en rojo solo por `verify-update-browser.mjs` (intermitente; pasó en el candidato con el mismo código).
+- **Veredicto:** NO-GO por PF-AUDIT-106 (P1) y AUD-032 (P1) abiertos. Detalle en `informe.md`.
+- **Punto de reanudación:** el prompt al final de `informe.md`.
