@@ -67,14 +67,21 @@ try {
     // commits the intermediate route. No active-prop change is guaranteed.
     const reversal=await nav.evaluate((nav,{original,target})=>{
       const count=window.__gotas.length;
-      nav.querySelector(`a[href="${target}"]`).click();
-      nav.querySelector(`a[href="${original}"]`).click();
-      return {started:window.__gotas.length-count,selected:nav.querySelector('[aria-current="page"]')?.getAttribute("href")};
+      // Drop the 1500ms safety timers of these two trips: only finish may
+      // release the marker, however late a slow CI machine delivers the event.
+      const setTimeoutReal=window.setTimeout;let safetyTimers=0;
+      window.setTimeout=(fn,ms,...args)=>ms===1500?(safetyTimers+=1,0):setTimeoutReal.call(window,fn,ms,...args);
+      try {
+       nav.querySelector(`a[href="${target}"]`).click();
+       nav.querySelector(`a[href="${original}"]`).click();
+      } finally { window.setTimeout=setTimeoutReal; }
+      return {safetyTimers,started:window.__gotas.length-count,selected:nav.querySelector('[aria-current="page"]')?.getAttribute("href")};
     },{original,target});
     assert.ok(reversal.started>=1,"A same-frame reversal was exercised");
     await nav.locator(`a[href="${original}"][aria-current="page"]`).waitFor();
-    await p.evaluate(async()=>{window.__gotas.at(-1).finish();await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done))));});
-    assert.equal(await nav.getAttribute("data-gota"),null,"When selection never changed, finish must release the marker without waiting for the 1500ms safety timeout");
+    assert.equal(reversal.safetyTimers,reversal.started,"The safety timers of the reversal were disabled");
+    await p.evaluate(()=>window.__gotas.at(-1).finish());
+    await nav.and(p.locator(":not([data-gota])")).waitFor().catch(async()=>assert.fail(`When selection never changed, finish must release the marker without the 1500ms safety timeout (data-gota=${await nav.getAttribute("data-gota")})`));
     await nav.locator(`a[href="${target}"]`).evaluate(e=>e.click());
     await nav.locator(`a[href="${target}"][aria-current="page"]`).waitFor();
     await p.emulateMedia({reducedMotion:"reduce"});
