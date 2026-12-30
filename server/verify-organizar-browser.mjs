@@ -57,6 +57,25 @@ async function open(hash, daily, width, fixture = model) {
 const nombres = (m) => Object.fromEntries(m.txns.map((t) => [t.notes, t.name]));
 
 try {
+ // The native category control must show its prompt and selected option,
+ // even when all fields fit inside the document but share a narrow row.
+ for(const [daily,width] of [["actual",390],["v3",320],["v3",430],["actual",550]]){
+   const {context,page,errores,cabe}=await open("#/plan/presupuesto",daily,width);
+   const budget=page.getByRole("region",{name:"Presupuesto por categoría",exact:true});
+   const category=budget.getByRole("combobox",{name:"Categoría para el presupuesto",exact:true});await category.waitFor();
+   const before=await page.evaluate(k=>localStorage.getItem(k),key);
+   for(const zoom of width===320?[100,200]:[100]){
+    await page.evaluate(z=>document.documentElement.style.fontSize=z+"%",zoom);
+    const dimensions=await category.evaluate(s=>{const c=document.createElement("canvas").getContext("2d"),st=getComputedStyle(s);c.font=st.fontWeight+" "+st.fontSize+" "+st.fontFamily;return {width:s.clientWidth,need:Math.ceil(Math.max(...Array.from(s.options,o=>c.measureText(o.text).width))+40)};});
+    assert.ok(dimensions.width>=dimensions.need,`${daily} ${width} texto ${zoom}: categoría legible ${JSON.stringify(dimensions)}`);
+    await category.selectOption("variable:Transporte QA");assert.equal(await category.inputValue(),"variable:Transporte QA");await category.selectOption("");
+    await cabe("category selector");
+    await category.locator("xpath=..").screenshot({path:`qa-screenshots/budget-add-category-${daily}-${width}-${zoom}.png`});
+   }
+   assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errores,[]);await context.close();
+   console.log("PASS readable budget category selector",daily,width);
+ }
+
   for (const daily of ["actual", "v3"]) for (const width of [320, 390]) {
     // --- Pendientes ---------------------------------------------------------
     {
