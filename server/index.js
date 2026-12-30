@@ -54,7 +54,7 @@ import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
 import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount } from "./topesSettings.js";
 import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
-import { normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
+import { forgetLedgerViewRefs, normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -654,6 +654,8 @@ app.delete("/api/months/:id", (req, res) => {
     const ids=model.txns.filter(t=>t.monthId===id).map(t=>t.id);
     invalidateDeletedReviews(model,ids);invalidateAssistedLinks(model,ids);
     saveReviewEvents(model);
+    const vistasMes = forgetLedgerViewRefs(model.settings.ledgerViews, { monthId: id });
+    if (vistasMes.changed) db.prepare("UPDATE settings SET ledger_views_json = ? WHERE household_id = ?").run(JSON.stringify(vistasMes.views), HOUSEHOLD_ID);
     db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     persistUnlinkedPlans();
     db.prepare("DELETE FROM recurring_draft WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
@@ -739,8 +741,10 @@ app.delete("/api/accounts/:id", (req, res) => {
   const directory=accountModel.settings.bankDirectory;
   const unlinked=directory==null?null:unlinkBankDirectoryAccount(directory,id);
   recordUndo("account");
+  const vistasCuenta=forgetLedgerViewRefs(accountModel.settings.ledgerViews,{accountId:id});
   tx(db,()=>{
     if(unlinked)db.prepare("UPDATE settings SET bank_directory_json=? WHERE household_id=?").run(JSON.stringify(unlinked),HOUSEHOLD_ID);
+    if(vistasCuenta.changed)db.prepare("UPDATE settings SET ledger_views_json=? WHERE household_id=?").run(JSON.stringify(vistasCuenta.views),HOUSEHOLD_ID);
     db.prepare("UPDATE debt SET account_id=NULL WHERE household_id=? AND account_id=?").run(HOUSEHOLD_ID, id);
     db.prepare("UPDATE recurring SET account_id=NULL WHERE household_id=? AND account_id=?").run(HOUSEHOLD_ID,id);
     db.prepare("UPDATE recurring_draft SET account_id=NULL WHERE household_id=? AND account_id=?").run(HOUSEHOLD_ID,id);
