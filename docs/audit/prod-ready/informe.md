@@ -1,11 +1,11 @@
 # Informe · Dejar P. Finance listo para producción
 
-**Veredicto: NO-GO.** El candidato integrado compila y pasa todos los controles, y el caso de $800 da $500 libres en cada paso. Pero queda abierto un fallo grave (P1) en la misma pregunta central: pagar parte de una deuda atrasada desde la hoja «Pagar» borra el atraso que sigue vencido, y «Para gastar» muestra $300 de más en el ejemplo. GO es una recomendación, no autoriza desplegar; NO-GO tampoco cambia nada en producción.
+**Veredicto: NO-GO.** El candidato integrado compila y pasa todos los controles, el caso de $800 da $500 libres en cada paso y PF-AUDIT-106 (el atraso que se borraba al pagar desde «Pagar») ya está corregido en #787 e integrado. Sigue abierto un fallo grave (P1) que no es de esta tarea: AUD-032, un gasto con el nombre de una deuda cuenta como pago; Axcel ya lo decidió y lo implementa el bloque 2 del sprint. GO es una recomendación, no autoriza desplegar; NO-GO tampoco cambia nada en producción.
 
 - **Tarea:** 30 dic 2026. Inicio 20:46 UTC, hora límite 01:46 UTC. Sin merge a main, sin deploy, sin migraciones, sin datos reales, sin gastos.
-- **Tiempo realmente trabajado:** 1 h 15 min (20:46–22:01 UTC). Terminé antes de la hora límite; lo que queda depende de decisiones que no me tocan (abajo).
+- **Tiempo realmente trabajado:** 2 h aprox. (20:46–22:01 UTC y 22:02–22:47 UTC, tras la decisión de Axcel sobre PF-AUDIT-106). Terminé antes de la hora límite; lo que queda depende de trabajo de otras sesiones (abajo).
 - **Base:** `main` `65d7510` al empezar; `9e44ded` al integrar (entraron #768, #769 y #770 de otras sesiones).
-- **Candidato integrado:** rama `claude/prod-candidato-integrado`, PR #778 en borrador (**no unir**). Primer SHA `21ef717`: CI `verify` SUCCESS (lógica, 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS. SHA final `dcf0ccc` (añade la prueba ampliada del caso de $800): CI `verify` SUCCESS (lógica y 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS.
+- **Candidato integrado:** rama `claude/prod-candidato-integrado`, PR #778 en borrador (**no unir**). Primer SHA `21ef717`: CI `verify` SUCCESS (lógica, 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS. SHA `dcf0ccc` (añade la prueba ampliada del caso de $800): CI `verify` SUCCESS (lógica y 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS. SHA final `d2fc41a` (integra #787): CI `verify` SUCCESS (lógica y 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS.
 - **Preview:** no hay preview desplegada: la tarea prohíbe desplegar y el check «Supabase Preview» sale omitido. Todo se probó sobre `npm run build:pages` servido con `vite preview` en local y en la CI.
 
 ## PR abiertos (todos en borrador)
@@ -17,9 +17,10 @@
 | #773 | «Quedan $180 · 40% del plan» se leía como si $180 fuera el 40 %; ahora «40% usado». | Check nuevo en `verify-panorama.js`. | Verde. |
 | #774 | Gasto rápido: pagar $120 de un fijo ya apartado (Vivienda) decía «Hoy no cabe sin pasarte · faltan $120 hoy · Mes 140 %». | `verify-gasto-rapido-fijo-browser.mjs`; **falla sin el cambio**. Capturas `774-*`. | Verde. |
 | #775 | Fallo intermitente de CI: `navModeBrowserCases.mjs:83` leía `aria-expanded` antes de que llegara el clic del toque. | Visto en la CI de #772; pasa 3/3 en local. | Verde. |
-| #778 | Candidato integrado (no unir). | Toda la CI. | Verde en `21ef717` y en `dcf0ccc`. |
+| #787 | PF-AUDIT-106: pagar desde «Pagar» bajaba los meses y además restaba el mismo pago; con 4 × $150 y un pago de $300 el atraso decía $0 y Cheque no apartaba nada. Ahora la deuda guarda qué pago bajó los meses; Pasivos dice $300 atrasados y Cheque aparta $300. | `verify-atraso-pago-marcado.js` (navegador, Cheque y SQLite real); **falla sin el cambio** (0 ≠ 300, 250 ≠ 400, Cheque [] ≠ [300]). Check nuevo en `verify-pago-browser.mjs` a 320/390/430 px. | Verde (`verify`, `backend`, `migration-guard`). |
+| #778 | Candidato integrado (no unir). | Toda la CI. | Verde en `21ef717` y en `dcf0ccc`; verde en `d2fc41a`. |
 
-Cada PR se revierte con `git revert` de su commit; ninguno trae migraciones ni toca datos o Supabase. El candidato se descarta cerrando #778 y borrando su rama.
+Cada PR se revierte con `git revert` de su commit; ninguno trae migraciones de Supabase ni toca datos. #787 añade un campo opcional a la deuda (`overdueApplied`): en la nube no hace falta migración porque el hogar es un JSON y `validate_model` conserva campos que no conoce; en SQLite local se añade la columna `overdue_applied` con `ALTER TABLE` al abrir la base. El candidato se descarta cerrando #778 y borrando su rama.
 
 ## Caso de $800 (resultado)
 
@@ -63,11 +64,11 @@ En verde sobre el candidato: `verify-multitab`, `verify-sync` (red caída, reint
 
 ## 19 mejoras históricas
 
-No encontré la lista de 19 ni cuáles 4 eran parciales. Lo más cercano es el PR #687 («estabilización integral de las 19 mejoras», unido el 29 dic) y `docs/preview19-interaction-coverage.md` / `docs/stability-card-inventory.md`, que no las enumeran. Sus suites siguen dentro de `npm test` (250/250) y de la CI del candidato, pero **no puedo afirmar «N de 19 verificadas»** sin la lista.
+No encontré la lista de 19 ni cuáles 4 eran parciales. Lo más cercano es el PR #687 («estabilización integral de las 19 mejoras», unido el 29 dic) y `docs/preview19-interaction-coverage.md` / `docs/stability-card-inventory.md`, que no las enumeran. Sus suites siguen dentro de `npm test` (251/251) y de la CI del candidato, pero **no puedo afirmar «N de 19 verificadas»** sin la lista.
 
 ## Pruebas
 
-- **Aprobadas en el candidato:** `npm test` 250/250 suites; `npm run test:client`; `npm run build:pages` y `npm run build`; `npm run calidad` (ESLint 84 y TypeScript 145, iguales a main); `verify-migration-guard`; CI completa en `21ef717` y en `dcf0ccc`; 12 recorridos críticos de navegador y la auditoría móvil en local.
+- **Aprobadas en el candidato `d2fc41a`:** `npm test` 251/251 suites; `npm run test:client`; `npm run build:pages` y `npm run build`; `npm run calidad` (ESLint 84 y TypeScript 145, iguales a main); `verify-migration-guard`; en local, en navegador: caso de $800, «Para gastar», Cheque con planes pendientes, pago de deuda, Gasto rápido, Gasto rápido de un fijo, pago parcial de deuda, meses de atraso, Pasivos, modo simple y varias pestañas. CI completa en `21ef717`, `dcf0ccc` y verde en `d2fc41a`. La auditoría móvil y los 12 recorridos críticos de antes se hicieron sobre `dcf0ccc`.
 - **Intermitentes (se reportan aunque un reintento pase):**
   - `verify-daily-navigation-continuity-browser.mjs`: falló una vez en la CI de #772 (`'true' !== 'false'`); arreglado en #775.
   - `verify-update-browser.mjs`: falló una vez en la CI de #771 («Listo: ya estás en la versión nueva» no apareció). Pasó en la CI del candidato, que incluye #771. En local falla en `main` (2 de 3) y en el candidato con «assets precargados sin red»: lo atribuyo a este entorno (Chrome headless shell), sin confirmar.
@@ -75,16 +76,16 @@ No encontré la lista de 19 ni cuáles 4 eran parciales. Lo más cercano es el P
 
 ## Riesgos y decisiones abiertas
 
-1. **PF-AUDIT-106 (P1, abierto, reproducido en `7ab2cb0`).** Deuda de $4,800, mínimo $150, 4 meses atrasados, día 20. Pagar $300 hoy desde la hoja «Pagar»: la hoja baja los meses a 2 y el motor además resta los $300 pagados en el ciclo. Resultado: «atrasada · 2 meses · $0.00», Pagar no propone monto y Cheque no aparta los $300 que siguen vencidos. Esperado: $300 atrasados. Pagar $200 deja $250 en vez de $400. El mismo pago anotado desde Anotar (sin bajar los meses) sí da $300.
-   - **Opción A:** la hoja deja de bajar los meses y el motor los deriva de lo pagado. Correcto en el ciclo; al cambiar de ciclo el pago ya no cuenta y el atraso vuelve a $600 (más prudente, pero falso).
-   - **Opción B:** guardar en la deuda qué pago ya bajó los meses y que el motor lo excluya. Correcto en todos los casos, pero añade un dato que toca SQLite, la validación de la nube e importar/exportar.
-   - No lo cambié: es una decisión de modelo de datos y otra sesión trabaja sobre deudas.
+1. **PF-AUDIT-106 (P1): corregido en #787 con la opción B, elegida por Axcel.** Deuda de $4,800, mínimo $150, 4 meses atrasados, día 20. Antes, pagar $300 desde «Pagar» dejaba «2 meses · $0.00» y Cheque no apartaba nada; ahora quedan $300, Pagar propone $300 y Cheque aparta $300. $200 deja $400 atrasados y Cheque aparta $400 (antes $250 y $250); $600 la deja al día; «Anotar» sigue igual. Lo comprobé también con el pago saliendo de una cuenta de banco, que es cuando Cheque abona los pagos. Límites que quedan:
+   - Si se borra el pago que bajó los meses, los meses siguen bajos (igual que antes del cambio).
+   - Las deudas cuyos meses bajó un pago anterior a #787 no tienen marca: su atraso sigue bajo hasta corregir los meses a mano o cambiar de ciclo.
+   - Si el pago nuevo no se puede señalar sin dudas, los meses no se tocan y el atraso sale bien igual, pero la hoja había dicho «El atraso baja de 4 a 2 meses».
 2. **AUD-032 / PF-AUDIT-010 (P1).** Un gasto con el nombre de una deuda cuenta como pago. Axcel decidió el 30 dic que solo la sección «deuda» cuenta; la implementación es del bloque 2 del sprint.
 3. **AUD-038 / PF-AUDIT-019 (P2).** Los recurrentes («Repetir cada mes») sin renglón fijo no se descuentan en «Para gastar», Próximos ni Calendario.
 4. **AUD-001 (parcial).** El total de Pasivos sigue usando el saldo guardado (decisión de Axcel registrada para el bloque 2).
 5. Sin iPhone físico ni Supabase de ensayo (arriba).
 
-**Para cambiar a GO hace falta:** decidir y corregir PF-AUDIT-106 con su prueba; unir la corrección de AUD-032; volver a pasar la CI del candidato; y la prueba en el iPhone.
+**Para cambiar a GO hace falta:** unir la corrección de AUD-032 (bloque 2 del sprint, otra sesión); volver a pasar la CI del candidato con ella; y la prueba en el iPhone.
 
 ## Reversión
 
@@ -94,11 +95,11 @@ No encontré la lista de 19 ni cuáles 4 eran parciales. Lo más cercano es el P
 
 ## Siguiente acción
 
-Decidir entre la opción A y la B de PF-AUDIT-106. Mientras, #772, #773, #774 y #775 tienen la CI en verde para revisar; #771 está en rojo solo por `verify-update-browser.mjs`, que pasó con el mismo código dentro del candidato.
+Revisar #787 (PF-AUDIT-106) y los demás PR en borrador. #772, #773, #774 y #775 tienen la CI en verde; #771 está en rojo solo por `verify-update-browser.mjs`, que pasó con el mismo código dentro del candidato. Cuando entre AUD-032, volver a integrar el candidato.
 
 ## Prompt de reanudación
 
-> Retoma la tarea «Dejar P. Finance listo para producción» en Axcelsosa15/panel-financiero. Lee `docs/audit/prod-ready/informe.md` y `checkpoints.md` en la rama `claude/prod-ready-informe`. PR en borrador: #771–#775 y el candidato #778 (no unir). Pendiente: corregir PF-AUDIT-106 con la opción que yo elija (A: la hoja no baja los meses; B: guardar qué pago ya los bajó), con una prueba en `server/verify-pago-deuda.js` (mínimo $150, 4 meses, día 20, pago de $300 → atraso $300, sugerido «300», Cheque aparta $300). Luego volver a integrar en el candidato, correr `npm test`, `npm run test:client`, `npm run build:pages`, `npm run calidad` y la CI, y emitir veredicto. Sin merge, deploy ni migraciones.
+> Retoma la tarea «Dejar P. Finance listo para producción» en Axcelsosa15/panel-financiero. Lee `docs/audit/prod-ready/informe.md` y `checkpoints.md` en la rama `claude/prod-ready-informe`. PR en borrador: #771–#775, #787 (PF-AUDIT-106) y el candidato #778 (no unir). Pendiente: cuando se una la corrección de AUD-032 del sprint, integrarla en `claude/prod-candidato-integrado`, correr `npm test`, `npm run test:client`, `npm run build:pages`, `npm run calidad`, las pruebas de navegador del caso de $800 y de deudas, y la CI, y emitir veredicto. Sin merge, deploy ni migraciones.
 
 ## Capturas (390 px, emulación)
 

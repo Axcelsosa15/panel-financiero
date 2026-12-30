@@ -37,3 +37,10 @@ Sin merge a main, sin deploy, sin migraciones, sin datos reales.
 - **CI de los PR:** #772–#775 en verde; #771 en rojo solo por `verify-update-browser.mjs` (intermitente; pasó en el candidato con el mismo código).
 - **Veredicto:** NO-GO por PF-AUDIT-106 (P1) y AUD-032 (P1) abiertos. Detalle en `informe.md`.
 - **Punto de reanudación:** el prompt al final de `informe.md`.
+
+## Checkpoint 4 · 22:40 UTC (≈2 h trabajadas) · PF-AUDIT-106
+
+- **Decisión de Axcel (22:01 UTC):** opción B, guardar qué pago ya bajó los meses de atraso.
+- **Hecho:** PR #787. La deuda guarda `overdueApplied` (qué pago y cuánto bajó meses); el motor y Cheque no restan esa parte otra vez. Con 4 × $150 y un pago de $300 desde «Pagar»: $300 atrasados y Cheque aparta $300 (antes $0 y nada). Sin migración en la nube; en SQLite local, columna nueva `overdue_applied`.
+- **Pruebas:** suite nueva `verify-atraso-pago-marcado.js` (falla sin el cambio), check nuevo en `verify-pago-browser.mjs`; `npm test` 251/251, cliente, builds, calidad y 11 recorridos de navegador en el candidato `d2fc41a`.
+- **Veredicto:** sigue NO-GO solo por AUD-032 (P1, decidido, lo implementa el bloque 2 del sprint en otra sesión) y la prueba en iPhone.
