@@ -58,6 +58,7 @@ Todo con datos inventados, sobre copias desechables del repo. No se tocó el Sup
 ## 5. Garantías y límites
 
 - **Cada hallazgo confirmado se reprodujo** con datos inventados sobre el código real, o es inequívoco al leerlo. Su entrada mínima y su salida están en el informe, para que cualquiera lo repita.
+- **Los nombres de archivo de escenarios** que aparecen en el informe (`t2.mjs`, `s9.mjs`, `p3-ambiguous.mjs` y otros) son los scripts propios de la auditoría. No se suben al repo porque este PR es solo de documentos; la evidencia de cada hallazgo basta para rehacerlos.
 - **Que una prueba pase no se tomó como prueba de que el módulo funciona.** Hay una suite en verde que fija un valor equivocado (PF-AUDIT-022) y otra que no puede fallar (PF-AUDIT-077).
 - **No se rellenó la lista.** Quedaron 84 de 100. Las categorías con menos hallazgos que su objetivo están explicadas en el resumen del informe.
 - **La lista no está cerrada.** Con un navegador, con el iPhone y con las partes de pantallas sin leer, es probable que aparezcan más hallazgos, sobre todo de UI y móvil.
