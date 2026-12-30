@@ -115,6 +115,7 @@ const SUITES = [
   "server/verify-lienzos.js",
   "server/verify-mapa-pestanas.js",
   "server/verify-movimientos.js",
+  "server/verify-sprint1-promedio-cerrados.js",
   "server/verify-resumen-metas.js",
   "server/verify-pendientes-conteo.js",
   "server/verify-cierre-pendientes-ui.js",
