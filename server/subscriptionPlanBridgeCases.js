@@ -107,12 +107,41 @@ export async function verifySubscriptionPlanBridge(){
  assert.equal(applySubscriptionPlan(oneLinked,retryApproved,today,derived).changed,false);
  assert.equal(compute(oneLinked,new Date(today+"T12:00:00")).plans.totalPlanned,29.99);
  assert.equal(linked(previewSubscriptionPlan(oneLinked,request,today,derived)).paymentState,"pendiente");
+ // A manual/imported peer may appear after a known cycle is associated.
+ // Keep the authoritative link and the two independent rows, but expose
+ // the potential coverage rather than calling the entire scope resolved.
+ const late={...oneLinked,plans:[...oneLinked.plans,manual]};
+ const lateSnapshot=structuredClone(late);
+ const lateReview=linked(previewSubscriptionPlan(late,request,today,derived));
+ assert.equal(lateReview.overlapCounts?.plans,1);
+ assert.deepEqual(lateReview.overlap?.plans?.map(row=>row.id),[50]);
+ assert.equal(lateReview.paymentState,"pendiente");
+ assert.equal(applySubscriptionPlan(late,retryApproved,today,derived).changed,false);
+ assert.deepEqual(late,lateSnapshot);
+ assert.equal(untilPayday(compute(late,new Date(today+"T12:00:00"))).pendingPlans.knownAmount,59.98);
+ // Distinct dated income and unrelated expenses are not peer obligations.
+ const unrelated={...oneLinked,plans:[...oneLinked.plans,{...manual,section:"ingreso"}, {...manual,id:53,creationId:"8".repeat(32),name:"Otro QA",dueDate:"2027-01-22"}]};
+ assert.equal(linked(previewSubscriptionPlan(unrelated,request,today,derived)).overlapCounts?.plans??0,0);
+ const categorized=fixture({terms:[{effectiveFrom:today,amountMinor:2999}],category:"Suscripciones"});
+ const categoryQuote=draft(previewSubscriptionPlan(categorized,request,today,derived));
+ const categoryLinked=applySubscriptionPlan(categorized,{...request,reviewed:true,proof:categoryQuote.proof},today,derived);
+ const sameCategory={...categorized,plans:[...categoryLinked.plans,{...manual,name:"QA Otra",category:"Suscripciones",amount:11.25}]};
+ assert.equal(linked(previewSubscriptionPlan(sameCategory,request,today,derived)).overlapCounts?.plans??0,0,"generic category alone is not evidence");
+
+
  const settledPlan={...oneLinked.plans[0],paidTxnId:51,paidDate:due};
  const settled={...retryModel,plans:[settledPlan],txns:[txnFixture(29.99)]};
  const settledEvidence=linked(previewSubscriptionPlan(settled,request,due,derived));
  assert.equal(settledEvidence.paymentState,"registrado");
  assert.equal(settledEvidence.paidMinor,2999);
  assert.equal(settledEvidence.remainingMinor,0);
+ const settledWithPeer={...settled,plans:[settledPlan,manual]};
+ const paidPeer=linked(previewSubscriptionPlan(settledWithPeer,request,due,derived));
+ assert.equal(paidPeer.paymentState,"registrado");
+ assert.equal(paidPeer.paidMinor,2999);
+ assert.equal(paidPeer.overlapCounts?.plans,1);
+ assert.equal(compute(settledWithPeer,new Date(due+"T12:00:00")).plans.paid.length,1);
+
  const settledState=compute(settled,new Date(due+"T12:00:00"));
  assert.equal(settledState.plans.paid.length,1);
  assert.equal(settledState.plans.totalPlanned,0);
