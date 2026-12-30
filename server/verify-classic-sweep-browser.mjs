@@ -27,11 +27,18 @@ const model = seedToModel(raw);
 model.accounts.push({ id: 101, name: "Banco QA", kind: "banco", openingBalance: 900, sortOrder: 1 });
 const monthId = model.months[0].id;
 
-const ROUTES = [
+const TODAS = [
   "/panorama", "/detalle", "/mes", `/mes/${monthId}`, `/mes/${monthId}/semana/1`, `/mes/${monthId}/dia/${date}`,
   "/presupuesto", "/presupuesto/2", "/proximos", "/mapa-financiero", "/mapa-bancario", "/anual", "/cheque", "/cuentas", "/deudas",
   "/balance", "/equity", "/prop-firms", "/etapas", "/simulador", "/categorias", "/ajustes", "/avisos", "/ayuda",
 ];
+// CI lo corre en dos mitades que tardan lo mismo (SWEEP_PART=1 y =2): cada página
+// arranca de cero, así que no dependen entre sí. Sin SWEEP_PART van todas.
+const corte = TODAS.indexOf("/mapa-bancario");
+assert.ok(corte > 0, "la página donde se parte el barrido ya no existe");
+const MITADES = { "": TODAS, 1: TODAS.slice(0, corte), 2: TODAS.slice(corte) };
+const ROUTES = MITADES[process.env.SWEEP_PART || ""];
+assert.ok(ROUTES, `SWEEP_PART inválido: ${process.env.SWEEP_PART}`);
 const CLASSIC = /^\/(panorama|etapas|balance|detalle|mes|cuentas|equity|inversiones|prop-firms|deudas|cheque|presupuesto|categorias|proximos|mapa-financiero|mapa-bancario|simulador|anual|ajustes|avisos|ayuda)(\/|$)/;
 const known = (path) => Boolean(simpleRoute(path)) || CLASSIC.test(path);
 /** Botones que sacan de la página o cierran la sesión: se revisan aparte. */
