@@ -15,7 +15,11 @@ const fixture = () => {
   m.txns = []; m.plans = []; m.savings = []; m.investmentAccounts = []; m.investments = []; m.propEvals = [];
   const acc = (id, name, kind, openingBalance) => ({ id, name, kind, openingBalance, sortOrder: id });
   m.accounts = [acc(1, "Cheques QA", "banco", 100.01), acc(2, "Efectivo QA", "efectivo", 10.02), acc(3, "Tarjeta QA", "tarjeta", 30.04)];
-  m.debts = [{ id: 1, name: "Tarjeta QA deuda", debtType: "Tarjeta", originalBalance: 50, currentBalance: 30.04, apr: 0.2, minPayment: 25, dueDay: 5, sortOrder: 1 }];
+  m.debts = [
+    { id: 1, name: "Tarjeta QA deuda", debtType: "Tarjeta", originalBalance: 50, currentBalance: 30.04, apr: 0.2, minPayment: 25, dueDay: 5, sortOrder: 1 },
+    // Una tarjeta que solo existe en Pasivos y sin saldo anotado.
+    { id: 7, name: "Tienda QA", debtType: "Tarjeta", originalBalance: null, currentBalance: null, apr: null, minPayment: null, dueDay: null, sortOrder: 7 },
+  ];
   m.settings.bankDirectory = {
     version: 1,
     institutions: [{ id: "inst-a", name: "Banco A" }, { id: "inst-b", name: "Banco B" }],
@@ -121,8 +125,12 @@ try {
       await waitForPageState(p, () => document.activeElement?.getAttribute("aria-label") === "Desligar Tarjeta QA deuda de Tarjeta QA", null, 4000);
       await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).debts.find(d => d.id === 1)?.accountId === 3, { key }, 8000);
       assert.match(await tarjetas.innerText(), /Deuda en Pasivos: Tarjeta QA deuda/);
-      assert.doesNotMatch(await tarjetas.innerText(), /dos veces/);
-      assert.match(await tarjetas.locator("summary").innerText(), /\$30\.04/);
+      assert.doesNotMatch(await tarjetas.innerText(), /dos veces/, "ya no queda tarjeta de Cuentas sin ligar");
+      // La deuda que sigue suelta es otra tarjeta: dice que no está en Cuentas y que no tiene saldo.
+      const tienda = tarjetas.locator(".ec-account", { has: p.locator(".ec-account-name", { hasText: "Tienda QA" }) });
+      assert.match(await tienda.innerText(), /Sin saldo/);
+      assert.match(await tienda.innerText(), /no está en Cuentas/);
+      assert.match(await tarjetas.locator("summary").innerText(), /\$30\.04[\s\S]*faltan saldos/, "suma la tarjeta y avisa que a Tienda QA le falta saldo");
       assert.equal(await tarjetas.locator(".ec-cuadre").count(), 0, "mismo saldo: no hay aviso de cuadre");
       await tarjetas.getByRole("button", { name: "Desligar Tarjeta QA deuda de Tarjeta QA", exact: true }).click();
       await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).debts.find(d => d.id === 1)?.accountId === null, { key }, 8000);
