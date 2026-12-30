@@ -54,6 +54,7 @@ import {
   removeRecurring,
   skipDraft,
   updateRecurring,
+  reconcilePendingDrafts,
 } from "../server/recurring.js";
 import { createUndoHistory } from "../server/undoHistory.js";
 import { mergeModels, sameValue } from "./sync/merge.js";
@@ -1441,6 +1442,7 @@ export const clientApi = {
   patchRecurring(id, body = {}) {
     return Promise.resolve(mutate((model) => {
       model.recurring = updateRecurring(model.recurring || [], id, body, fail);
+      reconcilePendingDrafts(model, id);
     }));
   },
 
