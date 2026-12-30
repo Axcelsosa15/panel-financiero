@@ -115,7 +115,10 @@ jobs:
   # Ni un fallo, cancelación ni job omitido cuentan como éxito.
   verify:
     needs: [logic, browser]
-    if: ${{ always() }}
+    # Corre aunque falle un shard, para salir en rojo. Si un push nuevo canceló
+    # el run entero, no: hacía cola por un runner y el run nuevo no podía entrar
+    # hasta que terminara (~4 min perdidos en cada push).
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - name: Verify all quality gates
