@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { verifySubscriptionSchedule } from "./subscriptionScheduleCases.js";
+import { verifySubscriptionBook } from "./subscriptionBookCases.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -489,4 +490,5 @@ assert.equal(restored.debts.totalPaid, 745);
 assert.equal(restored.simulator.freeLabel, "Jul-2029");
 fs.rmSync(dbFile, { force: true });
 verifySubscriptionSchedule();
+await verifySubscriptionBook();
 console.log("PASS recurring");

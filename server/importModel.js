@@ -1,3 +1,4 @@
+import { normalizeSubscriptionBook, SUBSCRIPTION_BOOK_KEY } from "./subscriptionBook.js";
 import { normalizeAssistedMetadata } from "./assistedMetadata.js";
 import { normalizePartialLinks } from "./partialPlanLinks.js";
 import { readReservation } from "./planReservations.js";
@@ -91,7 +92,7 @@ function assertUniqueIds(rows, label) {
 const TXN_SECTIONS = new Set([...SECTIONS, "transferencia"]);
 const KNOWN_SETTINGS = new Set([
   "householdName", "monthChoice", "extraPayment", "strategy", "windowDays", "emergencyFund",
-  "paycheck", "retos", "topes", "reglas", "ledgerViews", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts", "assistedPlanning",
+  "paycheck", "retos", "topes", "reglas", "ledgerViews", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts", "assistedPlanning", SUBSCRIPTION_BOOK_KEY,
 ]);
 const TRANSFER_LEGS = new Set(["out", "in"]);
 
@@ -121,7 +122,8 @@ export function normalizeImportModel(raw) {
   // Full replacement must not interpret an incomplete/truncated backup as
   // an empty household. Legacy files retain their aliases and optional new
   // sections; the versioned export has always contained the core lists.
-  if(data.formatVersion!=null&&![1,"1"].includes(data.formatVersion))fail("Versión del respaldo no compatible. Usa una versión del panel que pueda leerlo.");
+  if(data.formatVersion!=null&&![1,"1",2,"2"].includes(data.formatVersion))fail("Versión del respaldo no compatible. Usa una versión del panel que pueda leerlo.");
+  if([2,"2"].includes(data.formatVersion)&&!Object.hasOwn(settingsIn,SUBSCRIPTION_BOOK_KEY))fail("Respaldo incompleto: falta el libro de Suscripciones. No se reemplazaron tus datos.");
   const core=[["months",data.months],["txns",data.txns??data.transactions]];
   if(data.formatVersion!=null)core.push(
     ["categories",data.categories],["debts",data.debts],["budgetLines",data.budgetLines??data.budget],
@@ -145,9 +147,11 @@ export function normalizeImportModel(raw) {
   };
   // Ajustes que Importar no conoce (de versiones nuevas del panel) se conservan
   // tal cual; los conocidos se validan abajo y mandan.
+  if(Object.hasOwn(data,SUBSCRIPTION_BOOK_KEY)||Object.hasOwn(data,"subscriptions"))fail("Suscripciones: el libro debe estar en Ajustes; no se omitió del respaldo.");
   const extraSettings = Object.fromEntries(Object.entries(settingsIn).filter(([key]) => !KNOWN_SETTINGS.has(key)));
   const settings = {
     ...extraSettings,
+    ...(Object.hasOwn(settingsIn,SUBSCRIPTION_BOOK_KEY)?{[SUBSCRIPTION_BOOK_KEY]:normalizeSubscriptionBook(settingsIn[SUBSCRIPTION_BOOK_KEY],fail)}:{}),
     ...(settingsIn.assistedPlanning!=null?{assistedPlanning:normalizeAssistedMetadata(settingsIn.assistedPlanning,fail)}:{}),
     monthChoice,
     extraPayment: settingsIn.extraPayment == null || settingsIn.extraPayment === "" ? null : Number(settingsIn.extraPayment),
