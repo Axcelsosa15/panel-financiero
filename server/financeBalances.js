@@ -11,7 +11,7 @@ const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]
 /**
  * Account balances. Tarjeta stores amount owed:
  * - compra (fijo/variable) increases owed
- * - pago deuda / transfer in decreases owed
+ * - pago deuda / transfer in / ingreso (reembolso) decreases owed
  * - transfer out (cash advance) increases owed
  * Liquid kinds use normal cash math; totalLiquid excludes tarjeta.
  *
@@ -26,7 +26,9 @@ export function accountEffect(txn, card) {
     if (txn.transferLeg === "in") return card ? -amount : amount;
     return 0;
   }
-  if (txn.section === "ingreso") return amount;
+  // En una tarjeta, un ingreso (reembolso, devolución, cashback) es un abono:
+  // baja lo que se debe. Sumarlo subía la deuda (sprint I, AUD-014).
+  if (txn.section === "ingreso") return card ? -amount : amount;
   if (!FLOW_SECTIONS.has(txn.section)) return 0;
   if (card && (txn.section === "fijo" || txn.section === "variable")) return amount;
   return -amount; // en una tarjeta, deuda / ahorro es un abono
