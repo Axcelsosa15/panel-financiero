@@ -43,10 +43,12 @@ const JOBS=3,parallel=planBrowserShards(whole,4,spec,JOBS);
 console.log(`segundos estimados por runner, ${JOBS} a la vez:`,parallel.loads.map(Math.round));
 assert.equal(parallel.assigned.length,whole.length);
 assert.ok(parallel.assigned.every(shard=>Number.isInteger(shard)&&shard>=0&&shard<4));
-assert.ok(Math.max(...parallel.loads)<Math.max(...serial.loads)*0.6,"tres a la vez acorta el runner más lento");
+assert.ok(Math.max(...parallel.loads)<Math.max(...serial.loads)*0.75,"tres a la vez acorta el runner más lento");
 assert.throws(()=>planBrowserShards(whole,4,spec,0));
 const exclusive=exclusiveSuites(spec);
 for(const cmd of exclusive)assert.ok(whole.includes(cmd),"suite exclusiva que ya no existe: "+cmd);
+// El barrido va en dos mitades: si falta una, la mitad de las páginas no se revisa.
+assert.deepEqual(whole.filter(cmd=>cmd.includes("verify-classic-sweep")).map(cmd=>/SWEEP_STRICT=1 SWEEP_PART=(\d)/.exec(cmd)?.[1]),["1","2"],"las dos mitades del barrido, en modo estricto");
 for(const name of ["perf","perf-patrimonial"])assert.ok(exclusive.has(`node server/verify-${name}-browser.mjs`),`${name} mide milisegundos: corre sola`);
 // Exercise the execution path too: a stand-in node delegates the planner to
 // real Node and logs suite invocations. No browser or production data is used.
@@ -58,7 +60,7 @@ try{
  const env={...process.env,PATH:temp+":"+process.env.PATH,REAL_NODE:process.execPath,TRACE_FILE:trace,BROWSER_SHARD_COUNT:"4",BROWSER_SHARD_INDEX:"0",BROWSER_SHARD_PLAN_ONLY:"0",BROWSER_JOBS:"1"};
  const actualRun=spawnSync("bash",[script],{encoding:"utf8",env:{...env,FAIL_SUITE:""}});
  assert.equal(actualRun.status,0,actualRun.stderr);
- const args=cmd=>cmd.replace(/^(?:env [^ ]+ )?node /,"");
+ const args=cmd=>cmd.replace(/^(?:env (?:\w+=\S+ )+)?node /,"");
  assert.deepEqual(readFileSync(trace,"utf8").trim().split("\n"),commands.map(args),"actual execution follows tested plan");
  writeFileSync(trace,"");
  const failAt=commands[2],failed=spawnSync("bash",[script],{encoding:"utf8",env:{...env,FAIL_SUITE:args(failAt).split(" ")[0]}});

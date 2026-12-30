@@ -23,8 +23,11 @@ export function planBrowserShards(commands, count, spec=costs, jobs=1) {
   const exclusive=exclusiveSuites(spec);
   const shards=Array.from({length:count},(_,i)=>({solo:baseline[i]||0,shared:0,longest:0,size:0}));
   // Las exclusivas van en fila; las demás tardan su suma entre `jobs`, pero
-  // nunca menos que la más larga.
-  const seconds=(s)=>s.solo+Math.max(s.longest,s.shared/jobs);
+  // nunca menos que la más larga. Compartir CPU las alarga a todas.
+  const drag=spec.parallel_slowdown??0;
+  if(!Number.isFinite(drag)||drag<0)throw new Error("Freno en paralelo inválido");
+  const slow=1+drag*(jobs-1),lane=slow/jobs;
+  const seconds=(s)=>s.solo+Math.max(s.longest*slow,s.shared*lane);
   const add=(s,{weight,alone})=>alone?{...s,solo:s.solo+weight,size:s.size+1}:{...s,shared:s.shared+weight,longest:Math.max(s.longest,weight),size:s.size+1};
   const assigned=Array(commands.length);
   const ranked=commands.map((command,index)=>({index,weight:suiteWeight(command,spec),alone:exclusive.has(command)}))
@@ -34,7 +37,7 @@ export function planBrowserShards(commands, count, spec=costs, jobs=1) {
     // hueco junto a una suite larga sale gratis: gana el que menos trabajo tiene.
     let shard=0,best=null;
     shards.forEach((s,i)=>{
-      const next=add(s,item),rank=[s.size?1:0,seconds(next),next.solo+next.shared/jobs];
+      const next=add(s,item),rank=[s.size?1:0,seconds(next),next.solo+next.shared*lane];
       const diff=best?rank.map((x,n)=>x-best[n]).find(x=>Math.abs(x)>1e-9):-1;
       if(diff<0){best=rank;shard=i;}
     });

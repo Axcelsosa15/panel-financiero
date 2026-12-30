@@ -82,7 +82,9 @@ suite node server/verify-patrimonio-preview-browser.mjs
 suite node server/verify-hoy-real-browser.mjs
 suite node server/verify-importar-banco-browser.mjs
 suite node server/verify-cierre-patrimonio-browser.mjs
-suite env SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
+# El barrido entero, en dos mitades independientes.
+suite env SWEEP_STRICT=1 SWEEP_PART=1 node server/verify-classic-sweep-browser.mjs
+suite env SWEEP_STRICT=1 SWEEP_PART=2 node server/verify-classic-sweep-browser.mjs
 suite node server/verify-sync-browser.mjs
 suite node server/verify-retained-owner-browser.mjs
 suite node server/verify-retained-cross-tab-browser.mjs
