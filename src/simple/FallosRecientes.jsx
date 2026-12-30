@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import BotonAccion from "../BotonAccion.jsx";
 import { clienteSupabase, usuarioActualId } from "../sync/cloud.js";
-import { fallosPendientes, juntarFallos, leerFallosNube } from "../registroErrores.js";
-import { cuandoFallo, ORIGEN_FALLO, textoParaCopiar } from "./fallosRecientes.js";
+import { estadoRegistro, fallosPendientes, juntarFallos, leerFallosNube, probarRegistro, versionActual } from "../registroErrores.js";
+import { cuandoFallo, diagnosticar, textoParaCopiar, textoPrueba, textoRegistro } from "./fallosRecientes.js";
 
 /**
  * «Fallos de la app» en Más (nivel 5, monitoreo): lo que se rompió en tus
@@ -11,12 +12,36 @@ import { cuandoFallo, ORIGEN_FALLO, textoParaCopiar } from "./fallosRecientes.js
  * Los fallos ya llegan limpios (sin montos, correos ni claves). Si la nube no
  * se puede leer, se dice y se enseña lo de este aparato: nunca «sin fallos».
  */
+function Fallo({ fallo }) {
+  return (
+    <li className="s-fallo">
+      <div className="s-fallo-cabeza">
+        <strong className="s-fallo-mensaje">{fallo.titulo}</strong>
+        <span className={`s-pill ${fallo.nivel.clase}`}>{fallo.nivel.texto}</span>
+      </div>
+      <span className="s-muted s-fallo-meta">
+        {[
+          fallo.lugar || fallo.ruta,
+          `${fallo.veces} ${fallo.veces === 1 ? "vez" : "veces"}`,
+          fallo.aparatos.join(" y "),
+          `última: ${cuandoFallo(fallo.ultima)}`,
+        ].filter(Boolean).join(" · ")}
+      </span>
+      <span className="s-fallo-hacer">{fallo.hacer}</span>
+      <details className="s-fallo-tecnico">
+        <summary>Detalle técnico</summary>
+        <p className="s-muted s-fallo-meta">{fallo.detalle}{fallo.pendiente ? " · todavía no sube a la nube" : ""}</p>
+      </details>
+    </li>
+  );
+}
+
 export default function FallosRecientes() {
-  const [estado, setEstado] = useState({ cargando: true, lista: [], errorNube: false, conSesion: false });
-  const [copiado, setCopiado] = useState("");
+  const [estado, setEstado] = useState({ cargando: true, lista: [], errorNube: false, conSesion: false, registro: { enEspera: 0, envio: null } });
+  const [aviso, setAviso] = useState("");
+  const [probando, setProbando] = useState(false);
 
   const cargar = useCallback(async () => {
-    const locales = fallosPendientes();
     const conSesion = Boolean(usuarioActualId());
     setEstado((antes) => ({ ...antes, cargando: true, errorNube: false, conSesion }));
     let nube = [];
@@ -30,29 +55,40 @@ export default function FallosRecientes() {
         errorNube = true;
       }
     }
-    setEstado({ cargando: false, lista: juntarFallos(locales, nube), errorNube, conSesion });
+    setEstado({ cargando: false, lista: juntarFallos(fallosPendientes(), nube), errorNube, conSesion, registro: estadoRegistro() });
   }, []);
 
   useEffect(() => { cargar(); }, [cargar]);
 
+  const { cargando, lista, errorNube, conSesion, registro } = estado;
+  const version = useMemo(versionActual, []);
+  const { vigentes, anteriores } = useMemo(() => diagnosticar(lista, version), [lista, version]);
+  const salud = textoRegistro(registro, conSesion);
+
   async function copiar() {
     try {
-      await navigator.clipboard.writeText(textoParaCopiar(estado.lista));
-      setCopiado("Copiado. Pégalo en el chat para revisarlo.");
+      await navigator.clipboard.writeText(textoParaCopiar([...vigentes, ...anteriores], version));
+      setAviso("Copiado. Pégalo en el chat para revisarlo.");
     } catch {
-      setCopiado("No se pudo copiar en este navegador.");
+      setAviso("No se pudo copiar en este navegador.");
     }
   }
 
-  const { cargando, lista, errorNube, conSesion } = estado;
+  async function probar() {
+    setProbando(true);
+    setAviso("");
+    const supabase = usuarioActualId() ? await clienteSupabase().catch(() => null) : null;
+    setAviso(textoPrueba(await probarRegistro(supabase)));
+    setProbando(false);
+  }
 
   return (
     <section className="s-card s-fallos" aria-labelledby="s-fallos-title" aria-busy={cargando}>
       <header className="s-card-head">
         <h2 id="s-fallos-title">Fallos de la app</h2>
       </header>
-      <p className="s-muted">Lo que se rompió en tus aparatos. Va sin montos ni datos tuyos.</p>
-      {cargando ? <p className="s-muted" role="status">Buscando fallos…</p> : null}
+      <p className="s-muted">Errores, congelones, saltos y recargas en tus aparatos. Va sin montos ni datos tuyos.</p>
+      {cargando && !lista.length ? <p className="s-muted" role="status">Buscando fallos…</p> : null}
       {!cargando && errorNube ? (
         <p className="s-error" role="alert">
           No se pudo leer la lista de la nube. Abajo va solo lo de este aparato.
@@ -61,37 +97,28 @@ export default function FallosRecientes() {
       {!cargando && !conSesion ? (
         <p className="s-muted">Entra a tu cuenta para ver también los de tus otros aparatos.</p>
       ) : null}
-      {!cargando && !lista.length ? (
-        <p className="s-muted" data-fallos-vacio="">
-          {errorNube ? "Este aparato no tiene fallos anotados." : "Sin fallos anotados en los últimos 90 días."}
+      {!cargando && !vigentes.length ? (
+        <p data-fallos-vacio="">
+          {errorNube || !conSesion ? "Este aparato no tiene fallos anotados en la versión que usas." : "Sin fallos anotados en la versión que usas."}
         </p>
       ) : null}
-      {!cargando && lista.length ? (
-        <ul className="s-fallos-lista">
-          {lista.map((fallo) => (
-            <li key={fallo.firma} className="s-fallo">
-              <strong className="s-fallo-mensaje">{fallo.mensaje}</strong>
-              <span className="s-muted s-fallo-meta">
-                {ORIGEN_FALLO[fallo.origen] || fallo.origen}
-                {fallo.ruta ? ` · ${fallo.ruta}` : ""}
-                {` · ${fallo.veces} ${fallo.veces === 1 ? "vez" : "veces"}`}
-                {fallo.aparatos.length ? ` · ${fallo.aparatos.join(" y ")}` : ""}
-              </span>
-              <span className="s-muted s-fallo-meta">
-                Última: {cuandoFallo(fallo.ultima)}
-                {fallo.pendiente ? " · todavía no sube a la nube" : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
+      {vigentes.length ? (
+        <ul className="s-fallos-lista">{vigentes.map((fallo) => <Fallo key={fallo.firma} fallo={fallo} />)}</ul>
       ) : null}
-      {!cargando ? (
-        <div className="s-actions-inline">
-          <button className="s-ghost" type="button" onClick={cargar}>Volver a buscar</button>
-          {lista.length ? <button className="s-ghost" type="button" onClick={copiar}>Copiar la lista</button> : null}
-        </div>
+      {anteriores.length ? (
+        <details className="s-fallos-anteriores">
+          <summary>De versiones anteriores ({anteriores.length})</summary>
+          <p className="s-muted">No han vuelto a salir en la versión que usas.</p>
+          <ul className="s-fallos-lista">{anteriores.map((fallo) => <Fallo key={fallo.firma} fallo={fallo} />)}</ul>
+        </details>
       ) : null}
-      {copiado ? <p className="s-muted" role="status">{copiado}</p> : null}
+      {!cargando ? <p className={salud.mal ? "s-error" : "s-muted s-fallo-meta"} data-fallos-registro="">{salud.texto}</p> : null}
+      <div className="s-actions-inline">
+        <button className="s-ghost" type="button" onClick={cargar} disabled={cargando}>Volver a buscar</button>
+        <BotonAccion className="s-ghost" ocupado={probando} textoOcupado="Probando…" onClick={probar}>Probar el registro</BotonAccion>
+        {lista.length ? <button className="s-ghost" type="button" onClick={copiar}>Copiar informe</button> : null}
+      </div>
+      {aviso ? <p className="s-muted" role="status">{aviso}</p> : null}
     </section>
   );
 }
