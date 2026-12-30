@@ -26,6 +26,7 @@ const SUITES = [
   "server/verify-ui-prefs.js",
   "server/verify-paleta-respaldo.js",
   "server/verify-route-aliases.js",
+  "server/verify-sprint1-salida-del-error.js",
   "server/verify-paleta-sistema.js",
   "server/verify-color-palettes.js",
   "server/verify-graficos.js",
