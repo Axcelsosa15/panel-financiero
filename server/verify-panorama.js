@@ -124,6 +124,8 @@ paceModel.budgetLines=[{id:1,name:"Comida",group:"variable",monthlyAmount:100,so
 paceModel.txns=[{id:1,name:"Comida",section:"variable",amount:10.01,date:"2026-12-08",monthId:1,week:2,accountId:1,sortOrder:1}];
 const knownPace=budgetPace(compute(paceModel,today));
 check("known pace verified",knownPace.level,"ok");
+// «40% del plan» junto a «Quedan $X» se leía como si X fuera ese porcentaje: es lo usado.
+check("known pace says the share is what was used",knownPace.status,"Quedan $90 · 10% usado");
 for(const change of [
   m=>m.txns.push({id:2,name:"Comida",section:"variable",amount:"1e2",date:"2026-12-09",monthId:1,week:2,accountId:1,sortOrder:2}),
   m=>m.txns[0].date="2026-12-00",
