@@ -94,6 +94,7 @@ const SUITES = [
   "server/verify-calendar-move.js",
   "server/verify-liquidity-timeline.js",
   "server/verify-cash-forecast.js",
+  "server/verify-strategic-recovery.js",
   "server/verify-liquidez.js",
   "server/verify-mapa.js",
   "server/verify-sync-merge.js",

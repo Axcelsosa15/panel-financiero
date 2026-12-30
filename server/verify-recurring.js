@@ -4,6 +4,7 @@
  * Golden de la semilla: total pagado $745, libre de deudas Jul-2029.
  */
 import assert from "node:assert/strict";
+import { verifySubscriptionSchedule } from "./subscriptionScheduleCases.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -487,4 +488,5 @@ const restored = compute(loadModel(db), today);
 assert.equal(restored.debts.totalPaid, 745);
 assert.equal(restored.simulator.freeLabel, "Jul-2029");
 fs.rmSync(dbFile, { force: true });
+verifySubscriptionSchedule();
 console.log("PASS recurring");

@@ -1,6 +1,7 @@
 .lt-panel { min-width:0; container-type:inline-size; }
 .lt-controls { display:flex; gap:7px; flex-wrap:wrap; max-width:100%; }
 .lt-controls .fm-control { flex:1 1 130px; max-width:220px; }
+.lt-controls .fm-account-control { flex-basis: min(100%, 12rem); }
 .lt-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:8px; }
 .lt-kpis article { display:flex; flex-direction:column; gap:6px; padding:12px; background:var(--surface-secondary); border:1px solid var(--border); border-radius:8px; overflow-wrap:anywhere; }
 .lt-kpis article span,.lt-snapshot span { font-size:.8rem; color:var(--text-secondary); font-weight:600; }
