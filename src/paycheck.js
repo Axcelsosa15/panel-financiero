@@ -11,6 +11,7 @@ import {
 } from "../server/finance.js";
 
 import { isTransfer } from "../server/ledgerRules.js";
+import { monthlyDebtInterest } from "../server/financeSimulator.js";
 import { exactTransferCents, transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
 import { validDate } from "./financialMap.js";
 import { fechaCorta } from "./format.js";
@@ -174,7 +175,9 @@ function obligations(state) {
       // Use gross contractual arrears for this slot, or explicit remaining
       // override with only future payments eligible; never deduct past credit twice.
       const manualRemainder=d.overdueOverride!=null;
-      const overdueAmt=manualRemainder?d.overdueOverride:d.minPayment*Math.max(1,d.monthsOverdue||1);
+      // Gross arrears never exceed what is still owed (stored balance).
+      const grossArrears=Math.min(d.minPayment*Math.max(1,d.monthsOverdue||1),Math.max(0,Number(d.currentBalance)));
+      const overdueAmt=manualRemainder?d.overdueOverride:grossArrears;
       if(overdueAmt>0) {
         const atraso=d.monthsOverdue>1?`${d.name} lleva ${d.monthsOverdue} meses atrasado`:`${d.name} venció el ${d.cycleDue?fechaCorta(d.cycleDue):"ciclo actual"}`;
         bills.push({key:`debt-od:${d.id}`,name:d.name,date:d.cycleDue&&d.cycleDue<=state.today?d.cycleDue:state.today,
@@ -182,6 +185,10 @@ function obligations(state) {
           creditAfter:manualRemainder?state.today:null,ref:{tipo:"deuda",id:d.id,atraso:true}});
       }
     }
+    // The recurring minimum stops once the stored balance (plus its monthly
+    // interest, when the APR is known) is covered; what the arrears slot
+    // already reserves is part of that same balance.
+    const reservedArrears=d.overdue&&d.overdueOverride==null?Math.min(cents(d.minPayment)*Math.max(1,d.monthsOverdue||1),cents(Math.max(0,Number(d.currentBalance)))):0;
     bills.push({
       key: `debt:${d.id}`,
       name: d.name, plan: d.plan,
@@ -189,6 +196,8 @@ function obligations(state) {
       day: d.dueDay,
       amount: cents(d.minPayment),
       kind: "deuda",
+      capCents: Math.max(0, cents(Math.max(0, Number(d.currentBalance))) - reservedArrears),
+      apr: typeof d.apr === "number" && Number.isFinite(d.apr) && d.apr >= 0 ? d.apr : null,
       ref: { tipo: "deuda", id: d.id },
     });
   }
@@ -309,7 +318,9 @@ function expandBillSlots(bills) {
     }
     const start = asDate(bill.date);
     const day = Number(bill.day);
+    let remaining = bill.capCents ?? null;
     for (let i = 0; i <= 12; i++) {
+      if (remaining != null && remaining <= 0) break;
       const month = start.getMonth() + i;
       const due = new Date(
         start.getFullYear(),
@@ -317,14 +328,20 @@ function expandBillSlots(bills) {
         Math.min(day, new Date(start.getFullYear(), month + 1, 0).getDate()),
       );
       const date = isoDate(due);
+      let slotCents = bill.amount;
+      if (remaining != null) {
+        const interest = bill.apr == null ? 0 : Math.round((monthlyDebtInterest(remaining / 100, bill.apr) || 0) * 100);
+        slotCents = Math.min(bill.amount, remaining + interest);
+        remaining = remaining + interest - slotCents;
+      }
       slots.push({
-        key: `${bill.key}|${date}`, parts: partsFor(bill.plan,date.slice(0,7),dollars(bill.amount)),
+        key: `${bill.key}|${date}`, parts: partsFor(bill.plan,date.slice(0,7),dollars(slotCents)),
         name: bill.name,
         date,
         day: bill.day,
         week: bill.week,
-        amount: dollars(bill.amount),
-        cents: bill.amount,
+        amount: dollars(slotCents),
+        cents: slotCents,
         kind: bill.kind || "fijo",
         ref: bill.ref,
       });
