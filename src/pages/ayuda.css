@@ -48,4 +48,7 @@
   align-items: center;
   min-height: 44px;
 }
+/* Enlaces de una palabra («Mes») también 44 px de ancho para el dedo. */
+.tower.ayuda-tower ol a,
+.tower.ayuda-tower ul a { min-width: 44px; }
 .s-legacy:has(.ayuda-tower) .s-legacy-back { min-height: 44px; }
