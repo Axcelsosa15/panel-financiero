@@ -31,6 +31,23 @@ export function budgetRenameCascades(model, line, name, allowDuplicate) {
   return true;
 }
 
+/**
+ * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
+ * mismo grupo (como renombrar la categoría), solo cuando el cambio no es
+ * ambiguo: es el único renglón con ese nombre en su grupo, el nombre nuevo no
+ * existe ya en el grupo, y en «deuda» no es el nombre de una deuda (sus pagos
+ * son de la deuda). Si no, solo cambia el renglón, como antes.
+ */
+export function budgetRenameCascades(model, line, name, allowDuplicate) {
+  if (!line?.name || name === line.name || allowDuplicate) return false;
+  const group = line.group;
+  if (model.budgetLines.some((row) => row.id !== line.id && row.group === group && row.name === line.name)) return false;
+  if (model.budgetLines.some((row) => row.id !== line.id && row.group === group && row.name === name)) return false;
+  if ((model.categories || []).some((row) => row.group === group && row.name === name)) return false;
+  if (group === "deuda" && (model.debts || []).some((debt) => debt.name === line.name || debt.name === name)) return false;
+  return true;
+}
+
 export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId }) {
   const optionalNumber = value => parseOptionalNumber(value, fail);
   const optionalAmount = (value, options = undefined) => parseOptionalAmount(value, fail, options);
