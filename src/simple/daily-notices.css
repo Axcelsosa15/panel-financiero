@@ -35,7 +35,7 @@
 .pf-island-text{max-width:100%;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:.82rem;font-weight:700}
 .pf-island-badge{font-size:.75rem;border-radius:99px;min-width:22px;padding:3px 4px;background:#d8ecad;color:#173d31;flex:none;line-height:1.1}
 .pf-island-trigger.is-urgent .pf-island-badge{background:#ffe3de;color:#81291f}
-.pf-island-popup{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 16px));max-height:min(68vh,560px);max-height:min(68dvh,560px);overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid #b9cbbb;border-radius:18px;box-shadow:0 15px 40px #183c3030;background:#fff;color:#1b3228;z-index:40;animation:pf-notice-in 180ms ease-out}
+.pf-island-popup{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 16px));max-height:min(68vh,560px);max-height:min(68dvh,560px,var(--pf-notice-available-height,100dvh));overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid #b9cbbb;border-radius:18px;box-shadow:0 15px 40px #183c3030;background:#fff;color:#1b3228;z-index:40;animation:pf-notice-in 180ms ease-out}
 .pf-island-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
 .pf-island-head strong{overflow-wrap:anywhere}
 .pf-daily-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -78,7 +78,7 @@
  .simple .pf-island-wrap{grid-area:2/1;justify-self:center;align-self:center;margin:0}
  .simple:not(.s-v3-layout) .pf-island-wrap{grid-area:2/2}
  .simple.s-v3-layout.pf-master-design .s-top-inner>.s-v3-density{font-size:inherit;max-width:none;min-width:0}
- .simple .pf-island-popup{max-height:52dvh}
+ .simple .pf-island-popup{max-height:min(52dvh,var(--pf-notice-available-height,100dvh))}
 }
 @media(prefers-reduced-motion:reduce){.simple .pf-island-trigger{transition:none}.pf-island-popup,.pf-island-preview{animation:none}}
 /* Device settings: readable delivery status, local draft and safe preview. */
@@ -210,6 +210,17 @@
 
 /* Keep the close button and part of the list visible in landscape. */
 @media(max-height:420px){
- .simple .pf-island-popup{max-height:min(68dvh,calc(100dvh - 110px))}
+ .simple .pf-island-popup{max-height:min(68dvh,var(--pf-notice-available-height,100dvh))}
  .simple button.pf-island-preview{max-height:min(35dvh,calc(100dvh - 110px))}
+}
+
+/* At enlarged text sizes the flow links need their own row between
+   the phone and desktop layouts. Keep the header controls reachable. */
+@media(min-width:761px) and (max-width:1024px){
+ .simple .s-top{container:notice-header / inline-size}
+ @container notice-header (max-width:32rem){
+  .simple .s-top-inner{flex-wrap:wrap;gap:6px 8px}
+  .simple .s-top-inner>.day-clock.is-simple{flex:1 1 8rem}
+  .simple .s-top-inner>.s-flows-top{flex:1 0 100%;order:1}
+ }
 }

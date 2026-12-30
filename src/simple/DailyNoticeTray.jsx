@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNoticeCenter } from "../noticeCenter.js";
 import { hasNoticeControl } from "../NoticeControls.jsx";
 import { listaEspera } from "./conducta.js";
@@ -143,6 +143,7 @@ export function DailyNoticeIsland({state,route}){
   const open=openedAt!==null&&openedAt.route===route&&openedAt.scope===scope;
   const showTray=()=>setOpenedAt({route,scope});
   const closeTray=()=>setOpenedAt(null);
+  const popupRef=useRef(null);
   const preview=useRef(null);
   const previewHovered=useRef(false);
   const pausePreview=()=>clearTimeout(stop.current);
@@ -192,6 +193,26 @@ export function DailyNoticeIsland({state,route}){
     document.addEventListener("keydown",escape);
     return ()=>{document.removeEventListener("pointerdown",outside,true);document.removeEventListener("keydown",escape);};
   },[open]);
+  useLayoutEffect(()=>{
+    const panel=popupRef.current;
+    const header=panel?.closest(".s-top");
+    if(!open||!panel||!header)return;
+    const fit=()=>{
+      const anchor=panel.offsetParent;
+      if(!anchor)return;
+      const top=anchor.getBoundingClientRect().top+panel.offsetTop;
+      const available=Math.max(0,window.innerHeight-top-8);
+      panel.style.setProperty("--pf-notice-available-height",available+"px");
+    };
+    fit();
+    const observer=new ResizeObserver(fit);
+    observer.observe(header);
+    window.addEventListener("resize",fit);
+    return ()=>{
+      observer.disconnect();
+      window.removeEventListener("resize",fit);
+    };
+  },[open]);
   // The visible count is all active notices; no duplicate bell elsewhere.
   return <div ref={wrap} className="pf-island-wrap" onBlur={e=>{
     if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))closeTray();
@@ -218,7 +239,7 @@ export function DailyNoticeIsland({state,route}){
       showTray();
     }}>{pulse} <span aria-hidden="true">→</span></button>:null}
     <span className="pf-daily-sr" aria-live="polite">{pulse}</span>
-    {open?<div id={id} className="pf-island-popup" role="region" aria-label="Avisos del panel">
+    {open?<div ref={popupRef} id={id} className="pf-island-popup" role="region" aria-label="Avisos del panel">
       <div className="pf-island-head"><strong>Avisos del panel</strong><button type="button" className="pf-daily-close" aria-label="Cerrar avisos" onClick={()=>{closeTray();trigger.current?.focus({preventScroll:true});}}>×</button></div>
       <NoticeList key={scope||"inactive"} rows={rows} center={center} today={state?.today} suggestion={suggestion} onNavigate={event=>{if(!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey)closeTray();}}/>
     </div>:null}

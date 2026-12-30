@@ -14,7 +14,8 @@ if(out)await mkdir(out,{recursive:true});
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false] of [["actual",320,650],["v3",320,650],["v3",320,650,false,true],["v3",390,844],["v3",390,844,true],["v3",430,900],["v3",844,300],["v3",1280,900],["v3",1280,900,false,false,true]]){
   const cx=await b.newContext({viewport:{width,height},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce",hasTouch:width<760});await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
-  if(glass||wideDesktop)await cx.route("**/*.css",async route=>{if(!route.request().url().startsWith(root))return route.abort();const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g,'"DejaVu Sans", $&')});});
+  const landscape=width>height&&height<=420;
+  if(glass||wideDesktop||landscape)await cx.route("**/*.css",async route=>{if(!route.request().url().startsWith(root))return route.abort();const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g,landscape?'"DejaVu Sans Mono", Menlo, monospace, $&':'"DejaVu Sans", $&')});});
   const suffix=glass?"-glass":wideClock?"-wide-clock":wideDesktop?"-wide-desktop":"";
   const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(date);const errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.addInitScript(({fixture,key,daily,glass})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));if(glass)localStorage.setItem("panel-financiero-vidrio","on");window.qaWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return set.call(this,k,v);};},{fixture,key,daily,glass});
@@ -97,7 +98,8 @@ try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false]
   for(const control of [morning,closure]){const r=await control.boundingBox();assert.ok(r.height>=44&&r.x>=0&&r.x+r.width<=width+1);}
   if(out){await closure.scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/device-close-${width}${suffix}.png`});}
   await p.evaluate(()=>document.documentElement.style.fontSize="200%");
-  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  const settingWidth=await p.evaluate(()=>({width:innerWidth,content:document.documentElement.scrollWidth}));
+  assert.ok(settingWidth.content<=settingWidth.width+2,JSON.stringify({width,height,...settingWidth}));
   for(const control of [morning,closure]){const r=await control.boundingBox();assert.ok(r.height>=44&&r.x>=0&&r.x+r.width<=width+1);}
   await p.evaluate(()=>document.documentElement.style.fontSize="");
   await closure.selectOption("");assert.equal(await closure.inputValue(),"");
