@@ -12,6 +12,24 @@ import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
 import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
+import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
+
+/**
+ * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
+ * mismo grupo (como renombrar la categoría), solo cuando el cambio no es
+ * ambiguo: es el único renglón con ese nombre en su grupo, el nombre nuevo no
+ * existe ya en el grupo, y en «deuda» no es el nombre de una deuda (sus pagos
+ * son de la deuda). Si no, solo cambia el renglón, como antes.
+ */
+export function budgetRenameCascades(model, line, name, allowDuplicate) {
+  if (!line?.name || name === line.name || allowDuplicate) return false;
+  const group = line.group;
+  if (model.budgetLines.some((row) => row.id !== line.id && row.group === group && row.name === line.name)) return false;
+  if (model.budgetLines.some((row) => row.id !== line.id && row.group === group && row.name === name)) return false;
+  if ((model.categories || []).some((row) => row.group === group && row.name === name)) return false;
+  if (group === "deuda" && (model.debts || []).some((debt) => debt.name === line.name || debt.name === name)) return false;
+  return true;
+}
 
 /**
  * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
@@ -284,6 +302,9 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           if (topesLinkedToAccount(leerTopes(model.settings.topes), accountId).length) fail("Desvincula la cuenta de las categorías en Presupuesto antes de borrarla");
           if (model.txns.some((txn) => txn.accountId === accountId) || model.plans.some((plan) => plan.accountId === accountId)) {
             fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
+          }
+          if (assistedRecordsUsingAccount(model.settings.assistedPlanning, accountId)) {
+            fail("Quita o cambia las transferencias previstas de esa cuenta antes de borrarla");
           }
           if (model.settings.bankDirectory != null) model.settings.bankDirectory = unlinkBankDirectoryAccount(model.settings.bankDirectory, accountId);
           unlinkDebtsFromAccount(model.debts, accountId);
