@@ -73,3 +73,28 @@ export function withOverdueApplied(debt, key, amount) {
   if (!key || cents == null) return normalizeOverdueApplied(debt?.overdueApplied);
   return normalizeOverdueApplied([...(normalizeOverdueApplied(debt?.overdueApplied) || []), { key, amount: cents / 100 }]);
 }
+
+/** Cheque: la parte de un pago que ya bajó meses no vuelve a abonarse a
+ * ningún vencimiento (esos meses ya no están en ninguna reserva). Devuelve
+ * las filas con esa parte descontada; las que quedan en $0 salen. */
+export function withoutAppliedPortion(rows, debts) {
+  const left = new Map();
+  for (const debt of Array.isArray(debts) ? debts : []) {
+    if (debt?.overdueMonths == null || debt.overdueMonths === "") continue;
+    for (const mark of normalizeOverdueApplied(debt.overdueApplied) || []) {
+      left.set(mark.key, (left.get(mark.key) || 0) + Math.round(mark.amount * 100));
+    }
+  }
+  if (!left.size || !Array.isArray(rows)) return rows;
+  const out = [];
+  for (const row of rows) {
+    const key = overdueKey(row);
+    const pending = key ? left.get(key) || 0 : 0;
+    const cents = centsOk(row?.amount);
+    if (!pending || cents == null) { out.push(row); continue; }
+    const used = Math.min(pending, cents);
+    left.set(key, pending - used);
+    if (cents - used > 0) out.push({ ...row, amount: (cents - used) / 100 });
+  }
+  return out;
+}
