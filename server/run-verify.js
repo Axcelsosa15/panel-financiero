@@ -78,6 +78,7 @@ const SUITES = [
   "server/verify-http-finance-safety.js",
   "server/verify-sprint1-ids.js",
   "server/verify-cuentas.js",
+  "server/verify-sprint1-reembolso-tarjeta.js",
   "server/verify-estructura-cuentas.js",
   "server/verify-deuda-tarjeta.js",
   "server/verify-account-guards.js",
