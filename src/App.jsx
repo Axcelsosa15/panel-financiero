@@ -2,7 +2,7 @@ import Immersive,{ImmersiveRelated,ImmersiveDock} from "./master/Immersive.jsx";
 import {immersiveRoute,immersiveNavDestination} from "./master/immersiveRoutes.js";
 import {MasterContext,useMasterPrefs,loadProNav,saveProNav,approvedLabels} from "./master/Master.jsx";
 import {presentationStorage,loadPresentationUiPrefs} from "./master/presentationStorage.js";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isClientStore } from "./api";
 import { SYNC_EVENT, getConfig as getSyncConfig, getStatus as getSyncStatus, start as startSync, usuarioBorradorId } from "./sync/cloud.js";
 import { getHouseholdGeneration, HOUSEHOLD_GENERATION_KEY, noteRemoteHouseholdReplacement } from "./clientStore.js";
@@ -29,6 +29,7 @@ import {
 import CommandPalette from "./CommandPalette";
 import { downloadHouseholdJson } from "./downloadBackup";
 import LoadingSkeleton from "./LoadingSkeleton";
+import { lazy, precargarPaginas } from "./paginasDiferidas.js";
 import QuickAddFab from "./QuickAddFab";
 import SidePanel from "./SidePanel";
 import { sideCollapsedWrapClass } from "./sidePanelMode";
@@ -40,7 +41,8 @@ import { activeModal, isComposingKey } from "./master/modalKeyboard.js";
 import { useMobileDrawer } from "./useMobileDrawer";
 import { useShellOffset } from "./useShellOffset";
 // Las páginas del modo completo se cargan al visitarlas (React.lazy): el
-// arranque ejecuta el cascarón y el modo simple, que se usa a diario.
+// arranque ejecuta el cascarón y el modo simple, que se usa a diario. Con los
+// datos ya en pantalla, precargarPaginas las adelanta para que no parpadeen.
 // La precarga completa del service worker conserva disponibles también
 // las rutas todavía no visitadas cuando no hay conexión.
 const Resumen = lazy(() => import("./pages/Resumen"));
@@ -455,6 +457,9 @@ export default function App() {
   useEffect(() => {
     loadInitial();
   }, [loadInitial]);
+
+  const abierto = Boolean(state);
+  useEffect(() => (abierto ? precargarPaginas() : undefined), [abierto]);
 
   // Sincronización (solo versión del navegador): al llegar datos de la nube, recargar.
   useEffect(() => {

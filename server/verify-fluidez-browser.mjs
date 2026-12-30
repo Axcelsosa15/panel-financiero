@@ -5,6 +5,8 @@
  *  - Una visita nueva empieza arriba; volver atrás vuelve donde estabas.
  *  - Un enlace a un movimiento del final lo encuentra, aunque sea de otro mes.
  *  - Marcar y buscar siguen funcionando con filas que solo se repintan si cambian.
+ *  - Cambiar de pestaña no borra la página: con la app ya abierta, la primera
+ *    visita a cada una sale directa, sin el esqueleto gris de por medio.
  */
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
@@ -26,6 +28,9 @@ async function open(hash, { viewport = { width: 390, height: 844 } } = {}) {
   page.on("pageerror", (error) => errores.push(String(error)));
   await page.addInitScript(({ key, model }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+    navigator.serviceWorker?.addEventListener("controllerchange", () => {
+      window.antesDeLaCopia ??= performance.getEntriesByType("resource").map((item) => item.name);
+    });
   }, { key, model });
   await page.goto(`${base}${hash}`);
   return { context, page, errores };
@@ -141,6 +146,47 @@ try {
     console.log(`ok  ${nombre}: primeras ${primeras} filas, luego ${ROWS}; recarga ${antes} → ${despues}`);
   }
   console.log("PASS fluidez: el mes abre por partes y nada pierde su sitio");
+
+  // La primera visita a una pestaña no parpadea. Sin precarga, cada página
+  // enseñaba el esqueleto unos cuadros y el pie saltaba al centro de la pantalla.
+  for (const [nombre, inicio, rutas] of [
+    ["diario", "#/hoy", ["#/plan/mes", "#/plan/cheque", "#/metas/anual", "#/patrimonio/balance", "#/herramientas/ajustes", "#/plan/simulador"]],
+    ["completo", "#/panorama", ["#/mes", "#/deudas", "#/cuentas", "#/anual", "#/simulador", "#/ajustes"]],
+  ]) {
+    const { context, page, errores } = await open(inicio, { viewport: { width: 1440, height: 900 } });
+    await page.locator("h1").first().waitFor();
+    const paginas = ["Mes", "Deudas", "Paycheck", "Anual", "Balance", "Ajustes", "Simulador", "Cuentas", "CentroAvisos"];
+    let faltan = paginas;
+    for (let i = 0; i < 100 && faltan.length; i += 1) {
+      const traidos = await page.evaluate(() => performance.getEntriesByType("resource").map((item) => item.name));
+      faltan = paginas.filter((pagina) => !traidos.some((url) => url.includes(`/assets/${pagina}-`) && url.endsWith(".js")));
+      if (faltan.length) await page.waitForTimeout(100);
+    }
+    assert.deepEqual(faltan, [], `${nombre}: con la app en reposo se precargan las páginas`);
+    // Adelantarlas antes le quitaría red a la copia que abre sin internet.
+    if (nombre === "diario") {
+      const antes = await page.evaluate(() => window.antesDeLaCopia);
+      assert.ok(antes, "la copia para abrir sin internet llegó a tomar el control");
+      assert.deepEqual(antes.filter((url) => paginas.some((pagina) => url.includes(`/assets/${pagina}-`))), [], "ninguna página se adelanta a la copia sin internet");
+    }
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      window.esqueletos = [];
+      new MutationObserver((cambios) => {
+        for (const { addedNodes } of cambios) for (const nodo of addedNodes) {
+          if (nodo.nodeType === 1 && (nodo.matches(".loading-skeleton") || nodo.querySelector(".loading-skeleton"))) window.esqueletos.push(location.hash);
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    for (const ruta of rutas) {
+      await page.evaluate((h) => { location.hash = h; }, ruta);
+      await page.waitForTimeout(300);
+    }
+    assert.deepEqual(await page.evaluate(() => window.esqueletos), [], `${nombre}: la primera visita no enseña el esqueleto`);
+    assert.deepEqual(errores, []);
+    await context.close();
+    console.log(`ok  ${nombre}: ${rutas.length} pestañas nuevas sin parpadeo`);
+  }
 
   // Filtrar no mueve ni los filtros ni el comienzo de la lista.
   // Un píxel de margen: el desplazamiento puede quedar en medio píxel.
