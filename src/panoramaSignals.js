@@ -209,7 +209,11 @@ export function avalancheProgress(state) {
   const unknownBalances = rows.filter(row => !knownNumber(row.currentBalance)).length;
   const inventoryKnown = rows.length > 0 && unknownBalances === 0;
   const progress = !inventoryKnown ? null : original > 0 ? clamp01(paidDown / original) : balance <= 0 ? 1 : null;
-  const highest = debts.highest;
+  // El foco sigue la estrategia guardada (PF-AUDIT-038): con Avalancha es la
+  // de mayor APR, como siempre; con Bola de nieve o Híbrida es el primer
+  // objetivo del mismo plan que da la fecha de salida de `meta`.
+  const strategy = debts.focus?.strategy || "Avalancha";
+  const focus = strategy === "Avalancha" ? debts.highest : debts.focus;
   const paidThisMonth = num(actualMonth(debts));
 
   let level = "ok";
@@ -219,16 +223,16 @@ export function avalancheProgress(state) {
       ? `Saldo ${moneyWhole(balance)} · sin original`
       : `Bajó ${pct(progress, 0)} del original`;
 
-  if (highest?.name && typeof highest.months === "string" && highest.months.includes("no cubre")) {
+  if (focus?.name && typeof focus.months === "string" && focus.months.includes("no cubre")) {
     level = "warn";
-    status = `${highest.name} · pago no cubre interés`;
-  } else if (highest?.name && paidThisMonth <= 0 && balance > 0) {
+    status = `${focus.name} · pago no cubre interés`;
+  } else if (focus?.name && paidThisMonth <= 0 && balance > 0) {
     level = "caution";
-    status = `Foco ${highest.name} · sin pago este mes`;
-  } else if (highest?.name && balance > 0) {
+    status = `Foco ${focus.name} · sin pago este mes`;
+  } else if (focus?.name && balance > 0) {
     status = progress == null
-      ? `Foco ${highest.name} · APR ${pct(highest.apr, 1)}`
-      : `${pct(progress, 0)} liquidado · foco ${highest.name}`;
+      ? `Foco ${focus.name} · APR ${pct(focus.apr, 1)}`
+      : `${pct(progress, 0)} liquidado · foco ${focus.name}`;
   }
 
   if (rows.some(payAmbiguous)) {
@@ -242,7 +246,7 @@ export function avalancheProgress(state) {
   }
   return {
     id: "avalanche",
-    label: "Avalancha",
+    label: strategy,
     value: !inventoryKnown ? (rows.length > unknownBalances ? moneyWhole(balance) : "—") : progress == null ? moneyWhole(balance) : pct(progress, 0),
     meta: state.dashboard?.freeLabel && state.dashboard.freeLabel!=="—" ? `${simulationDataQuality(state).provisional?"Provisional":"Estimado"} ${state.dashboard.freeLabel}` : "Meta deuda cero",
     level,
