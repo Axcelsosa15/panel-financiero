@@ -144,7 +144,7 @@ export async function suscripcionActual() {
  * Activa las notificaciones en este aparato y guarda la suscripción.
  * Debe llamarse desde un toque del usuario (iOS lo exige para el permiso).
  */
-export async function activarNotificaciones(supabase, ownerId, vapidPublicKey, initialRules = null) {
+export async function activarNotificaciones(supabase, ownerId, vapidPublicKey, initialRules = null, reintento = false) {
   if (!supabase || !ownerId) return { ok: false, motivo: "sin-sesion" };
   if (!vapidPublicKey) return { ok: false, motivo: "sin-clave" };
   const permiso = await Notification.requestPermission();
@@ -194,9 +194,30 @@ export async function activarNotificaciones(supabase, ownerId, vapidPublicKey, i
     },
     { onConflict: "endpoint" },
   );
+  if (error?.code === "42501" && !reintento) {
+    // Este endpoint quedó de otra cuenta en este navegador (la base no deja
+    // verlo ni cambiarlo). Uno nuevo es de esta cuenta (AUD-072 / PF-AUDIT-073).
+    await suscripcion.unsubscribe().catch(() => {});
+    return activarNotificaciones(supabase, ownerId, vapidPublicKey, initialRules, true);
+  }
   if (error) return { ok: false, motivo: "base-sin-respuesta" };
   guardarClavePublica(vapidPublicKey);
   return { ok: true };
+}
+
+/**
+ * Al salir de la cuenta, este aparato deja de recibir sus avisos: se borra su
+ * suscripción en la base y se da de baja en el navegador (AUD-072 /
+ * PF-AUDIT-073). Sin conexión, o si tarda, salir no espera más de `espera` ms.
+ */
+export async function soltarAvisosAlSalir(supabase, espera = 3000) {
+  let reloj;
+  const tope = new Promise((resolve) => { reloj = setTimeout(() => resolve({ ok: false, motivo: "sin-respuesta" }), espera); });
+  try {
+    return await Promise.race([desactivarNotificaciones(supabase).catch(() => ({ ok: false, motivo: "desactivacion-sin-confirmar" })), tope]);
+  } finally {
+    clearTimeout(reloj);
+  }
 }
 
 export async function desactivarNotificaciones(supabase) {

@@ -294,7 +294,44 @@ async function offlineShell() {
   await context.close();
 }
 
+/**
+ * Mientras Pages publica, unos servidores dan la versión nueva y otros la
+ * vieja. Peor caso: la revisión siempre dice la otra. La app cambia una vez y
+ * se queda; antes rebotaba entre las dos sin parar. `panel.localhost` porque
+ * la actualización automática no corre en localhost.
+ */
+async function publicacionAMedias() {
+  const { context, page, errors } = await open({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+  const raiz = new URL(root);
+  raiz.hostname = "panel.localhost";
+  const vieja = await (await page.request.get(root)).text();
+  const entrada = vieja.match(/assets\/(index-[^".]+\.js)/)[1];
+  const nueva = vieja.replace(entrada, "index-QANUEVA1.js");
+  let abierta = "";
+  let cargas = 0;
+  await page.route((url) => url.href.split("#")[0] === raiz.href, (route) => {
+    const documento = route.request().resourceType() === "document";
+    if (documento) { abierta = abierta === vieja ? nueva : vieja; cargas += 1; }
+    const body = documento ? abierta : abierta === vieja ? nueva : vieja;
+    return route.fulfill({ status: 200, contentType: "text/html", body });
+  });
+  await page.route("**/assets/index-QANUEVA1.js", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: `import "./${entrada}";` }));
+  await page.goto(`${raiz.href}#/hoy`);
+  await page.locator('script[src*="QANUEVA1"]').waitFor({ state: "attached" });
+  // Volver a la app revisa en el acto; con el rebote, aquí empezaba otra vuelta.
+  for (let i = 0; i < 4; i += 1) {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus"))).catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+  assert.equal(cargas, 2, "pasa a la nueva una vez y no vuelve a la vieja");
+  await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+}
+
 try {
+  await publicacionAMedias();
+
   // Escritorio, panel completo.
   const desktop = await open({ viewport: { width: 1440, height: 900 } });
   await desktop.page.goto(`${base}/ajustes`);
