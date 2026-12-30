@@ -294,7 +294,7 @@ export default function Mes({ state, save, route, inFrame = false }) {
             <p className="tower-eyebrow">Flujo de dinero</p>
             <h1>{current.label}</h1>
           </div>
-          <select className="edit" aria-label="Elegir mes" value={current.id} onChange={(event) => { window.location.hash = `#/mes/${event.target.value}`; }}>
+          <select className="edit is-nav" aria-label="Elegir mes" value={current.id} onChange={(event) => { window.location.hash = `#/mes/${event.target.value}`; }}>
             <optgroup label="Plan">
               {state.months.plan.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </optgroup>
