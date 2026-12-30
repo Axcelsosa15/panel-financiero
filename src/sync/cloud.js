@@ -28,6 +28,7 @@ import { mergeModels, modelCounts, sameValue } from "./merge.js";
 import { sinPatrimonioMensual } from "../patrimonioMensual.js";
 import { guardarChoques } from "./choques.js";
 import { anotarError, subirErrores } from "../registroErrores.js";
+import { soltarAvisosAlSalir } from "../pushClient.js";
 import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, OFFLINE_LOCAL, authMessage, canOpenOffline, isNetworkFailure } from "./authMessages.js";
 
 const META_KEY = `${STORAGE_KEY}.sync`;
@@ -389,6 +390,8 @@ export async function signOut() {
   offlineLocal = false; // no reabrir automáticamente por focus/online
   olvidarSnapshotPublicado();
   setIdFloor(null);
+  // Los avisos push de esta cuenta dejan de llegar a este aparato (no bloquea si no hay red).
+  if (supabase && owner) await soltarAvisosAlSalir(supabase);
   // Solo este aparato: el móvil o la computadora de la misma persona siguen dentro.
   if (supabase) await supabase.auth.signOut({ scope: "local" }).catch(() => {});
   if (!owner) forgetSyncStamp();
@@ -531,6 +534,12 @@ function txnRechazado(campo, id) {
 }
 
 /** Lo que dice Supabase, en palabras que dicen qué hacer. */
+/** Tope de `panel_private.validate_model` (octet_length del modelo en la nube). */
+const TOPE_NUBE = 4000000;
+function pesoLocal() {
+  try { return new TextEncoder().encode(JSON.stringify(clientApi.exportModel())).length; } catch { return 0; }
+}
+
 export function syncErrorMessage(error) {
   const code = String(error?.code || "");
   const text = String(error?.message || "");
@@ -545,6 +554,16 @@ export function syncErrorMessage(error) {
   const malo = /^panel_txn_invalid:(amount|date):(\d+)$/.exec(text);
   if (malo) return txnRechazado(malo[1], Number(malo[2]));
   if (/jwt|refresh token|not authenticated/i.test(text)) return "Tu sesión venció. Sal y vuelve a entrar.";
+  // Rechazos de las funciones de la nube (supabase/migrations): se dicen en
+  // español y se deja el detalle original al final para poder reportarlo.
+  const detalle = ` (detalle: ${text})`;
+  if (/^Panel owner (mismatch|cannot be changed)$/.test(text)) return `La nube no reconoce esta cuenta como dueña del panel. Sal y vuelve a entrar; tus cambios locales se conservan.${detalle}`;
+  if (/^(Invalid expected revision|Revision must advance by exactly one|Initial revision must be 1)$/.test(text)) return `La nube cambió mientras se guardaba. Vuelve a sincronizar; tus cambios locales se conservan.${detalle}`;
+  if (/^Invalid or duplicate record id: /.test(text)) return `La nube rechazó los datos porque un registro tiene un número repetido o inválido. Tus cambios locales se conservan; descarga un respaldo antes de seguir.${detalle}`;
+  if (text === "Invalid panel model root" && pesoLocal() > TOPE_NUBE * 0.9) return `Tus datos pesan casi o más de lo que la nube acepta (unos 4 MB), así que no se subieron. Tus cambios locales se conservan; descarga un respaldo.${detalle}`;
+  if (/^Invalid panel (collection: |model root$)/.test(text)) return `La nube rechazó la forma de los datos. Actualiza P. Finance; tus cambios locales se conservan.${detalle}`;
+  if (isNetworkFailure(error)) return `Sin conexión con Supabase. Revisa tu internet e inténtalo de nuevo; lo de este aparato no se tocó.${detalle}`;
+  if (/^(Invalid restore revision|Snapshot no longer available)$/.test(text)) return "Esa versión ya no está guardada en la nube.";
   return text || "No se pudo sincronizar.";
 }
 

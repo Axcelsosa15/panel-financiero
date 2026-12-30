@@ -9,7 +9,8 @@ import {
   documentUrl,
   fingerprint,
   hasWaitingWorker,
-  triedFingerprint,
+  rememberAttempts,
+  triedFingerprints,
 } from "./appUpdate.js";
 import { approveDraftUnload, hasDrafts, hasUnsaved, onDraftsChange } from "./draftGuard.js";
 import useSyncStatus from "./sync/useSyncStatus.js";
@@ -24,9 +25,9 @@ const INTERACTION_WAIT_MS = 1000;
 
 function readTried() {
   try {
-    return triedFingerprint(sessionStorage.getItem(AUTO_UPDATE_TRIED_KEY));
+    return triedFingerprints(sessionStorage.getItem(AUTO_UPDATE_TRIED_KEY));
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -116,7 +117,8 @@ export default function AutoUpdate() {
       const published=publishedRef.current;
       try {
         sessionStorage.setItem(UPDATE_EXPECTED_KEY, fingerprint(published));
-        sessionStorage.setItem(AUTO_UPDATE_TRIED_KEY, `${fingerprint(published)}@${Date.now()}`);
+        const huellas = [fingerprint(assetsFromDocument(document)), fingerprint(published)];
+        sessionStorage.setItem(AUTO_UPDATE_TRIED_KEY, rememberAttempts(sessionStorage.getItem(AUTO_UPDATE_TRIED_KEY), huellas));
       } catch { /* Without sessionStorage the refresh still works. */ }
       if(discardApproved)approveDraftUnload();
       window.location.reload();

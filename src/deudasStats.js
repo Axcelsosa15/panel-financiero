@@ -3,7 +3,7 @@ import { AMOUNT_MAX, leerMonto } from "../server/fieldParsers.js";
 import { asDate, centsOf, isoDate } from "../server/financePrimitives.js";
 import { monthlyDebtInterest } from "../server/financeSimulator.js";
 import { compute } from "../server/finance.js";
-import { countsTowardDebtPaid, isTransfer } from "../server/ledgerRules.js";
+import { countsTowardDebtPaid, debtPaymentView, isTransfer } from "../server/ledgerRules.js";
 import { observedPaymentsIntact, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla, leerAncla } from "./debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
 import { APR_MAX } from "../server/validation.js";
@@ -101,7 +101,9 @@ function ledgerTxns(state) {
     else for (const week of month?.weeks || []) out.push(...(week?.items || []));
   }
   if (!out.length && Array.isArray(state?.txns)) out.push(...state.txns);
-  return out;
+  // PF-AUDIT-004: la misma vista de pagos que el motor (Transferir a la tarjeta paga su deuda).
+  const accounts = state?.accounts?.rows || state?.accounts || [];
+  return debtPaymentView(out, { debts: state?.debts?.rows || state?.debts || [], accounts: Array.isArray(accounts) ? accounts : [] });
 }
 
 function cuentasPorId(state) {

@@ -21,6 +21,7 @@ import {
   isTransfer,
   ledgerMark,
   transferPayoffRisks,
+  debtPaymentView,
 } from "./ledgerRules.js";
 
 import { earlyPayments, splitEarly } from "./earlyPayments.js";
@@ -513,7 +514,9 @@ export function compute(model, todayInput) {
     if (!scored.length || (scored[1] && scored[0].distance === scored[1].distance && scored[0].amount === scored[1].amount)) return null;
     return scored[0].debt.id;
   };
-  const recordedDebtTxns = txns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex));
+  // PF-AUDIT-004: pagar la tarjeta con «Transferir» también es pagar su deuda.
+  const debtTxns = debtPaymentView(txns, { debts: model.debts, accounts: model.accounts });
+  const recordedDebtTxns = debtTxns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex));
   const recordedManual = model.manualPayments.filter(payment => debtNames.has(payment.debtName));
   const actualDebtTxns = recordedDebtTxns.filter(txn => actualDate(txn.date));
   const actualManual = recordedManual.filter(payment => actualDate(payment.date));
@@ -554,11 +557,11 @@ export function compute(model, todayInput) {
   const dueNameCount = new Map();
   for (const due of monthlyDues) dueNameCount.set(due.name, (dueNameCount.get(due.name) || 0) + 1);
   const early = earlyPayments(
-    txns,
+    debtTxns,
     monthlyDues.filter((due) => due.name && !due.skip && Number(due.dueDay) >= 1 && dueNameCount.get(due.name) === 1),
     (txn) => monthKeyById.get(txn.monthId) ?? null,
   );
-  const paymentTxns = splitEarly(txns, early);
+  const paymentTxns = splitEarly(debtTxns, early);
   const actualEarly = earlyPayments(actualDebtTxns,
     monthlyDues.filter(due => due.name && !due.skip && Number(due.dueDay) >= 1 && dueNameCount.get(due.name) === 1),
     txn => monthKeyById.get(txn.monthId) ?? null);
@@ -1038,6 +1041,11 @@ export function compute(model, todayInput) {
     elapsed = today.getDate();
     remaining = daysInMonth - today.getDate() + 1;
   }
+  // Lo que salió hoy vuelve a sumarse antes de repartir entre los días que
+  // quedan, contando hoy (AUD-022): si no, el diario del día se encoge con
+  // cada gasto. Es la regla de Hoy («lo que había al amanecer»).
+  // Como Hoy, solo el gasto variable del día: un fijo pagado hoy sí consume el plan.
+  const variableTodayCents = active ? Math.round(monthTotals((txnsByMonth.get(active.id) || []).filter((txn) => txn.date === todayIso), active.id).variable * 100) : 0;
 
   const income = activeTotals.ingreso;
   const suggestions = [];
@@ -1143,8 +1151,8 @@ export function compute(model, todayInput) {
     dailySpendProvisional,
     budgetTotal,
     budgetLeft,
-    dailyBudget: remaining <= 0 ? null : budgetTotal === 0 ? null : budgetLeft / remaining,
-    dailyFree: remaining <= 0 ? null : activeTotals.flow / remaining,
+    dailyBudget: remaining <= 0 ? null : budgetTotal === 0 ? null : (Math.round(budgetLeft * 100) + variableTodayCents) / 100 / remaining,
+    dailyFree: remaining <= 0 ? null : (Math.round(activeTotals.flow * 100) + variableTodayCents) / 100 / remaining,
   };
 
   const cardRisks = cardPurchasePayoffRisks({
