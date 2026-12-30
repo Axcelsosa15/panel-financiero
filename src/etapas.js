@@ -69,7 +69,12 @@ export function financialStages(state, cash = null) {
   const weeklySpend = recorded === 4 && unverified === 0 && Number.isSafeInteger(spendingCents) && spendingCents > 0 ? spendingCents / 400 : null;
   const amountNote = unverified === 1 ? "1 movimiento con importe por revisar" : unverified + " movimientos con importe por revisar";
   const reserve = reserveValue(state);
-  const reserveWeeks = weeklySpend != null && reserve != null ? reserve / weeklySpend : null;
+  // En centavos enteros (AUD-024): 13 semanas exactas son 13, no 12.9999.
+  const reserveCents = weeklySpend != null && reserve != null ? Math.round(reserve * 100) : null;
+  const reserveWeeks = reserveCents != null ? reserveCents * 4 / spendingCents : null;
+  const covers = (n) => reserveCents != null && reserveCents * 4 >= n * spendingCents;
+  // Se muestra truncado a una décima: nunca «13.0» si todavía falta.
+  const weeksShown = reserveCents != null ? Math.floor(reserveCents * 40 / spendingCents) / 10 : null;
   const debts = state.debts || {};
   const rows = debts.rows || [];
   // A blank or malformed balance is not evidence of being debt free.
@@ -125,7 +130,7 @@ export function financialStages(state, cash = null) {
       criteria: [
         criterion("4 semanas completas con ingreso registrado", check(weeks.length === 4 && (recorded === 4 || unverified === 0), recorded === 4), recorded + " / 4" + (unverified && recorded < 4 ? " · " + amountNote : ""), "#/mes"),
         criterion("4 semanas sin déficit registrado", check(recorded === 4 && unverified === 0, positive === 4), positive + " / 4" + (unverified ? " · " + amountNote : ""), "#/mes"),
-        criterion("Fondo equivalente a 1 semana de gasto", check(reserveWeeks != null, reserveWeeks >= 1), unverified ? amountNote : reserveInvalid(state) ? "Importe del fondo por confirmar" : number(reserveWeeks) + (reserveWeeks == null ? "" : " / 1 semanas"), unverified ? "#/mes" : "#/detalle"),
+        criterion("Fondo equivalente a 1 semana de gasto", check(reserveWeeks != null, covers(1)), unverified ? amountNote : reserveInvalid(state) ? "Importe del fondo por confirmar" : number(weeksShown) + (reserveWeeks == null ? "" : " / 1 semanas"), unverified ? "#/mes" : "#/detalle"),
       ],
     },
     {
@@ -140,7 +145,7 @@ export function financialStages(state, cash = null) {
       name: "Protección", description: "Construir una reserva antes de depender del capital de riesgo.",
       action: "Separar y verificar el fondo de emergencia.", href: "#/equity#ahorros",
       criteria: [
-        criterion("Fondo equivalente a 13 semanas de gasto", check(reserveWeeks != null, reserveWeeks >= 13), reserveInvalid(state) ? "Importe del fondo por confirmar" : number(reserveWeeks) + (reserveWeeks == null ? "" : " / 13 semanas"), "#/detalle"),
+        criterion("Fondo equivalente a 13 semanas de gasto", check(reserveWeeks != null, covers(13)), reserveInvalid(state) ? "Importe del fondo por confirmar" : number(weeksShown) + (reserveWeeks == null ? "" : " / 13 semanas"), "#/detalle"),
       ],
     },
     {
@@ -158,5 +163,5 @@ export function financialStages(state, cash = null) {
     done: s.criteria.filter(c => c.result === "ok").length,
   }));
   return { stages, current: first < 0 ? null : stages[first], complete: stages.filter(s => s.status === "complete").length,
-    weeks, recorded, positive, unverified, weeklySpend, reserve, reserveWeeks, total };
+    weeks, recorded, positive, unverified, weeklySpend, spendingCents: weeklySpend != null ? spendingCents : null, reserve, reserveWeeks, total };
 }

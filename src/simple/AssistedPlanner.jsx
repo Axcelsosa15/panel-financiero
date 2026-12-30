@@ -29,7 +29,7 @@ function trajectoryInputs(state,entries,period) {
   const storedKeys=new Set([...stored.map(p=>p.creationId),...(state.plans?.transfers?.rows||[]).map(p=>p.creationId)].filter(Boolean));
   const fresh=entries.filter(e=>!storedKeys.has(e.creationId));
   let uncertain=(state.plans?.pending||[]).filter(p=>!validCivilDate(p.dueDate)||p.dueDate>=period.from&&p.dueDate<=period.to&&amountCents(p.amount)==null).length;
-  const billRows=(state.upcoming?.rows||[]).filter(p=>p.status!=="Pagado ✓"&&validCivilDate(p.date)&&p.date>=period.from&&p.date<=period.to);
+  const billRows=(state.upcoming?.dueRows||state.upcoming?.rows||[]).filter(p=>p.status!=="Pagado ✓"&&validCivilDate(p.date)&&p.date>=period.from&&p.date<=period.to);
   const bills=[];
   const names=[...pending,...fresh];
   for(const bill of billRows){

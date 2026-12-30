@@ -290,7 +290,7 @@ export default function Pasivos({ state, save }) {
   const orden = useMemo(() => orderDebts([...rows], estrategia), [rows, estrategia]);
   const [verOrden, setVerOrden] = useState(false);
   const progress = debtProgress(rows);
-  const nextDue = nextDueDebt(rows, state.today, state.upcoming?.rows);
+  const nextDue = nextDueDebt(rows, state.today, state.upcoming?.dueRows || state.upcoming?.rows);
   const missingBalances = rows.filter((debt) => debt.currentBalance == null).length;
 
   const [opened, setOpened] = useState(() => anchorRecordId("deuda"));
