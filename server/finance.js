@@ -73,10 +73,11 @@ export function constantPaymentPayoff(balance, apr, payment) {
   if (rate > 0 && pay <= principal * monthlyRate) return "pago no cubre interés";
   const exact = payoffWithPayment(principal, rate, pay);
   if (exact) return exact;
-  // Más de 30 años: se conserva la fórmula continua, en pagos enteros.
+  // Más de 30 años: el plazo en pagos enteros; el interés, con la fórmula
+  // continua, que no cobra entero el último pago parcial.
   const months = rate === 0 ? principal / pay : -Math.log(1 - (principal * monthlyRate) / pay) / Math.log(1 + monthlyRate);
   if (!Number.isFinite(months)) return "revisar pago";
-  return { months: Math.ceil(months - 1e-9), interest: rate === 0 ? 0 : pay * Math.ceil(months - 1e-9) - principal };
+  return { months: Math.ceil(months - 1e-9), interest: rate === 0 ? 0 : pay * months - principal };
 }
 
 function nextDue(today, dueDay) {

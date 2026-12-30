@@ -46,4 +46,11 @@ const parcial = state([{ name: "T", currentBalance: 1000, apr: 0.24, minPayment:
 assert.equal(typeof parcial.monthsToPayoff, "number", "un pago parcial de $5.00 no marca «no cubre interés»");
 assert.equal(parcial.monthsToPayoff, soloMinimo({ name: "T", currentBalance: parcial.owedAfterPayments ?? 995, apr: 0.24, minPayment: 50 }).minimumMonths);
 
+// Más de 30 años (revisión de #754): el plazo sigue en pagos enteros, pero el
+// último pago parcial no se cobra entero como interés. $100,000.00 al 3 % con
+// $400.00: unos $57,128.91 por calendario en centavos, no $57,200.00.
+const largo = state([{ name: "Hipoteca", currentBalance: 100000, apr: 0.03, minPayment: 400 }]).debts.rows[0];
+assert.ok(Number.isInteger(largo.monthsToPayoff) && largo.monthsToPayoff > 360);
+assert.ok(Math.abs(largo.projectedInterest - 57128.91) < 1, `interés de más de 30 años ≈ $57,128.91, no ${largo.projectedInterest}`);
+
 console.log("ok  verify-fase2-plazo-simulador");
