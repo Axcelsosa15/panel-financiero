@@ -149,3 +149,13 @@ export function mergeAssistedMetadata(base,local,remote,sameValue){
  const templates=mergeEvidenceMap(b?.templates,l?.templates,r?.templates,(b,l,r)=>mergeEvidenceRow(b,l,r,sameValue,{refs:["accountId","toAccountId"],flags:["deleted"]}));
  return normalizeAssistedMetadata({version:1,transfers:mergeEvidenceMap(b?.transfers,l?.transfers,r?.transfers,transfer),templates});
 }
+
+/** Transferencias y plantillas previstas (no retiradas) que usan una cuenta.
+ * Borrar esa cuenta dejaría el previsto apuntando a un id que la siguiente
+ * cuenta nueva puede recibir. */
+export function assistedRecordsUsingAccount(raw,accountId){
+ if(!raw||typeof raw!=="object")return 0;
+ const id=Number(accountId);
+ return [...Object.values(raw.transfers||{}),...Object.values(raw.templates||{})]
+  .filter(r=>r&&!r.deleted&&(r.accountId===id||r.toAccountId===id)).length;
+}
