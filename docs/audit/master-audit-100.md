@@ -7,14 +7,14 @@
 
 ## Resumen ejecutivo
 
-**El objetivo de 100 no se alcanzó, y no se rellenó.** De 95 candidatos en bruto, la revalidación independiente rechazó 2 por ser comportamiento a propósito, y 11 se unieron con otros porque repetían la misma causa raíz. Quedan **84 problemas reales y distintos**.
+**El objetivo de 100 no se alcanzó, y no se rellenó.** De 95 candidatos en bruto de las rondas 1 a 3, la revalidación independiente rechazó 2 por ser comportamiento a propósito, y 11 se unieron con otros porque repetían la misma causa raíz. Eso dejó 84. Una cuarta ronda cerró huecos de cobertura y agregó 8 más. Quedan **92 problemas reales y distintos**.
 
 | Medida | Valor |
 |---|---|
-| Problemas confirmados (reproducidos o inequívocos en el código) | **76** |
-| Sospechas pendientes de verificar (necesitan navegador o iPhone, o un ajuste de despliegue que no está en el repo) | **6** |
+| Problemas confirmados (reproducidos o inequívocos en el código) | **82** |
+| Sospechas pendientes de verificar (necesitan navegador o iPhone, o un ajuste de despliegue que no está en el repo) | **8** |
 | Oportunidades de optimización | **2** |
-| Por severidad | **P0: 1 · P1: 10 · P2: 38 · P3: 35** |
+| Por severidad | **P0: 1 · P1: 10 · P2: 42 · P3: 39** |
 | Pruebas existentes en `main` | 210 suites en verde (`npm test`, 61.3 s). Una de ellas exige hoy un valor de patrimonio equivocado (PF-AUDIT-022). |
 | Preparación para producción | **No está listo para que confíes en el patrimonio ni en las cifras de deudas.** Guardado, validación y acceso a la nube están bien. El riesgo está en las cuentas de dinero alrededor de las deudas y en el vínculo por nombre entre deudas, categorías y movimientos. Ver [`quality-scorecard.md`](quality-scorecard.md). |
 
@@ -23,20 +23,20 @@
 | Categoría | Objetivo | Encontrados | P0 | P1 | P2 | P3 |
 |---|---:|---:|---:|---:|---:|---:|
 | Matemática y cálculos financieros | 15 | 16 | 1 | 3 | 8 | 4 |
-| Lógica de negocio | 10 | 9 | 0 | 4 | 1 | 4 |
-| Integridad y consistencia de datos | 10 | 10 | 0 | 1 | 7 | 2 |
+| Lógica de negocio | 10 | 11 | 0 | 4 | 2 | 5 |
+| Integridad y consistencia de datos | 10 | 11 | 0 | 1 | 8 | 2 |
 | Backend y Supabase | 10 | 3 | 0 | 0 | 1 | 2 |
-| UI/UX y calidad visual | 10 | 7 | 0 | 0 | 1 | 6 |
+| UI/UX y calidad visual | 10 | 10 | 0 | 0 | 2 | 8 |
 | Responsive y móvil | 8 | 4 | 0 | 0 | 2 | 2 |
 | Rendimiento | 8 | 2 | 0 | 0 | 2 | 0 |
 | Integración entre módulos | 8 | 7 | 0 | 1 | 6 | 0 |
-| Persistencia, sincronización y offline | 7 | 8 | 0 | 1 | 5 | 2 |
+| Persistencia, sincronización y offline | 7 | 10 | 0 | 1 | 6 | 3 |
 | Arquitectura y deuda técnica | 5 | 6 | 0 | 0 | 0 | 6 |
 | Seguridad y privacidad | 5 | 7 | 0 | 0 | 1 | 6 |
 | Testing y manejo de errores | 4 | 5 | 0 | 0 | 4 | 1 |
-| **Total** | **100** | **84** | **1** | **10** | **38** | **35** |
+| **Total** | **100** | **92** | **1** | **10** | **42** | **39** |
 
-Backend, UI y Rendimiento quedan por debajo del objetivo por razones distintas. En Backend la revisión encontró poco: las políticas de acceso cubren todas las tablas, las migraciones aplican limpias y dos guardados a la vez dejan exactamente uno. En UI, móvil y rendimiento no se pudo abrir la app en un navegador, porque este entorno bloquea la descarga de Chromium. Esas categorías se revisaron leyendo el código y la build, y es probable que una revisión en el iPhone encuentre más. Ver [`audit-coverage.md`](audit-coverage.md).
+Backend, móvil y Rendimiento quedan por debajo del objetivo por razones distintas. En Backend la revisión encontró poco: las políticas de acceso cubren todas las tablas, las migraciones aplican limpias y dos guardados a la vez dejan exactamente uno. En UI, móvil y rendimiento no se pudo abrir la app en un navegador, porque este entorno bloquea la descarga de Chromium. Esas categorías se revisaron leyendo el código y la build, y es probable que una revisión en el iPhone encuentre más. Ver [`audit-coverage.md`](audit-coverage.md).
 
 **Módulos más problemáticos**
 
@@ -57,10 +57,11 @@ Backend, UI y Rendimiento quedan por debajo del objetivo por razones distintas. 
 **Riesgos de pérdida o daño de información**
 
 - Una subida confirmada cuya respuesta se pierde, más una edición después, duplica deudas, renglones y categorías (PF-AUDIT-002).
-- Reimportar un extracto que se solapa en un día duplica un cargo (PF-AUDIT-006).
+- Reimportar un extracto que se solapa en un día duplica un cargo (PF-AUDIT-006), y un cargo que el banco asienta 4 días o más después de anotarlo entra otra vez como nuevo (PF-AUDIT-085).
 - «Reemplazar todo» se une con la nube en vez de reemplazarla si el aparato va atrasado (PF-AUDIT-013).
 - Si editas las reglas del banco o los topes en dos aparatos, se pierde la lista de uno (PF-AUDIT-032).
 - Un fallo al guardar puede desaparecer sin aviso (PF-AUDIT-017).
+- Si IndexedDB tarda más de 10 s, la copia del día de quien salió de la cuenta puede sobrevivir al borrado (PF-AUDIT-086, sospecha).
 
 **Dependencias y bloqueos**
 
@@ -68,15 +69,15 @@ Backend, UI y Rendimiento quedan por debajo del objetivo por razones distintas. 
 - PF-AUDIT-004, PF-AUDIT-005 y PF-AUDIT-008 dependen de la misma decisión que PF-AUDIT-001: una sola cifra de «lo que debes» y de «lo que tienes».
 - Los vínculos por nombre se pueden frenar con un filtro por sección (esfuerzo S). El arreglo de fondo, ligar por id, es la deuda TD21 y necesita una migración del modelo. Esa decisión es tuya.
 - Siguen abiertos de antes, fuera del alcance de esta auditoría: proteger `main` exigiendo `verify`, `backend` y `migration-guard` (TD2), y cerrar el registro de cuentas (A13). PF-AUDIT-048 y PF-AUDIT-079 dependen de eso.
-- Las 6 sospechas necesitan un iPhone o un navegador con Chromium para cerrarse.
+- Las 8 sospechas necesitan un iPhone o un navegador con Chromium para cerrarse.
 
 **Evidencia de las pruebas realizadas**
 
 - `npm test` completo en `a8a6fb8`: 210 suites en verde (61.3 s).
-- 103 archivos de prueba propios (escenarios y ayudantes) que ejecutan en Node los módulos reales con datos inventados: `server/finance.js`, `src/clientStore.js`, `src/sync/merge.js` y otros. Cada hallazgo confirmado trae en «Evidencia verificable» su entrada mínima y su salida real, para que se pueda repetir sin esos archivos.
+- 115 archivos de prueba propios (escenarios y ayudantes) que ejecutan en Node los módulos reales con datos inventados: `server/finance.js`, `src/clientStore.js`, `src/sync/merge.js` y otros. Cada hallazgo confirmado trae en «Evidencia verificable» su entrada mínima y su salida real, para que se pueda repetir sin esos archivos.
 - Base de datos: las 17 migraciones aplicadas en orden a un PostgreSQL 16 desechable. Los 12 `supabase/verify_*.sql` y los 2 scripts de concurrencia pasan. Encima, pruebas propias de restauración, registro de fallos y concurrencia.
 - `npm run build:pages`, `npm run lint` (línea base: 84 errores) y `npm run typecheck` (148 errores), solo para medir.
-- Revalidación: dos revisores independientes volvieron a correr las pruebas e intentaron tumbar cada hallazgo de las rondas 1 y 2. Rechazaron 2, bajaron la severidad de 15 y corrigieron números de línea. La ronda 3 la revalidé yo, volviendo a correr sus pruebas. Subí la severidad de 2: PF-AUDIT-001 (a P0) y la parte de PF-AUDIT-004 que venía como P2.
+- Revalidación: dos revisores independientes volvieron a correr las pruebas e intentaron tumbar cada hallazgo de las rondas 1 y 2. Rechazaron 2, bajaron la severidad de 15 y corrigieron números de línea. Las rondas 3 y 4 las revalidé yo, volviendo a correr sus pruebas, y bajé una más (PF-AUDIT-092). Subí la severidad de 2: PF-AUDIT-001 (a P0) y la parte de PF-AUDIT-004 que venía como P2.
 
 ## Las 20 correcciones de mayor impacto
 
@@ -97,20 +98,20 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | 11 | PF-AUDIT-011 | Una deuda con cuotas a medida y meses de atraso no aparta el atraso en Cheque ni en Para gastar | P1 | 50.8 |
 | 12 | PF-AUDIT-012 | Extracto de tarjeta Chase: todos los pagos a la tarjeta se descartan por «el signo contradice el tipo» | P2 | 50.8 |
 | 13 | PF-AUDIT-013 | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla si el aparato está atrasado | P2 | 47.2 |
-| 14 | PF-AUDIT-014 | Borrar el pago de un previsto y anotar otro gasto lo vuelve a marcar pagado (id reutilizado) | P2 | 46.8 |
-| 15 | PF-AUDIT-015 | Widget y push «deuda vence en 3 días» avisan de una deuda ya pagada y tapan la que sigue pendiente | P2 | 44.2 |
-| 16 | PF-AUDIT-016 | Quitar una cuenta de inversión cambia sus metas a «todo el portafolio» sin avisar | P2 | 44.0 |
-| 17 | PF-AUDIT-017 | Un fallo al guardar se pierde sin aviso si otra acción entra en la cola antes de mostrarse | P2 | 43.2 |
-| 18 | PF-AUDIT-018 | «Disponible» resta los gastos guardados hasta el cobro y también cada gasto que ya anotas | P2 | 42.2 |
-| 19 | PF-AUDIT-019 | Los recurrentes («Repetir cada mes») no aparecen en Próximos, Pagos fijos, Calendario ni Liquidez | P2 | 42.0 |
-| 20 | PF-AUDIT-020 | Borrar una deuda deja vivos sus previstos y pagos; una deuda nueva con el mismo nombre hereda el historial | P2 | 41.5 |
+| 14 | PF-AUDIT-085 | Importar el banco: un cargo asentado 4 días o más después de anotarlo a mano entra como nuevo y queda duplicado | P2 | 47.0 |
+| 15 | PF-AUDIT-014 | Borrar el pago de un previsto y anotar otro gasto lo vuelve a marcar pagado (id reutilizado) | P2 | 46.8 |
+| 16 | PF-AUDIT-015 | Widget y push «deuda vence en 3 días» avisan de una deuda ya pagada y tapan la que sigue pendiente | P2 | 44.2 |
+| 17 | PF-AUDIT-016 | Quitar una cuenta de inversión cambia sus metas a «todo el portafolio» sin avisar | P2 | 44.0 |
+| 18 | PF-AUDIT-017 | Un fallo al guardar se pierde sin aviso si otra acción entra en la cola antes de mostrarse | P2 | 43.2 |
+| 19 | PF-AUDIT-018 | «Disponible» resta los gastos guardados hasta el cobro y también cada gasto que ya anotas | P2 | 42.2 |
+| 20 | PF-AUDIT-019 | Los recurrentes («Repetir cada mes») no aparecen en Próximos, Pagos fijos, Calendario ni Liquidez | P2 | 42.0 |
 
 ## Cómo leer este informe
 
 - **Severidad:** P0 crítico (pérdida de datos o cifras de dinero equivocadas en un flujo central) · P1 alto · P2 medio · P3 bajo.
 - **Estado:** Confirmado (reproducido con datos inventados sobre el código real, o inequívoco al leerlo) · Sospecha (falta navegador, iPhone o un ajuste de despliegue para cerrarlo) · Optimización (no es un error, es costo evitable).
 - **Puntuación (0 a 100):** impacto financiero 30 % · integridad de datos 25 % · impacto funcional 20 % · frecuencia 15 % · experiencia 10 %. Cada dimensión se califica de 0 a 100, y el total es el promedio ponderado. El método está en [`quality-scorecard.md`](quality-scorecard.md).
-- **Orden:** por severidad y, dentro de cada severidad, por puntuación. El ID sigue ese orden.
+- **Orden:** por severidad y, dentro de cada severidad, por puntuación. Los ID 001 a 084 siguen ese orden. Los ID 085 a 092 salieron en la cuarta ronda y se agregaron al final para no renumerar los anteriores. El índice de abajo los ordena todos por severidad y puntuación.
 - **Antecedente:** id de una auditoría anterior (AUDITORIA.md, TECH_DEBT.md, docs/mejoras-existentes-30.md) cuando el hallazgo ya estaba registrado y sigue vigente.
 
 ## Índice
@@ -130,6 +131,7 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-011 | Una deuda con cuotas a medida y meses de atraso no aparta el atraso en Cheque ni en Para gastar | Lógica de negocio | P1 | Confirmado | 50.8 |
 | PF-AUDIT-012 | Extracto de tarjeta Chase: todos los pagos a la tarjeta se descartan por «el signo contradice el tipo» | Integridad y consistencia de datos | P2 | Confirmado | 50.8 |
 | PF-AUDIT-013 | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla si el aparato está atrasado | Persistencia, sincronización y offline | P2 | Confirmado | 47.2 |
+| PF-AUDIT-085 | Importar el banco: un cargo asentado 4 días o más después de anotarlo a mano entra como nuevo y queda duplicado | Integridad y consistencia de datos | P2 | Confirmado | 47.0 |
 | PF-AUDIT-014 | Borrar el pago de un previsto y anotar otro gasto lo vuelve a marcar pagado (id reutilizado) | Integridad y consistencia de datos | P2 | Confirmado | 46.8 |
 | PF-AUDIT-015 | Widget y push «deuda vence en 3 días» avisan de una deuda ya pagada y tapan la que sigue pendiente | Integración entre módulos | P2 | Confirmado | 44.2 |
 | PF-AUDIT-016 | Quitar una cuenta de inversión cambia sus metas a «todo el portafolio» sin avisar | Integridad y consistencia de datos | P2 | Confirmado | 44.0 |
@@ -158,14 +160,18 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-039 | Semana/Día «Agregar movimiento» repite la hora de cuando se abrió la pantalla | Integridad y consistencia de datos | P2 | Confirmado | 31.5 |
 | PF-AUDIT-040 | Con el almacenamiento casi lleno, guardar falla aunque se podría soltar la base de sincronización; el mensaje pide borrar movimientos | Persistencia, sincronización y offline | P2 | Confirmado | 30.5 |
 | PF-AUDIT-041 | Fechas y horas se guardan en cada tecla y aceptan años intermedios como 0202 | Persistencia, sincronización y offline | P2 | Sospecha | 30.0 |
+| PF-AUDIT-089 | Movimientos «Esta semana» solo mira el mes activo: los días 1–6 pierde los gastos del mes anterior | Lógica de negocio | P2 | Confirmado | 29.4 |
 | PF-AUDIT-042 | «Ocultar 24 h» y «Marcar leído» se pierden a medianoche en avisos cuyo texto no cambió | UI/UX y calidad visual | P2 | Confirmado | 25.0 |
 | PF-AUDIT-043 | Si una pantalla falla en Hoy, el único ErrorBoundary deja la app sin salida a otra pestaña ni al respaldo | Testing y manejo de errores | P2 | Sospecha | 24.8 |
+| PF-AUDIT-090 | Metas › Próximos e Ideas: con `#plan-N` en la dirección, cada guardado reabre ese previsto y cierra el que estás editando | UI/UX y calidad visual | P2 | Confirmado | 24.0 |
 | PF-AUDIT-044 | Falta `viewport-fit=cover` y en el iPhone las zonas seguras del CSS valen 0 | Responsive y móvil | P2 | Sospecha | 23.5 |
 | PF-AUDIT-045 | Excel y CSV sueltan el archivo enseguida y en iPhone la descarga puede salir vacía | Responsive y móvil | P2 | Sospecha | 23.0 |
+| PF-AUDIT-086 | Copias del día en IndexedDB: tras el tope de 10 s una escritura tardía sobrevive al cierre de sesión y pisa una copia más nueva | Persistencia, sincronización y offline | P2 | Sospecha | 23.0 |
 | PF-AUDIT-046 | Cada guardado relee, re-serializa y recalcula el hogar entero | Rendimiento | P2 | Optimización | 21.2 |
 | PF-AUDIT-047 | El arranque carga 1.59 MB de JavaScript y 461 KB de CSS en un solo bloque | Rendimiento | P2 | Optimización | 20.5 |
 | PF-AUDIT-048 | La guardia de migraciones acepta commits nuevos tras el sí y no detecta UPDATE masivo ni aflojar RLS | Seguridad y privacidad | P2 | Confirmado | 20.0 |
 | PF-AUDIT-049 | Un fallo con origen «trazabilidad» bloquea la subida de todo el registro de fallos a la nube | Backend y Supabase | P2 | Confirmado | 17.5 |
+| PF-AUDIT-092 | Un reto por categoría da «logrado» sin avisar que hay gastos sin categoría en su ventana | Lógica de negocio | P3 | Confirmado | 27.0 |
 | PF-AUDIT-050 | Tipos sin normalizar al cargar, restaurar o importar: montos en texto y nombres no textuales dan cifras distintas o rompen pantallas | Integridad y consistencia de datos | P3 | Confirmado | 26.8 |
 | PF-AUDIT-051 | Dos reglas distintas de «día impulsivo»: Patrones y Hábito no cuadran con los gastos con emoción | Lógica de negocio | P3 | Confirmado | 22.8 |
 | PF-AUDIT-052 | «Usar lo descartado» pisa un valor editado después del choque y el aviso sigue mostrando el valor viejo | Persistencia, sincronización y offline | P3 | Confirmado | 22.5 |
@@ -180,7 +186,10 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-061 | Doble toque en «Agregar ingreso» o «+ Agregar a …» crea dos filas vacías | UI/UX y calidad visual | P3 | Confirmado | 16.0 |
 | PF-AUDIT-062 | Hoy › Cierre: el día propuesto no cambia al pasar el corte de las 5 AM | Lógica de negocio | P3 | Sospecha | 16.0 |
 | PF-AUDIT-063 | El aviso para «0.005» sugiere escribir «0005», es decir $5.00 | UI/UX y calidad visual | P3 | Confirmado | 15.0 |
+| PF-AUDIT-091 | Organizar › Movimientos: con `#mov-N` en la dirección, cada guardado devuelve el filtro a «Todo el mes» | UI/UX y calidad visual | P3 | Confirmado | 15.0 |
 | PF-AUDIT-064 | Alerta «Gasto del mes por encima del ingreso» cuando el gasto es exactamente igual al ingreso | Matemática y cálculos financieros | P3 | Confirmado | 14.0 |
+| PF-AUDIT-087 | Un 401 «JWT expired» al subir no intenta renovar la sesión y manda a salir de la cuenta | Persistencia, sincronización y offline | P3 | Sospecha | 14.0 |
+| PF-AUDIT-088 | «Tus datos» mide el espacio contra la cuota del navegador en GB, no contra los ~5 MB de localStorage donde vive el hogar | UI/UX y calidad visual | P3 | Confirmado | 13.5 |
 | PF-AUDIT-065 | Los errores de la nube llegan en inglés crudo a la tarjeta de sincronización | UI/UX y calidad visual | P3 | Confirmado | 12.0 |
 | PF-AUDIT-066 | Un hogar grande choca con el tope de 4 MB de la nube antes que con el del navegador, sin aviso previo | Backend y Supabase | P3 | Confirmado | 12.0 |
 | PF-AUDIT-067 | El CSV exportado no lleva BOM y Excel muestra las tildes rotas | Integridad y consistencia de datos | P3 | Confirmado | 11.8 |
@@ -2374,3 +2383,242 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 - **Antecedente:** —
 - **Puntuación:** financiero 0 · integridad 0 · funcional 5 · frecuencia 5 · experiencia 0 → **1.8**
 
+## Agregados en la cuarta ronda
+
+### PF-AUDIT-085 · Importar el banco: un cargo asentado 4 días o más después de anotarlo a mano entra como nuevo y queda duplicado
+- **Categoría:** Integridad y consistencia de datos
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`clasificar` y `reconciliationIndex`).
+- **Archivo y línea:** `src/banco/clasificar.js:13`, `src/banco/clasificar.js:49-53`, `src/banco/clasificar.js:63-73`, `src/banco/clasificar.js:206-209`, `src/banco/clasificar.js:240`, `server/reconciliationReviews.js:33`, `server/reconciliationReviews.js:38-40`, `src/reconciliation.js:75-84`, `src/banco/csv.js:121`
+- **Página o módulo afectado:** Banco › Importar extracto; Revisar › Conciliación.
+- **Descripción:** El importador solo busca un movimiento ya anotado si la fecha del banco está a 3 días corridos o menos (`DIAS_CERCA = 3`). Muchos extractos fechan por día de asiento, y con un fin de semana o feriado por medio el desfase es de 4 o 5 días. La fila sale en «nuevo», sin aviso de «¿ya lo anotaste?». Después, Conciliación tampoco lo ve, porque su clave exige la misma fecha y el mismo nombre.
+- **Evidencia verificable:** Gasto manual «Gasolina» $45.20 el 24 dic 2026 en la cuenta 1; fila del banco −4520 ¢ «SHELL OIL 57444 HAZLETON PA» en la cuenta 1; hoy 30 dic 2026.
+  ```
+  fila 26 dic (2 d) -> grupo "revisar", candidatos [10]
+  fila 27 dic (3 d) -> grupo "revisar", candidatos [10]
+  fila 28 dic (4 d) -> grupo "nuevo", candidatos [], sugerida "nuevo:variable:"
+  fila 29 dic (5 d) -> grupo "nuevo", candidatos []
+  Conciliación tras guardarla: duplicateCount 0 (también 0 si se renombra «Gasolina»)
+  ```
+- **Comportamiento actual:** Con 4 o más días de diferencia la fila se propone como gasto nuevo; al guardar, el gasto queda dos veces y ninguna pantalla lo señala.
+- **Comportamiento esperado:** Un cargo del mismo monto, sentido y cuenta dentro de una ventana razonable de asiento (por ejemplo 7 días) va a «revisar» como posible ya anotado; y Conciliación señala el par importado/manual.
+- **Causa raíz:** La ventana de 3 días corridos (diseño en `.10x/specs/2026-12-24-importar-banco-design.md:29`) no cubre el asiento tras fin de semana o feriado, ni los extractos que solo traen «Posting Date» (`csv.js:121` cae en esa columna). Conciliación usa `baseKey = [fecha, sección, nombre, monto]` exactos, así que no hay segundo filtro.
+- **Impacto:** Financiero: el gasto cuenta dos veces ($45.20 de más en el ejemplo); sube el variable del mes, el saldo de la cuenta baja dos veces y «Disponible» queda menor. Integridad: duplicado silencioso.
+- **Condiciones en las que ocurre:** Anotar a mano el día de la compra e importar un extracto que fecha por asiento, con 4 o más días entre ambos (compra el jueves 24 dic 2026, asiento el lunes 28 dic 2026).
+- **Solución recomendada:** Usar una ventana más ancha (7 días) solo para proponer revisión, nunca para enlazar solo, y ordenar los candidatos por `dias`. En `reconciliationIndex`, añadir un bloque «importado vs manual»: mismo monto, cuenta y sentido, uno con `bank` y otro sin él, a 7 días o menos.
+- **Dependencias afectadas:** Importar extracto (grupos «revisar»/«nuevo»), Conciliación (conteo de duplicados), saldos de Cuentas. Relacionado con PF-AUDIT-006 (borde del día al reimportar), que es otro caso; este es la ventana de ±3 días.
+- **Riesgo de regresión:** Medio: más filas en «revisar» con cargos recurrentes del mismo monto (ruido), y el bloque nuevo de Conciliación cambia conteos y páginas.
+- **Esfuerzo estimado:** M (uno o dos días)
+- **Criterios de aceptación:** Con 4 y 5 días de desfase la fila sale en «revisar» con el candidato manual · nunca se enlaza sola fuera de 3 días · Conciliación cuenta 1 posible duplicado para el par importado/manual a 4 días · sin desfase el resultado no cambia.
+- **Prueba para verificar la corrección:** Extender `server/verify-importar-banco.js` con el caso jueves 24 dic / lunes 28 dic 2026 (esperar `grupo: "revisar"` y candidato 10), y `server/verify-reconciliation.js` con el par importado/manual a 4 días (esperar `duplicateCount: 1`).
+- **Antecedente:** —
+- **Puntuación:** financiero 55 · integridad 50 · funcional 40 · frecuencia 40 · experiencia 40 → **47.0**
+
+
+### PF-AUDIT-086 · Copias del día en IndexedDB: tras el tope de 10 s una escritura tardía sobrevive al cierre de sesión y pisa una copia más nueva
+- **Categoría:** Persistencia, sincronización y offline
+- **Severidad:** P2
+- **Estado de verificación:** Sospecha; carrera reproducida con un almacén falso lento sobre el código real (tope acortado a 100 ms); falta probarlo en Safari iOS real.
+- **Archivo y línea:** `src/copiasDb.js:15`, `src/copiasDb.js:95-101`, `src/copiasDb.js:104-115`, `src/copiasDb.js:129-139`, `src/copiasDb.js:142-153`, `src/copiasDb.js:165-173`, `src/clientStore.js:173-194`, `src/clientStore.js:657`
+- **Página o módulo afectado:** Guía › Historial de copias; cierre de sesión en un aparato compartido.
+- **Descripción:** `conLimite` rechaza la operación a los 10 s, pero no la cancela: `hacer(db)` sigue corriendo. Como `cola = turno.catch(() => {})`, la fila se suelta y la siguiente operación corre a la vez que la que «falló». Si la tardía es una copia del día, puede escribir después del borrado al salir de la cuenta, o después de una copia más nueva del mismo día.
+- **Evidencia verificable:** Almacén falso que tarda más que el tope en la primera escritura.
+  ```
+  A) log: op1 rejected: IndexedDB no contestó · del · del · put dia:2026-12-30 (10:00 AM)
+  A) marca BORRAR: null · días visibles para la siguiente cuenta: [2026-12-30, 5 movimientos] owner 'A'
+  B) log: op1 rejected · put dia:2026-12-30 (11:00 AM) · put dia:2026-12-30 (10:00 AM)
+  B) copia guardada del día: savedAt 10:00 AM
+  ```
+- **Comportamiento actual:** (A) Al salir, el borrado corre, confirma 0 días y quita la marca `historial-por-borrar`; luego aterriza la copia del hogar que salía, sin marca que la limpie. La ve la siguiente cuenta en Guía y la puede restaurar. (B) La copia de las 10:00 AM retrasada pisa la de las 11:00 AM del mismo día.
+- **Comportamiento esperado:** Una operación vencida no escribe después; la fila no se suelta hasta que la operación termina de verdad.
+- **Causa raíz:** El tope convierte «no contestó» en «terminó» para la fila, sin abortar la transacción ni marcar la operación como anulada. `guardarCopiaDelDia` compara `savedAt` antes del `poner` y no tiene comprobación de vigencia (`vigente()`/generación) como `guardarRespaldo`.
+- **Impacto:** Privacidad e integridad: copia completa de otro hogar en un aparato compartido, que podría subir a la nube de la cuenta nueva si se restaura; copia del día desactualizada. Sin efecto en cifras mientras no se restaure.
+- **Condiciones en las que ocurre:** Una transacción de IndexedDB que tarda más de 10 s y luego termina (iOS al pasar a fondo, disco lleno), justo antes de salir de la cuenta o de otra copia del mismo día.
+- **Solución recomendada:** Pasar una señal `vencida` a `hacer(db)` y comprobarla antes de cada `poner`/`quitar`; en `transaccion`, llamar a `tx.abort()` al vencer. Encadenar `cola` a la promesa real, no a la carrera. En `guardarCopiaDelDia`, aceptar `vigente()` (generación del hogar, como en `copiarDiaAhora`).
+- **Dependencias afectadas:** `copiasDb.js`, `copiarDiaAhora` y el cierre de sesión en `clientStore.js`, Historial de copias en Guía. Relacionado con PF-AUDIT-040 (almacenamiento casi lleno), que hace más probable una IndexedDB lenta.
+- **Riesgo de regresión:** Medio: si la fila espera a la operación real, una IndexedDB colgada bloquea las copias siguientes; hay que conservar el aviso de 10 s sin soltar la fila.
+- **Esfuerzo estimado:** M (uno o dos días)
+- **Criterios de aceptación:** Caso A: tras salir, la lista de días está vacía y no queda texto del hogar anterior · caso B: queda la copia de las 11:00 AM · una IndexedDB que contesta a tiempo se comporta igual que hoy.
+- **Prueba para verificar la corrección:** Extender `server/verify-datos-perdidos.js` (ya usa `usarAlmacenDeCopias`) con un almacén falso cuyo primer `poner` tarda más que el tope: casos A (borrado al salir) y B (copia de 11:00 AM tras una de 10:00 AM retrasada).
+- **Antecedente:** —
+- **Puntuación:** financiero 5 · integridad 48 · funcional 25 · frecuencia 10 · experiencia 30 → **23.0**
+
+
+### PF-AUDIT-087 · Un 401 «JWT expired» al subir no intenta renovar la sesión y manda a salir de la cuenta
+- **Categoría:** Persistencia, sincronización y offline
+- **Severidad:** P3
+- **Estado de verificación:** Sospecha; camino del cliente reproducido con supabase-js 2.121 real y `fetch` falso; falta saber qué código devuelve hoy Supabase (PGRST301 o PGRST303). No se pierden datos.
+- **Archivo y línea:** `src/sync/cloud.js:534-549`, `src/sync/cloud.js:681-728`, `src/sync/backend.js:12-24`, `node_modules/@supabase/auth-js/dist/main/GoTrueClient.js:2540-2541`, `node_modules/@supabase/auth-js/dist/main/GoTrueClient.js:5242-5243`
+- **Página o módulo afectado:** Tarjeta de sincronización.
+- **Descripción:** Con el reloj del aparato atrasado, supabase-js cree que el token vale más tiempo del real y no lo renueva. En esa ventana el servidor contesta 401 «JWT expired». `syncNow` no reintenta: el texto casa con `/jwt|refresh token|not authenticated/` y la tarjeta pide «Sal y vuelve a entrar», aunque un `refreshSession()` lo arreglaría.
+- **Evidencia verificable:** Sesión que localmente vence en 50 min; el RPC contesta `401 {"code":"PGRST301","message":"JWT expired"}`.
+  ```
+  [jwt]  state=error pending=true msg=«Tu sesión venció. Sal y vuelve a entrar.»
+         calls=[GET /ritmo_snapshot, GET /panel_state, POST /ritmo_snapshot, POST /rpc/panel_commit, POST /functions/v1/ritmo-push]
+  (ninguna llamada a /auth/v1/token)
+  [rls]  state=error pending=true msg=«Supabase no dejó guardar: verifica tu sesión y las reglas de acceso.»
+  [race] state=error pending=true msg=«La nube cambió varias veces seguidas. Vuelve a intentar.» commits=4
+  ```
+- **Comportamiento actual:** Cada subida falla con 401 mientras dure el desfase; la tarjeta manda a cerrar sesión, lo que dispara otra subida fallida y aparta los datos en `pendiente.<id>`.
+- **Comportamiento esperado:** Ante PGRST301, PGRST303 o «JWT expired», llamar una vez a `supabase.auth.refreshSession()` y repetir `runOnce`; pedir volver a entrar solo si la renovación falla.
+- **Causa raíz:** El cliente confía en la renovación automática por reloj local y trata cualquier 401 de JWT como sesión perdida.
+- **Impacto:** Funcional: subidas paradas durante el desfase en cada sesión y un consejo que no sirve. Sin pérdida de datos: todo queda pendiente (`pending=true`).
+- **Condiciones en las que ocurre:** Reloj del aparato atrasado más de 90 s (el margen de supabase-js) o sesión cortada en el servidor.
+- **Solución recomendada:** En el `catch` de `syncNow`, si `error.code` es PGRST301/PGRST303 o el texto dice «JWT expired», hacer `await supabase.auth.refreshSession()` y un solo `runOnce` más; si vuelve a fallar, el mensaje actual.
+- **Dependencias afectadas:** `syncNow` y `syncErrorMessage` en `cloud.js`; tarjeta de sincronización. Relacionado con PF-AUDIT-002 (respuesta perdida tras un commit aplicado): el reintento debe respetar la misma guardia de revisión esperada.
+- **Riesgo de regresión:** Bajo: un solo reintento, solo para ese código.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con un 401 PGRST301 aparece una llamada a `/auth/v1/token`, un segundo `panel_commit` y `state=ok` · si la renovación falla, sigue el mensaje «Sal y vuelve a entrar» · 403/42501 sin cambios.
+- **Prueba para verificar la corrección:** Extender `server/verify-datos-perdidos.js` (ya llama a `cloud.syncNow()` con cliente falso) con un `panel_commit` que contesta 401 PGRST301 la primera vez y aplica la segunda.
+- **Antecedente:** —
+- **Puntuación:** financiero 0 · integridad 10 · funcional 30 · frecuencia 10 · experiencia 40 → **14.0**
+
+
+### PF-AUDIT-088 · «Tus datos» mide el espacio contra la cuota del navegador en GB, no contra los ~5 MB de localStorage donde vive el hogar
+- **Categoría:** UI/UX y calidad visual
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; texto reproducido con `storageStatusCopy` real y un `estimate()` falso.
+- **Archivo y línea:** `src/persistentStorage.js:94-105`, `src/persistentStorage.js:137-143`, `src/TusDatos.jsx:121-131`, `src/TusDatos.jsx:196-201`, `src/copiasDb.js:4-6`
+- **Página o módulo afectado:** Más › Tus datos › Almacenamiento de este navegador.
+- **Descripción:** La única pantalla que habla de espacio usa `navigator.storage.estimate()`, que cuenta IndexedDB y caché contra la cuota del origen (cientos de GB). El hogar vivo y su base de sincronización están en localStorage, que tiene su propio tope de ~5 MB que la API no muestra. En `src` no hay ninguna medición del tamaño de localStorage.
+- **Evidencia verificable:** `storageStatusCopy({ supported: true, persisted: true, canEstimate: true, usage: 1.2 MB, quota: 275.7 GB })` →
+  ```
+  usage: 'Espacio usado: 1,2 MB de 275,7 GB.'
+  ```
+  `src/copiasDb.js:4-5`: «localStorage da ~5 MB para todo. El hogar vivo y la base de la sincronización se quedan ahí».
+- **Comportamiento actual:** La pantalla dice que sobra espacio mientras el hogar y su base de sincronización (dos copias completas) se acercan al tope que hace fallar el guardado.
+- **Comportamiento esperado:** Mostrar también «Hogar en este aparato: X MB de ~5 MB (incluye la copia de sincronización)», calculado con las claves `panel-financiero*`, y avisar desde ~70 %.
+- **Causa raíz:** Se usa la única API de cuota disponible, que no cubre localStorage.
+- **Impacto:** Experiencia: confianza falsa; la persona no ve venir el «no cabe» que bloquea anotar (PF-AUDIT-040). Sin efecto directo en cifras.
+- **Condiciones en las que ocurre:** Siempre que se abre Tus datos; importa con hogares grandes (años de movimientos).
+- **Solución recomendada:** Añadir `localStorageUsage()` que sume `(clave.length + valor.length) × 2` bytes de las claves del panel, y mostrarlo junto al uso de IndexedDB con el tope aproximado; aviso en Hoy al pasar 70–80 %.
+- **Dependencias afectadas:** `persistentStorage.js`, `TusDatos.jsx`, avisos de Hoy. Relacionado con PF-AUDIT-040 (almacenamiento casi lleno) y PF-AUDIT-066 (tope de 4 MB en la nube): esto es solo el aviso previo.
+- **Riesgo de regresión:** Bajo: solo texto y una medición de lectura.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con 3 MB en `panel-financiero*` el texto dice «≈3 MB de ~5 MB» · desde ~3.5 MB aparece el aviso · el texto de cuota del origen se mantiene aparte.
+- **Prueba para verificar la corrección:** Extender `server/verify-storage-safety.js` con un almacén falso de 3 MB en claves `panel-financiero*` y comprobar el texto de `storageStatusCopy` y el umbral del aviso.
+- **Antecedente:** —
+- **Puntuación:** financiero 0 · integridad 16 · funcional 15 · frecuencia 20 · experiencia 35 → **13.5**
+
+
+### PF-AUDIT-089 · Movimientos «Esta semana» solo mira el mes activo: los días 1–6 pierde los gastos del mes anterior
+- **Categoría:** Lógica de negocio
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre `compute` y `activeLedger` reales.
+- **Archivo y línea:** `src/simple/Organizar.jsx:311-312`, `src/simple/Organizar.jsx:319-330`, `src/simple/Organizar.jsx:385`, `src/simple/simpleModel.js:59-62`, `src/simple/simpleModel.js:91-95`, `server/finance.js:445-452`, `src/pages/Resumen.jsx:257-258`
+- **Página o módulo afectado:** Plan › Movimientos (filtros «Hoy» y «Esta semana»; «Esta semana» es el filtro por defecto).
+- **Descripción:** El filtro calcula los últimos 7 días por fecha, pero solo sobre `activeLedger(state)`, que es un solo mes. Los primeros 6 días de cada mes, los gastos del final del mes anterior no salen. Si en Resumen se eligió otro mes (`monthChoice`), «Hoy» y «Esta semana» quedan vacíos aunque hoy haya gastos; en cambio «Lo de hoy» en Hoy (`todayTxns`) mira todos los meses del plan.
+- **Evidencia verificable:** Hoy 3 ene 2027; gasto $40.00 el 30 dic 2026 y $25.00 el 2 ene 2027.
+  ```
+  today 2027-01-03 weekStart 2026-12-28 activeMonth Ene-2027
+  Movimientos «Esta semana»: [ '2027-01-02 $25' ]
+  Movimientos de verdad en los últimos 7 días: [ '2026-12-30 $40', '2027-01-02 $25' ]
+  ```
+- **Comportamiento actual:** La línea de alcance dice «1–1 de 1 movimientos · Esta semana» y omite el gasto de $40.00 del 30 dic.
+- **Comportamiento esperado:** «Esta semana» muestra los 7 días reales, con los movimientos de todos los meses que cubre; «Hoy» muestra lo de hoy aunque el mes elegido sea otro.
+- **Causa raíz:** El rango es por fechas, pero la fuente es un solo mes (`activeLedger`).
+- **Impacto:** Funcional: la revisión semanal de movimientos queda incompleta y no se pueden corregir ni categorizar desde aquí los gastos de fin de mes ($40.00 de $65.00 en el ejemplo). No cambia totales.
+- **Condiciones en las que ocurre:** Días 1–6 de cada mes (≈20 % de los días), o siempre que el mes activo no sea el de hoy.
+- **Solución recomendada:** Para «hoy» y «semana», tomar los movimientos de todos los meses del plan (como `todayTxns`) y pasar a `TxnEditList` el mes de cada fila; dejar `activeLedger` solo para «Todo el mes».
+- **Dependencias afectadas:** `Movimientos` en Organizar, `TxnEditList` y la edición en grupo (hoy reciben un solo `month`), paginación de 40 filas. Relacionado con PF-AUDIT-091 (mismo componente).
+- **Riesgo de regresión:** Medio: la edición en grupo y la paginación asumen un mes; hay que mantener el tope de una página por lote.
+- **Esfuerzo estimado:** M (uno o dos días)
+- **Criterios de aceptación:** Hoy 3 ene 2027 y gasto el 30 dic 2026: «Esta semana» lo lista y deja editarlo · con `monthChoice` = Noviembre, «Hoy» muestra los gastos de hoy · «Todo el mes» no cambia.
+- **Prueba para verificar la corrección:** Extender `server/verify-organizar-browser.mjs` con reloj fijo en 3 ene 2027, un gasto el 30 dic 2026 y otro el 2 ene 2027: «Esta semana» debe mostrar 2 filas.
+- **Antecedente:** —
+- **Puntuación:** financiero 10 · integridad 20 · funcional 50 · frecuencia 46 · experiencia 45 → **29.4**
+
+
+### PF-AUDIT-090 · Metas › Próximos e Ideas: con `#plan-N` en la dirección, cada guardado reabre ese previsto y cierra el que estás editando
+- **Categoría:** UI/UX y calidad visual
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado por lectura de código (efecto con dependencia `[plans]`); no se ejecutó React ni navegador.
+- **Archivo y línea:** `src/simple/Futuro.jsx:30-52`, `src/simple/Futuro.jsx:255-258`, `src/simple/Futuro.jsx:588`, `src/simple/Futuro.jsx:358`, `src/simple/buscador.js:378`, `src/dataHealth.js:192`, `src/dataHealth.js:205`, `src/accountActivityDetails.js:81`, `src/simple/GoalHistoryPanel.jsx:100`, `src/simple/AssistedPlanner.jsx:308`, `src/pages/Cuentas.jsx:114`, `src/App.jsx:93-98`
+- **Página o módulo afectado:** Metas › Próximos y Metas › Ideas, al llegar por un enlace a un previsto.
+- **Descripción:** `usePlanFocus` abre el previsto del ancla y desplaza la pantalla en un efecto que depende de `plans`. Cada guardado devuelve un estado recalculado, así que `plans` es un objeto nuevo y el efecto vuelve a correr. Mientras el ancla siga en la URL (nada la quita), cualquier guardado vuelve a poner `editId` en ese previsto y salta hasta él.
+- **Evidencia verificable:**
+  ```js
+  // src/simple/Futuro.jsx:36-50
+  useEffect(() => {
+    const openFromHash = () => { const id = anchorRecordId("plan"); if (id == null) return;
+      setEditId(id); /* … */ document.getElementById(`plan-${id}`)?.scrollIntoView({ block: "center" }); };
+    openFromHash(); window.addEventListener("hashchange", openFromHash);
+  }, [plans]);
+  ```
+  Secuencia: abrir `#/metas#plan-5` → «Listo» → «Editar» en el previsto 8 → guardar un cambio → `editId` vuelve a 5.
+- **Comportamiento actual:** El editor del previsto 8 se cierra (se pierde lo que se tecleaba en otro campo) y la pantalla salta al 5. Igual al pulsar «Pagado», «×» o «Ponerle fecha» en otra fila.
+- **Comportamiento esperado:** Abrir y desplazar una sola vez por llegada (al montar o en `hashchange`), como hace TxnEdit con `openedAnchor`.
+- **Causa raíz:** Dependencia `[plans]` en el efecto del ancla, sin recordar que esa ancla ya se atendió.
+- **Impacto:** Funcional y de experiencia: ediciones que se cierran solas, saltos de desplazamiento y sensación de que «Listo» no cierra. Sin efecto en cifras.
+- **Condiciones en las que ocurre:** Haber entrado a Metas desde el buscador, Salud de datos, Cuentas, el historial de metas, el planificador o «Completar previsto», y luego guardar cualquier cosa en esa pantalla.
+- **Solución recomendada:** Un `useRef` con el id ya atendido; abrir y desplazar solo cuando cambia el id del ancla (montaje o `hashchange`). Mantener un efecto con `[plans]` que solo haga `setShowPaid(true)` si el id pendiente aparece por primera vez (enlace a un previsto recién creado).
+- **Dependencias afectadas:** `usePlanFocus` en Próximos e Ideas. Mismo patrón que PF-AUDIT-081 (Capital) y PF-AUDIT-091 (Movimientos). Si sigue PF-AUDIT-041 (fecha y hora se guardan en cada tecla), cada tecla es un guardado y el salto es más frecuente. No caer en el caso inverso de PF-AUDIT-062 (valor fijado al montar).
+- **Riesgo de regresión:** Bajo: la primera llegada al ancla sigue abriendo y desplazando.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con `#/metas#plan-1`, cerrar el editor, abrir el del plan 2 y guardar → el editor del 2 sigue abierto y no hay `scrollIntoView` extra · la primera llegada abre y desplaza al plan 1 · un `hashchange` a `#plan-3` abre el 3.
+- **Prueba para verificar la corrección:** Extender `server/verify-anchor-continuity-browser.mjs` con la ruta `/metas#plan-1`: contar llamadas a `scrollIntoView` sobre `plan-1` antes y después de guardar otro previsto (esperar 1).
+- **Antecedente:** —
+- **Puntuación:** financiero 0 · integridad 20 · funcional 45 · frecuencia 30 · experiencia 55 → **24.0**
+
+
+### PF-AUDIT-091 · Organizar › Movimientos: con `#mov-N` en la dirección, cada guardado devuelve el filtro a «Todo el mes»
+- **Categoría:** UI/UX y calidad visual
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado por lectura de código; no se ejecutó React ni navegador.
+- **Archivo y línea:** `src/simple/Organizar.jsx:311-318`, `src/simple/Organizar.jsx:335-341`, `src/simple/Organizar.jsx:342-347`, `src/simple/Organizar.jsx:376`
+- **Página o módulo afectado:** Plan › Movimientos, al llegar por un enlace a un movimiento (buscador o aviso).
+- **Descripción:** El efecto que atiende el ancla `#mov-N` depende de `ledger`, que es un objeto nuevo tras cada guardado. Cada vez que corre pone `range = "mes"`. Ese cambio no pasa por `prepareScopeChange()`, la guardia que sí usan los botones del filtro. Además, la fila enlazada se queda pegada arriba de la página 0 mientras el ancla siga.
+- **Evidencia verificable:**
+  ```js
+  // src/simple/Organizar.jsx:312-318
+  const ledger = activeLedger(state);
+  useEffect(() => {
+    const id = anchorRecordId("mov");
+    if (id == null) return;
+    const inMonth = (ledger?.transactions || []).some((txn) => txn.id === id);
+    if (inMonth) setRange("mes");
+  }, [ledger]);
+  ```
+  Secuencia: abrir `…#mov-41` → elegir «Hoy» → asignar una categoría → el filtro vuelve a «Todo el mes».
+- **Comportamiento actual:** El filtro elegido no se respeta mientras el ancla siga en la URL; la vista salta a decenas de filas y el movimiento editado cambia de sitio.
+- **Comportamiento esperado:** El ancla fuerza «Todo el mes» una sola vez por llegada.
+- **Causa raíz:** Efecto de ancla con dependencia en datos derivados, sin recordar que ya se atendió (mismo patrón que PF-AUDIT-090).
+- **Impacto:** Experiencia: la persona pierde su lugar en la lista. Sin efecto en cifras.
+- **Condiciones en las que ocurre:** Ancla `#mov-` en la URL, otro filtro elegido y cualquier guardado en la pantalla.
+- **Solución recomendada:** Un `useRef` con el id atendido; aplicar `setRange("mes")` solo cuando cambia el id del ancla (montaje o `hashchange`), como TxnEdit con `openedAnchor` (`src/simple/TxnEdit.jsx:47`, `:87-88`).
+- **Dependencias afectadas:** `Movimientos` en Organizar; PF-AUDIT-089 (mismo componente); mismo patrón que PF-AUDIT-081 y PF-AUDIT-090.
+- **Riesgo de regresión:** Bajo: la llegada por enlace sigue abriendo en «Todo el mes».
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con `#mov-1`, elegir «Hoy» y guardar un cambio → el filtro sigue en «Hoy» · la primera llegada abre en «Todo el mes» · un `hashchange` a otro `#mov-N` vuelve a «Todo el mes».
+- **Prueba para verificar la corrección:** Extender `server/verify-anchor-continuity-browser.mjs` con la ruta `/plan/movimientos#mov-1`: elegir «Hoy», editar el movimiento y comprobar que el filtro activo sigue siendo «Hoy».
+- **Antecedente:** —
+- **Puntuación:** financiero 0 · integridad 5 · funcional 30 · frecuencia 25 · experiencia 40 → **15.0**
+
+
+### PF-AUDIT-092 · Un reto por categoría da «logrado» sin avisar que hay gastos sin categoría en su ventana
+- **Categoría:** Lógica de negocio
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre `progresoReto` y `topesSinCategoria` reales.
+- **Archivo y línea:** `src/simple/conducta.js:285-315`, `src/simple/conducta.js:349-358`, `src/simple/Retos.jsx:42-47`, `src/simple/TopesWidget.jsx:24-30`
+- **Página o módulo afectado:** Hoy › Retos (retos de tipo categoría).
+- **Descripción:** `evidenciaGasto` salta todo gasto cuyo nombre no es la categoría del reto, también los que no tienen nombre (`key(txn.name) !== k`). Un gasto de la misma sección sin categoría, dentro de la ventana, no cuenta ni como incompleto. El reto dice «logrado» y «te quedan $X», mientras Topes, con el mismo dato, sí muestra «+ $X sin categoría · Asignar →». No se puede saber si ese gasto era de la categoría; el problema es declarar el resultado sin avisar.
+- **Evidencia verificable:** Reto «Comida» con tope $50.00, 7 días desde 21 dic 2026; gasto «Comida» $30.00 el 21 dic y un gasto variable sin nombre de $40.00 el 22 dic (lo que deja Anotar en 2 toques).
+  ```
+  sin el pendiente:  {"gastado":30,"limite":50,"restante":20,"incompletos":0,"estado":"logrado"}
+  con $40 sin categ: {"gastado":30,"limite":50,"restante":20,"incompletos":0,"estado":"logrado"}
+  topesSinCategoria: {"dia":40,"semana":40,"mes":40}
+  hoy 29 dic (terminado): "estado":"logrado"
+  ```
+- **Comportamiento actual:** El reto se da por cumplido con $20.00 de margen aunque hay $40.00 sin asignar que, si eran de Comida, lo rompen ($70.00 > $50.00).
+- **Comportamiento esperado:** Con gastos de la misma sección sin categoría en la ventana, el restante queda «por confirmar» y el reto terminado no pasa a «logrado» (salvo que ya esté roto); junto al reto sale «+ $X sin categoría · Asignar →».
+- **Causa raíz:** La mejora #4 de `docs/mejoras-existentes-30.md` («Los topes cuentan lo que no tiene categoría») solo cambió `topes.js` y `TopesWidget`; el doc ya decía que los retos tenían el mismo hueco, pero esa parte no tenía criterio de aceptación.
+- **Impacto:** Funcional y de hábito, no de saldo: el reto premia justo el atajo de no categorizar y contradice a Topes en la misma pantalla ($40.00 sin contar en el ejemplo).
+- **Condiciones en las que ocurre:** Reto de categoría activo y al menos un gasto de esa sección sin categoría dentro de su ventana (común con Anotar en 2 toques).
+- **Solución recomendada:** En `evidenciaGasto`, contar aparte (`sinCategoria`, en centavos) las filas de la misma sección, con fecha en la ventana, monto positivo, nombre vacío y que no sean transferencia. En `progresoReto`, tratarlas como `incompletos` para `restante` y para el estado final («sin-datos», motivo «gastos-sin-categoria») salvo que `total` ya supere el límite. En `Retos.jsx`, reusar `SinCategoria` de `TopesWidget.jsx`.
+- **Dependencias afectadas:** `conducta.js` (también lo usan las sugerencias en `:501` y los días del reto en `:580`: decidir si allí cuentan), `Retos.jsx`, Topes de Hoy.
+- **Riesgo de regresión:** Bajo: solo cambia el resultado cuando hay gastos sin nombre en la ventana.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con el gasto sin categoría de $40.00 → `restante === null` y, terminado, `estado !== "logrado"` · al ponerle «Comida» → `estado === "roto"` · sin gastos sin categoría → `logrado` con `restante` 20 · el texto muestra «+ $40.00 sin categoría · Asignar →».
+- **Prueba para verificar la corrección:** Extender `server/verify-conducta.js` con el estado del ejemplo (reto `tipo: "categoria"` de $50.00 desde 21 dic 2026, gasto sin nombre de $40.00 el 22 dic) y los tres casos de los criterios.
+- **Antecedente:** mejoras-existentes-30 #4.
+- **Puntuación:** financiero 10 · integridad 25 · funcional 35 · frecuencia 45 · experiencia 40 → **27.0**

@@ -1,9 +1,9 @@
 # Plan de corrección · Panel Financiero
 
 - **Commit auditado:** `main` `a8a6fb86b0ffdd4f01b08573503414f7c6066248` (30 dic 2026).
-- **De dónde sale:** los 84 hallazgos de [`master-audit-100.md`](master-audit-100.md). Cada fila enlaza por ID al detalle, con su arreglo, sus criterios de aceptación y la prueba que lo cierra.
+- **De dónde sale:** los 92 hallazgos de [`master-audit-100.md`](master-audit-100.md). Cada fila enlaza por ID al detalle, con su arreglo, sus criterios de aceptación y la prueba que lo cierra.
 - **Cómo se ordenó:** primero lo que cambia el dinero, luego lo que daña datos, y al final lo de forma. Dentro de cada fase cuentan las dependencias, luego la severidad y luego la puntuación. Un hallazgo fácil no sube por ser fácil.
-- **Esfuerzo:** S = una tarde · M = uno o dos días · L = una semana o más. Hay 57 de esfuerzo S y 27 de esfuerzo M. Ninguno salió L por separado; el único que se vuelve L es ligar por id en la fase 3, si decides hacerlo.
+- **Esfuerzo:** S = una tarde · M = uno o dos días · L = una semana o más. Hay 62 de esfuerzo S y 30 de esfuerzo M. Ninguno salió L por separado; el único que se vuelve L es ligar por id en la fase 3, si decides hacerlo.
 
 ## Reglas para ejecutar este plan
 
@@ -22,7 +22,7 @@ Son las reglas que ya tiene el repo (`AGENTS.md`, `CLAUDE.md`), aplicadas a esta
 - **Cerrar el registro de cuentas en Supabase** (A13). Hace inofensivo PF-AUDIT-079.
 - **Decidir si las categorías, los renglones y las deudas se ligan por id** (TD21). Cambia la fase 3 de varios arreglos S a una sola tarea grande.
 - **Decidir si la versión local con SQLite sigue viva** (TD8). Si no, PF-AUDIT-071 se cierra solo.
-- **Probar en tu iPhone** los 6 hallazgos marcados Sospecha y la fase 7.
+- **Probar en tu iPhone** los 8 hallazgos marcados Sospecha y la fase 7.
 
 ## Resumen por fase
 
@@ -31,13 +31,13 @@ Son las reglas que ya tiene el repo (`AGENTS.md`, `CLAUDE.md`), aplicadas a esta
 | Fase 1 · Una sola cifra de lo que debes y lo que tienes | 6 | 1 | 3 | 2 | 0 | El patrimonio y el saldo de las deudas cuadran después de cada pago |
 | Fase 2 · Lo que se aparta y lo que se proyecta | 10 | 0 | 1 | 7 | 2 | Cheque, Disponible y el pronóstico apartan lo justo |
 | Fase 3 · Vínculos por nombre | 7 | 0 | 3 | 4 | 0 | Renombrar o borrar ya no mueve dinero de lugar |
-| Fase 4 · Integridad, importación y sincronización | 14 | 0 | 2 | 8 | 4 | Sin duplicados al importar ni al sincronizar |
-| Fase 5 · Coherencia entre pantallas | 16 | 0 | 1 | 8 | 7 | La misma cifra en todas las pantallas |
+| Fase 4 · Integridad, importación y sincronización | 17 | 0 | 2 | 10 | 5 | Sin duplicados al importar ni al sincronizar |
+| Fase 5 · Coherencia entre pantallas | 18 | 0 | 1 | 9 | 8 | La misma cifra en todas las pantallas |
 | Fase 6 · Pruebas y errores | 6 | 0 | 0 | 3 | 3 | El CI ve lo que hoy no ve |
-| Fase 7 · iPhone y pantallas | 9 | 0 | 0 | 2 | 7 | El iPhone sin fricciones |
+| Fase 7 · iPhone y pantallas | 12 | 0 | 0 | 3 | 9 | El iPhone sin fricciones |
 | Fase 8 · Backend, seguridad y privacidad | 10 | 0 | 0 | 2 | 8 | Backend más cerrado y registros sin datos |
 | Fase 9 · Rendimiento, arquitectura y documentos | 6 | 0 | 0 | 2 | 4 | Menos costo por guardado y documentos al día |
-| **Total** | **84** | **1** | **10** | **38** | **35** | |
+| **Total** | **92** | **1** | **10** | **42** | **39** | |
 
 ## Fase 1 · Una sola cifra de lo que debes y lo que tienes
 
@@ -51,6 +51,7 @@ Arregla el P0 y los errores que cambian el patrimonio. Va primero porque PF-AUDI
 | 4 | PF-AUDIT-008 | Un ingreso (reembolso) anotado en una tarjeta sube lo que se debe en vez de bajarlo | P1 | 53.0 | S | Bajo | PF-AUDIT-001 (misma regla de saldo de tarjeta) |
 | 5 | PF-AUDIT-005 | Anotar un ahorro baja el patrimonio neto en el monto ahorrado | P1 | 57.5 | S | Bajo | PF-AUDIT-001 |
 | 6 | PF-AUDIT-024 | Los mínimos de deudas ya saldadas siguen inflando el ratio deuda/ingreso y la alerta del 36 % | P2 | 40.0 | S | Bajo | — |
+
 
 ## Fase 2 · Lo que se aparta y lo que se proyecta
 
@@ -69,6 +70,7 @@ Cheque, Disponible y pronóstico. Depende de la fase 1 porque todos leen el sald
 | 9 | PF-AUDIT-038 | Con «Bola de nieve» guardada, la señal «Avance en la deuda» sigue diciendo «Foco <mayor APR>» | P2 | 31.5 | S | Bajo | — |
 | 10 | PF-AUDIT-030 | «Meses que cubre el fondo» usa el gasto de pocos días como si fuera un mes completo | P2 | 36.8 | S | Medio | — |
 
+
 ## Fase 3 · Vínculos por nombre
 
 Primero el freno barato: filtrar por sección al renombrar y al contar pagos (S). El arreglo de fondo, ligar por id, es TD21: necesita una migración del modelo y tu decisión, y entonces este bloque se vuelve una sola tarea M o L.
@@ -82,6 +84,7 @@ Primero el freno barato: filtrar por sección al renombrar y al contar pagos (S)
 | 5 | PF-AUDIT-025 | Topes de día/semana huérfanos al borrar el renglón o la categoría: siguen en Hoy y bloquean borrar la cuenta | P2 | 39.2 | S | Bajo | PF-AUDIT-009 |
 | 6 | PF-AUDIT-033 | Renombrar una categoría en un aparato y anotar con el nombre viejo en otro deja gastos huérfanos sin aviso | P2 | 35.0 | M | Medio | PF-AUDIT-003 |
 | 7 | PF-AUDIT-016 | Quitar una cuenta de inversión cambia sus metas a «todo el portafolio» sin avisar | P2 | 44.0 | S | Medio | — |
+
 
 ## Fase 4 · Integridad, importación y sincronización
 
@@ -103,6 +106,9 @@ Evita duplicados y pérdidas. Cada uno va en su PR y con su prueba de unión.
 | 12 | PF-AUDIT-039 | Semana/Día «Agregar movimiento» repite la hora de cuando se abrió la pantalla | P2 | 31.5 | S | Bajo | — |
 | 13 | PF-AUDIT-041 | Fechas y horas se guardan en cada tecla y aceptan años intermedios como 0202 | P2 | 30.0 | M | Medio | — |
 | 14 | PF-AUDIT-067 | El CSV exportado no lleva BOM y Excel muestra las tildes rotas | P3 | 11.8 | S | Bajo | — |
+| 15 | PF-AUDIT-085 | Importar el banco: un cargo asentado 4 días o más después de anotarlo a mano entra como nuevo y queda duplicado | P2 | 47.0 | M | Medio | PF-AUDIT-006 |
+| 16 | PF-AUDIT-086 | Copias del día en IndexedDB: tras el tope de 10 s una escritura tardía sobrevive al cierre de sesión y pisa una copia más nueva | P2 | 23.0 | M | Medio | — |
+| 17 | PF-AUDIT-087 | Un 401 «JWT expired» al subir no intenta renovar la sesión y manda a salir de la cuenta | P3 | 14.0 | S | Bajo | — |
 
 ## Fase 5 · Coherencia entre pantallas
 
@@ -126,6 +132,8 @@ El mismo dato con la misma cifra en Hoy, Próximos, avisos, widget, Etapas, Fond
 | 14 | PF-AUDIT-054 | Anual: la gráfica «Gastos» no incluye los pagos de deuda y no cuadra con el flujo | P3 | 20.5 | S | Bajo | — |
 | 15 | PF-AUDIT-064 | Alerta «Gasto del mes por encima del ingreso» cuando el gasto es exactamente igual al ingreso | P3 | 14.0 | S | Bajo | — |
 | 16 | PF-AUDIT-062 | Hoy › Cierre: el día propuesto no cambia al pasar el corte de las 5 AM | P3 | 16.0 | S | Bajo | — |
+| 17 | PF-AUDIT-089 | Movimientos «Esta semana» solo mira el mes activo: los días 1–6 pierde los gastos del mes anterior | P2 | 29.4 | M | Medio | — |
+| 18 | PF-AUDIT-092 | Un reto por categoría da «logrado» sin avisar que hay gastos sin categoría en su ventana | P3 | 27.0 | S | Bajo | — |
 
 ## Fase 6 · Pruebas y errores
 
@@ -139,6 +147,7 @@ Que el CI vea lo que hoy no ve, y que ningún fallo se pierda en silencio.
 | 4 | PF-AUDIT-077 | Prueba que no puede fallar: «client requires replace» lanza y atrapa su propio error | P3 | 6.5 | S | Bajo | — |
 | 5 | PF-AUDIT-068 | El chequeo de tipos no mira los 139 archivos .jsx ni los nulos | P3 | 11.2 | M | Bajo | — |
 | 6 | PF-AUDIT-065 | Los errores de la nube llegan en inglés crudo a la tarjeta de sincronización | P3 | 12.0 | S | Bajo | — |
+
 
 ## Fase 7 · iPhone y pantallas
 
@@ -155,6 +164,9 @@ Casi todo es de esfuerzo S. Hay que confirmarlo en tu iPhone: aquí no hubo nave
 | 7 | PF-AUDIT-076 | «Registrar varios gastos» declara una tabla sin celdas para el lector de pantalla | P3 | 7.0 | S | Medio | — |
 | 8 | PF-AUDIT-063 | El aviso para «0.005» sugiere escribir «0005», es decir $5.00 | P3 | 15.0 | S | Bajo | — |
 | 9 | PF-AUDIT-081 | Los 6 errores `exhaustive-deps` de la línea base: uno hace saltar Capital tras cada guardado | P3 | 5.5 | S | Bajo | — |
+| 10 | PF-AUDIT-090 | Metas › Próximos e Ideas: con `#plan-N` en la dirección, cada guardado reabre ese previsto y cierra el que estás editando | P2 | 24.0 | S | Bajo | — |
+| 11 | PF-AUDIT-091 | Organizar › Movimientos: con `#mov-N` en la dirección, cada guardado devuelve el filtro a «Todo el mes» | P3 | 15.0 | S | Bajo | — |
+| 12 | PF-AUDIT-088 | «Tus datos» mide el espacio contra la cuota del navegador en GB, no contra los ~5 MB de localStorage donde vive el hogar | P3 | 13.5 | S | Bajo | — |
 
 ## Fase 8 · Backend, seguridad y privacidad
 
@@ -172,6 +184,7 @@ Nada de esto expone tus datos a otras personas. Algunos tocan migraciones: cada 
 | 8 | PF-AUDIT-083 | La CSP deja enviar datos a cualquier proyecto `*.supabase.co`, no solo al del panel | P3 | 2.0 | S | Bajo | — |
 | 9 | PF-AUDIT-057 | Volver a una versión guardada anterior al libro de Suscripciones o a un pago parcial vinculado falla siempre | P3 | 17.5 | M | Medio | pantalla futura de Suscripciones |
 | 10 | PF-AUDIT-066 | Un hogar grande choca con el tope de 4 MB de la nube antes que con el del navegador, sin aviso previo | P3 | 12.0 | S | Bajo | — |
+
 
 ## Fase 9 · Rendimiento, arquitectura y documentos
 
