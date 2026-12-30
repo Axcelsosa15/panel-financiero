@@ -568,6 +568,11 @@ function QuickSheet({ onClose, children, keepOnBackdrop = false, saliendo = fals
   const [antes] = useState(() => document.activeElement);
   useDialogFocusTrap(!saliendo, ref, { onEscape: onClose, returnFocus: antes });
   useArrastreHoja(ref, onClose, !saliendo);
+  // React 18: keep the last animation frame visible, but make the closing
+  // editor unavailable to keyboard focus and assistive technologies.
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.inert = saliendo;
+  }, [saliendo]);
 
   return (
     <div
@@ -578,7 +583,7 @@ function QuickSheet({ onClose, children, keepOnBackdrop = false, saliendo = fals
         if (event.target === event.currentTarget && !keepOnBackdrop) onClose();
       }}
     >
-      <div className="s-sheet s-sheet-quick" role="dialog" aria-modal="true" aria-labelledby="s-sheet-title" ref={ref}>
+      <div className="s-sheet s-sheet-quick" role="dialog" aria-modal={saliendo ? undefined : true} aria-labelledby="s-sheet-title" ref={ref}>
         <header className="s-card-head">
           <h2 id="s-sheet-title">Gasto rápido</h2>
           <button type="button" className="s-icon" onClick={onClose} aria-label="Cerrar">×</button>

@@ -318,8 +318,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
                 <summary>Ajustes del ritmo</summary>
                 <label>Sobrante del día
                   <select value={prefsControl.sobrante} onChange={(e) => cambiarPrefsControl({ sobrante: e.target.value })}>
-                    <option value="repartir">Repartirlo entre los próximos días</option>
-                    <option value="meta">Guardarlo a mi meta principal</option>
+                    <option value="repartir">Repartir próximos días</option>
+                    <option value="meta">A mi meta principal</option>
                   </select>
                 </label>
                 <label>Semana
