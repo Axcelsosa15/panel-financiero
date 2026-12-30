@@ -15,6 +15,10 @@
 .fm-control { display:flex; flex-direction:column; gap:4px; font-size:.8rem; color:var(--text-secondary); flex:1 1 130px; }
 .fm-control .edit, .fm-page .edit { max-width:100%; width:100%; min-height:44px; }
 .fm-search { flex:1 1 160px; }
+/* Leave enough room for account scope labels; wrap instead of clipping. */
+@media (min-width: 341px) {
+  .fm-toolbar .fm-account-control { flex-basis: min(100%, 12rem); }
+}
 .fm-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:8px; }
 .fm-summary article { border:1px solid var(--border); border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:6px; background:var(--surface-secondary); overflow-wrap:anywhere; }
 .fm-summary article > span { font-size:.8rem; color:var(--text-secondary); font-weight:600; }
