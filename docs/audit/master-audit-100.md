@@ -1,7 +1,7 @@
 # Auditoría maestra · Sprint autónomo I (30 dic 2026)
 
-- **Base:** `main` 8d8fc2f (210 suites en verde, 84 s). **Hallazgos confirmados: 95** (no se inventó ninguno para llegar a 100).
-- **Fuentes:** 80 hallazgos de la auditoría paralela «Auditoría profunda del panel financiero» (rama `claude/auditoria-profunda-100`, borradores en `docs/audit/_borrador/`, sobre a8a6fb8) y 17 de este sprint (dos investigaciones nuevas: matemática II e integridad de datos). Un duplicado se fusionó. Cada fila nombra su borrador de origen; ahí están los scripts y salidas completas.
+- **Base:** `main` 8d8fc2f (210 suites en verde, 84 s). **Hallazgos confirmados: 96** (más 2 ids que quedan como duplicados para no renumerar) (no se inventó ninguno para llegar a 100).
+- **Fuentes:** 80 hallazgos de la auditoría paralela «Auditoría profunda del panel financiero» (rama `claude/auditoria-profunda-100`, borradores en `docs/audit/_borrador/`, sobre a8a6fb8) y 18 de este sprint (17 de dos investigaciones nuevas, matemática II e integridad de datos, y 1 encontrado al corregir). Un duplicado se fusionó antes de numerar; otros dos quedan marcados «Duplicado de» para no cambiar ids ya citados en PR. Cada fila nombra su borrador de origen; ahí están los scripts y salidas completas.
 - **Navegador:** este entorno no tiene Chromium; lo visual y lo móvil se revisó leyendo código. Está marcado así en cada hallazgo de UI.
 - **Estado de sprint:** `Abierto`, `Corregido (#PR)` con prueba que falla en main, o `Parcial`.
 
@@ -11,7 +11,7 @@
 |---|---|
 | P0 | 2 |
 | P1 | 17 |
-| P2 | 42 |
+| P2 | 43 |
 | P3 | 34 |
 
 | Área | Cantidad |
@@ -21,8 +21,8 @@
 | Lógica de negocio | 13 |
 | Matemática | 11 |
 | Persistencia y sincronización | 11 |
+| Testing | 8 |
 | Arquitectura | 7 |
-| Testing | 7 |
 | UI/UX | 5 |
 | Defensivo y privacidad | 5 |
 | Responsive | 3 |
@@ -33,28 +33,29 @@
 
 | ID | Sev | Área | Hallazgo | Estado |
 |---|---|---|---|---|
-| AUD-031 | P0 | Integración | Renombrar una categoría de gastos renombra también los pagos de deuda con ese nombre y los despega de la deuda | Abierto |
-| AUD-046 | P0 | Persistencia y sincronización | Subida confirmada en el servidor pero con respuesta perdida + edición posterior duplica deudas, renglones d… | Abierto |
-| AUD-001 | P1 | Matemática | Pagar una deuda baja el patrimonio neto por el monto pagado (doble conteo hasta que el usuario reescribe el… | Abierto |
+| AUD-031 | P0 | Integración | Renombrar una categoría de gastos renombra también los pagos de deuda con ese nombre y los despega de la deuda | Corregido (#715) |
+| AUD-048 | P0 | Persistencia y sincronización | Subida confirmada en el servidor pero con respuesta perdida + edición posterior duplica deudas, renglones d… | Corregido (#717); sin creationId en deudas/renglones sigue abierto (AUD-051) |
+| AUD-001 | P1 | Matemática | Pagar una deuda baja el patrimonio neto por el monto pagado (doble conteo hasta que el usuario reescribe el… | Corregido (#713); el total de Pasivos sigue con el saldo guardado |
 | AUD-004 | P1 | Integración | Pagar la tarjeta con una transferencia (Cuentas) baja lo que debe la cuenta-tarjeta pero la deuda del mismo… | Abierto |
-| AUD-005 | P1 | Integración | Simulador y plazos proyectan desde el saldo antes del pago del mes: un pago registrado no cambia la fecha d… | Abierto |
+| AUD-005 | P1 | Integración | Simulador y plazos proyectan desde el saldo antes del pago del mes: un pago registrado no cambia la fecha d… | Corregido (#713) |
 | AUD-007 | P1 | Matemática | Atraso, pago sugerido y reserva de Cheque no se limitan al saldo: sugiere pagar $200 de una deuda de $30 y … | Corregido (#712) |
 | AUD-008 | P1 | Matemática | Cheque/pronóstico reservan el mínimo de cada deuda 13 meses seguidos aunque la deuda se liquide antes | Corregido (#712) |
 | AUD-014 | P1 | Matemática | Un ingreso (reembolso/abono) anotado en una cuenta tarjeta AUMENTA lo que se debe y cuenta como ingreso del… | Abierto |
 | AUD-032 | P1 | Lógica de negocio | Un gasto variable/fijo/ahorro con el mismo nombre que una deuda cuenta como pago de esa deuda | Abierto |
-| AUD-033 | P1 | Integridad de datos | Renombrar una deuda renombra categorías, renglones de presupuesto y gastos de OTRAS secciones con el mismo … | Abierto |
-| AUD-034 | P1 | Integración | Renombrar un renglón de Presupuesto/Límites deja sus gastos huérfanos («sin línea») y el renglón en $0 | Abierto |
-| AUD-035 | P1 | Integridad de datos | Borrar el pago de un previsto y anotar otro gasto vuelve a marcar el previsto como pagado (id reutilizado) | Abierto |
-| AUD-040 | P1 | Integración | Topes de día/semana huérfanos al borrar el renglón (o la categoría): siguen en Hoy, no se pueden quitar y b… | Abierto |
-| AUD-043 | P1 | Integración | La ventana de «Próximos N días» (ajuste `windowDays`) recorta en silencio Hoy, el Calendario, la Liquidez d… | Abierto |
-| AUD-050 | P1 | Persistencia y sincronización | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla cuando el aparato está atrasado | Abierto |
-| AUD-056 | P1 | Integridad de datos | Reimportar un extracto que empieza (o termina) el mismo día que el anterior duplica el movimiento cuyo text… | Abierto |
-| AUD-059 | P1 | Persistencia y sincronización | Dos reemplazos seguidos (restaurar copia o importar JSON) borran para siempre el trabajo de hoy | Abierto |
-| AUD-060 | P1 | Integridad de datos | Borrar el mes elegido en «Mes» deja el panel sin mes activo y hace que el JSON descargado ya no se pueda im… | Abierto |
-| AUD-078 | P1 | Testing | La suite verde fija el patrimonio neto equivocado: 257 aserciones de verify-finance-centavos codifican el d… | Abierto |
+| AUD-033 | P1 | Integridad de datos | Renombrar una deuda renombra categorías, renglones de presupuesto y gastos de OTRAS secciones con el mismo … | Corregido (#715) |
+| AUD-034 | P1 | Integración | Renombrar un renglón de Presupuesto/Límites deja sus gastos huérfanos («sin línea») y el renglón en $0 | Corregido (#715) |
+| AUD-035 | P1 | Integración | Pagar una deuda baja el Patrimonio neto: el efectivo baja pero «Deudas» no | Duplicado de AUD-001 |
+| AUD-037 | P1 | Integridad de datos | Borrar el pago de un previsto y anotar otro gasto vuelve a marcar el previsto como pagado (id reutilizado) | Corregido (#716) |
+| AUD-042 | P1 | Integración | Topes de día/semana huérfanos al borrar el renglón (o la categoría): siguen en Hoy, no se pueden quitar y b… | Corregido (#721) |
+| AUD-045 | P1 | Integración | La ventana de «Próximos N días» (ajuste `windowDays`) recorta en silencio Hoy, el Calendario, la Liquidez d… | Abierto |
+| AUD-052 | P1 | Persistencia y sincronización | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla cuando el aparato está atrasado | Abierto |
+| AUD-058 | P1 | Integridad de datos | Reimportar un extracto que empieza (o termina) el mismo día que el anterior duplica el movimiento cuyo text… | Abierto |
+| AUD-061 | P1 | Persistencia y sincronización | Dos reemplazos seguidos (restaurar copia o importar JSON) borran para siempre el trabajo de hoy | Corregido (#720) |
+| AUD-062 | P1 | Integridad de datos | Borrar el mes elegido en «Mes» deja el panel sin mes activo y hace que el JSON descargado ya no se pueda im… | Corregido (#718) |
+| AUD-080 | P1 | Testing | La suite verde fija el patrimonio neto equivocado: 257 aserciones de verify-finance-centavos codifican el d… | Corregido (#713) |
 | AUD-002 | P2 | Matemática | «Mínimos» de deudas saldadas siguen contando en el ratio deuda/ingreso, la alerta del 36% y Detalle | Corregido (#712) |
 | AUD-003 | P2 | Matemática | Alerta «Gasto del mes por encima del ingreso» se dispara con gasto == ingreso (suma en coma flotante) | Corregido (#712) |
-| AUD-006 | P2 | Matemática | «Meses para liquidar» de Pasivos usa el pago de este mes como si se repitiera cada mes (abono puntual o pag… | Abierto |
+| AUD-006 | P2 | Matemática | «Meses para liquidar» de Pasivos usa el pago de este mes como si se repitiera cada mes (abono puntual o pag… | Corregido (#713) |
 | AUD-009 | P2 | Integración | Pronóstico 30/60/90 y Cheque no apartan el pago extra mensual que el Simulador da por hecho | Abierto |
 | AUD-015 | P2 | Lógica de negocio | «Disponible» (Hoy/Para gastar) resta «Gastos hasta cobrar» guardado y también cada gasto que ya anotas: lo … | Abierto |
 | AUD-017 | P2 | Lógica de negocio | Patrones: un gasto con emoción (p. ej. Feliz) en un día marcado «planeado» cuenta como impulso en categoría… | Abierto |
@@ -66,34 +67,36 @@
 | AUD-024 | P2 | Matemática | Fondo de exactamente 13 semanas sale «13.0 / 13 semanas · pendiente» (coma flotante) y el objetivo del fond… | Abierto |
 | AUD-025 | P2 | Lógica de negocio | Etapas: el gasto semanal (y con él las semanas de fondo) se anula si alguna de las 4 semanas no tiene ingre… | Abierto |
 | AUD-026 | P2 | Lógica de negocio | «Meta principal» (widget, notificaciones y sobrante «a tu meta») elige metas pausadas o provisionales, y de… | Abierto |
-| AUD-036 | P2 | Integración | Los recurrentes («Repetir cada mes») no aparecen en Próximos, Pagos fijos, Calendario ni Liquidez | Abierto |
-| AUD-039 | P2 | Integridad de datos | Borrar una deuda deja sus previstos y pagos sueltos vivos; una deuda nueva con el mismo nombre hereda todo … | Abierto |
-| AUD-041 | P2 | UI/UX | «Ocultar 24 h» y «Marcar leído» se pierden a medianoche en avisos cuyo texto no cambió (Cobro, Semana, Liqu… | Abierto |
-| AUD-042 | P2 | Integración | Hoy «Lo próximo» muestra $0 (o solo lo que falta apartar) para un previsto ya apartado, y lo pone delante d… | Abierto |
-| AUD-044 | P2 | Integración | Con estrategia «Bola de nieve» guardada, la señal «Avance en la deuda» sigue diciendo «Foco <mayor APR>» (y… | Abierto |
-| AUD-045 | P2 | Persistencia y sincronización | Borrar (en el navegador) una deuda/renglón/categoría/mes/pago suelto que ya no existe «funciona», dice «Se … | Abierto |
-| AUD-047 | P2 | Persistencia y sincronización | Reglas del banco y topes (listas sin id) editados en dos aparatos: se descarta toda la lista de la nube | Abierto |
-| AUD-048 | P2 | Integridad de datos | Renombrar una categoría en un aparato y anotar con el nombre viejo en el otro deja movimientos huérfanos si… | Abierto |
-| AUD-051 | P2 | Persistencia y sincronización | Con el almacenamiento casi lleno, guardar falla aunque la copia «base» de sincronización (otro hogar entero… | Abierto |
-| AUD-052 | P2 | Lógica de negocio | Extracto de tarjeta Chase (columna «Type»): todos los pagos a la tarjeta se descartan como «el signo contra… | Abierto |
-| AUD-053 | P2 | Integridad de datos | Importar JSON acepta `name`/`notes`/`method` de movimientos con cualquier tipo y tamaño; un nombre numérico… | Abierto |
-| AUD-054 | P2 | Persistencia y sincronización | «Usar lo descartado» pisa un valor más nuevo: el aviso sigue diciendo «Quedó $10» aunque el dato ya vale $30 | Abierto |
-| AUD-055 | P2 | Responsive | Excel y CSV sueltan el archivo (revokeObjectURL) enseguida; en iPhone la descarga puede salir vacía o falla… | Abierto |
-| AUD-061 | P2 | Persistencia y sincronización | El servidor (SQLite) pierde en silencio los cierres de patrimonio, el horario de cierre, el historial de cu… | Abierto |
-| AUD-062 | P2 | Integridad de datos | Se puede borrar una cuenta que usa una transferencia prevista, y la cuenta nueva siguiente hereda ese previ… | Abierto |
-| AUD-064 | P2 | Integridad de datos | Importar JSON acepta transferencias rotas: una sola pata (dinero que aparece), patas con montos distintos, … | Abierto |
-| AUD-065 | P2 | Integridad de datos | Importar JSON acepta valores que la app rechaza al escribir (nombres de deuda repetidos, negativos, fechas … | Abierto |
-| AUD-067 | P2 | Testing | Un fallo con origen «trazabilidad» bloquea la subida de TODO el registro de fallos a la nube | Abierto |
-| AUD-068 | P2 | Defensivo y privacidad | La redacción de fallos deja pasar montos enteros, nombres y tokens no-JWT; en `pila` el mensaje va casi sin… | Abierto |
-| AUD-069 | P2 | Persistencia y sincronización | Restaurar una versión guardada anterior a una suscripción (o a un pago parcial vinculado) falla siempre, co… | Abierto |
-| AUD-070 | P2 | Defensivo y privacidad | Al cerrar sesión el aparato sigue suscrito a los avisos push de la cuenta anterior, y otra cuenta no puede … | Abierto |
-| AUD-071 | P2 | Backend | La guardia de migraciones no ata el sí a un contenido: tras poner «migracion-aprobada», commits nuevos al m… | Abierto |
-| AUD-079 | P2 | Testing | 21 suites de navegador (cuota llena, varias pestañas, atomicidad de captura, accesibilidad…) nunca corren e… | Abierto |
-| AUD-080 | P2 | Testing | Un fallo al guardar se pierde sin aviso si otra acción entra en la cola antes de que se muestre | Abierto |
-| AUD-081 | P2 | Testing | Un solo ErrorBoundary para toda la app: si falla un widget de Hoy (pantalla de inicio), en el iPhone instal… | Abierto |
-| AUD-083 | P2 | Rendimiento | Cada guardado relee, re-serializa y recalcula el hogar entero: el costo crece lineal con el historial y los… | Abierto |
-| AUD-090 | P2 | Rendimiento | El arranque carga 1.59 MB de JS (507 KB gzip) y 461 KB de CSS en un solo bloque, incluidas pantallas raras … | Abierto |
-| AUD-095 | P2 | Integridad de datos | Doble toque en «Agregar ingreso» / «+ Agregar a …» del Mes crea dos filas vacías (botones sin bloqueo) | Abierto |
+| AUD-036 | P2 | Integración | Transferir a la tarjeta ligada a una deuda no cuenta como pago: Próximos sigue cobrando y el patrimonio baja | Duplicado de AUD-004 |
+| AUD-038 | P2 | Integración | Los recurrentes («Repetir cada mes») no aparecen en Próximos, Pagos fijos, Calendario ni Liquidez | Abierto |
+| AUD-041 | P2 | Integridad de datos | Borrar una deuda deja sus previstos y pagos sueltos vivos; una deuda nueva con el mismo nombre hereda todo … | Abierto |
+| AUD-043 | P2 | UI/UX | «Ocultar 24 h» y «Marcar leído» se pierden a medianoche en avisos cuyo texto no cambió (Cobro, Semana, Liqu… | Abierto |
+| AUD-044 | P2 | Integración | Hoy «Lo próximo» muestra $0 (o solo lo que falta apartar) para un previsto ya apartado, y lo pone delante d… | Abierto |
+| AUD-046 | P2 | Integración | Con estrategia «Bola de nieve» guardada, la señal «Avance en la deuda» sigue diciendo «Foco <mayor APR>» (y… | Abierto |
+| AUD-047 | P2 | Persistencia y sincronización | Borrar (en el navegador) una deuda/renglón/categoría/mes/pago suelto que ya no existe «funciona», dice «Se … | Abierto |
+| AUD-049 | P2 | Persistencia y sincronización | Reglas del banco y topes (listas sin id) editados en dos aparatos: se descarta toda la lista de la nube | Abierto |
+| AUD-050 | P2 | Integridad de datos | Renombrar una categoría en un aparato y anotar con el nombre viejo en el otro deja movimientos huérfanos si… | Abierto |
+| AUD-053 | P2 | Persistencia y sincronización | Con el almacenamiento casi lleno, guardar falla aunque la copia «base» de sincronización (otro hogar entero… | Abierto |
+| AUD-054 | P2 | Lógica de negocio | Extracto de tarjeta Chase (columna «Type»): todos los pagos a la tarjeta se descartan como «el signo contra… | Abierto |
+| AUD-055 | P2 | Integridad de datos | Importar JSON acepta `name`/`notes`/`method` de movimientos con cualquier tipo y tamaño; un nombre numérico… | Abierto |
+| AUD-056 | P2 | Persistencia y sincronización | «Usar lo descartado» pisa un valor más nuevo: el aviso sigue diciendo «Quedó $10» aunque el dato ya vale $30 | Abierto |
+| AUD-057 | P2 | Responsive | Excel y CSV sueltan el archivo (revokeObjectURL) enseguida; en iPhone la descarga puede salir vacía o falla… | Abierto |
+| AUD-063 | P2 | Persistencia y sincronización | El servidor (SQLite) pierde en silencio los cierres de patrimonio, el horario de cierre, el historial de cu… | Abierto |
+| AUD-064 | P2 | Integridad de datos | Se puede borrar una cuenta que usa una transferencia prevista, y la cuenta nueva siguiente hereda ese previ… | Corregido (#716) |
+| AUD-066 | P2 | Integridad de datos | Importar JSON acepta transferencias rotas: una sola pata (dinero que aparece), patas con montos distintos, … | Abierto |
+| AUD-067 | P2 | Integridad de datos | Importar JSON acepta valores que la app rechaza al escribir (nombres de deuda repetidos, negativos, fechas … | Abierto |
+| AUD-069 | P2 | Testing | Un fallo con origen «trazabilidad» bloquea la subida de TODO el registro de fallos a la nube | Abierto |
+| AUD-070 | P2 | Defensivo y privacidad | La redacción de fallos deja pasar montos enteros, nombres y tokens no-JWT; en `pila` el mensaje va casi sin… | Abierto |
+| AUD-071 | P2 | Persistencia y sincronización | Restaurar una versión guardada anterior a una suscripción (o a un pago parcial vinculado) falla siempre, co… | Abierto |
+| AUD-072 | P2 | Defensivo y privacidad | Al cerrar sesión el aparato sigue suscrito a los avisos push de la cuenta anterior, y otra cuenta no puede … | Abierto |
+| AUD-073 | P2 | Backend | La guardia de migraciones no ata el sí a un contenido: tras poner «migracion-aprobada», commits nuevos al m… | Abierto |
+| AUD-081 | P2 | Testing | 21 suites de navegador (cuota llena, varias pestañas, atomicidad de captura, accesibilidad…) nunca corren e… | Abierto |
+| AUD-082 | P2 | Testing | Un fallo al guardar se pierde sin aviso si otra acción entra en la cola antes de que se muestre | Abierto |
+| AUD-083 | P2 | Testing | Un solo ErrorBoundary para toda la app: si falla un widget de Hoy (pantalla de inicio), en el iPhone instal… | Abierto |
+| AUD-085 | P2 | Rendimiento | Cada guardado relee, re-serializa y recalcula el hogar entero: el costo crece lineal con el historial y los… | Abierto |
+| AUD-092 | P2 | Rendimiento | El arranque carga 1.59 MB de JS (507 KB gzip) y 461 KB de CSS en un solo bloque, incluidas pantallas raras … | Abierto |
+| AUD-097 | P2 | Integridad de datos | Doble toque en «Agregar ingreso» / «+ Agregar a …» del Mes crea dos filas vacías (botones sin bloqueo) | Corregido (#719) |
+| AUD-098 | P2 | Testing | La prueba de actualización real falla por carrera desde #710: cuenta archivos que la app precarga en segund… | Corregido (#722) |
 | AUD-010 | P3 | Lógica de negocio | Con APR empatado, «Mayor APR · conviene pagarla primero» señala otra deuda distinta de la que ataca el Simu… | Corregido (#712) |
 | AUD-011 | P3 | Matemática | Plazo de Pasivos (57.5 meses) y del Simulador (58 meses) no coinciden para la misma deuda con solo el mínimo | Abierto |
 | AUD-012 | P3 | UI/UX | Simulador: cuando un mínimo no cubre el interés, «Solo mínimo» y «Ahorro» dan una razón equivocada | Abierto |
@@ -104,35 +107,35 @@
 | AUD-028 | P3 | Lógica de negocio | Tope de día/semana y tope del mes cuentan distinto el mismo gasto cuando la sección no coincide | Abierto |
 | AUD-029 | P3 | Integridad de datos | Cambiar la cadencia o el monto de un recurrente deja los borradores pendientes de la regla vieja (5 «semana… | Abierto |
 | AUD-030 | P3 | Lógica de negocio | «Semana» significa cinco cosas distintas; solo Presupuesto/Movimientos usa la unidad base 1-7/8-14/15-21/22… | Abierto |
-| AUD-037 | P3 | Lógica de negocio | Hábito (Hoy) ignora las emociones de los gastos; Patrones sí las cuenta como impulso | Abierto |
-| AUD-038 | P3 | Integración | Suscripciones (PRs #700-#705) no tienen ninguna superficie y no se enteran de cambios en cuentas/categorías | Abierto |
-| AUD-049 | P3 | Integridad de datos | Crear la misma categoría en dos aparatos sin conexión deja dos categorías con el mismo nombre y grupo | Abierto |
-| AUD-057 | P3 | UI/UX | El CSV exportado no lleva BOM: Excel muestra «SecciÃ³n», «MÃ©todo» y nombres con tildes/ñ rotos | Abierto |
-| AUD-058 | P3 | Arquitectura | docs/RESTAURAR.md: dice «tres copias» y lista cuatro, y nombra un botón que no existe («Descargar respaldo … | Abierto |
-| AUD-063 | P3 | Integridad de datos | Las vistas guardadas de Movimientos se re-enganchan a otra cuenta u otro mes después de borrar y crear | Abierto |
-| AUD-066 | P3 | Persistencia y sincronización | Sin IndexedDB, un hogar de más de ~1.5 MB se queda sin copias automáticas, sin aviso | Abierto |
-| AUD-072 | P3 | Defensivo y privacidad | Cualquier cuenta (registro abierto, A13) puede hacer que la Edge Function `ritmo-push` haga POST a una URL … | Abierto |
-| AUD-073 | P3 | Backend | `ritmo-push` decide el rol leyendo el JWT sin verificarlo, y no reconoce las claves nuevas `sb_secret_…`: o… | Abierto |
-| AUD-074 | P3 | Defensivo y privacidad | La CSP deja conectar a cualquier proyecto `*.supabase.co`, no solo al del panel | Abierto |
-| AUD-075 | P3 | Defensivo y privacidad | El token del widget revela nombres y saldos de deudas y metas, aunque la migración y la doc dicen «solo tot… | Abierto |
-| AUD-076 | P3 | Persistencia y sincronización | Un hogar grande choca con el tope de 4 MB de la nube antes que con el del navegador, sin aviso previo y con… | Abierto |
-| AUD-077 | P3 | Arquitectura | supabase/README.md no registra las 4 últimas migraciones | Abierto |
-| AUD-082 | P3 | Testing | Mensajes de la nube en inglés crudo: 7 errores del RPC y los fallos de red al restaurar llegan tal cual a l… | Abierto |
-| AUD-084 | P3 | Arquitectura | TECH_DEBT/ARCHITECTURE/DATABASE/TESTING dicen cosas que ya no son ciertas (TD11 «sin linter ni tipos», tama… | Abierto |
-| AUD-085 | P3 | Arquitectura | El chequeo de tipos no mira la UI ni los nulos: 139 archivos .jsx y todo .mjs quedan fuera, sin strictNullC… | Abierto |
-| AUD-086 | P3 | Testing | Prueba que no puede fallar: «client requires replace» lanza y atrapa su propio error sin llamar al almacén | Abierto |
-| AUD-087 | P3 | Arquitectura | Código muerto con pruebas propias: src/strategicScenarios.js (101 líneas) y otras exportaciones sin ningún … | Abierto |
-| AUD-088 | P3 | Arquitectura | (prior TD8, sigue vigente) Los dos almacenes ya divergen: el servidor local crea movimientos, cuentas, deud… | Abierto |
-| AUD-089 | P3 | UI/UX | Centro de avisos muestra la hora de regreso de un aviso oculto en formato 24 h | Abierto |
-| AUD-091 | P3 | Responsive | Tres campos de dinero abren el teclado equivocado en el iPhone (sin inputMode="decimal") | Abierto |
-| AUD-092 | P3 | UI/UX | «Registrar varios gastos» declara role="table"/"row" pero las filas contienen campos sueltos (sin role="cell") | Abierto |
-| AUD-093 | P3 | Responsive | Letra de 10–11 px y botones de 40 px por debajo del mínimo en el teléfono | Abierto |
-| AUD-094 | P3 | Arquitectura | (prior TD10, sigue vigente) Los tokens del diseño nuevo se redefinen 3 veces con valores distintos y hay ~2… | Abierto |
+| AUD-039 | P3 | Lógica de negocio | Hábito (Hoy) ignora las emociones de los gastos; Patrones sí las cuenta como impulso | Abierto |
+| AUD-040 | P3 | Integración | Suscripciones (PRs #700-#705) no tienen ninguna superficie y no se enteran de cambios en cuentas/categorías | Abierto |
+| AUD-051 | P3 | Integridad de datos | Crear la misma categoría en dos aparatos sin conexión deja dos categorías con el mismo nombre y grupo | Abierto |
+| AUD-059 | P3 | UI/UX | El CSV exportado no lleva BOM: Excel muestra «SecciÃ³n», «MÃ©todo» y nombres con tildes/ñ rotos | Abierto |
+| AUD-060 | P3 | Arquitectura | docs/RESTAURAR.md: dice «tres copias» y lista cuatro, y nombra un botón que no existe («Descargar respaldo … | Abierto |
+| AUD-065 | P3 | Integridad de datos | Las vistas guardadas de Movimientos se re-enganchan a otra cuenta u otro mes después de borrar y crear | Abierto |
+| AUD-068 | P3 | Persistencia y sincronización | Sin IndexedDB, un hogar de más de ~1.5 MB se queda sin copias automáticas, sin aviso | Abierto |
+| AUD-074 | P3 | Defensivo y privacidad | Cualquier cuenta (registro abierto, A13) puede hacer que la Edge Function `ritmo-push` haga POST a una URL … | Abierto |
+| AUD-075 | P3 | Backend | `ritmo-push` decide el rol leyendo el JWT sin verificarlo, y no reconoce las claves nuevas `sb_secret_…`: o… | Abierto |
+| AUD-076 | P3 | Defensivo y privacidad | La CSP deja conectar a cualquier proyecto `*.supabase.co`, no solo al del panel | Abierto |
+| AUD-077 | P3 | Defensivo y privacidad | El token del widget revela nombres y saldos de deudas y metas, aunque la migración y la doc dicen «solo tot… | Abierto |
+| AUD-078 | P3 | Persistencia y sincronización | Un hogar grande choca con el tope de 4 MB de la nube antes que con el del navegador, sin aviso previo y con… | Abierto |
+| AUD-079 | P3 | Arquitectura | supabase/README.md no registra las 4 últimas migraciones | Abierto |
+| AUD-084 | P3 | Testing | Mensajes de la nube en inglés crudo: 7 errores del RPC y los fallos de red al restaurar llegan tal cual a l… | Abierto |
+| AUD-086 | P3 | Arquitectura | TECH_DEBT/ARCHITECTURE/DATABASE/TESTING dicen cosas que ya no son ciertas (TD11 «sin linter ni tipos», tama… | Abierto |
+| AUD-087 | P3 | Arquitectura | El chequeo de tipos no mira la UI ni los nulos: 139 archivos .jsx y todo .mjs quedan fuera, sin strictNullC… | Abierto |
+| AUD-088 | P3 | Testing | Prueba que no puede fallar: «client requires replace» lanza y atrapa su propio error sin llamar al almacén | Abierto |
+| AUD-089 | P3 | Arquitectura | Código muerto con pruebas propias: src/strategicScenarios.js (101 líneas) y otras exportaciones sin ningún … | Abierto |
+| AUD-090 | P3 | Arquitectura | (prior TD8, sigue vigente) Los dos almacenes ya divergen: el servidor local crea movimientos, cuentas, deud… | Abierto |
+| AUD-091 | P3 | UI/UX | Centro de avisos muestra la hora de regreso de un aviso oculto en formato 24 h | Abierto |
+| AUD-093 | P3 | Responsive | Tres campos de dinero abren el teclado equivocado en el iPhone (sin inputMode="decimal") | Abierto |
+| AUD-094 | P3 | UI/UX | «Registrar varios gastos» declara role="table"/"row" pero las filas contienen campos sueltos (sin role="cell") | Abierto |
+| AUD-095 | P3 | Responsive | Letra de 10–11 px y botones de 40 px por debajo del mínimo en el teléfono | Abierto |
+| AUD-096 | P3 | Arquitectura | (prior TD10, sigue vigente) Los tokens del diseño nuevo se redefinen 3 veces con valores distintos y hay ~2… | Abierto |
 
 ## Detalle
 
 ### AUD-001 · Pagar una deuda baja el patrimonio neto por el monto pagado (doble conteo hasta que el usuario reescribe el saldo)
-- **Severidad:** P1 · **Área:** Matemática · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P1 · **Área:** Matemática · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713); el total de Pasivos sigue con el saldo guardado
 - **Origen:** `docs/audit/_borrador/findings-math-core.md`
 - **Archivo:** server/finance.js:1314-1319 (`balance.debts`/`netWorth*` usan `owedBalance(row)` = `currentBalance`); server/finance.js:583-602 (`balanceAfter` sí resta los pagos confirmados del mes); src/master/patrimonialSummary.js:51-61; src/trazaCuentas.js:323-345 («Lo que debes hoy» = currentBalance). Páginas: Patrimonio / Balance / Etapas vs Pasivos.
 - **Evidencia:** `node /tmp/audit-math-core/scripts/t2.mjs` — modelo: Banco apertura $1000, deuda «Prestamo» currentBalance $200 (sin ancla), movimiento sección deuda $150 el 2026-12-05 desde Banco, hoy 2026-12-20. Salida: `net 650 debt 200 warnings [] balanceAfter 50 totalBalance 200`.
@@ -180,7 +183,7 @@
 - **Criterios de aceptación:** t8.mjs → `overdue false`, `paid 150` (o estado explícito «por confirmar»), `balanceAfter 50`; con transferencia + pago «deuda» homónimo sigue saliendo transferPayoffRisks y se cuenta una sola vez.
 
 ### AUD-005 · Simulador y plazos proyectan desde el saldo antes del pago del mes: un pago registrado no cambia la fecha de salida
-- **Severidad:** P1 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P1 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713)
 - **Origen:** `docs/audit/_borrador/findings-math-debt.md`
 - **Archivo:** server/finance.js:907-912 (simulate con `model.debts` crudos), server/finance.js:605-619 (balanceAfter), src/debtPayment.js:13-16 (el pago no toca currentBalance), src/simuladorScenarios.js:37-40, src/simple/deudasEncabezado.js:61, src/simuladorEscenarios.js:170; páginas Simulador, Pasivos (encabezado), Escenarios
 - **Evidencia:** script /tmp/audit-math-debt/scripts/pay2.mjs (deuda Visa saldo 1000, APR 24%, mínimo 50, día 20; movimiento «deuda» de $900 el 2026-12-10).
@@ -195,7 +198,7 @@
 - **Criterios de aceptación:** con el modelo del script, `simulator.rows[0].balance === 100` y `simulator.months === 3` el 2026-12-16; prueba unitaria nueva en verify-simulador.js.
 
 ### AUD-006 · «Meses para liquidar» de Pasivos usa el pago de este mes como si se repitiera cada mes (abono puntual o pago parcial)
-- **Severidad:** P2 · **Área:** Matemática · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P2 · **Área:** Matemática · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713)
 - **Origen:** `docs/audit/_borrador/findings-math-debt.md`
 - **Archivo:** server/finance.js:633-639 (`payoffPayment = actualPaymentThisMonth > 0 ? actualPaymentThisMonth : minPayment`), server/finance.js:56-67; también cubreInteres src/deudasStats.js:289 (`expected = paid > 0 ? paid : min`)
 - **Evidencia:** mismo modelo de pay2.mjs: saldo 1000, abono único $900 → `monthsToPayoff: 1.13`, `payoffBasis: "pago del mes"`, `projectedInterest: 21.36` (supone $900 todos los meses sobre $1000). Con pago parcial $5 y mínimo $50 (interés $20): `monthsIfConstantPayment(1000,.24,5)` → `"pago no cubre interés"` aunque el mínimo sí lo cubre (fórmula independiente n = −ln(1−P·r/A)/ln(1+r) con A=50 → 25.8 meses).
@@ -550,7 +553,7 @@
 - **Criterios de aceptación:** para una misma fecha, el tope semanal y el límite semanal de Presupuesto cubren el mismo rango (o la UI dice explícitamente que son distintos). Hay una prueba por vista.
 
 ### AUD-031 · Renombrar una categoría de gastos renombra también los pagos de deuda con ese nombre y los despega de la deuda
-- **Severidad:** P0 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P0 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#715)
 - **Origen:** `docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/clientEntityApi.js:131-153 (patchCategory, bucle `for (const txn of model.txns)` + `ownName`); server/finance.js:499-503 (pagos de deuda = mismo nombre); Categorías / Presupuesto → Pasivos, Próximos, Pagos fijos, Calendario
 - **Evidencia:** `node /tmp/audit-integration/scripts/s9.mjs` — deuda «Carro» (saldo 5000, mínimo 300, día 31), categoría variable «Carro», mov. deuda «Carro» 300 y variable «Carro» 40. Renombrar la categoría VARIABLE «Carro»→«Gasolina»:
@@ -576,7 +579,7 @@
 - **Criterios de aceptación:** con s9 «before», totalPaid=300 y balanceAfter=4700.
 
 ### AUD-033 · Renombrar una deuda renombra categorías, renglones de presupuesto y gastos de OTRAS secciones con el mismo nombre
-- **Severidad:** P1 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P1 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#715)
 - **Origen:** `docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/clientEntityApi.js:75-80 (patchDebt → `renameUses(model, debt.name, name)` sin `section`); src/clientModel.js:251-262 (rama sin sección: todos los txns, budgetLines y categories de cualquier grupo); Pasivos → Categorías, Presupuesto/Límites, Mes
 - **Evidencia:** `node /tmp/audit-integration/scripts/s7.mjs` — deuda «Carro», categoría variable «Carro», renglón variable «Carro» $150, gasto variable «Carro» $40; renombrar la DEUDA a «Préstamo auto»:
@@ -589,7 +592,7 @@
 - **Criterios de aceptación:** s7.mjs deja `categories:["Alimentos","Carro"]`, `budget:["variable:Carro"]`, `txns:["variable:Carro"]`.
 
 ### AUD-034 · Renombrar un renglón de Presupuesto/Límites deja sus gastos huérfanos («sin línea») y el renglón en $0
-- **Severidad:** P1 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P1 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#715)
 - **Origen:** `docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/presupuestoRename.js:25-45 (renameBudgetLine, usado en src/simple/PresupuestoCompleto.jsx:202 y src/pages/Presupuesto.jsx:272) → src/clientEntityApi.js:192-215 (patchBudget solo cambia `line.name`); server/index.js:580-605 igual
 - **Evidencia:** `node /tmp/audit-integration/scripts/s3.mjs` — renglón variable «Alimentos» $300 con gasto «Alimentos» $120; renombrar el renglón a «Supermercado»:
@@ -602,8 +605,36 @@
 - **Dependencias, riesgo y esfuerzo:** M; paridad servidor.
 - **Criterios de aceptación:** s3.mjs «after» muestra `["Supermercado",120,...]` y unplanned 0.
 
-### AUD-035 · Borrar el pago de un previsto y anotar otro gasto vuelve a marcar el previsto como pagado (id reutilizado)
-- **Severidad:** P1 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+### AUD-035 · Pagar una deuda baja el Patrimonio neto: el efectivo baja pero «Deudas» no
+- **Severidad:** P1 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Duplicado de AUD-001
+- **Origen:** `docs/audit/_borrador/findings-integration.md`
+- **Archivo:** server/finance.js:1314-1320 (balance.debts usa `owedBalance(row)` = currentBalance guardado) vs server/finance.js:605-619 (Pasivos calcula `balanceAfter`); consumidores src/simple/patrimonioResumen.js:42, src/master/patrimonialSummary.js:51-61, src/trazaCuentas.js:330, src/etapas.js:105
+- **Evidencia:** `node /tmp/audit-integration/scripts/s2.mjs` — Banco 2000, deuda Visa 1000 (saldo confirmado hoy). Pago deuda «Visa» $100 hoy desde Banco:
+  `before    {"liquidToday":2000,"debts":1000,"netWorthToday":1000,"balanceAfter":1000}`
+  `after txn {"liquidToday":1900,"debts":1000,"netWorthToday":900,"balanceAfter":900,"totalPaid":100}`
+- **Actual vs esperado:** Pasivos dice «Saldo tras el pago 900», pero Patrimonio/Balance suman deuda 1000 y el patrimonio cae $100 por un movimiento que solo pasa dinero de una cuenta a una deuda. Esperado: patrimonio 1000 (usar balanceAfter cuando no es null, o mostrar explícitamente «deuda pendiente de actualizar»).
+- **Causa raíz:** Balance/Patrimonio leen el saldo de estado de cuenta; los pagos posteriores al ancla solo se descuentan en Pasivos.
+- **Impacto:** cifra principal de Patrimonio subestimada en la suma de pagos del mes hasta que la persona reescribe el saldo; cierres de patrimonio mensual (patrimonioMensual.js) pueden congelar el número malo. Condiciones: cualquier pago de deuda después de confirmar el saldo.
+- **Solución:** en `balance.debts` usar `row.balanceAfter ?? owedBalance(row)` (con max 0) y exponer un flag cuando se usa el saldo guardado; mismo criterio en patrimonialSummary.
+- **Dependencias, riesgo y esfuerzo:** S-M; revisar goldens de patrimonio y cierres.
+- **Criterios de aceptación:** s2.mjs «after» netWorthToday=1000, debts=900.
+
+### AUD-036 · Transferir a la tarjeta ligada a una deuda no cuenta como pago: Próximos sigue cobrando y el patrimonio baja
+- **Severidad:** P2 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Duplicado de AUD-004
+- **Origen:** `docs/audit/_borrador/findings-integration.md`
+- **Archivo:** server/ledgerRules.js:50-53 (transferencias nunca cuentan); server/debtAccountLink.js (la liga deuda↔tarjeta es solo visual, src/pages/Cuentas.jsx:372); Cuentas › Transferir → Pasivos, Próximos, Patrimonio
+- **Evidencia:** `node /tmp/audit-integration/scripts/s10.mjs` — Banco 2000, cuenta tarjeta «Visa card» ligada a deuda «Visa» 1000 (mín. 50, día 31). Transferir Banco→Visa card $200:
+  `after transfer {"accts":[["Banco",1800],["Visa card",-200]],"liquid":1800,"debts":1000,"nw":800,"totalPaid":0,"status":"Pendiente","up":[["2026-12-31",50,"Pendiente"]]}`
+  Si además se anota el pago por «Pagar deuda» (deuda txn desde Banco) el banco baja otros $200 (1600) y nw 600.
+- **Actual vs esperado:** la tarjeta muestra -200 (abono) en Cuentas, pero la deuda ligada no se entera; Próximos y Pagos fijos piden el mínimo de mañana. Esperado: un abono a la cuenta tarjeta ligada se reconoce como pago de su deuda (o la transferencia a una tarjeta ligada se bloquea/redirige a «Pagar deuda»).
+- **Causa raíz:** dos representaciones de la misma tarjeta (cuenta tipo tarjeta + deuda) sin regla que las concilie.
+- **Impacto:** riesgo de doble pago o de doble registro que duplica la salida de efectivo. Condiciones: la persona paga la tarjeta con «Transferir» (camino natural en Cuentas).
+- **Solución:** en countsTowardDebtPaid/allocateNamedPayments aceptar la pata `in` de una transferencia cuya cuenta destino es `debt.accountId`; o en Transferir detectar tarjeta ligada y ofrecer «Registrar como pago de Visa».
+- **Dependencias, riesgo y esfuerzo:** M.
+- **Criterios de aceptación:** s10.mjs tras transferencia → status «Pagado ✓», upcoming remaining 0.
+
+### AUD-037 · Borrar el pago de un previsto y anotar otro gasto vuelve a marcar el previsto como pagado (id reutilizado)
+- **Severidad:** P1 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#716)
 - **Origen:** `docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/clientStore.js:1189-1205 (deleteTxn no limpia `plan.paidTxnId`), src/clientStore.js:125-131 (nextId = max+1; sin nube `idFloor` es 0, src/sync/cloud.js:391/935), server/finance.js:1221 (unlinkDeletedTxns solo al calcular, no se persiste); server/index.js:1161-1181 + server/db.js:90-91 (`id INTEGER PRIMARY KEY` sin AUTOINCREMENT: SQLite también reutiliza el rowid máximo); Futuro / Próximos / Liquidez / Mes
 - **Evidencia:** `node /tmp/audit-integration/scripts/s13.mjs`
@@ -617,7 +648,7 @@
 - **Dependencias, riesgo y esfuerzo:** S para la limpieza; M para enlazar por creationId (migración de planes ya pagados).
 - **Criterios de aceptación:** s13.mjs termina con el previsto en `pending` y `stored paidTxnId null`.
 
-### AUD-036 · Los recurrentes («Repetir cada mes») no aparecen en Próximos, Pagos fijos, Calendario ni Liquidez
+### AUD-038 · Los recurrentes («Repetir cada mes») no aparecen en Próximos, Pagos fijos, Calendario ni Liquidez
 - **Severidad:** P2 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-integration.md`
 - **Archivo:** server/recurring.js (reglas + borradores) solo se leen en src/simple/MesPlan.jsx:341-490; `grep -l recurring` sobre server/finance.js, src/cashForecast.js, src/liquidityTimeline.js, src/financialMap.js, src/simple/pagosFijos.js, src/proximosStats.js → sin resultados
@@ -630,7 +661,7 @@
 - **Dependencias, riesgo y esfuerzo:** M.
 - **Criterios de aceptación:** s12.mjs → upcoming contiene «Vivienda 2027-01-05 450».
 
-### AUD-037 · Hábito (Hoy) ignora las emociones de los gastos; Patrones sí las cuenta como impulso
+### AUD-039 · Hábito (Hoy) ignora las emociones de los gastos; Patrones sí las cuenta como impulso
 - **Severidad:** P3 · **Área:** Lógica de negocio · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/simple/conducta.js:254-268 (`habito` solo lee marcas de Cierre) vs 160-196 (`patrones`: un día con emoción y sin Cierre = impulsivo); regla del proyecto: toda emoción etiquetada, Feliz incluida, cuenta como impulso
@@ -644,7 +675,7 @@
 - **Dependencias, riesgo y esfuerzo:** S.
 - **Criterios de aceptación:** s11.mjs → habito.registrados=15, impulsivos≥1.
 
-### AUD-038 · Suscripciones (PRs #700-#705) no tienen ninguna superficie y no se enteran de cambios en cuentas/categorías
+### AUD-040 · Suscripciones (PRs #700-#705) no tienen ninguna superficie y no se enteran de cambios en cuentas/categorías
 - **Severidad:** P3 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/api.js:105-107 y src/clientStore.js:1384-1418 (changeSubscription, previewSubscriptionPlan, createSubscriptionPlan) — `grep -rn "changeSubscription\|previewSubscriptionPlan\|createSubscriptionPlan\|subscriptionsV1" src --include=*.jsx` no devuelve nada; solo sync/merge.js y cloud.js tocan el libro. src/clientEntityApi.js:271-288 (deleteAccount) y :131-153 (patchCategory) no tocan `settings.subscriptionsV1`; server/subscriptionPlanBridge.js:40-46, 141-143 (cuenta por `accountCreationId`), 162 (`blocked` excluye el solapamiento con renglones de presupuesto)
@@ -656,7 +687,7 @@
 - **Dependencias, riesgo y esfuerzo:** S para los enganches; M para la vista.
 - **Criterios de aceptación:** caso en server/subscriptionPlanBridgeCases.js: tras deleteAccount, el contrato queda sin cuenta (o la baja se bloquea); tras patchCategory, contract.category = nuevo nombre.
 
-### AUD-039 · Borrar una deuda deja sus previstos y pagos sueltos vivos; una deuda nueva con el mismo nombre hereda todo el historial
+### AUD-041 · Borrar una deuda deja sus previstos y pagos sueltos vivos; una deuda nueva con el mismo nombre hereda todo el historial
 - **Severidad:** P2 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-integration.md`
 - **Archivo:** src/clientEntityApi.js:100-104 (deleteDebt solo filtra `model.debts`); server/finance.js:499-503, 586-591 (pagos ligados por nombre); Pasivos → Futuro, Liquidez, Pagos sueltos
@@ -670,8 +701,8 @@
 - **Dependencias, riesgo y esfuerzo:** S-M.
 - **Criterios de aceptación:** s14.mjs → deleteDebt pide confirmación o retira el previsto; deuda nueva totalPaid 0.
 
-### AUD-040 · Topes de día/semana huérfanos al borrar el renglón (o la categoría): siguen en Hoy, no se pueden quitar y bloquean borrar la cuenta
-- **Severidad:** P1 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+### AUD-042 · Topes de día/semana huérfanos al borrar el renglón (o la categoría): siguen en Hoy, no se pueden quitar y bloquean borrar la cuenta
+- **Severidad:** P1 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#721)
 - **Origen:** `docs/audit/_borrador/findings-integration2.md`
 - **Archivo:** src/clientEntityApi.js:216-220 (deleteBudget), :159-163 (deleteCategory); server/index.js:607-614, 547-554; src/simple/Organizar.jsx:403,420-422,451-457 (el editor solo ofrece topes para `categoryBars` = renglones); src/simple/topes.js:220-227 (topesHoy pinta todo tope guardado); src/clientEntityApi.js:261 / server/index.js:723 (guardia de deleteAccount)
 - **Evidencia:** `node /tmp/audit-integration2/scripts/t1.mjs` (store real del navegador): crear cuenta Efectivo, categoría+renglón «Antojos» $100, topes `[{Antojos, dia 10, semana 40, cuentaId: Efectivo}]`, borrar el renglón y la categoría →
@@ -685,7 +716,7 @@
 - **Dependencias, riesgo y esfuerzo:** S. Tocar clientEntityApi, server/index.js y merge de topes (lista sin id, ver findings-sync).
 - **Criterios de aceptación:** tras borrar el renglón con tope, `settings.topes` no contiene la categoría (o Presupuesto la muestra con Quitar) y `deleteAccount` funciona.
 
-### AUD-041 · «Ocultar 24 h» y «Marcar leído» se pierden a medianoche en avisos cuyo texto no cambió (Cobro, Semana, Liquidez)
+### AUD-043 · «Ocultar 24 h» y «Marcar leído» se pierden a medianoche en avisos cuyo texto no cambió (Cobro, Semana, Liquidez)
 - **Severidad:** P2 · **Área:** UI/UX · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-integration2.md`
 - **Archivo:** src/noticeCenter.js:19-23 (evidence de `payday`, `semana`, `liquidez` incluye `state.today` y `upcoming(state)` con `r.days`); src/noticeStore.js:122-135 (`reconcile` borra la pausa y la marca de leído si cambia la revisión); src/simple/DailyNoticeTray.jsx:65,42 (botón «Ocultar durante 24 horas»)
@@ -701,7 +732,7 @@
 - **Dependencias, riesgo y esfuerzo:** S; revisar verify-daily-notice-tray-browser.mjs y pruebas de noticeStore que fijan revisiones.
 - **Criterios de aceptación:** mismo modelo evaluado con `today` = D y D+1 (sin vencimientos que crucen) da la misma `revision` para los tres avisos; un cambio real (nuevo pago, monto) sí la cambia.
 
-### AUD-042 · Hoy «Lo próximo» muestra $0 (o solo lo que falta apartar) para un previsto ya apartado, y lo pone delante de un pago real de la semana
+### AUD-044 · Hoy «Lo próximo» muestra $0 (o solo lo que falta apartar) para un previsto ya apartado, y lo pone delante de un pago real de la semana
 - **Severidad:** P2 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-integration2.md`
 - **Archivo:** src/simple/Hoy.jsx:934-941 (`amount: plan.missing ?? plan.amount`), :427-434 (render «{money(amount)} · en N días · gasto planeado»); server/plansJournal.js:236-246 (`missing` = monto − apartado)
@@ -715,7 +746,7 @@
 - **Dependencias, riesgo y esfuerzo:** S. Revisar pruebas de Hoy (verify-hoy*, verify-dia-a-dia-browser.mjs) que fijen el texto.
 - **Criterios de aceptación:** con el caso de arriba la tarjeta muestra «$480 · en 3 días · apartado»; con un mínimo de deuda a 5 días sin cubrir, la tarjeta prioriza ese mínimo o muestra ambos.
 
-### AUD-043 · La ventana de «Próximos N días» (ajuste `windowDays`) recorta en silencio Hoy, el Calendario, la Liquidez de 14 días y «próximo pago» de Deudas
+### AUD-045 · La ventana de «Próximos N días» (ajuste `windowDays`) recorta en silencio Hoy, el Calendario, la Liquidez de 14 días y «próximo pago» de Deudas
 - **Severidad:** P1 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-integration2.md`
 - **Archivo:** server/finance.js:841,893,897 (`upcoming.rows` = ventana del ajuste; `horizonRows` = 30 días fijos); consumidores de `rows`: src/simple/simpleModel.js:221 (Hoy «Lo próximo» vía `upcomingBills(state,7)`), src/financialMap.js:123 (Calendario/Mapa financiero), src/liquidityTimeline.js:82 (avisos «vencimientos no proyectados» de la liquidez), src/DueCalendar.jsx:5, src/simple/AssistedPlanner.jsx:32, src/simple/Pasivos.jsx:291, src/pages/Deudas.jsx:179,244, src/master/PatrimonialOverview.jsx:15; señales usan `horizonRows` (src/simple/senales.js:179,343). El ajuste se cambia en src/pages/Proximos.jsx:65-69 (1–366 días).
@@ -731,7 +762,7 @@
 - **Dependencias, riesgo y esfuerzo:** M (varios consumidores). Riesgo: rendimiento de `upcomingForWindow` con más días; tests golden de Próximos.
 - **Criterios de aceptación:** con `windowDays=5` y un pago a 6 días, Hoy «Lo próximo», el Calendario y `buildLiquidityTimeline(s,14).excluded.due` siguen viéndolo; la pestaña Próximos sí se limita a 5 días.
 
-### AUD-044 · Con estrategia «Bola de nieve» guardada, la señal «Avance en la deuda» sigue diciendo «Foco <mayor APR>» (y se llama «Avalancha») mientras su fecha de salida es la de Bola de nieve
+### AUD-046 · Con estrategia «Bola de nieve» guardada, la señal «Avance en la deuda» sigue diciendo «Foco <mayor APR>» (y se llama «Avalancha») mientras su fecha de salida es la de Bola de nieve
 - **Severidad:** P2 · **Área:** Integración · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-integration2.md`
 - **Archivo:** src/panoramaSignals.js:203-250 (`avalancheProgress` usa siempre `debts.highest`, label "Avalancha"; `meta` usa `state.dashboard.freeLabel`); server/finance.js:764 (`highest` = avalancheRank 1), :908-1164 (simulador con `settings.strategy`); src/simple/deudasEncabezado.js:41-75 (encabezado sí respeta la estrategia); ajuste guardado por Simulador/Deudas (`settings.strategy`).
@@ -747,7 +778,7 @@
 - **Dependencias, riesgo y esfuerzo:** S. Relacionado (no igual) con el hallazgo de ronda 1 «APR empatado» (findings-math-debt), que es otra causa de foco distinto.
 - **Criterios de aceptación:** con el caso de arriba la señal dice «Foco Préstamo B» (o «Bola de nieve · foco Préstamo B»); con Avalancha no cambia.
 
-### AUD-045 · Borrar (en el navegador) una deuda/renglón/categoría/mes/pago suelto que ya no existe «funciona», dice «Se quitó…» y pisa el Deshacer del borrado real
+### AUD-047 · Borrar (en el navegador) una deuda/renglón/categoría/mes/pago suelto que ya no existe «funciona», dice «Se quitó…» y pisa el Deshacer del borrado real
 - **Severidad:** P2 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-integration2.md`
 - **Archivo:** src/clientEntityApi.js:110-114 (deleteDebt), :159-163 (deleteCategory), :216-220 (deleteBudget); src/clientStore.js:982-996 (deleteMonth), deletePayment; src/clientStore.js:469-481 (`mutateDestructive` solo revierte el registro de deshacer si `fn` lanza — su propio comentario dice «p. ej. un id que ya no existe»). Contraste: server/index.js:496-499, 547-550, 607-610, 636-639 responden 404; en el cliente deleteAccount/deleteTxn/deletePlan sí fallan.
@@ -761,8 +792,8 @@
 - **Dependencias, riesgo y esfuerzo:** S. Revisar verify-client.js / verify-api-guards.js (ya fijan el 404 del servidor; añadir el caso del cliente).
 - **Criterios de aceptación:** `deleteDebt(999)` lanza «No encontré esa deuda» y `undo()` tras el doble borrado devuelve la deuda.
 
-### AUD-046 · Subida confirmada en el servidor pero con respuesta perdida + edición posterior duplica deudas, renglones de presupuesto y categorías
-- **Severidad:** P0 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado (unión real reproducida; camino de cloud.js leído) · **Sprint:** Abierto
+### AUD-048 · Subida confirmada en el servidor pero con respuesta perdida + edición posterior duplica deudas, renglones de presupuesto y categorías
+- **Severidad:** P0 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado (unión real reproducida; camino de cloud.js leído) · **Sprint:** Corregido (#717); sin creationId en deudas/renglones sigue abierto (AUD-051)
 - **Origen:** `docs/audit/_borrador/findings-sync.md`
 - **Archivo:** src/sync/cloud.js:564-571 (pushModel), 594-678 (runOnce: `row.rev !== meta.baseRev` → `mergeModels(meta.base, local, row.model)`), 712-718 (catch de red sin tocar meta); src/sync/merge.js:167-176 (distinctNewRows), 222-227 (reId), 316-329 (specs: debts/budgetLines/categories no están y no tienen creationId); src/clientEntityApi.js:31-50 (deuda sin creationId), 179-188 (budgetLine sin creationId), 124 (categoría sin creationId). Deudas, Presupuesto, Categorías.
 - **Evidencia:** `node /tmp/audit-sync/scripts/p3-ambiguous.mjs /tmp/audit-sync/repo` →
@@ -775,7 +806,7 @@
 - **Dependencias, riesgo y esfuerzo:** M. Toca merge.js (specs), clientEntityApi, migrateModel; regresión en verify-sync-merge/verify-sync-generated.
 - **Criterios de aceptación:** p3-ambiguous.mjs da 1 deuda (400), 1 renglón (850), 2 categorías; prueba en verify-sync-merge con base anterior a la propia subida para cada colección.
 
-### AUD-047 · Reglas del banco y topes (listas sin id) editados en dos aparatos: se descarta toda la lista de la nube
+### AUD-049 · Reglas del banco y topes (listas sin id) editados en dos aparatos: se descarta toda la lista de la nube
 - **Severidad:** P2 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-sync.md`
 - **Archivo:** src/sync/merge.js:56-59 (isIdList exige `id`), 87-100 (mergeValue: lista sin id con cambios en ambos lados → `anotarChoque` y gana local entera); server/reglasSettings.js:61-73 y server/topesSettings.js:69 (filas `{texto,seccion,categoria}` / `{categoria,seccion,dia,semana,cuentaId}` sin id). Ajustes → Reglas, Presupuesto → Topes.
@@ -787,7 +818,7 @@
 - **Dependencias, riesgo y esfuerzo:** S-M; ojo con renameTopes/renameReglas (renombres cambian la clave).
 - **Criterios de aceptación:** casos A y B de p2-merge.mjs devuelven 3 reglas y 2 topes sin choque; un choque solo si la misma clave cambió distinto.
 
-### AUD-048 · Renombrar una categoría en un aparato y anotar con el nombre viejo en el otro deja movimientos huérfanos sin aviso
+### AUD-050 · Renombrar una categoría en un aparato y anotar con el nombre viejo en el otro deja movimientos huérfanos sin aviso
 - **Severidad:** P2 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-sync.md`
 - **Archivo:** src/clientEntityApi.js:128-157 (patchCategory renombra en txns vía renameUses solo en este aparato); src/sync/merge.js:405-406 (solo hay reconciliación de renombres para recurringDrafts). Presupuesto/Categorías, Patrones, Topes.
@@ -799,7 +830,7 @@
 - **Dependencias, riesgo y esfuerzo:** M.
 - **Criterios de aceptación:** caso C da txns `2:Super:42`.
 
-### AUD-049 · Crear la misma categoría en dos aparatos sin conexión deja dos categorías con el mismo nombre y grupo
+### AUD-051 · Crear la misma categoría en dos aparatos sin conexión deja dos categorías con el mismo nombre y grupo
 - **Severidad:** P3 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-sync.md`
 - **Archivo:** src/sync/merge.js:178-233 (categories por id, sin clave natural); src/clientEntityApi.js:121 (la unicidad grupo+nombre solo se valida al crear); migrateModel no deduplica (p3b.mjs).
@@ -811,7 +842,7 @@
 - **Dependencias, riesgo y esfuerzo:** S.
 - **Criterios de aceptación:** caso F da una sola «Cine».
 
-### AUD-050 · «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla cuando el aparato está atrasado
+### AUD-052 · «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla cuando el aparato está atrasado
 - **Severidad:** P1 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado (unión real reproducida; camino leído) · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-sync.md`
 - **Archivo:** src/TusDatos.jsx:141-157 y 322 (texto: «Reemplazar todo borra lo actual, también en la nube y en tus otros aparatos»); src/clientStore.js:684-702 (importModel → reemplazarHogar → persist → onLocalWrite solo marca dirty); src/sync/cloud.js:812-823 (onLocalWrite), 630-678 (runOnce: rev de la nube ≠ baseRev → `mergeModels(meta.base, importado, nube)`). Contraste: restoreCloudVersion (cloud.js:968-982) sí sincroniza primero y se niega con cambios sin subir; la importación no.
@@ -825,7 +856,7 @@
 - **Dependencias, riesgo y esfuerzo:** M; tocar cloud.js runOnce y TusDatos.
 - **Criterios de aceptación:** prueba de cloud.js con supabase falso (como verify-sync-offline.js): base rev 3, nube rev 4 con fila extra, importar JSON → tras sync la nube y el aparato son exactamente el JSON importado (o la importación se rechaza con mensaje).
 
-### AUD-051 · Con el almacenamiento casi lleno, guardar falla aunque la copia «base» de sincronización (otro hogar entero) se podría soltar; el mensaje pide borrar movimientos
+### AUD-053 · Con el almacenamiento casi lleno, guardar falla aunque la copia «base» de sincronización (otro hogar entero) se podría soltar; el mensaje pide borrar movimientos
 - **Severidad:** P2 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-sync.md`
 - **Archivo:** src/storageSafety.js:58-80 (writeModel lanza `cuota` sin intentar liberar nada); src/sync/cloud.js:150-157 (writeMeta guarda `base` = modelo completo en `<STORAGE_KEY>.sync`; solo la suelta cuando falla la meta, no cuando falla el modelo; si el segundo setItem también falla, la excepción sale sin capturar desde commitLocalBase:240-249 después de un push ya confirmado), 812-823 (onLocalWrite reescribe la meta con la base en cada primera escritura). Toda escritura en Pages con nube activa.
@@ -838,7 +869,7 @@
 - **Dependencias, riesgo y esfuerzo:** S; verificar verify-storage-quota-browser y verify-sync-offline.
 - **Criterios de aceptación:** p5-quota.mjs → createCategory OK y meta queda con `base:null`; la siguiente sincronización usa recoverBase.
 
-### AUD-052 · Extracto de tarjeta Chase (columna «Type»): todos los pagos a la tarjeta se descartan como «el signo contradice el tipo»
+### AUD-054 · Extracto de tarjeta Chase (columna «Type»): todos los pagos a la tarjeta se descartan como «el signo contradice el tipo»
 - **Severidad:** P2 · **Área:** Lógica de negocio · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-edge.md`
 - **Archivo:** src/banco/csv.js:399-400 (SALE incluye `payment|pago`), :441-445 (rechazo por contradicción); src/simple/ImportarBanco.jsx:172; página Importar banco
@@ -852,7 +883,7 @@
 - **Dependencias, riesgo y esfuerzo:** toca server/verify-bank-single-row-sign.js (los casos `+0.29,Debit` deben seguir contradiciendo). S.
 - **Criterios de aceptación:** el CSV Chase tarjeta de arriba da 3 filas `[-2510, 50000, 1000]` y 0 malas; el caso `+0.29,Debit` sigue en malas.
 
-### AUD-053 · Importar JSON acepta `name`/`notes`/`method` de movimientos con cualquier tipo y tamaño; un nombre numérico rompe el Calendario/Mapa
+### AUD-055 · Importar JSON acepta `name`/`notes`/`method` de movimientos con cualquier tipo y tamaño; un nombre numérico rompe el Calendario/Mapa
 - **Severidad:** P2 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-edge.md`
 - **Archivo:** server/importModel.js:364,369,371 (`name: item.name ?? null`, `notes: item.notes ?? null`, `method: item.method ?? null`, y lo mismo en :196,274,285,299,314,333,389 para `notes`); comparar con el alta manual src/clientStore.js:1084 (`optionalText` → `String(...)`); falla en src/financialMap.js:131 (`a.name.localeCompare`) y src/clientModel.js:325 (`t.name.trim()`)
@@ -864,7 +895,7 @@
 - **Dependencias, riesgo y esfuerzo:** verify-import*.js y ensayo-restauracion.js usan el normalizador; respaldos viejos solo traen strings, así que el riesgo es bajo. S.
 - **Criterios de aceptación:** el script de arriba da ERR legible para `name:{x:1}`/`notes:{}`/`paid:"0"`, guarda `"123"` como texto y `buildCalendarEvents` no lanza.
 
-### AUD-054 · «Usar lo descartado» pisa un valor más nuevo: el aviso sigue diciendo «Quedó $10» aunque el dato ya vale $30
+### AUD-056 · «Usar lo descartado» pisa un valor más nuevo: el aviso sigue diciendo «Quedó $10» aunque el dato ya vale $30
 - **Severidad:** P2 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-edge.md`
 - **Archivo:** src/clientStore.js:491-532 (`usarDescartado`, ruta general) y :850-855; src/sync/AvisoChoques.jsx:24-31 (muestra `choque.queda`, no el valor actual); página: aviso «Cambiaste lo mismo en dos aparatos»
@@ -878,7 +909,7 @@
 - **Dependencias, riesgo y esfuerzo:** verify de choques/sync; cuidado con `journal` (ruta vacía) y con valores normalizados por el editor. S.
 - **Criterios de aceptación:** el script termina con error «cambió desde este aviso» y `amount = 30`.
 
-### AUD-055 · Excel y CSV sueltan el archivo (revokeObjectURL) enseguida; en iPhone la descarga puede salir vacía o fallar — el JSON ya espera 60 s por eso mismo
+### AUD-057 · Excel y CSV sueltan el archivo (revokeObjectURL) enseguida; en iPhone la descarga puede salir vacía o fallar — el JSON ya espera 60 s por eso mismo
 - **Severidad:** P2 · **Área:** Responsive · **Estado de verificación:** Sospecha (necesita Safari iOS real; el propio código documenta el fallo) · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-edge.md`
 - **Archivo:** src/TusDatos.jsx:41-46 (`link.click(); URL.revokeObjectURL(url);` en la misma vuelta), src/csv.js:41 (`setTimeout(revoke, 0)`); contraste: src/downloadBackup.js:31-34 («iPhone pregunta antes de descargar: soltarlo ya dejaría el archivo vacío» → 60 000 ms). Pantallas: Tus datos › Descargar Excel; Mes › Exportar CSV; Balance › CSV de cuentas/inversiones
@@ -890,7 +921,7 @@
 - **Dependencias, riesgo y esfuerzo:** S.
 - **Criterios de aceptación:** `grep -rn revokeObjectURL src` muestra un único sitio; prueba manual en iPhone: Exportar CSV y Excel abren archivos con contenido.
 
-### AUD-056 · Reimportar un extracto que empieza (o termina) el mismo día que el anterior duplica el movimiento cuyo texto cambió el banco
+### AUD-058 · Reimportar un extracto que empieza (o termina) el mismo día que el anterior duplica el movimiento cuyo texto cambió el banco
 - **Severidad:** P1 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-edge.md`
 - **Archivo:** src/banco/clasificar.js:184-186 (`txn.date > fechas[0] && txn.date < fechas.at(-1)`, desigualdad estricta) y :206 (`(!txn.bank || reescritos.has(txn.id)) && enlazable(...)`); Importar banco
@@ -904,7 +935,7 @@
 - **Dependencias, riesgo y esfuerzo:** verify-importar-banco.js / verify-bank-flow.js. S.
 - **Criterios de aceptación:** en el script, el caso «boundary» da `revisar | Se parece a uno ya importado`.
 
-### AUD-057 · El CSV exportado no lleva BOM: Excel muestra «SecciÃ³n», «MÃ©todo» y nombres con tildes/ñ rotos
+### AUD-059 · El CSV exportado no lleva BOM: Excel muestra «SecciÃ³n», «MÃ©todo» y nombres con tildes/ñ rotos
 - **Severidad:** P3 · **Área:** UI/UX · **Estado de verificación:** Confirmado (salida del código); el efecto en Excel es su comportamiento conocido con UTF-8 sin BOM · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-edge.md`
 - **Archivo:** src/csv.js:23-29 (`rowsToCsv`) y :31-32 (`Blob([csvText], {type:"text/csv;charset=utf-8"})`); Mes › Exportar CSV (src/simple/MesPlan.jsx:420-423, src/pages/Mes.jsx:338-340), Balance › CSV
@@ -916,7 +947,7 @@
 - **Dependencias, riesgo y esfuerzo:** S; ojo si alguna prueba compara el texto exacto.
 - **Criterios de aceptación:** `rowsToCsv(...)`/`downloadCsv` produce un archivo cuyo primer carácter es U+FEFF; abrirlo en Excel muestra «Sección».
 
-### AUD-058 · docs/RESTAURAR.md: dice «tres copias» y lista cuatro, y nombra un botón que no existe («Descargar respaldo JSON»)
+### AUD-060 · docs/RESTAURAR.md: dice «tres copias» y lista cuatro, y nombra un botón que no existe («Descargar respaldo JSON»)
 - **Severidad:** P3 · **Área:** Arquitectura · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-edge.md`
 - **Archivo:** docs/RESTAURAR.md:3 («Hay tres copias…», luego secciones 1–4) y :36 («Ajustes › Datos y respaldo › «Descargar respaldo JSON»»); el botón real es «Descargar JSON» (src/TusDatos.jsx:240) y en Hoy «Descargar respaldo» (src/simple/Hoy.jsx:762)
@@ -928,8 +959,8 @@
 - **Dependencias, riesgo y esfuerzo:** S.
 - **Criterios de aceptación:** cada etiqueta citada en RESTAURAR.md aparece con `grep -rn` en src.
 
-### AUD-059 · Dos reemplazos seguidos (restaurar copia o importar JSON) borran para siempre el trabajo de hoy
-- **Severidad:** P1 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado (camino localStorage); IndexedDB por lectura de código · **Sprint:** Abierto
+### AUD-061 · Dos reemplazos seguidos (restaurar copia o importar JSON) borran para siempre el trabajo de hoy
+- **Severidad:** P1 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado (camino localStorage); IndexedDB por lectura de código · **Sprint:** Corregido (#720)
 - **Origen:** `docs/audit/sprint1-fuentes/agent-b.md`
 - **Archivo:** src/backupHistory.js:155-170 (`recordDailyCopy` pisa la copia del día con `byDay.set(day, entry)`); src/clientStore.js:321-357 (`snapshotCurrent`/`conRespaldo`, un solo hueco de respaldo), 568-575 (`reemplazarHogar` → `persist` → copia del día), 779-793 (`restoreBackupCopy`), 684-701 (`importModel`); src/copiasDb.js:142-153 (mismo pisado por día en IndexedDB)
 - **Evidencia:** `node /tmp/aud-b/scripts/t11-restore-chain.mjs` y `t11b-import-chain.mjs`
@@ -950,8 +981,8 @@
 - **Esfuerzo:** M
 - **Criterios de aceptación:** con el script t11 y t11b, tras dos restauraciones o dos importaciones seguidas, el movimiento `SOLO-HOY-QA` sigue recuperable desde Copias o desde Respaldo. La copia del día nunca muestra con fecha de hoy datos de otro día.
 
-### AUD-060 · Borrar el mes elegido en «Mes» deja el panel sin mes activo y hace que el JSON descargado ya no se pueda importar
-- **Severidad:** P1 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado (cliente y servidor) · **Sprint:** Abierto
+### AUD-062 · Borrar el mes elegido en «Mes» deja el panel sin mes activo y hace que el JSON descargado ya no se pueda importar
+- **Severidad:** P1 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado (cliente y servidor) · **Sprint:** Corregido (#718)
 - **Origen:** `docs/audit/sprint1-fuentes/agent-b.md`
 - **Archivo:** src/clientStore.js:982-997 (`deleteMonth` no toca `settings.monthChoice`); server/index.js:636-651 (igual); server/importModel.js:464-466 (rechaza `monthChoice` que no esté en el plan); server/finance.js:445-452 (si la elección no existe, no cae en AUTO)
 - **Evidencia:** `node t06-monthchoice.mjs` (cliente) y `node t09-monthchoice-server.mjs` (servidor)
@@ -971,7 +1002,7 @@
 - **Esfuerzo:** S
 - **Criterios de aceptación:** tras elegir un mes y borrarlo, `settings.monthChoice === "AUTO"`, hay un mes activo, y `normalizeImportModel(exportModel())` no lanza. Se prueba igual por HTTP (`DELETE /api/months/:id` y luego `POST /api/import` con `export.json`).
 
-### AUD-061 · El servidor (SQLite) pierde en silencio los cierres de patrimonio, el horario de cierre, el historial de cuotas y los creationId al importar un JSON del navegador
+### AUD-063 · El servidor (SQLite) pierde en silencio los cierres de patrimonio, el horario de cierre, el historial de cuotas y los creationId al importar un JSON del navegador
 - **Severidad:** P2 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/sprint1-fuentes/agent-b.md`
 - **Archivo:** server/db.js:403-495 (`loadModel`) y 512-686 (`replaceModel`): no hay columna ni escritura para `settings.patrimonioMensual`, `settings.cierrePorDia`, `settings.planConfirmationConflicts` ni `cycleHistory`, ni para `creationId` de cuentas, pagos sueltos, ahorros, inversiones, cuentas de inversión y evaluaciones; server/index.js:301-378 (`PATCH /api/settings` ignora `cierrePorDia` sin error); no existe ruta para `corregirCierre`
@@ -995,8 +1026,8 @@
 - **Esfuerzo:** M
 - **Criterios de aceptación:** con t03 y t15, `diff(normalizado, loadModel(db))` vacío. `PATCH /api/settings {cierrePorDia:[99]}` responde 400, y uno válido se guarda.
 
-### AUD-062 · Se puede borrar una cuenta que usa una transferencia prevista, y la cuenta nueva siguiente hereda ese previsto (id reutilizado)
-- **Severidad:** P2 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado (cliente y servidor) · **Sprint:** Abierto
+### AUD-064 · Se puede borrar una cuenta que usa una transferencia prevista, y la cuenta nueva siguiente hereda ese previsto (id reutilizado)
+- **Severidad:** P2 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado (cliente y servidor) · **Sprint:** Corregido (#716)
 - **Origen:** `docs/audit/sprint1-fuentes/agent-b.md`
 - **Archivo:** src/clientEntityApi.js:257-274 (`deleteAccount` revisa `txns` y `plans.accountId`, pero no `settings.assistedPlanning.transfers[*].accountId/toAccountId`); server/index.js:716-737 (igual); src/clientStore.js:125-131 y la tabla `account` sin AUTOINCREMENT (id = máximo + 1)
 - **Evidencia:** `node t07-assisted-account.mjs` (cliente) y `node t16-assisted-server.mjs` (servidor)
@@ -1015,7 +1046,7 @@
 - **Esfuerzo:** S (guarda) / M (marca de agua de ids)
 - **Criterios de aceptación:** t07 y t16: `deleteAccount(3)` falla con un mensaje claro, o el previsto queda invalidado; una cuenta creada después nunca aparece en un previsto que no se creó para ella.
 
-### AUD-063 · Las vistas guardadas de Movimientos se re-enganchan a otra cuenta u otro mes después de borrar y crear
+### AUD-065 · Las vistas guardadas de Movimientos se re-enganchan a otra cuenta u otro mes después de borrar y crear
 - **Severidad:** P3 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/sprint1-fuentes/agent-b.md`
 - **Archivo:** src/clientEntityApi.js:257-274 (`deleteAccount`) y src/clientStore.js:982-997 (`deleteMonth`): no limpian `settings.ledgerViews[*].filter.accountId/fromMonthId/toMonthId`; server/index.js:636-651 y 716-737 (igual, por lectura de código)
@@ -1031,7 +1062,7 @@
 - **Esfuerzo:** S
 - **Criterios de aceptación:** t08: tras borrar, `filter.accountId === "all"` y `fromMonthId/toMonthId === null`; la vista no apunta a la cuenta ni al mes nuevos.
 
-### AUD-064 · Importar JSON acepta transferencias rotas: una sola pata (dinero que aparece), patas con montos distintos, o dos transferencias con el mismo grupo (borrar una borra las dos)
+### AUD-066 · Importar JSON acepta transferencias rotas: una sola pata (dinero que aparece), patas con montos distintos, o dos transferencias con el mismo grupo (borrar una borra las dos)
 - **Severidad:** P2 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/sprint1-fuentes/agent-b.md`
 - **Archivo:** server/importModel.js:338-375 (valida `transferLeg` ∈ {out,in} pero no que cada `transferGroupId` tenga exactamente una pata out y una in, del mismo monto > 0 y en cuentas distintas); src/clientStore.js:1189-1205 (`deleteTxn` borra todo el grupo); src/dataHealth.js no detecta patas huérfanas
@@ -1050,7 +1081,7 @@
 - **Esfuerzo:** S
 - **Criterios de aceptación:** los cinco casos de t05/t02 se rechazan con un mensaje que nombra el grupo; el respaldo exportado por la app sigue entrando.
 
-### AUD-065 · Importar JSON acepta valores que la app rechaza al escribir (nombres de deuda repetidos, negativos, fechas imposibles, tipos inventados) y descarta en silencio previstos sin nombre
+### AUD-067 · Importar JSON acepta valores que la app rechaza al escribir (nombres de deuda repetidos, negativos, fechas imposibles, tipos inventados) y descarta en silencio previstos sin nombre
 - **Severidad:** P2 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/sprint1-fuentes/agent-b.md`
 - **Archivo:** server/importModel.js:164-171 (`extraPayment`/`emergencyFund` con `Number()`: aceptan negativos y 3 decimales), 174-181 (categorías: grupo y nombre sin validar), 183-211 (deudas: nombre vacío o repetido; `collectionDate`, `settlementDeadline`, `status` e `inCollection` tal cual), 226-237 (meses: `kind` libre, etiqueta repetida), 239-249 (cuentas: `kind` y nombre libres, repetidos), 259-273 (prop: `status` y fechas libres), 287-318 (inversiones: `assetClass` libre; metas: `targetDate` libre), 405 (`.filter((plan) => plan.name)`: descarta sin aviso)
@@ -1069,7 +1100,7 @@
 - **Esfuerzo:** M
 - **Criterios de aceptación:** t02 rechaza todos los casos menos los legítimos; t14 rechaza la deuda repetida. Las suites de importación (`verify-import*.js`) y el respaldo real exportado siguen entrando.
 
-### AUD-066 · Sin IndexedDB, un hogar de más de ~1.5 MB se queda sin copias automáticas, sin aviso
+### AUD-068 · Sin IndexedDB, un hogar de más de ~1.5 MB se queda sin copias automáticas, sin aviso
 - **Severidad:** P3 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado (camino localStorage; el camino IndexedDB no tiene este tope) · **Sprint:** Abierto
 - **Origen:** `docs/audit/sprint1-fuentes/agent-b.md`
 - **Archivo:** src/backupHistory.js:8 (`HISTORY_MAX_CHARS = 1_500_000`), 175-180 (devuelve `too-large` sin escribir); src/clientStore.js:273-291 y 186-193 (`persist` y el respaldo de `copiarDiaAhora` ignoran ese estado); nadie consume `too-large` (grep vacío)
@@ -1085,7 +1116,7 @@
 - **Criterios de aceptación:** con t19, el estado expone que no hay copias por tamaño y la pantalla de copias lo dice.
 ---
 
-### AUD-067 · Un fallo con origen «trazabilidad» bloquea la subida de TODO el registro de fallos a la nube
+### AUD-069 · Un fallo con origen «trazabilidad» bloquea la subida de TODO el registro de fallos a la nube
 - **Severidad:** P2 · **Área:** Testing · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** src/CifraTraza.jsx:22, src/TrazaHoja.jsx:39, src/Disponibilidad.jsx:21 (anotarError(error,"trazabilidad")); supabase/migrations/20261223030000_panel_errors.sql:9 (check origen in ('pantalla','codigo','promesa','sync')); src/registroErrores.js:90-105 (subirErrores inserta la cola entera en un solo insert y, si falla, `return` sin quitar nada)
@@ -1099,7 +1130,7 @@
 - **Dependencias, riesgo y esfuerzo:** S; la opción migración requiere la etiqueta migracion-aprobada.
 - **Criterios de aceptación:** verify_panel_errors.sql inserta un lote con un fallo de trazabilidad y uno de sync y ambos quedan (o el cliente lo normaliza); verify-registro-errores.js comprueba que anotarError(e,"trazabilidad") produce un origen permitido.
 
-### AUD-068 · La redacción de fallos deja pasar montos enteros, nombres y tokens no-JWT; en `pila` el mensaje va casi sin tapar
+### AUD-070 · La redacción de fallos deja pasar montos enteros, nombres y tokens no-JWT; en `pila` el mensaje va casi sin tapar
 - **Severidad:** P2 · **Área:** Defensivo y privacidad · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** src/registroErrores.js:20-27 (limpiar), :63-64 (el `\d{3,}`→[n] solo se aplica a `mensaje`, no a `pila`)
@@ -1117,7 +1148,7 @@
 - **Dependencias, riesgo y esfuerzo:** S; ajustar server/verify-registro-errores.js:17-21.
 - **Criterios de aceptación:** casos de arriba agregados a verify-registro-errores.js dan "[monto]/[n]/[clave]" tanto en mensaje como en pila, y "at f (index-AbC.js:12:3450)" sigue intacto.
 
-### AUD-069 · Restaurar una versión guardada anterior a una suscripción (o a un pago parcial vinculado) falla siempre, con un mensaje que manda a «actualizar»
+### AUD-071 · Restaurar una versión guardada anterior a una suscripción (o a un pago parcial vinculado) falla siempre, con un mensaje que manda a «actualizar»
 - **Severidad:** P2 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** supabase/migrations/20261229173607_panel_protect_subscription_book.sql:33-35 y :172-193 (libro de suscripciones solo-crece: no puede desaparecer ni perder contratos); supabase/migrations/20261229085000_panel_protect_partial_evidence.sql:43-56 (partialLinks solo-crece); public.panel_restore_revision → panel_commit (UPDATE dispara los triggers); src/sync/cloud.js:967-1013 (restoreCloudVersion) y :544 (mensaje)
@@ -1129,7 +1160,7 @@
 - **Dependencias, riesgo y esfuerzo:** M; migración aditiva (create or replace) con etiqueta migracion-aprobada, o cambio solo-cliente.
 - **Criterios de aceptación:** nuevo verify_restore_after_subscription.sql: rev1 sin libro, rev2 con contrato, restore(1) aplicado = true y el contrato sigue en el estado; prueba de navegador: la versión irrestaurable se muestra deshabilitada o se restaura conservando el libro.
 
-### AUD-070 · Al cerrar sesión el aparato sigue suscrito a los avisos push de la cuenta anterior, y otra cuenta no puede activar avisos en ese aparato
+### AUD-072 · Al cerrar sesión el aparato sigue suscrito a los avisos push de la cuenta anterior, y otra cuenta no puede activar avisos en ese aparato
 - **Severidad:** P2 · **Área:** Defensivo y privacidad · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** src/sync/cloud.js:365-404 (signOut no llama a desactivarNotificaciones ni borra la fila de push_subscriptions); src/pushClient.js:175-195 (select por endpoint + upsert onConflict "endpoint"); supabase/migrations/20261220033000_ritmo_snapshot_push.sql (endpoint `unique` global + políticas «solo lo mío»)
@@ -1145,7 +1176,7 @@
 - **Dependencias, riesgo y esfuerzo:** S; prueba de navegador de cierre de sesión.
 - **Criterios de aceptación:** prueba con supabase falso: activar avisos como A, signOut, comprobar que se pidió `delete … eq(endpoint)` y `unsubscribe()`; activar como B en el mismo navegador termina en ok.
 
-### AUD-071 · La guardia de migraciones no ata el sí a un contenido: tras poner «migracion-aprobada», commits nuevos al mismo PR pasan sin nueva revisión; y el filtro de destructivas no ve UPDATE masivo, DELETE con WHERE trivial, ni aflojar RLS
+### AUD-073 · La guardia de migraciones no ata el sí a un contenido: tras poner «migracion-aprobada», commits nuevos al mismo PR pasan sin nueva revisión; y el filtro de destructivas no ve UPDATE masivo, DELETE con WHERE trivial, ni aflojar RLS
 - **Severidad:** P2 · **Área:** Backend · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** server/migration-guard.js:106-145 (revisarMigraciones solo mira si la etiqueta existe), :86-99 (sentenciasDestructivas); .github/workflows/migration-guard.yml:9-11 (re-corre en `synchronize`, pero la etiqueta sigue puesta)
@@ -1158,7 +1189,7 @@
 - **Dependencias, riesgo y esfuerzo:** M; solo CI.
 - **Criterios de aceptación:** verify-migration-guard.js incluye los 8 casos de arriba como destructivos/sensibles; prueba de main(): con etiqueta puesta antes del último commit a migraciones → exit 1.
 
-### AUD-072 · Cualquier cuenta (registro abierto, A13) puede hacer que la Edge Function `ritmo-push` haga POST a una URL arbitraria y almacenar JSON sin tope en ritmo_snapshot
+### AUD-074 · Cualquier cuenta (registro abierto, A13) puede hacer que la Edge Function `ritmo-push` haga POST a una URL arbitraria y almacenar JSON sin tope en ritmo_snapshot
 - **Severidad:** P3 · **Área:** Defensivo y privacidad · **Estado de verificación:** Confirmado (código); el alcance real depende de A13 · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** supabase/functions/ritmo-push/index.ts:198-235 (modo «prueba»: envía a todo `endpoint` guardado por el usuario, sin validar host); supabase/migrations/20261220033000_ritmo_snapshot_push.sql (push_subscriptions.endpoint text sin check; ritmo_snapshot.snapshot jsonb sin tope de tamaño); index.ts:268-272 (`reloj` lee todas las filas de ritmo_snapshot sin paginar); SECURITY.md:27 (registro abierto)
@@ -1170,7 +1201,7 @@
 - **Dependencias, riesgo y esfuerzo:** S; migración con etiqueta migracion-aprobada.
 - **Criterios de aceptación:** verify_ritmo.sql: insertar endpoint http://example.com como authenticated → 23514; snapshot de 1 MB → 23514.
 
-### AUD-073 · `ritmo-push` decide el rol leyendo el JWT sin verificarlo, y no reconoce las claves nuevas `sb_secret_…`: o el reloj queda en 403, o todo depende de un ajuste de despliegue que no está en el repo
+### AUD-075 · `ritmo-push` decide el rol leyendo el JWT sin verificarlo, y no reconoce las claves nuevas `sb_secret_…`: o el reloj queda en 403, o todo depende de un ajuste de despliegue que no está en el repo
 - **Severidad:** P3 · **Área:** Backend · **Estado de verificación:** Sospecha (depende de cómo esté desplegada la función y qué clave guarde el cron) · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** supabase/functions/ritmo-push/index.ts:80-91 (llamante: `JSON.parse(atob(token.split(".")[1]))`, sin firma), :186 (`esServicio = role === "service_role"`), :266-267 (reloj exige esServicio); docs/notificaciones-ritmo.md:104-105 y :137 («pegar la service role key de Settings → API»); no hay supabase/config.toml con `verify_jwt` en el repo
@@ -1182,7 +1213,7 @@
 - **Dependencias, riesgo y esfuerzo:** S–M; volver a desplegar la función y actualizar el cron.
 - **Criterios de aceptación:** verify-ritmo-push-funcion.js: token sin firmar con role service_role → 403; cabecera de cron correcta → 200; `sb_secret_` sin cabecera → 403 explícito.
 
-### AUD-074 · La CSP deja conectar a cualquier proyecto `*.supabase.co`, no solo al del panel
+### AUD-076 · La CSP deja conectar a cualquier proyecto `*.supabase.co`, no solo al del panel
 - **Severidad:** P3 · **Área:** Defensivo y privacidad · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** vercel.json:15 y vite.config.js:17-41 (CONTENT_SECURITY_POLICY: `connect-src 'self' https://*.supabase.co wss://*.supabase.co`); SECURITY.md:13 («solo código propio y Supabase») y server/verify-security-headers.js:27 («no deja … mandar datos a otros sitios»)
@@ -1194,7 +1225,7 @@
 - **Dependencias, riesgo y esfuerzo:** S; Edge Functions (`/functions/v1`) usan el mismo host, así que no se rompen.
 - **Criterios de aceptación:** `npm run build:pages` con la URL real → la meta CSP contiene el host exacto y no `*.supabase.co`.
 
-### AUD-075 · El token del widget revela nombres y saldos de deudas y metas, aunque la migración y la doc dicen «solo totales»; y el token vive en texto plano en el script, no en el llavero
+### AUD-077 · El token del widget revela nombres y saldos de deudas y metas, aunque la migración y la doc dicen «solo totales»; y el token vive en texto plano en el script, no en el llavero
 - **Severidad:** P3 · **Área:** Defensivo y privacidad · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** src/ritmoSnapshot.js:124 (`meta: {nombre, actual, objetivo, falta…}`), :136 (`deuda: {nombre, fecha, minimo, balance}`); supabase/migrations/20261220033000_ritmo_snapshot_push.sql comentario de ritmo_snapshot_con_token («El snapshot solo lleva totales de ritmo: ni conceptos, ni cuentas, ni movimientos») y comentario de ritmo_tokens («vive en el llavero de Scriptable»); scriptable/PanelRitmoWidget.js:18-20 (`const TOKEN_WIDGET = "…"` pegado en el código, que Scriptable sincroniza por iCloud Drive)
@@ -1206,7 +1237,7 @@
 - **Dependencias, riesgo y esfuerzo:** S.
 - **Criterios de aceptación:** verify_ritmo.sql: ritmo_snapshot_con_token no devuelve claves fuera de la lista documentada.
 
-### AUD-076 · Un hogar grande choca con el tope de 4 MB de la nube antes que con el del navegador, sin aviso previo y con un error en inglés
+### AUD-078 · Un hogar grande choca con el tope de 4 MB de la nube antes que con el del navegador, sin aviso previo y con un error en inglés
 - **Severidad:** P3 · **Área:** Persistencia y sincronización · **Estado de verificación:** Confirmado (medido); el tamaño real del hogar no lo pude ver · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** supabase/migrations/20261228013000_panel_recurring.sql (validate_model: `octet_length(p_model::text) > 4000000` → 'Invalid panel model root'); src/sync/cloud.js:534-549 (syncErrorMessage devuelve el texto crudo)
@@ -1218,7 +1249,7 @@
 - **Dependencias, riesgo y esfuerzo:** S.
 - **Criterios de aceptación:** verify-sync-offline.js con un modelo de 4,2 MB: mensaje en español y estado «error» sin reintento en bucle.
 
-### AUD-077 · supabase/README.md no registra las 4 últimas migraciones
+### AUD-079 · supabase/README.md no registra las 4 últimas migraciones
 - **Severidad:** P3 · **Área:** Arquitectura · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-backend.md`
 - **Archivo:** supabase/README.md:5-19 (tabla «Estado (19 dic 2026)» termina en 20261224190000); faltan 20261228013000_panel_recurring, 20261229085000_panel_protect_partial_evidence, 20261229090000_ritmo_claim_aparato, 20261229173607_panel_protect_subscription_book
@@ -1230,8 +1261,8 @@
 - **Dependencias, riesgo y esfuerzo:** S.
 - **Criterios de aceptación:** una prueba que falle si un archivo de supabase/migrations no aparece en la tabla.
 
-### AUD-078 · La suite verde fija el patrimonio neto equivocado: 257 aserciones de verify-finance-centavos codifican el doble conteo de pagos de deuda
-- **Severidad:** P1 · **Área:** Testing · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+### AUD-080 · La suite verde fija el patrimonio neto equivocado: 257 aserciones de verify-finance-centavos codifican el doble conteo de pagos de deuda
+- **Severidad:** P1 · **Área:** Testing · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#713)
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** server/verify-finance-centavos.js:22 (`assert.equal(s.balance.netWorth,-990.8)`) y :30 (`assert.equal(out.balance.netWorth,-900)`, dentro del bucle de 256 casos); server/finance.js:1315-1319. Relacionado: findings-math-core «Pagar una deuda baja el patrimonio neto…» (no se re-reporta el bug, sí la prueba).
 - **Evidencia:** `node /tmp/audit-quality/scripts/nw.mjs /tmp/audit-quality/repo` (mismo modelo que la línea 22) → `{cash: 9.21, debtCurrentBalance: 1000.01, balanceAfter: 999.21, paid: 0.8, balanceDebts: 1000.01, netWorth: -990.8}`. El efectivo ya bajó los $0.80 pagados, pero la deuda sigue en 1000.01; la prueba exige −990.8 (=9.21−1000.01). En el bucle: apertura = suma+100.01, se paga `sum`, saldo 100.01, deuda 1000.01 → la prueba exige −900 en vez de 100.01−(1000.01−sum).
@@ -1242,7 +1273,7 @@
 - **Dependencias, riesgo y esfuerzo:** depende del arreglo de math-core; S.
 - **Criterios de aceptación:** con el modelo de nw.mjs, `netWorth === -990` y la suite verde; revertir el arreglo del motor debe poner la suite en rojo.
 
-### AUD-079 · 21 suites de navegador (cuota llena, varias pestañas, atomicidad de captura, accesibilidad…) nunca corren en CI, y la guardia de registro las da por «registradas»
+### AUD-081 · 21 suites de navegador (cuota llena, varias pestañas, atomicidad de captura, accesibilidad…) nunca corren en CI, y la guardia de registro las da por «registradas»
 - **Severidad:** P2 · **Área:** Testing · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** .github/scripts/patrimonial-release.sh:1-3,26 (cabecera «Local / manual release gate»; ningún workflow lo llama: `grep -rn patrimonial-release .github/workflows` → vacío); server/verify-suites-registradas.js:40-75 (cuenta como registrada cualquier suite nombrada en ese .sh o en package.json); package.json:26,29 (`test:import`, `test:client`).
@@ -1254,7 +1285,7 @@
 - **Dependencias, riesgo y esfuerzo:** S para la guardia y las 2 node; M para estabilizar las de navegador en CI.
 - **Criterios de aceptación:** verify-suites-registradas falla si una suite solo aparece en patrimonial-release.sh o package.json y no está en EXCEPCIONES; `npm test` incluye verify-client.js.
 
-### AUD-080 · Un fallo al guardar se pierde sin aviso si otra acción entra en la cola antes de que se muestre
+### AUD-082 · Un fallo al guardar se pierde sin aviso si otra acción entra en la cola antes de que se muestre
 - **Severidad:** P2 · **Área:** Testing · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** src/App.jsx:670-695 (`save`: el aviso se pinta en `setTimeout(...,0)` solo si `saveGeneration.current===generation`; la acción siguiente empieza con `setError("")`); src/saveQueue.js:7-13 (la siguiente acción arranca en una microtarea, antes del setTimeout). Llamadores que dependen solo de ese aviso: src/simple/DeudasEncabezado.jsx:131-141,220,241,266 (`cambiar(...).catch(()=>{})`), src/simple/TxnEdit.jsx:215,242,261, src/simple/MesPlan.jsx:204, src/simple/Futuro.jsx:220, src/Review.jsx:192, src/CycleLog.jsx:24.
@@ -1266,7 +1297,7 @@
 - **Dependencias, riesgo y esfuerzo:** toca el aviso global; revisar verify-errores-visibles.js y las suites inline-*; S.
 - **Criterios de aceptación:** prueba unitaria con save-gen.mjs que exige ver el error de la primera acción cuando la segunda tiene éxito; suite de navegador: dos `patchSettings` seguidos con el primero forzado a fallar muestran el aviso.
 
-### AUD-081 · Un solo ErrorBoundary para toda la app: si falla un widget de Hoy (pantalla de inicio), en el iPhone instalado no hay salida a otra pestaña ni a descargar el respaldo
+### AUD-083 · Un solo ErrorBoundary para toda la app: si falla un widget de Hoy (pantalla de inicio), en el iPhone instalado no hay salida a otra pestaña ni a descargar el respaldo
 - **Severidad:** P2 · **Área:** Testing · **Estado de verificación:** Sospecha (por código; falta un dato real que haga fallar un widget) · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** src/main.jsx:46-48 (único borde, alrededor de `<App/>`); src/ErrorBoundary.jsx:30,55-68 (se limpia solo con `hashchange`; botones «Volver a intentar», «Ir a Hoy» = `location.hash="#/hoy"`, «Recargar»); único otro borde: src/TrazaHoja.jsx:34-38.
@@ -1278,7 +1309,7 @@
 - **Dependencias, riesgo y esfuerzo:** S–M; la prueba de navegador del borde (PROBAR_ERROR_EVENT) ya existe y se puede extender.
 - **Criterios de aceptación:** disparar PROBAR_ERROR_EVENT estando en #/hoy deja visible la barra de pestañas y un botón que descarga el JSON; desde ahí se abre #/ajustes.
 
-### AUD-082 · Mensajes de la nube en inglés crudo: 7 errores del RPC y los fallos de red al restaurar llegan tal cual a la tarjeta de sincronización
+### AUD-084 · Mensajes de la nube en inglés crudo: 7 errores del RPC y los fallos de red al restaurar llegan tal cual a la tarjeta de sincronización
 - **Severidad:** P3 · **Área:** Testing · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** src/sync/cloud.js:534-549 (`syncErrorMessage`, cae en `return text`); usos sin `isNetworkFailure`: :386 (salir), :931 (entrar), :1011 (restaurar versión). Excepciones del servidor: supabase/migrations/* (`raise exception 'Invalid or duplicate record id: %'`, `'Revision must advance by exactly one'`, `'Panel owner mismatch'`, `'Invalid panel collection: %'`, `'Invalid panel model root'`, `'Invalid expected revision'`, `'Initial revision must be 1'`).
@@ -1290,7 +1321,7 @@
 - **Dependencias, riesgo y esfuerzo:** S.
 - **Criterios de aceptación:** syncmsg.mjs no devuelve ningún texto igual a su entrada para esos 7 casos.
 
-### AUD-083 · Cada guardado relee, re-serializa y recalcula el hogar entero: el costo crece lineal con el historial y los techos de rendimiento solo miden un hogar de 360 movimientos
+### AUD-085 · Cada guardado relee, re-serializa y recalcula el hogar entero: el costo crece lineal con el historial y los techos de rendimiento solo miden un hogar de 360 movimientos
 - **Severidad:** P2 · **Área:** Rendimiento · **Estado de verificación:** Optimización (medido en Node; falta medir en un iPhone) · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** src/clientStore.js:450-461 (`mutate`: `loadModel()` = getItem+JSON.parse+migrate, `persist()` = JSON.stringify+setItem+getItem de confirmación (src/storageSafety.js:58-95), `undoExpectedRaw = JSON.stringify(model)` otra vez, `statePayload()` → `compute()` completo); src/sync/cloud.js:812-816 (`onLocalWrite` → `readMeta()` hace JSON.parse de `META_KEY`, que guarda una copia completa `base` del hogar); src/noticeCenter.js:122 (`buildFinancialNoticeSnapshot(state)` en cada estado nuevo); techos: server/verify-perf-browser.mjs:63 y server/verify-fluidez-browser.mjs:16 (`ROWS = 360`, en un solo mes). Inputs que guardan en cada `onChange`: src/simple/Futuro.jsx:218,220, src/simple/TxnEdit.jsx:215, src/simple/MesPlan.jsx:204.
@@ -1307,7 +1338,7 @@
 - **Dependencias, riesgo y esfuerzo:** (1) toca la detección de cambios de otra pestaña (verify-multitab*, que hoy no corre en CI — ver hallazgo anterior); M.
 - **Criterios de aceptación:** bench-mutate.mjs a N=5 000 hace ≤1 stringify y ≤1 parse por acción; nueva variante de verify-perf-browser con 5 000 movimientos y techo fijo.
 
-### AUD-084 · TECH_DEBT/ARCHITECTURE/DATABASE/TESTING dicen cosas que ya no son ciertas (TD11 «sin linter ni tipos», tamaños de archivo, nº de migraciones y de suites)
+### AUD-086 · TECH_DEBT/ARCHITECTURE/DATABASE/TESTING dicen cosas que ya no son ciertas (TD11 «sin linter ni tipos», tamaños de archivo, nº de migraciones y de suites)
 - **Severidad:** P3 · **Área:** Arquitectura · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** TECH_DEBT.md TD8 (index.js 1241 / finance.js 1422 / clientStore.js 1443), TD10 (styles.css 3907, simple.css 2246), TD11 («Sin linter, formateador ni tipos»); ARCHITECTURE.md:54-60 (tabla «Líneas (25 dic)»); DATABASE.md:3 («13 migraciones»); TESTING.md:12 («154 suites»); AUDITORIA.md:109 («no hay linter»).
@@ -1319,7 +1350,7 @@
 - **Dependencias, riesgo y esfuerzo:** S, solo docs.
 - **Criterios de aceptación:** los números de los cuatro documentos coinciden con `wc -l` / `ls` del commit en que se editan.
 
-### AUD-085 · El chequeo de tipos no mira la UI ni los nulos: 139 archivos .jsx y todo .mjs quedan fuera, sin strictNullChecks, y la línea base son 148 errores de tipos y 84 de lint
+### AUD-087 · El chequeo de tipos no mira la UI ni los nulos: 139 archivos .jsx y todo .mjs quedan fuera, sin strictNullChecks, y la línea base son 148 errores de tipos y 84 de lint
 - **Severidad:** P3 · **Área:** Arquitectura · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** tsconfig.check.json:12-13 (`"include": ["src/**/*.js", "server/*.js"]`, sin `strict`/`strictNullChecks`); server/calidad.js:30-41,60-72 (cuenta solo `severity===2` y compara por par archivo|regla).
@@ -1331,7 +1362,7 @@
 - **Dependencias, riesgo y esfuerzo:** M (sube la línea base; calidad.js ya tolera lo viejo).
 - **Criterios de aceptación:** `npm run typecheck` reporta archivos .jsx; un `txn.amount.toFixed()` sobre `amount` posiblemente null en finance.js aparece como error nuevo.
 
-### AUD-086 · Prueba que no puede fallar: «client requires replace» lanza y atrapa su propio error sin llamar al almacén
+### AUD-088 · Prueba que no puede fallar: «client requires replace» lanza y atrapa su propio error sin llamar al almacén
 - **Severidad:** P3 · **Área:** Testing · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** server/verify-import-client.js:124-131 (marcado por ESLint `no-constant-condition` en :127).
@@ -1350,7 +1381,7 @@
 - **Dependencias, riesgo y esfuerzo:** S.
 - **Criterios de aceptación:** quitar temporalmente la línea 685 de clientStore.js pone verify-import-client.js en rojo.
 
-### AUD-087 · Código muerto con pruebas propias: src/strategicScenarios.js (101 líneas) y otras exportaciones sin ningún uso en la app
+### AUD-089 · Código muerto con pruebas propias: src/strategicScenarios.js (101 líneas) y otras exportaciones sin ningún uso en la app
 - **Severidad:** P3 · **Área:** Arquitectura · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** src/strategicScenarios.js (solo lo importa server/verify-strategic-scenarios.js); src/sync/backend.js:95 `listPanelRecords`; src/format.js `hoy`; src/herramientas/catalogo.js `plano`; src/simple/controlDiario.js:21 `PREFS_CONTROL_DEFECTO` (solo uso interno, no hace falta exportarlo).
@@ -1362,7 +1393,7 @@
 - **Dependencias, riesgo y esfuerzo:** S.
 - **Criterios de aceptación:** graph.mjs unused no lista exportaciones de producción sin usuario.
 
-### AUD-088 · (prior TD8, sigue vigente) Los dos almacenes ya divergen: el servidor local crea movimientos, cuentas, deudas y transferencias sin `creationId`; la paridad solo se prueba en una suite opt-in
+### AUD-090 · (prior TD8, sigue vigente) Los dos almacenes ya divergen: el servidor local crea movimientos, cuentas, deudas y transferencias sin `creationId`; la paridad solo se prueba en una suite opt-in
 - **Severidad:** P3 · **Área:** Arquitectura · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-quality.md`
 - **Archivo:** server/index.js:1054-1090 (`POST /api/txns`, INSERT sin `creation_id`; solo goals :855-898, planes :1235 y la importación de banco :1220 lo ponen); src/clientStore.js:1068-1101 (`createTxn` con `creationId: newCreationId()`, 19 sitios en clientStore/clientEntityApi); suite de paridad server/verify-http-year-parity.js en EXCEPCIONES («QA opt-in», server/verify-suites-registradas.js:30) y su `view()` no compara identidades.
@@ -1374,7 +1405,7 @@
 - **Dependencias, riesgo y esfuerzo:** M.
 - **Criterios de aceptación:** creation.mjs imprime un creationId de 32 hex también para el servidor; la paridad corre en CI.
 
-### AUD-089 · Centro de avisos muestra la hora de regreso de un aviso oculto en formato 24 h
+### AUD-091 · Centro de avisos muestra la hora de regreso de un aviso oculto en formato 24 h
 - **Severidad:** P3 · **Área:** UI/UX · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-ui.md`
 - **Archivo:** src/pages/CentroAvisos.jsx:30-35 (untilLabel), usado en :54 («Oculto · Hasta …») y :128 («Próximo regreso»); página Avisos (/avisos, /herramientas/avisos)
@@ -1386,7 +1417,7 @@
 - **Dependencias, riesgo y esfuerzo:** ninguno / bajo / S
 - **Criterios de aceptación:** prueba unitaria de untilLabel con hiddenUntil 21:05 local → contiene «9:05 PM» y no «21:».
 
-### AUD-090 · El arranque carga 1.59 MB de JS (507 KB gzip) y 461 KB de CSS en un solo bloque, incluidas pantallas raras del diseño nuevo
+### AUD-092 · El arranque carga 1.59 MB de JS (507 KB gzip) y 461 KB de CSS en un solo bloque, incluidas pantallas raras del diseño nuevo
 - **Severidad:** P2 · **Área:** Rendimiento · **Estado de verificación:** Optimización · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-ui.md`
 - **Archivo:** src/simple/SimpleApp.jsx:1-54 (importa de forma estática Herramientas, Reglas, PresupuestoCompleto, Patrones, Retos, Rutina, CierresPatrimonio, FlujoDinero, Organizar, PagosFijos, TabOrderEditor, Relieve, VidrioAjuste…), src/App.jsx:1 y :71 (Immersive/Master y SimpleApp estáticos), src/main.jsx:9-19 (13 hojas CSS globales)
@@ -1398,7 +1429,7 @@
 - **Dependencias, riesgo y esfuerzo:** verify-perf-browser.mjs y las pruebas offline (precarga SW) deben seguir en verde / medio (flash de skeleton) / M
 - **Criterios de aceptación:** `index-*.js` < 900 kB minificado en build:pages; verify-perf-browser y verify-sync-offline en verde.
 
-### AUD-091 · Tres campos de dinero abren el teclado equivocado en el iPhone (sin inputMode="decimal")
+### AUD-093 · Tres campos de dinero abren el teclado equivocado en el iPhone (sin inputMode="decimal")
 - **Severidad:** P3 · **Área:** Responsive · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-ui.md`
 - **Archivo:** src/Weekly.jsx:26 («Precio USD» de «Simular una compra», que se muestra en el diseño nuevo: src/simple/Cheque.jsx:247 y en Immersive); src/pages/Paycheck.jsx:55 (Plan semanal clásico: saldo, cheque, gastos…); src/SinglePart.jsx:77 («Saldo asignado ($)», usado en Próximos y DueCalendar)
@@ -1410,7 +1441,7 @@
 - **Dependencias, riesgo y esfuerzo:** ninguno / nulo / S
 - **Criterios de aceptación:** re-ejecutar inputs.mjs → 0 campos de dinero sin inputMode.
 
-### AUD-092 · «Registrar varios gastos» declara role="table"/"row" pero las filas contienen campos sueltos (sin role="cell")
+### AUD-094 · «Registrar varios gastos» declara role="table"/"row" pero las filas contienen campos sueltos (sin role="cell")
 - **Severidad:** P3 · **Área:** UI/UX · **Estado de verificación:** Confirmado (por marcado + especificación ARIA; sin ejecutar axe por falta de navegador) · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-ui.md`
 - **Archivo:** src/simple/Organizar.jsx:244-279 (componente Varios, ruta /plan y /plan/movimientos del diseño nuevo)
@@ -1422,7 +1453,7 @@
 - **Dependencias, riesgo y esfuerzo:** CSS por posición de hijos / medio (layout móvil depende de :nth-child) / S
 - **Criterios de aceptación:** axe-core en /plan/movimientos a 390 px sin `aria-required-children`; árbol AX muestra 6 celdas por fila.
 
-### AUD-093 · Letra de 10–11 px y botones de 40 px por debajo del mínimo en el teléfono
+### AUD-095 · Letra de 10–11 px y botones de 40 px por debajo del mínimo en el teléfono
 - **Severidad:** P3 · **Área:** Responsive · **Estado de verificación:** Confirmado (CSS); tamaño real en pantalla = Sospecha hasta medirlo en Chromium/iPhone · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-ui.md`
 - **Archivo:** src/simple/daily-notices.css:132 y :149 (etiqueta «Vista» del selector de densidad, `font-size:.64rem` ≈ 10.2 px; la regla de :149 aplica con vidrio a ≤410 px, es decir en el iPhone de 390 px); src/simple/simple.css:1834-1835 (`.s-reto-form .s-seg button {min-height:40px}`, `.s-reto-dejar {min-height:40px}` en Hoy › Retos, sin regla móvil que lo suba); clásico: src/master/master.css:116,182,298 y src/master/patrimonial.css:23,25 (`.62–.69rem` ≈ 10–11 px en el menú lateral «Clásico»)
@@ -1434,7 +1465,7 @@
 - **Dependencias, riesgo y esfuerzo:** verify-mobile-audit-browser (umbral actual: 11 px y 32 px de alto, más laxo que 12/44) / bajo / S
 - **Criterios de aceptación:** verify-mobile-audit-browser con umbrales 12 px / 44 px sin hallazgos en /hoy/retos y en /hoy con vidrio.
 
-### AUD-094 · (prior TD10, sigue vigente) Los tokens del diseño nuevo se redefinen 3 veces con valores distintos y hay ~240 colores sueltos en src/simple
+### AUD-096 · (prior TD10, sigue vigente) Los tokens del diseño nuevo se redefinen 3 veces con valores distintos y hay ~240 colores sueltos en src/simple
 - **Severidad:** P3 · **Área:** Arquitectura · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `docs/audit/_borrador/findings-ui.md`
 - **Archivo:** `--s-line` en src/simple/simple.css:11 (`#e3e6de`), simple.css:947 (`#dde1d6`, mismo selector `.simple`, pisa la primera), src/simple/pfinance-v3.css:9 (`#dce5d7` bajo `.simple.s-v3-layout`), y como respaldo `var(--s-line,#dce3d8)` en daily-notices.css:7; `--s-bg` en simple.css:7 y pfinance-v3.css:5. Colores literales fuera de definiciones de token (excluyendo `--x:` y `var(--x,#…)`): simple.css 138, daily-notices.css 58, pfinance-v3.css 31, flujo.css 8, vidrio.css 8.
@@ -1446,8 +1477,8 @@
 - **Dependencias, riesgo y esfuerzo:** pruebas de contraste (verify-palette-contrast-matrix) / medio / M
 - **Criterios de aceptación:** `--s-line` definido una vez por capa; conteo de literales en daily-notices.css < 10; capturas antes/después idénticas a ojo.
 
-### AUD-095 · Doble toque en «Agregar ingreso» / «+ Agregar a …» del Mes crea dos filas vacías (botones sin bloqueo)
-- **Severidad:** P2 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado (camino de código; no se pudo reproducir con clics reales por falta de navegador) · **Sprint:** Abierto
+### AUD-097 · Doble toque en «Agregar ingreso» / «+ Agregar a …» del Mes crea dos filas vacías (botones sin bloqueo)
+- **Severidad:** P2 · **Área:** Integridad de datos · **Estado de verificación:** Confirmado (camino de código; no se pudo reproducir con clics reales por falta de navegador) · **Sprint:** Corregido (#719)
 - **Origen:** `docs/audit/_borrador/findings-ui.md`
 - **Archivo:** diseño nuevo src/simple/MesPlan.jsx:432 (`const add = (weekNum, section) => save(() => api.createTxn({ monthId: current.id, week: weekNum, section }));`) usado por los botones :659 «Agregar ingreso», :690 «+ Agregar a …», :713 chips de sección (ruta /plan/mes); clásico src/pages/Mes.jsx:430, :464, :516 (mismo patrón, `onClick={() => save(() => api.createTxn(…))}`). Mismo patrón con pagos: src/simple/Pasivos.jsx:245 y src/pages/Deudas.jsx:508 «Agregar pago suelto» → `onClick={() => save(() => api.createPayment({}))}` (doble toque = dos pagos vacíos)
 - **Evidencia:** ninguno de esos botones tiene `disabled` ni usa `useSubmitLock` (src/useSubmitLock.js), a diferencia de SemanaDia.jsx:213 (`lock.run(…)`), GastoRapido y Organizar. `save` (src/App.jsx:671) solo serializa con `createSaveQueue` (src/saveQueue.js:7-18): la segunda acción se encola y también se ejecuta. `clientApi.createTxn` (src/clientStore.js:1068-1099) siempre hace `model.txns.push(txn)` con id y `creationId` nuevos, sin deduplicar filas vacías. Ningún test de navegador hace doble clic en estos botones (`grep -rn "Agregar ingreso\|dblclick" server/*.mjs` → vacío).
@@ -1457,4 +1488,15 @@
 - **Solución:** envolver `add` con `useSubmitLock` (`lock.run(() => save(…))`) y `disabled={lock.busy}` en los tres grupos de botones; lo mismo en pages/Mes.jsx. Mantener las funciones y textos.
 - **Dependencias, riesgo y esfuerzo:** ninguna / bajo / S
 - **Criterios de aceptación:** prueba Playwright: en /plan/mes con semana vacía, `dblclick()` en «Agregar ingreso» → `model.txns` de esa semana/sección crece en 1, no en 2; igual en /mes clásico.
+
+### AUD-098 · La prueba de actualización real falla por carrera desde #710: cuenta archivos que la app precarga en segundo plano
+- **Severidad:** P2 · **Área:** Testing · **Estado de verificación:** Confirmado (CI de #717, shard 2) · **Sprint:** Corregido (#722)
+- **Origen:** `docs/audit/sprint1-fuentes/sprint-extra.md`
+- **Archivo:** server/verify-auto-update-real-browser.mjs:83 (`fingerprintPage` cuenta todo `<script>`/`<link>` de assets); src/paginasDiferidas.js:19-21 (precarga en `requestIdleCallback`)
+- **Evidencia:** job 163343777895 de #717: `actual 'assets/EmptyState-…|assets/PanelWorkspace-…|assets/Resumen-…|…|assets/index-….css|assets/index-….js'` vs `expected 'assets/index-….css|assets/index-….js'` en la línea 122. `main` 8d8fc2f y los demás PR pasaron la misma prueba.
+- **Causa raíz:** la huella de la página incluye los `<link>` que Vite añade al precargar las pestañas diferidas; su orden frente a la medición depende del tiempo libre del navegador.
+- **Impacto:** `verify` puede salir rojo en cualquier PR sin relación con el cambio; tienta a relanzar o a saltar la prueba.
+- **Solución:** contar solo los archivos de entrada de A o B (los de su index.html).
+- **Esfuerzo:** S
+- **Criterios de aceptación:** la prueba compara solo entradas; sigue fallando si la página corre la build equivocada. PR #722.
 
