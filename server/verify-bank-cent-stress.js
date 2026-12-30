@@ -37,7 +37,8 @@ const monthOf=date=>date?.startsWith("2026-11")?1:date?.startsWith("2027-01")?3:
 const weekOf=date=>date?Math.min(4,Math.ceil(Number(date.slice(8))/7)):4;
 const signedEffect=(t,c,card)=>{
  if(t.transferGroupId!=null)return t.transferLeg==="out"?(card?c:-c):(card?-c:c);
- if(t.section==="ingreso")return c;
+ // AUD-014: un ingreso en una tarjeta es un reembolso y baja lo que se debe.
+ if(t.section==="ingreso")return card?-c:c;
  if(card&&(t.section==="fijo"||t.section==="variable"))return c;
  return -c;
 };

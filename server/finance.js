@@ -451,7 +451,8 @@ export function compute(model, todayInput) {
   if (choice && choice.toUpperCase() !== "AUTO") {
     active = plan.find((month) => month.label === choice) || null;
   }
-  if (!active && (!choice || choice.toUpperCase() === "AUTO")) {
+  // Un mes elegido que ya no existe (borrado) cae en AUTO: nunca «sin mes activo».
+  if (!active) {
     active = plan.find((month) => month.year === today.getFullYear() && month.month === today.getMonth() + 1) || null;
   }
   const monthById = new Map(months.map((month) => [month.id, month]));
@@ -915,7 +916,12 @@ export function compute(model, todayInput) {
   // The list window is a display preference, not the scope of fixed-horizon
   // alerts. Preserve the original default 30-day credit allocation independently
   // from the visible list, including the 7- and 15-day metrics.
-  const horizonRows = (windowDays === 30 ? upcoming : upcomingForWindow(30)).filter(item => item.days <= 15);
+  const upcoming30 = windowDays === 30 ? upcoming : upcomingForWindow(30);
+  const horizonRows = upcoming30.filter(item => item.days <= 15);
+  // Vencimientos para Hoy, Calendario, Liquidez, Deudas y Planificar: nunca
+  // menos de 30 días. Bajar la ventana de Próximos no los recorta (AUD-045);
+  // subirla los alarga como antes.
+  const dueRows = windowDays > 30 ? upcoming : upcoming30;
   function sumUpcoming(maxDays) {
     return horizonRows
       .filter((item) => item.days <= maxDays && item.status !== "Pagado ✓" && !isBlank(item.amount))
@@ -1262,6 +1268,7 @@ export function compute(model, todayInput) {
       windowDays,
       rows: upcoming,
       horizonRows,
+      dueRows,
       sum7: sumUpcoming(7),
       sum15: sumUpcoming(15),
       sumAll: upcoming.filter((item) => item.status !== "Pagado ✓" && !isBlank(item.amount)).reduce((sum, item) => sum + Math.round(item.remaining*100), 0)/100,
