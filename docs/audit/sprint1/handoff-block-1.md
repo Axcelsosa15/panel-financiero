@@ -2,10 +2,10 @@
 
 ## Estado al cerrar el bloque 1
 
-- Auditoría: `docs/audit/master-audit-100.md`, 96 hallazgos únicos (P0 2, P1 17, P2 43, P3 34) con estado por id. Evidencia: `docs/audit/_borrador/` (rama `claude/auditoria-profunda-100`) y `docs/audit/sprint1-fuentes/`.
-- 10 PR en borrador (#712, #713, #715 a #722), 20 hallazgos corregidos, cada uno con prueba nueva que falla en `main`. Lista y CI en `sprint-progress.md`.
-- Los 10 PR unidos localmente: 219 suites en verde.
-- Nada unido a `main`. Nada tocó Supabase ni datos reales. Sin migraciones.
+- Auditoría del sprint: `docs/audit/sprint1/hallazgos.md`, 96 hallazgos únicos (P0 2, P1 17, P2 43, P3 34) con estado por id y su PF-AUDIT. El informe de la auditoría profunda (92 hallazgos, ids PF-AUDIT) está en `docs/audit/master-audit-100.md` desde #714: esa es la lista común. Evidencia: `docs/audit/_borrador/` (rama `claude/auditoria-profunda-100`) y `docs/audit/sprint1/fuentes/`.
+- 12 PR (#712 ya unido; #713, #715 a #722, #724 y #725 en borrador), 22 hallazgos corregidos, cada uno con prueba nueva que falla en `main`. Lista y CI en `sprint-progress.md`.
+- Los 10 primeros PR unidos localmente: 219 suites en verde.
+- Axcel unió #712 y #714. Otra sesión está encadenando las ramas de #713 y #715 a #721. Nada tocó Supabase ni datos reales. Sin migraciones.
 
 ## Antes de tocar código en el bloque 2
 
@@ -15,7 +15,7 @@
 
 ## Próxima tarea
 
-La fila 1 de «Siguiente» en `remediation-roadmap.md`: `creationId` en deudas, renglones y categorías (AUD-051, cierra lo que queda de AUD-048).
+La primera fila de «Siguiente» en `remediation-roadmap.md`: `creationId` en deudas, renglones y categorías (AUD-051, cierra lo que queda de AUD-048).
 
 ## Reglas que no cambian
 

@@ -36,7 +36,8 @@ check("carro overdue amount", carro.overdueAmount, 455);
 check("carro cycle due", carro.cycleDue, "2026-12-05");
 const seguroAuto = state.debts.rows.find((d) => d.name === "Seguro auto");
 check("seguro auto not overdue (no due day)", seguroAuto.overdue, false);
-check("highest apr", state.debts.highest.name, "Plazos 2");
+// Plazos 2 y 3 empatan en APR: «Mayor APR» usa el mismo desempate que el simulador (menor saldo), que ataca primero Plazos 3 (ver «order» abajo).
+check("highest apr", state.debts.highest.name, "Plazos 3");
 check("smallest", state.debts.smallest.name, "Plazos 3");
 check("collections", state.debts.collections.count, 0);
 check("sim months", state.simulator.months, 31);

@@ -1,6 +1,6 @@
 # Scripts de reproducción (b)
 
-Rutas a la copia de `/tmp` cambiadas por rutas relativas a la raíz del repo (`../../../..` desde `docs/audit/sprint1-fuentes/scripts-b/`). Para correr uno, cópialo a esa carpeta con su nombre.
+Rutas a la copia de `/tmp` cambiadas por rutas relativas a la raíz del repo (`../../../..` desde `docs/audit/sprint1/fuentes/scripts-b/`). Para correr uno, cópialo a esa carpeta con su nombre.
 
 ## build.mjs
 
