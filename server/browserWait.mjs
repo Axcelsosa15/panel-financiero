@@ -27,3 +27,12 @@ export async function waitForPageState(page, predicate, arg, timeout = 30000) {
     elapsed = true;
   }
 }
+
+/** Espera a que la app haya abierto el hogar guardado en `key`.
+ * Al abrir en un mes nuevo, `cerrarAlAbrir` (src/clientStore.js) escribe una vez
+ * la marca `patrimonioMensual`, y eso puede pasar después de que termine goto().
+ * Una prueba de «mirar no guarda» que toma su foto antes de esa escritura la
+ * confunde con un cambio. No sirve para un hogar vacío: ahí no se escribe nada.
+ */
+export const waitForHouseholdOpen = (page, key, timeout = 10000) =>
+  waitForPageState(page, k => JSON.parse(localStorage.getItem(k) ?? "null")?.settings?.patrimonioMensual != null, key, timeout);

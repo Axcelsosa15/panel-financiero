@@ -5,6 +5,7 @@
  * Hogar inventado. CAPTURAS=carpeta guarda imágenes.
  */
 import "./browserFailureAnnotation.mjs";
+import { waitForHouseholdOpen } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
@@ -53,6 +54,7 @@ async function abrir(ruta, { full = "actual", daily = "actual", width = 390, hei
     localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ full, daily }));
   }, { KEY, model, full, daily, letra });
   await p.goto(BASE + ruta);
+  await waitForHouseholdOpen(p, KEY);
   return { cx, p, errores, hoja: p.locator("dialog.disp-traza"), modelo: () => p.evaluate((k) => localStorage.getItem(k), KEY) };
 }
 const desplegar = async (hoja) => { for (const summary of await hoja.locator("summary").all()) await summary.click(); };

@@ -132,9 +132,9 @@ async function interruptor() {
   const { context, page } = await open({ relieve: null });
   await page.goto(`${base}/herramientas/ajustes`);
   const grupo = page.getByRole("group", { name: "Fondo Relieve" });
+  await grupo.waitFor();
   // Vive en la sección «Clásico» de Ajustes.
   assert.equal(await page.locator(".s-clasico").getByRole("group", { name: "Fondo Relieve" }).count(), 1, "Relieve está en Clásico");
-  await grupo.waitFor();
   const hogar = await page.evaluate((k) => localStorage.getItem(k), key);
   assert.equal(await page.locator("html[data-relieve]").count(), 0, "apagado de inicio: un solo aspecto");
   assert.equal(await fondo(page), "rgb(238, 240, 232)", "apagado de inicio: el fondo de siempre");

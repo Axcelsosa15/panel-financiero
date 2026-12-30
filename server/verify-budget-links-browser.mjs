@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import { waitForHouseholdOpen } from "./browserWait.mjs";
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {initialData} from "./initial.js";
@@ -158,7 +159,8 @@ for(const width of [320,390,430,1280]){
   await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(4500);const errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.addInitScript(({fixture,key,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"actual":"v3",full:"patrimonial"}));}},{fixture,key,width});
-  const before=await p.goto(base+"/plan/presupuesto/completo/1").then(()=>p.evaluate(k=>localStorage.getItem(k),key));
+  await p.goto(base+"/plan/presupuesto/completo/1");await waitForHouseholdOpen(p,key);
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
   for(const path of ["/plan/presupuesto/completo/1","/presupuesto/1"]){
    await p.goto(base+path);
    const content=p.locator(path.startsWith("/plan")?".s-budget-full":".presupuesto-tower");
