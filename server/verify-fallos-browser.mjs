@@ -10,8 +10,8 @@
  *  - Abrir la tarjeta no cambia el hogar guardado.
  *  - Lo de versiones anteriores va aparte, plegado.
  *  - Los vigilantes de verdad: un congelón, un salto, una recarga en bucle y
- *    una página que no baja salen en la tarjeta; un «¿seguro?» abierto o
- *    recargar a mano, no.
+ *    una página que no baja salen en la tarjeta; un «¿seguro?» abierto,
+ *    recargar a mano o cambiar de página con Atrás, no.
  *  - Con cuenta, un fallo atascado de antes sube y «Probar el registro» recorre
  *    la cadena entera con el cliente real de Supabase (servidor falso que
  *    rechaza orígenes como la base). Si no deja subir, la tarjeta lo dice.
@@ -236,6 +236,17 @@ try {
     await espera("congelada");
     await page.waitForTimeout(800);
     assert.equal((await cola()).filter((m) => m.startsWith("[congelada]")).length, 1);
+
+    // Atrás y Adelante no llegan a la página como un toque, pero los pide la persona.
+    await page.evaluate(() => { window.location.hash = "#/plan"; });
+    await page.waitForTimeout(1500);
+    const alCambiar = async (paso, mover) => {
+      await page.evaluate(`window.addEventListener("hashchange", ${mover}, { once: true }); history.go(${paso});`);
+      await page.waitForTimeout(1500);
+    };
+    await alCambiar(-1, () => { const d = document.createElement("div"); d.id = "qa-salto"; d.style.height = "500px"; document.getElementById("root").prepend(d); });
+    await alCambiar(1, () => document.getElementById("qa-salto").remove());
+    assert.equal((await cola()).filter((m) => m.startsWith("[salto]")).length, 0, "cambiar de página con Atrás no es un salto");
 
     await page.evaluate(() => { const d = document.createElement("div"); d.style.height = "500px"; document.getElementById("root").prepend(d); });
     await espera("salto");
