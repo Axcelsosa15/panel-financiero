@@ -41,7 +41,7 @@ for (const [income, fijo, variable, expected] of [[1500.11, 1000, 500.11, 0], [0
   assert.ok(!state.suggestions.some((s) => s.includes("36%")), "sin alerta falsa del 36 %");
 }
 
-// AUD-012: atraso y pago sugerido nunca pasan de lo que se debe.
+// AUD-007: atraso y pago sugerido nunca pasan de lo que se debe.
 {
   const state = compute(model({
     debts: [
@@ -62,7 +62,7 @@ for (const [income, fijo, variable, expected] of [[1500.11, 1000, 500.11, 0], [0
   assert.ok(Number(montoSugerido(pagado) || 0) <= 10);
 }
 
-// AUD-013: Cheque / pronóstico no apartan 13 mínimos de una deuda de $60.
+// AUD-008: Cheque / pronóstico no apartan 13 mínimos de una deuda de $60.
 {
   const state = compute(model({
     debts: [{ id: 1, name: "Tienda", currentBalance: 60, minPayment: 50, apr: 0.2, dueDay: 25, sortOrder: 1 }],
@@ -75,7 +75,7 @@ for (const [income, fijo, variable, expected] of [[1500.11, 1000, 500.11, 0], [0
   assert.equal(tienda.length, 2, "se para al cubrir el saldo");
 }
 
-// AUD-015: con APR empatado, «Mayor APR» es la deuda que ataca el simulador.
+// AUD-010: con APR empatado, «Mayor APR» es la deuda que ataca el simulador.
 {
   const state = compute(model({
     debts: [
