@@ -4,8 +4,11 @@ create function pg_temp.household(book jsonb) returns jsonb language sql as $$
   select jsonb_build_object('household','{"id":1,"name":"QA Synthetic Subscription"}'::jsonb,
     'settings',case when book is null then '{}'::jsonb else jsonb_build_object('subscriptionsV1',book) end,
     'categories','[]'::jsonb,'debts','[]'::jsonb,'budgetLines','[]'::jsonb,
-    'manualPayments','[]'::jsonb,'months','[]'::jsonb,'txns','[]'::jsonb,
-    'plans','[]'::jsonb,'journal','[]'::jsonb)
+    'manualPayments','[]'::jsonb,
+    'months','[{"id":1,"year":2027,"month":1,"kind":"plan","label":"Ene 2027","sortOrder":1}]'::jsonb,
+    'txns','[{"id":9001,"monthId":1,"week":1,"section":"variable","name":"QA unrelated ledger","amount":7.03,"date":"2027-01-01","sortOrder":1}]'::jsonb,
+    'plans','[{"id":9002,"name":"QA unrelated forecast","section":"variable","amount":8.04,"dueDate":"2027-01-05","saved":0,"paidTxnId":null,"sortOrder":1}]'::jsonb,
+    'journal','[]'::jsonb)
 $$;
 do $$
 declare
@@ -20,6 +23,7 @@ declare
  next_book jsonb;
  invalid jsonb;
  rev bigint;
+ history_count bigint;
  response jsonb;
 begin
  insert into auth.users(id) values(owner),(other) on conflict do nothing;
@@ -41,7 +45,11 @@ begin
  -- Reject malformed or destructive changes without changing revision, row
  -- or backup history; an old client removing the namespace is one such case.
  foreach invalid in array array[
-   pg_temp.household(null), pg_temp.household('null'::jsonb), pg_temp.household('{"version":1,"contracts":{}}'::jsonb),
+   pg_temp.household(null),
+   -- A stale but otherwise well-formed writer also tries to change two
+   -- unrelated financial records. Neither edit nor a new revision may land.
+   jsonb_set(jsonb_set(pg_temp.household(null),'{txns,0,amount}','17.03'::jsonb),'{plans,0,amount}','18.04'::jsonb),
+   pg_temp.household('null'::jsonb), pg_temp.household('{"version":1,"contracts":{}}'::jsonb),
    pg_temp.household('42'::jsonb),
    pg_temp.household(jsonb_set(current_book,array['contracts',id],'17'::jsonb)),
    pg_temp.household(jsonb_set(current_book,array['contracts',id,'terms'],'["bad"]'::jsonb)),
@@ -64,6 +72,7 @@ begin
    pg_temp.household(jsonb_set(current_book,array['contracts',id,'archivedAt'],'"2027-03-01"'::jsonb))
  ] loop
    select s.rev into rev from public.panel_state s where user_id=owner;
+   select count(*) into history_count from public.panel_revisions where owner_id=owner;
    begin
      perform public.panel_commit(owner,rev,invalid,'old');
      raise exception 'unsafe subscription candidate accepted';
@@ -71,8 +80,9 @@ begin
      if sqlerrm <> 'panel_subscription_book_update_required' then raise; end if;
    end;
    if (select s.rev from public.panel_state s where user_id=owner)<>rev
-      or (select s.model from public.panel_state s where user_id=owner)<>pg_temp.household(current_book) then
-     raise exception 'failed write altered the book';
+      or (select s.model from public.panel_state s where user_id=owner)<>pg_temp.household(current_book)
+      or (select count(*) from public.panel_revisions where owner_id=owner)<>history_count then
+     raise exception 'failed write altered the book, independent financial rows or revision history';
    end if;
  end loop;
  -- Legitimate Unicode names and append-only pauses survive; inserting an
