@@ -13,7 +13,13 @@ const has=(o,k)=>Object.hasOwn(o,k);
 const plain=o=>o!=null&&typeof o==="object"&&!Array.isArray(o)&&(Object.getPrototypeOf(o)===Object.prototype||Object.getPrototypeOf(o)===null);
 const keysOnly=(o,allowed)=>plain(o)&&Object.keys(o).every(k=>allowed.includes(k));
 const date=v=>validDate(v)&&v>="1900-01-01"&&v<="9998-12-31";
-const label=(v,max)=>typeof v==="string"&&v===v.trim()&&v.length>0&&v.length<=max;
+// PostgreSQL JSONB accepts Unicode scalars, not NUL or isolated UTF-16
+// surrogates. Count code points consistently with PostgreSQL char_length.
+const label=(v,max)=>{
+  if(typeof v!=="string"||v!==v.trim())return false;
+  const chars=Array.from(v);
+  return chars.length>0&&chars.length<=max&&chars.every(c=>{const n=c.codePointAt(0);return n!==0&&!(n>=0xd800&&n<=0xdfff);});
+};
 const optionalLabel=(v,max)=>v===undefined||v===null||label(v,max);
 const scheduleKeys=["creationId","currency","anchorDate","intervalUnit","intervalCount","calendarPolicy","cancelAt","trialUntil","pauses","terms"];
 const contractKeys=[...scheduleKeys,"name","provider","notes","category","accountCreationId","priority","archivedAt"];
@@ -71,11 +77,11 @@ export function assertSubscriptionBookPreserved(previousSettings,nextSettings) {
     const n=after.book.contracts[id];
     if(!n)throw new Error("Suscripciones: el modelo nuevo omite contratos guardados. No se reemplazaron los datos.");
     if(["anchorDate","calendarPolicy","currency","intervalUnit","intervalCount"].some(k=>n[k]!==c[k])||
-      c.terms.some(term=>!n.terms.some(t=>t.effectiveFrom===term.effectiveFrom&&t.amountMinor===term.amountMinor))||
-      n.terms.some(term=>!c.terms.some(t=>t.effectiveFrom===term.effectiveFrom)&&c.terms.at(-1)?.effectiveFrom>=term.effectiveFrom)||
-      c.pauses.some(pause=>!n.pauses.some(p=>p.from===pause.from&&p.until===pause.until))||
+      c.terms.some((term,i)=>n.terms[i]?.effectiveFrom!==term.effectiveFrom||n.terms[i]?.amountMinor!==term.amountMinor)||
+      c.pauses.some((pause,i)=>n.pauses[i]?.from!==pause.from||n.pauses[i]?.until!==pause.until)||
       (c.cancelAt!=null&&n.cancelAt!==c.cancelAt)||
-      (c.trialUntil!=null&&n.trialUntil!==c.trialUntil))
+      (c.trialUntil??null)!==(n.trialUntil??null)||
+      (c.archivedAt!=null&&n.archivedAt!==c.archivedAt))
       throw new Error("Suscripciones: el modelo nuevo cambia evidencia histórica. No se reemplazaron los datos.");
   }
 }
