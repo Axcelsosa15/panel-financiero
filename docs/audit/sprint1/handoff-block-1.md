@@ -16,7 +16,9 @@
 
 ## Próxima tarea
 
-La primera fila de «Siguiente» en `remediation-roadmap.md`: `creationId` en deudas, renglones y categorías (AUD-051, cierra lo que queda de AUD-048). Después, AUD-063, 066 y 067 (importar JSON con la misma validación que la escritura en vivo; #753 ya cubre textos y «pagado» de movimientos). Y revisar la sospecha de deudas que no salen en Próximos al cambiar de mes (`sprint-progress.md`, Riesgos).
+Primero, las 5 decisiones que Axcel tomó el Dec 30 a las 3:31 PM ET (tabla «Decididas por Axcel» en `remediation-roadmap.md`): AUD-032, AUD-027, AUD-025, AUD-009 y el total de Pasivos. Una por PR, con su prueba. AUD-009 necesita antes que Axcel confirme qué pasa con el extra ya aplicado en el Simulador. Después sigue lo de abajo.
+
+Luego, la primera fila de «Siguiente» en `remediation-roadmap.md`: `creationId` en deudas, renglones y categorías (AUD-051, cierra lo que queda de AUD-048). Después, AUD-063, 066 y 067 (importar JSON con la misma validación que la escritura en vivo; #753 ya cubre textos y «pagado» de movimientos). Y revisar la sospecha de deudas que no salen en Próximos al cambiar de mes (`sprint-progress.md`, Riesgos).
 
 ## Reglas que no cambian
 

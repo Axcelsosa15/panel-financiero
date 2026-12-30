@@ -43,6 +43,18 @@ Orden por impacto financiero, riesgo de pérdida de datos y causas raíz compart
 
 Todos los borradores juntos sobre `main` fdf4976: 243 suites en verde (17:40). Ninguno trae migraciones. #723 a #740 están encadenados (se unen en orden); #741 a #757 son sueltos. Antes de unir varios seguidos, `npm test` sobre la unión: así se habría visto lo de las 15:37.
 
+## Decididas por Axcel (Dec 30, 3:31 PM ET; van primero en el bloque 2)
+
+Axcel eligió las 5 tal como se le propusieron («Las 5 como sugieres»). Se revisaron contra `main` dcfa628 antes de anotarlas; ninguna está implementada todavía.
+
+| # | Hallazgo | Decisión | Dónde cae en el código | Ojo al implementar |
+|---|---|---|---|---|
+| 0a | AUD-032 | Solo cuentan como pago de deuda los movimientos de la sección «deuda» | `server/ledgerRules.js` `countsTowardDebtPaid` (hoy acepta toda sección salvo ingreso, transferencia y compra con tarjeta); `allocateNamedPayments` ya pide «deuda» o monto exacto ±3 días | Un pago anotado en «fijo» con el nombre de la deuda deja de restar. Antes de cambiarlo, avisar en Pasivos de esos movimientos en vez de ignorarlos en silencio. Ajustar `verify-ledger-rules` |
+| 0b | AUD-027 | Un solo umbral de aviso: 80 % | `server/finance.js` `budgetStatus` («Cuidado» ≥ 90 %) y `src/simple/topes.js` `nivelBarra` (≥ 80 %) | Queda abierto qué pasa con los fijos: Presupuesto los avisa y Topes no. Propuesta: los fijos solo avisan cuando se pasan |
+| 0c | AUD-025 | Cada cheque quincenal se reparte en sus dos semanas | `src/etapas.js:69` (`weeklySpend` exige 4 semanas con ingreso) y `src/simple/metasResumen.js` | `server/verify-etapas.js:66` fija el acoplamiento actual como intencional: esa prueba cambia a propósito. Relacionado con AUD-030 |
+| 0d | AUD-009 | El pronóstico no aparta el pago extra mientras sea un «qué pasaría si»; solo si se convierte en plan | `src/cashForecast.js`, `src/paycheck.js` | **Choca con el código:** el borrador del Simulador no se guarda, pero «Aplicar» escribe `settings.extraPayment` («Cambios aplicados a tu plan real») y Pasivos ya da la fecha de salida con ese extra. Con la regla elegida, el extra aplicado sí es plan y el pronóstico debería apartarlo. Pendiente de que Axcel lo confirme |
+| 0e | Total de Pasivos | Usa el saldo tras el pago, como el patrimonio desde #713 | `activeDebtSummary().totalBalance` (Pasivos) frente a `owedAfterPayments` en `server/finance.js` (patrimonio) | Una sola cifra para «lo que debes»; marcar provisional cuando el ancla es dudosa, como `balanceAfter` |
+
 ## Siguiente (bloque 2), por prioridad
 
 | # | Hallazgos | Por qué ahora | Nota |
@@ -50,7 +62,7 @@ Todos los borradores juntos sobre `main` fdf4976: 243 suites en verde (17:40). N
 | 1 | AUD-051 + resto de AUD-048 | Dar `creationId` a deudas, renglones y categorías (y su lugar en `merge.js`) cierra la duplicación entre dos aparatos sin conexión | M; toca `src/sync/merge.js`, `migrateModel` |
 | 2 | AUD-063, 066, 067 | Importar JSON: paridad con la escritura en vivo y con SQLite (#753 ya hizo textos y «pagado») | P2 |
 | 3 | AUD-015 | «Disponible» cuenta lo planeado dos veces (022 y 023 ya en #736 y #733) | P2 |
-| 4 | AUD-025 | Etapas con cobro quincenal (024 y 026 ya en #732 y #730); cambia la regla de Etapas, mejor con el sí de Axcel | P2 |
+| 4 | AUD-025 | Ver 0c arriba: ya decidido | P2 |
 | 5 | AUD-049, 053 | Listas sin id en dos aparatos; cuota llena con la base de sync | P2 |
 | 6 | AUD-081, resto de 083 | Suites de navegador fuera de CI; bordes de error por pantalla para que la navegación siga visible (082 ya en #749; la salida desde Hoy en #760) | P2 |
 | 7 | AUD-019 | Semana «lunes a domingo» en la cifra de Hoy y el widget; guardar la preferencia en `settings` | M; toca la cifra principal de Hoy |
@@ -60,11 +72,7 @@ Todos los borradores juntos sobre `main` fdf4976: 243 suites en verde (17:40). N
 
 ## Necesitan decisión de Axcel (no se tocan sin su sí)
 
-- **AUD-032:** que solo cuenten como pago de deuda los movimientos de la sección «deuda». Cambiaría totales históricos de quien anotó pagos en «fijo».
 - **AUD-004 / AUD-036:** si una transferencia a la cuenta-tarjeta cuenta como pago de la deuda del mismo nombre. La otra sesión ya abrió #734 para esto (PF-AUDIT-004).
-- **AUD-009:** si el pronóstico debe apartar el pago extra del Simulador.
-- **AUD-027:** un solo umbral de aviso para Presupuesto (90 %) y Topes (80 %): hay que elegir cuál.
 - **AUD-038, AUD-040:** recurrentes y suscripciones sin superficie en Próximos (son funciones nuevas a la vista).
-- **Total de Pasivos tras #713:** seguir con el saldo guardado o pasar al saldo tras el pago.
 - Cualquier cosa en `supabase/migrations/` (AUD-071, 073; AUD-069 ya está arreglado en el cliente): cambia su Supabase real al unir.
 - **Cadena #723–#740:** unirla en orden tal como la dejó la otra sesión, o pedir que se deshaga para revisar cada PR suelto.
