@@ -98,6 +98,7 @@ function etapaDe(state) {
     weeklySpend: finite(plan?.weeklySpend),
     unverified: finite(plan?.unverified) ?? 0,
     reserveWeeks: finite(plan?.reserveWeeks),
+    spendingCents: Number.isSafeInteger(plan?.spendingCents) && plan.spendingCents > 0 ? plan.spendingCents : null,
   };
 }
 
@@ -105,7 +106,13 @@ function fondoDe(state, etapa) {
   const reserve = reserveValue(state);
   const weeks = etapa.known ? etapa.reserveWeeks : null;
   const weeklySpend = etapa.known ? etapa.weeklySpend : null;
-  const target = weeklySpend != null && weeklySpend > 0 ? weeklySpend * FONDO_SEMANAS.completa : null;
+  // Meta y avance en centavos enteros (AUD-024): 4 semanas de gasto en
+  // `spendingCents`, así que 13 semanas son ceil(13 · gasto / 4) centavos.
+  const spendingCents = etapa.known ? etapa.spendingCents : null;
+  const targetCents = spendingCents != null ? Math.ceil(FONDO_SEMANAS.completa * spendingCents / 4) : null;
+  const reserveCents = reserve != null ? Math.round(reserve * 100) : null;
+  const target = targetCents != null ? targetCents / 100 : weeklySpend != null && weeklySpend > 0 ? weeklySpend * FONDO_SEMANAS.completa : null;
+  const exact = targetCents != null && reserveCents != null;
   return {
     reserve,
     reserveInvalid: reserveInvalid(state),
@@ -113,11 +120,11 @@ function fondoDe(state, etapa) {
     weeklySpend,
     unverified: etapa.unverified ?? 0,
     target,
-    missing: target != null && reserve != null ? Math.max(0, target - reserve) : null,
-    progress: target != null && reserve != null ? clamp01(reserve / target) : null,
+    missing: exact ? Math.max(0, targetCents - reserveCents) / 100 : target != null && reserve != null ? Math.max(0, target - reserve) : null,
+    progress: exact ? clamp01(reserveCents / targetCents) : target != null && reserve != null ? clamp01(reserve / target) : null,
     // Días de gasto que cubre el fondo (fase 3): las mismas semanas de Etapas, en días enteros.
-    days: weeks != null && weeks >= 0 ? Math.floor(weeks * 7) : null,
-    firstStep: weeks != null ? weeks >= FONDO_SEMANAS.primera : null,
+    days: weeks != null && weeks >= 0 ? (spendingCents != null && reserveCents != null ? Math.floor(reserveCents * 28 / spendingCents) : Math.floor(weeks * 7)) : null,
+    firstStep: weeks != null ? (spendingCents != null && reserveCents != null ? reserveCents * 4 >= FONDO_SEMANAS.primera * spendingCents : weeks >= FONDO_SEMANAS.primera) : null,
   };
 }
 
@@ -248,7 +255,8 @@ function sharesFundingScope(goals) {
   return false;
 }
 
-function metasDe(state, today) {
+/** Metas con las reglas de Metas (pausa, provisional, cumplida). La meta principal del widget sale de aquí. */
+export function metasDe(state, today) {
   const rows = rowsOf(state?.investments?.goals);
   const holdings = rowsOf(state?.investments?.rows);
   const goals = rows.map((row, index) => metaDe(row, index, today, holdings,state));

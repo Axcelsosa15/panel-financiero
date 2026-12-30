@@ -317,6 +317,30 @@ export function remapLedgerViewFilter(original,moves={}) {
   return filter;
 }
 
+/**
+ * Al borrar una cuenta o un mes (AUD-065): las vistas guardadas que la
+ * filtraban dejan de apuntar a ese id, que se puede volver a usar para una
+ * cuenta o un mes nuevos. La cuenta vuelve a «todas» y el mes a «sin límite».
+ * @param {unknown} views
+ * @param {{ accountId?: number | null, monthId?: number | null }} gone
+ */
+export function forgetLedgerViewRefs(views, { accountId = null, monthId = null } = {}) {
+  const list = leerLedgerViews(views);
+  if (!list) return { views, changed: false };
+  let changed = false;
+  const next = list.map((view) => {
+    const filter = { ...view.filter };
+    if (accountId != null && filter.accountId !== "all" && filter.accountId !== "none" && Number(filter.accountId) === accountId) {
+      filter.accountId = "all"; changed = true;
+    }
+    for (const key of ["fromMonthId", "toMonthId"]) {
+      if (monthId != null && filter[key] != null && Number(filter[key]) === monthId) { filter[key] = null; changed = true; }
+    }
+    return { ...view, filter };
+  });
+  return { views: changed ? next : views, changed };
+}
+
 /** Keep both alternatives of an existing notice aligned to rekeyed references. */
 export function remapLedgerViewConflicts(notices,moves={}) {
   if (!Array.isArray(notices)) return notices;

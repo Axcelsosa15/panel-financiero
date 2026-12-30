@@ -702,7 +702,7 @@ function Presupuesto({ state, save }) {
                   </strong>
                   {row.saldo != null ? (
                     <small className={row.alcanza === false ? "s-problem-text" : "s-muted"}>
-                      {row.saldoProvisional ? "Saldo registrado provisional" : "Saldo"} {money(row.saldo)}{row.alcanza == null ? " · cobertura por confirmar" : row.alcanza ? "" : " · no alcanza"}
+                      {row.saldoProvisional ? "Saldo registrado provisional" : "Saldo"} {money(row.saldo)}{row.comprometido > 0 ? ` · ${money(row.comprometido)} ya anotado a futuro` : ""}{row.alcanza == null ? " · cobertura por confirmar" : row.alcanza ? "" : " · no alcanza"}
                     </small>
                   ) : row.saldoProvisional ? <small className="s-muted">Saldo y cobertura por confirmar</small> : null}
                 </span>
