@@ -141,6 +141,7 @@ const SUITES = [
   "server/verify-day-clock.js",
   "server/verify-transfer-groups.js",
   "server/verify-import-integridad.js",
+  "server/verify-sprint1-import-textos.js",
   "server/verify-undo-despues.js",
   "server/verify-multitab-undo.js",
   "server/verify-regla-montos.js",
