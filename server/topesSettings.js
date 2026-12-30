@@ -135,3 +135,19 @@ export function pruneTopesAccounts(topes, accounts) {
 export function topesLinkedToAccount(topes, id) {
   return (topes || []).filter(row=>row.cuentaId != null && Number(row.cuentaId)===Number(id));
 }
+
+/**
+ * Quita el tope del renglón que se acaba de borrar, si era el último con ese
+ * nombre en su sección. El editor de topes va por renglones: sin esto el tope
+ * seguía en Hoy, no se podía quitar desde Presupuesto y bloqueaba borrar la
+ * cuenta ligada. Los demás topes no se tocan, aunque no tengan renglón: borrar
+ * una categoría conserva sus referencias (#664). null si no queda ninguno.
+ */
+export function pruneTopesOfDeletedLine(topes, deleted, budgetLines) {
+  const list = Array.isArray(topes) ? topes : [];
+  const same = (row) => row.group === deleted.group && row.name === deleted.name;
+  const out = (budgetLines || []).some(same)
+    ? list
+    : list.filter((row) => row.seccion !== deleted.group || row.categoria !== deleted.name);
+  return out.length ? out : null;
+}
