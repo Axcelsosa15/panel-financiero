@@ -30,7 +30,7 @@ import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos } from "../server/retosSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../server/topesSettings.js";
 import { normalizeReglas } from "../server/reglasSettings.js";
-import { emptyLedgerFilter, normalizeLedgerViews, normalizeLedgerViewUpdate } from "../server/ledgerViewsSettings.js";
+import { emptyLedgerFilter, forgetLedgerViewRefs, normalizeLedgerViews, normalizeLedgerViewUpdate } from "../server/ledgerViewsSettings.js";
 import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
@@ -996,6 +996,7 @@ export const clientApi = {
       }
       const ids=model.txns.filter(t=>t.monthId===monthId).map(t=>t.id);
       invalidateDeletedReviews(model,ids);invalidateAssistedLinks(model,ids);
+      { const vistas = forgetLedgerViewRefs(model.settings.ledgerViews, { monthId }); if (vistas.changed) model.settings.ledgerViews = vistas.views; }
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
       model.plans = livePlans(model);
       dropDraftsForMonth(model, monthId);
