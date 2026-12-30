@@ -3,6 +3,7 @@ import { normalizeAssistedMetadata } from "./assistedMetadata.js";
 import { normalizePartialLinks } from "./partialPlanLinks.js";
 import { readReservation } from "./planReservations.js";
 import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
+import { CLAVE_AHORRO } from "../src/ahorroAnotado.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { cleanDebtAccountLinks } from "./debtAccountLink.js";
 import { isTransfer } from "./ledgerRules.js";
@@ -332,6 +333,8 @@ export function normalizeImportModel(raw) {
       apr: assertApr(optionalNumber(item.apr, fail), fail),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
+      // PF-AUDIT-005: qué ahorros anotados ya incluía el saldo al guardarlo.
+      ...(Array.isArray(item.balanceTxnKeys) ? { balanceTxnKeys: [...new Set(item.balanceTxnKeys.filter(clave => typeof clave === "string" && CLAVE_AHORRO.test(clave)))].sort() } : {}),
     };
   });
 

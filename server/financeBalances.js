@@ -5,13 +5,14 @@ import { propCashEvidence } from "../src/propFirmsStats.js";
 import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair, duplicateCreationIdentity } from "../src/transferEvidence.js";
 import { validDate } from "../src/financialMap.js";
 import { AMOUNT_MAX } from "./fieldParsers.js";
+import { ahorroSinSumar } from "../src/ahorroAnotado.js";
 
 const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
 /**
  * Account balances. Tarjeta stores amount owed:
  * - compra (fijo/variable) increases owed
- * - pago deuda / transfer in decreases owed
+ * - pago deuda / transfer in / ingreso (reembolso) decreases owed
  * - transfer out (cash advance) increases owed
  * Liquid kinds use normal cash math; totalLiquid excludes tarjeta.
  *
@@ -26,7 +27,9 @@ export function accountEffect(txn, card) {
     if (txn.transferLeg === "in") return card ? -amount : amount;
     return 0;
   }
-  if (txn.section === "ingreso") return amount;
+  // En una tarjeta, un ingreso (reembolso, devolución, cashback) es un abono:
+  // baja lo que se debe. Sumarlo subía la deuda (sprint I, AUD-014).
+  if (txn.section === "ingreso") return card ? -amount : amount;
   if (!FLOW_SECTIONS.has(txn.section)) return 0;
   if (card && (txn.section === "fijo" || txn.section === "variable")) return amount;
   return -amount; // en una tarjeta, deuda / ahorro es un abono
@@ -176,8 +179,12 @@ export function buildInvestments(model) {
   };
 }
 
-/** Ahorros: yield buckets on Equity (not liquid cuentas, not ledger section ahorro). */
-export function buildSavings(model) {
+/**
+ * Ahorros: yield buckets on Equity (not liquid cuentas, not ledger section ahorro).
+ * `pendingLedger` (PF-AUDIT-005): ahorro anotado desde una cuenta líquida que
+ * todavía no figura en el saldo escrito de Ahorros; el patrimonio lo avisa.
+ */
+export function buildSavings(model, txns = model?.txns, todayIso = "") {
   const rows = [...(Array.isArray(model.savings) ? model.savings : [])]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
     .map((row) => {
@@ -218,6 +225,7 @@ export function buildSavings(model) {
     withoutApr: withBalance.length - withApr.length,
     bestYield,
     count: rows.length,
+    pendingLedger: ahorroSinSumar(model, txns, todayIso),
   };
 }
 

@@ -10,9 +10,11 @@ import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAcco
 import { leerTopes, pruneTopesOfDeletedLine, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
 import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
+import { firmaAhorros } from "./ahorroAnotado.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
 import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
+import { forgetLedgerViewRefs } from "../server/ledgerViewsSettings.js";
 
 /**
  * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
@@ -298,6 +300,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           }
           if (model.settings.bankDirectory != null) model.settings.bankDirectory = unlinkBankDirectoryAccount(model.settings.bankDirectory, accountId);
           unlinkDebtsFromAccount(model.debts, accountId);
+          { const vistas = forgetLedgerViewRefs(model.settings.ledgerViews, { accountId }); if (vistas.changed) model.settings.ledgerViews = vistas.views; }
           for (const rows of [model.recurring || [], model.recurringDrafts || []]) {
             for (const row of rows) if (row.accountId === accountId) row.accountId = null;
           }
@@ -528,6 +531,9 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
             notes: optionalText(body.notes),
             sortOrder,
           });
+          // PF-AUDIT-005: un saldo escrito hoy ya incluye lo ahorrado hasta hoy.
+          const row = model.savings.at(-1);
+          if (row.balance != null) row.balanceTxnKeys = firmaAhorros(model, isoDate(new Date()));
         }));
       },
 
@@ -540,7 +546,14 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
             if (!name) fail("Ponle nombre al ahorro");
             row.name = name;
           }
-          if ("balance" in body) row.balance = optionalAmount(body.balance);
+          if ("balance" in body) {
+            row.balance = optionalAmount(body.balance);
+            // PF-AUDIT-005: guardar el saldo (aunque sea el mismo) confirma que ya
+            // incluye lo ahorrado hasta hoy; lo anotado después vuelve a avisar.
+            // Un saldo borrado no incluye nada: quita la firma de esa fila.
+            if (row.balance != null) row.balanceTxnKeys = firmaAhorros(model, isoDate(new Date()));
+            else delete row.balanceTxnKeys;
+          }
           if ("apr" in body) row.apr = assertApr(optionalNumber(body.apr), fail);
           if ("notes" in body) row.notes = optionalText(body.notes);
         }));

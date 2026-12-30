@@ -10,7 +10,7 @@ import { api } from "../api";
 import { fechaCorta, mesLegible, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
 import TableWorkspace from "../TableWorkspace";
-import { trendTotals, payoffLabel, partirTendencia, esMovimientosVacio } from "../movimientosStats.js";
+import { trendTotals, promedioCerrado, payoffLabel, partirTendencia, esMovimientosVacio } from "../movimientosStats.js";
 import LedgerTools from "../LedgerTools";
 import { LedgerViews } from "../Views.jsx";
 import {
@@ -57,6 +57,7 @@ export default function Detalle({ state, save, anchor }) {
   const flowTone = flowText.startsWith("OK") ? "traffic-ok" : flowText.startsWith("ALERTA") ? "traffic-warn" : flowText.startsWith("Justo") ? "traffic-warning" : "";
   const coverageOk = String(state.traffic.coverage || "").startsWith("OK");
   const trend = trendTotals(state.annual.rows);
+  const promedio = promedioCerrado(state.annual, state.today);
   const [mostrarVacios, setMostrarVacios] = useState(false);
   const tendencia = partirTendencia(state.annual.rows, active, mostrarVacios);
   const vacios = state.annual.rows.filter((row) => !row.hasData && row.label !== active).length;
@@ -267,7 +268,7 @@ export default function Detalle({ state, save, anchor }) {
           </span>
         </div>
         <p className="hint">También se edita en Metas › Resumen de metas.</p>
-        <Metric label="Meses que cubre el fondo" value={k.emergencyMonths == null ? (k.emergencyFund == null ? "Sin fondo" : k.averageProvisional ? "Por confirmar" : "Sin gasto medio") : String(Math.round(k.emergencyMonths * 10) / 10) + " meses"} />
+        <Metric label="Meses que cubre el fondo" value={k.emergencyMonths == null ? (k.emergencyFund == null ? "Sin fondo" : k.averageProvisional ? "Por confirmar" : k.averageFromCurrentMonth ? "Al cerrar el primer mes" : "Sin gasto medio") : String(Math.round(k.emergencyMonths * 10) / 10) + " meses"} />
         <Metric label="Gasto real por día" value={k.dailySpendProvisional?"Por confirmar":k.dailySpend==null?"Sin datos":money(k.dailySpend,{digits:2})} />
         <Metric label="Le queda al presupuesto" value={money(k.budgetLeft)} />
         <Metric label="Presupuesto diario del plan" value={k.dailyBudget == null ? (k.remaining <= 0 ? "Mes cerrado" : "Sin plan") : money(k.dailyBudget)} />
@@ -290,14 +291,14 @@ export default function Detalle({ state, save, anchor }) {
                 </td>
               </tr>
             ))}
-            {trend.months > 1 && <tr className="table-total">
-              <td data-col="month">Promedio de {trend.months} meses</td>
-              <td data-col="income" className="num">{money(trend.average.ingreso)}</td>
-              <td data-col="fixed" className="num">{money(trend.average.fijo)}</td>
-              <td data-col="variable" className="num">{money(trend.average.variable)}</td>
-              <td data-col="savings" className="num">{money(trend.average.ahorro)}</td>
-              <td data-col="debt" className="num">{money(trend.average.deuda)}</td>
-              <td data-col="flow" className={`num ${trend.average.flow < 0 ? "warn-text" : ""}`}>{money(trend.average.flow)}</td>
+            {promedio.months > 1 && <tr className="table-total">
+              <td data-col="month">Promedio de {promedio.months} meses cerrados{promedio.provisional ? " · provisional" : ""}</td>
+              <td data-col="income" className="num">{money(promedio.average.ingreso)}</td>
+              <td data-col="fixed" className="num">{money(promedio.average.fijo)}</td>
+              <td data-col="variable" className="num">{money(promedio.average.variable)}</td>
+              <td data-col="savings" className="num">{money(promedio.average.ahorro)}</td>
+              <td data-col="debt" className="num">{money(promedio.average.deuda)}</td>
+              <td data-col="flow" className={`num ${promedio.average.flow < 0 ? "warn-text" : ""}`}>{money(promedio.average.flow)}</td>
             </tr>}
           </TableWorkspace>
       {vacios > 0 && (
@@ -313,7 +314,7 @@ export default function Detalle({ state, save, anchor }) {
           <span aria-hidden="true">{mostrarVacios ? " ▴" : " ▾"}</span>
         </button>
       )}
-      <p className="hint">Al ritmo de pago actual terminas tus deudas en: <b>{formatPayoff(payoff)}</b>.{trend.negative > 0 && <> {trend.negative === 1 ? "1 mes cerró" : `${trend.negative} meses cerraron`} con flujo negativo.</>}</p>
+      <p className="hint">Al ritmo de pago actual terminas tus deudas en: <b>{formatPayoff(payoff)}</b>.{promedio.negative > 0 && <> {promedio.negative === 1 ? "1 mes cerró" : `${promedio.negative} meses cerraron`} con flujo negativo.</>}</p>
         </WorkspacePanel>
       </PanelWorkspace>
       </>)}
