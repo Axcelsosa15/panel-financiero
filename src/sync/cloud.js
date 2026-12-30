@@ -545,6 +545,14 @@ export function syncErrorMessage(error) {
   const malo = /^panel_txn_invalid:(amount|date):(\d+)$/.exec(text);
   if (malo) return txnRechazado(malo[1], Number(malo[2]));
   if (/jwt|refresh token|not authenticated/i.test(text)) return "Tu sesión venció. Sal y vuelve a entrar.";
+  // Rechazos de las funciones de la nube (supabase/migrations): se dicen en
+  // español y se deja el detalle original al final para poder reportarlo.
+  const detalle = ` (detalle: ${text})`;
+  if (/^Panel owner (mismatch|cannot be changed)$/.test(text)) return `La nube no reconoce esta cuenta como dueña del panel. Sal y vuelve a entrar; tus cambios locales se conservan.${detalle}`;
+  if (/^(Invalid expected revision|Revision must advance by exactly one|Initial revision must be 1)$/.test(text)) return `La nube cambió mientras se guardaba. Vuelve a sincronizar; tus cambios locales se conservan.${detalle}`;
+  if (/^Invalid or duplicate record id: /.test(text)) return `La nube rechazó los datos porque un registro tiene un número repetido o inválido. Tus cambios locales se conservan; descarga un respaldo antes de seguir.${detalle}`;
+  if (/^Invalid panel (collection: |model root$)/.test(text)) return `La nube rechazó la forma de los datos. Actualiza P. Finance; tus cambios locales se conservan.${detalle}`;
+  if (/^(Invalid restore revision|Snapshot no longer available)$/.test(text)) return "Esa versión ya no está guardada en la nube.";
   return text || "No se pudo sincronizar.";
 }
 
