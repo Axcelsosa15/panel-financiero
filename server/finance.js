@@ -1009,6 +1009,11 @@ export function compute(model, todayInput) {
     elapsed = today.getDate();
     remaining = daysInMonth - today.getDate() + 1;
   }
+  // Lo que salió hoy vuelve a sumarse antes de repartir entre los días que
+  // quedan, contando hoy (AUD-022): si no, el diario del día se encoge con
+  // cada gasto. Es la regla de Hoy («lo que había al amanecer»).
+  // Como Hoy, solo el gasto variable del día: un fijo pagado hoy sí consume el plan.
+  const variableTodayCents = active ? Math.round(monthTotals((txnsByMonth.get(active.id) || []).filter((txn) => txn.date === todayIso), active.id).variable * 100) : 0;
 
   const income = activeTotals.ingreso;
   const suggestions = [];
@@ -1111,8 +1116,8 @@ export function compute(model, todayInput) {
     dailySpendProvisional,
     budgetTotal,
     budgetLeft,
-    dailyBudget: remaining <= 0 ? null : budgetTotal === 0 ? null : budgetLeft / remaining,
-    dailyFree: remaining <= 0 ? null : activeTotals.flow / remaining,
+    dailyBudget: remaining <= 0 ? null : budgetTotal === 0 ? null : (Math.round(budgetLeft * 100) + variableTodayCents) / 100 / remaining,
+    dailyFree: remaining <= 0 ? null : (Math.round(activeTotals.flow * 100) + variableTodayCents) / 100 / remaining,
   };
 
   const cardRisks = cardPurchasePayoffRisks({
