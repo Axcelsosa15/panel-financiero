@@ -24,9 +24,12 @@ assert.match(main, /import ErrorBoundary from "\.\/ErrorBoundary\.jsx"/, "main.j
 assert.match(main, /<ErrorBoundary><App \/><\/ErrorBoundary><AutoUpdate \/>/, "App va dentro del borde y AutoUpdate fuera");
 
 const boundary = read("src/ErrorBoundary.jsx");
-for (const needle of ["getDerivedStateFromError", "componentDidCatch", "hashchange", "Volver a intentar", "Ir a Hoy", "Recargar la app"]) {
+for (const needle of ["getDerivedStateFromError", "componentDidCatch", "hashchange", "Volver a intentar", "salidaDelError", "Recargar la app"]) {
   assert.ok(boundary.includes(needle), `ErrorBoundary.jsx tiene ${needle}`);
 }
+// «Ir a Hoy» (o «Ir a Ajustes» si lo que falló es Hoy) vive en salidaDelError.js (AUD-083).
+const salida = read("src/salidaDelError.js");
+for (const needle of ["Ir a Hoy", "Ir a Ajustes"]) assert.ok(salida.includes(needle), `salidaDelError.js tiene ${needle}`);
 
 assert.equal(errorSummary(new Error("  falló  ")), "falló");
 assert.equal(errorSummary(null), "Error sin mensaje");
