@@ -129,6 +129,9 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
 
       deleteDebt(id) {
         return Promise.resolve(mutateDestructive("debt", (model) => {
+          // Un id que ya no existe falla, como en el servidor (AUD-047): si no, se
+          // guardaba otra foto como «deshacer» y se perdía el del borrado real.
+          if (!model.debts.some((debt) => debt.id === Number(id))) fail("No encontré esa deuda");
           model.debts = model.debts.filter((debt) => debt.id !== Number(id));
         }));
       },
@@ -181,6 +184,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
 
       deleteCategory(id) {
         return Promise.resolve(mutateDestructive("category", (model) => {
+          if (!model.categories.some((category) => category.id === Number(id))) fail("No encontré esa categoría");
           model.categories = model.categories.filter((category) => category.id !== Number(id));
         }));
       },
@@ -240,6 +244,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
       deleteBudget(id) {
         return Promise.resolve(mutateDestructive("budget", (model) => {
           const deleted = model.budgetLines.find((line) => line.id === Number(id));
+          if (!deleted) fail("No encontré esa línea");
           model.budgetLines = model.budgetLines.filter((line) => line.id !== Number(id));
           // Su tope de día/semana se va con el último renglón de ese nombre.
           const leidos = model.settings.topes != null ? leerTopes(model.settings.topes) : null;
