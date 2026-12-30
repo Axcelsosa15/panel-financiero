@@ -561,8 +561,43 @@ async function fetchRev(supabase, owner) {
   return data?.rev ?? null;
 }
 
+/**
+ * Huella estable de un hogar: mismas claves en cualquier orden dan la misma
+ * cadena (la nube guarda JSONB, que reordena las claves). Dos FNV-1a de 32 bits
+ * y la longitud: basta para reconocer «lo que yo subí», no es seguridad.
+ */
+export function modelFingerprint(model) {
+  const stable = (value) => {
+    if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+    if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+    return `{${Object.keys(value).filter((key) => value[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+  };
+  const text = stable(model);
+  let a = 0x811c9dc5, b = 0x01000193 ^ text.length;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 0x01000193) >>> 0;
+    b = Math.imul(b ^ code, 0x5bd1e995) >>> 0;
+  }
+  return `${text.length}:${a.toString(16)}:${b.toString(16)}`;
+}
+
+/** Antes de subir, anota qué versión y qué hogar intenta dejar este aparato.
+ * Si la respuesta se pierde (la red cae justo después de confirmar), la
+ * siguiente sincronización reconoce esa versión como propia y no la une como
+ * si fuera de otro aparato (eso duplicaba deudas, renglones y categorías).
+ * Si no cabe, no pasa nada: queda el camino de siempre. */
+function notePendingPush(owner, model, expectedRev) {
+  const meta = readMeta();
+  if (meta.userId !== owner) return;
+  try {
+    localStorage.setItem(META_KEY, JSON.stringify({ ...meta, pendingPush: { rev: expectedRev + 1, fingerprint: modelFingerprint(model) } }));
+  } catch { /* sin espacio: sin marca */ }
+}
+
 async function pushModel(supabase, owner, model, expectedRev) {
   if (userId !== owner) return false;
+  notePendingPush(owner, model, expectedRev);
   return commitPanelModel(supabase, owner, model, expectedRev, deviceLabel());
 }
 
@@ -649,13 +684,26 @@ async function runOnce(supabase, owner) {
 
   // Same remote revision implies the local difference is a user write even
   // if saving its dirty marker previously failed. Do not silently skip it.
-  if (row.rev === meta.baseRev) {
+  // A newer revision that is exactly this device's own last upload (its reply
+  // was lost) counts the same: it is our base, not another device's edit.
+  const ownLostPush = meta.pendingPush && row.rev === meta.pendingPush.rev
+    && modelFingerprint(row.model) === meta.pendingPush.fingerprint;
+  if (row.rev === meta.baseRev || ownLostPush) {
     protectSubscriptionTransition(row.model,local);
     if (!(await pushModel(supabase, owner, local, row.rev))) return "retry";
     return finish(row.rev + 1, local);
   }
 
-  const base = meta.base || await recoverBase(supabase, owner, meta.baseRev);
+  // Our lost upload was later built on by another device: that version (if the
+  // cloud keeps its history) is the real common base, not the older meta.base.
+  let ownBase = null;
+  if (meta.pendingPush && row.rev > meta.pendingPush.rev) {
+    const candidate = await recoverBase(supabase, owner, meta.pendingPush.rev);
+    if (candidate && modelFingerprint(candidate) === meta.pendingPush.fingerprint) ownBase = candidate;
+    if (userId !== owner) return "cancelled";
+    if (!current()) return "retry";
+  }
+  const base = ownBase || meta.base || await recoverBase(supabase, owner, meta.baseRev);
   if (userId !== owner) return "cancelled";
   if (!current()) return "retry";
   if (!base) return askWhich(local, row);
@@ -727,6 +775,30 @@ export async function syncNow() {
       schedulePush(300);
     }
   }
+}
+
+/**
+ * Antes de «Reemplazar todo» o «Empezar de cero» con la nube activa (AUD-052):
+ * trae primero la última versión de la nube, para que el reemplazo se suba
+ * contra ella y no se una con lo que otro aparato subió y este no había visto.
+ * Devuelve el motivo para no seguir, o null. Sin cuenta no hay nada que traer.
+ */
+export async function prepareReplace() {
+  const owner = userId;
+  if (!owner) return null;
+  clearTimeout(pushTimer);
+  pushTimer = null;
+  await waitIdle();
+  await syncNow();
+  await waitIdle();
+  if (userId !== owner) return "Cambió la cuenta mientras preparaba el reemplazo. No se cambió nada.";
+  if (status.state === "offline") return "Sin internet no puedo reemplazar también en la nube. Conéctate y vuelve a intentar; no se cambió nada.";
+  if (running || status.state === "syncing") return "Estoy sincronizando. Espera un momento y vuelve a intentar; no se cambió nada.";
+  const meta = readMeta();
+  if (status.state !== "ok" || meta.userId !== owner || needsSync(meta)) {
+    return "No pude traer la última versión de la nube. Toca «Sincronizar ahora» y vuelve a intentar; no se cambió nada.";
+  }
+  return null;
 }
 
 /** La persona eligió qué hogar manda la primera vez que conecta este aparato. */
