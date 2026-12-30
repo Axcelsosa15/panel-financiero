@@ -266,7 +266,7 @@ export default function Proximos({ state, save, onPayment, inFrame = false }) {
               value={key}
               onChange={(e) => setKey(e.target.value)}
             >
-              <option value="">Elegir deuda o gasto existente</option>
+              <option value="">Elegir deuda o gasto</option>
               {sources.map(({ item, source }) => (
                 <option key={source + item.id} value={source + item.id}>
                   {item.name} · {source === "deuda" ? "deuda" : "gasto fijo"}

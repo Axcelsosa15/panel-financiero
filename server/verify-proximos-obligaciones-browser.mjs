@@ -69,6 +69,31 @@ const results = [];
 await mkdir("evidence",{recursive:true});
 await mkdir("qa-screenshots",{recursive:true});
 try {
+// A native select can clip its displayed label without widening the document.
+for(const route of ["/proximos","/metas/proximos"]) for(const width of [320,390,430,1280]){
+  const cx=await browser.newContext({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);
+  await p.addInitScript(({model,key})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));}},{model,key});
+  await p.goto(root+"#"+route);
+  const select=p.getByLabel("Concepto existente",{exact:true});await select.waitFor();
+  const panel=p.locator('[data-panel="create"]');
+  const fits=async()=>select.evaluate(s=>{const c=document.createElement("canvas").getContext("2d"),style=getComputedStyle(s);c.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;return {width:s.clientWidth,required:Math.ceil(c.measureText(s.options[s.selectedIndex].text).width+40),label:s.options[s.selectedIndex].text};});
+  const check=async(tag)=>{const sizes=await fits();assert.ok(sizes.width>=sizes.required,`${tag}: selector debe mostrar el texto completo ${JSON.stringify(sizes)}`);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));};
+  await check(`${width} ${route}`);
+  if(width===320){await p.evaluate(()=>{document.documentElement.style.fontSize="200%";});await check(`${width} ${route} texto 200%`);await p.evaluate(()=>{document.documentElement.style.fontSize="100%";});}
+  if(width<600) await panel.screenshot({path:`evidence/programar-pagos-${route.replaceAll("/","_")}-${width}.png`});
+  const before=await p.evaluate(key=>localStorage.getItem(key),key);
+  await select.selectOption({index:1});
+  const value=await select.inputValue(), source=model.debts.find(x=>"deuda"+x.id===value)||model.budgetLines.find(x=>"fijo"+x.id===value);
+  await panel.getByRole("button",{name:/^(Editar cuotas|Dividir)$/}).click();
+  const dialog=p.getByRole("dialog",{name:"Programar pagos"});await dialog.waitFor();
+  assert.ok(source,"The chosen concept must resolve to the exact synthetic record");
+  assert.equal(await dialog.getByLabel("Concepto",{exact:true}).inputValue(),source.name);
+  await dialog.getByRole("button",{name:"Cerrar",exact:true}).click();await dialog.waitFor({state:"detached"});
+  assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),before);
+  assert.deepEqual(errors,[]);await cx.close();console.log("PASS readable concept selector",route,width);
+}
 for (const width of [320,390,430]) {
   const date = width === 390 ? "" : "2026-02-30";
   const february = new Date(2026, 1, 26, 12);
