@@ -53,9 +53,16 @@ export function mesDeFecha(state, iso) {
  * el campo vacío: aún es posible registrar un abono voluntario distinto. */
 export function montoSugerido(debt) {
   if (debt?.currentBalance != null && debt.currentBalance !== "" && Number(debt.currentBalance) <= 0) return "";
+  // Nunca proponer más de lo que queda por pagar (saldo tras los pagos ya
+  // anotados cuando el motor lo conoce; si no, el saldo guardado).
+  const owedRaw = debt?.balanceAfter ?? debt?.currentBalance;
+  const owedNumber = owedRaw == null || owedRaw === "" ? NaN : Number(owedRaw);
+  const owedCents = Number.isFinite(owedNumber) ? Math.max(0, Math.round(owedNumber * 100)) : null;
+  const capped = (cents) => owedCents == null ? cents : Math.min(cents, owedCents);
   if (debt?.overdue && debt.overdueAmount != null) {
     const amount = leerMonto(debt.overdueAmount).value;
-    return amount > 0 ? String(amount) : "";
+    const cents = amount > 0 ? capped(Math.round(amount * 100)) : 0;
+    return cents > 0 ? String(cents / 100) : "";
   }
   const minimum = leerMonto(debt?.minPayment).value;
   if (!(minimum > 0)) return "";
@@ -64,7 +71,7 @@ export function montoSugerido(debt) {
   const evidence = debt?.paidInCycle ?? debt?.actualPaymentThisMonth;
   const paid = evidence == null ? 0 : leerMonto(evidence).value;
   if (paid == null) return "";
-  const remaining = Math.round(minimum * 100) - Math.round(paid * 100);
+  const remaining = capped(Math.round(minimum * 100) - Math.round(paid * 100));
   return remaining > 0 ? String(remaining / 100) : "";
 }
 
