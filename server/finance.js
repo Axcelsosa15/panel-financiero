@@ -121,7 +121,10 @@ function debtOverdue({ today, dueDay, balance, minPayment, paidInCycle, overdueM
     daysOverdue: arrearsDue && today > arrearsDue ? daysBetween(arrearsDue, today) : null,
     arrearsDue,
     monthsOverdue: months,
-    overdueAmount: min === null ? null : Math.max(0, centsOf(min)*months-centsOf(paid))/100,
+    // Nunca más de lo que se debe: un mínimo de $50 con 4 meses de atraso
+    // sobre un saldo de $30 no es un atraso de $200.
+    overdueAmount: min === null ? null : Math.max(0, Math.min(centsOf(min)*months,
+      isBlank(balance) ? Infinity : centsOf(Number(balance))) - centsOf(paid))/100,
     cycleDue: due,
   };
 }
@@ -759,6 +762,10 @@ export function compute(model, todayInput) {
   const totalBalance = balances.reduce((sum, debt) => sum + centsOf(owedBalance(debt)), 0)/100;
   const totalMin = sumCents(debtRows, (debt) => debt.minPayment);
   const activeDebt = activeDebtSummary(debtRows);
+  // Carga mensual de mínimos para ratios y alertas: todo mínimo salvo el de
+  // deudas que ya se sabe que están saldadas (saldo anotado ≤ 0). Un saldo
+  // desconocido sigue contando: no saberlo no es haberla pagado.
+  const owedMin = sumCents(debtRows.filter((debt) => isBlank(debt.currentBalance) || Number(debt.currentBalance) > 0), (debt) => debt.minPayment);
   // APR ponderado solo con las deudas que tienen tasa: no saber el APR no es pagar 0%.
   const owing = balances.filter((debt) => owedBalance(debt) > 0);
   const owingWithApr = owing.filter((debt) => !isBlank(debt.apr));
@@ -769,7 +776,10 @@ export function compute(model, todayInput) {
   const interestMonthMissing = debtRows.filter(debt => debt.name && debt.monthlyInterest == null).length;
   const totalPaidAll = sumCents(debtRows, (debt) => debt.totalPaid);
   // «Mayor APR»: la primera en avalancha, que ya deja fuera las saldadas.
-  const highest = debtRows.find((debt) => debt.avalancheRank === 1 && !isBlank(debt.apr)) || null;
+  // Empate de APR: mismo desempate que el simulador (menor saldo, luego fila),
+  // para que «Mayor APR» y el destino del extra sean la misma deuda.
+  const highest = debtRows.filter((debt) => debt.avalancheRank === 1 && !isBlank(debt.apr))
+    .sort((a, b) => num(owedBalance(a)) - num(owedBalance(b)) || (a.sourceRow || a.id || 0) - (b.sourceRow || b.id || 0))[0] || null;
   const smallest = debtRows.find((debt) => debt.snowballRank === 1) || null;
   const inCollection = debtRows.filter((debt) => debt.inCollection === "Sí" || debt.inCollection === "Si");
   const collectionBalance = sumCents(inCollection, (debt) => owedBalance(debt));
@@ -1017,7 +1027,7 @@ export function compute(model, todayInput) {
   if (!activeMoved) suggestions.push("Todavía no anotas movimientos este mes. Empieza por tu ingreso para ver cuánto te queda.");
   else if (activeTotals.flow < 0) suggestions.push("Estás gastando más de lo que ganas este mes. Recorta gasto variable o busca ingreso extra esta semana.");
   else if (activeTotals.flow === 0) suggestions.push("Este mes sale exactamente lo que entra. Cualquier gasto extra te deja en negativo.");
-  const debtRatio = income ? totalMin / income : 0;
+  const debtRatio = income ? owedMin / income : 0;
   if (debtRatio > 0.36) suggestions.push("Tu deuda consume más del 36% de tu ingreso (umbral de riesgo). Prioriza avalancha y considera negociar con acreedores.");
   if (activeMoved && activeTotals.ahorro === 0) suggestions.push("No registraste ahorro este mes. Mete aunque sea $20 al fondo de emergencia.");
   if (inCollection.length > 0) suggestions.push("Tienes cuentas en colección. Revisa las ofertas de liquidación en Pasivos antes de que venzan.");
@@ -1030,7 +1040,9 @@ export function compute(model, todayInput) {
   const negativeMonths = planTotals.filter((row) => row.flow < 0);
   const incomplete = debtRows.filter((debt) => debt.incomplete);
   const noIncome = income === 0 ? 1 : 0;
-  const overIncome = activeTotals.fijo + activeTotals.variable + activeTotals.deuda > income ? 1 : 0;
+  // En centavos: 1000 + 500.11 no es mayor que 1500.11.
+  const monthExpenseCents = centsOf(num(activeTotals.fijo)) + centsOf(num(activeTotals.variable)) + centsOf(num(activeTotals.deuda));
+  const overIncome = monthExpenseCents > centsOf(num(income)) ? 1 : 0;
   const horizonDetail = (days) => {
     const pending = horizonRows.filter(row => row.days <= days && row.status !== "Pagado ✓");
     if (!pending.length) return `Sin pagos pendientes registrados en ${days} días`;
@@ -1082,7 +1094,9 @@ export function compute(model, todayInput) {
       count: overIncome,
       detail: overIncome === 0
         ? "Gastas menos de lo que entra"
-        : `Gastos ${moneyPlain(activeTotals.fijo + activeTotals.variable + activeTotals.deuda)} vs ingreso ${moneyPlain(income)}`,
+        : monthExpenseCents - centsOf(num(income)) < 100
+          ? `Gastos ${moneyCents(monthExpenseCents)} vs ingreso ${moneyCents(centsOf(num(income)))}`
+          : `Gastos ${moneyPlain(monthExpenseCents / 100)} vs ingreso ${moneyPlain(income)}`,
     },
   ];
 
@@ -1095,7 +1109,7 @@ export function compute(model, todayInput) {
   const kpis = {
     savingsRate: income ? activeTotals.ahorro / income : 0,
     debtPayRate: income ? activeTotals.deuda / income : 0,
-    minVsAverageIncome: !averageProvisional&&average("ingreso") ? totalMin / average("ingreso") : null,
+    minVsAverageIncome: !averageProvisional&&average("ingreso") ? owedMin / average("ingreso") : null,
     debtVsAnnualIncome: !averageProvisional&&average("ingreso") ? totalBalance / (average("ingreso") * 12) : null,
     averageProvisional,
     emergencyFund: isBlank(emergency) ? null : Number(emergency),
@@ -1168,7 +1182,7 @@ export function compute(model, todayInput) {
       debtPaid: activeTotals.deuda,
       flow: activeTotals.flow,
       totalBalance,
-      totalMin,
+      totalMin: owedMin,
       weightedApr,
       interestMonth,
       interestMonthMissing,
@@ -1331,6 +1345,11 @@ export function compute(model, todayInput) {
         withoutAccount:accountsBlock.withoutAccount};
     })(),
   };
+}
+
+function moneyCents(cents) {
+  const sign = cents < 0 ? "-" : "";
+  return `${sign}$${(Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function moneyPlain(value) {
