@@ -166,4 +166,17 @@ assert.match(rule(".s-hero-sobrante"), /grid-column:\s*1 \/ -1/, "el sobrante de
 assert.match(rule(".s-control-ajustes"), /grid-column:\s*1 \/ -1/, "los ajustes del ritmo deben cruzar la rejilla completa, no media columna");
 ok("sobrante y ajustes del héroe a ancho completo, como la nota del ritmo");
 
+// --- Safari no parte títulos que caben en una línea -----------------------
+// En WebKit, text-wrap: balance/pretty partía en dos líneas títulos y frases
+// cortas con sitio de sobra («Para / gastar»). Solo en Safari se vuelve al
+// corte normal: Chrome conserva el equilibrio.
+const ds = readFileSync(new URL("../src/designSystem.css", import.meta.url), "utf8");
+const webkitGuard = /@supports \(-webkit-backdrop-filter: none\) or \(-webkit-touch-callout: none\) \{\s*([^{]+)\{\s*text-wrap: wrap;/.exec(ds);
+assert.ok(webkitGuard, "designSystem.css debe volver a text-wrap: wrap en Safari");
+for (const sel of [":where(h1, h2, h3, h4, p)", ".simple .s-cat-comparacion strong", ".simple .pf-hoy-notice-copy"]) {
+  assert.ok(webkitGuard[1].includes(sel), `en Safari ${sel} debe volver al corte normal`);
+}
+assert.ok(ds.indexOf("@supports (-webkit-backdrop-filter") > ds.indexOf(":where(p) { text-wrap: pretty; }"), "la excepción de Safari va después de la regla general");
+ok("en Safari los títulos y frases cortas no se parten en dos líneas");
+
 console.log("\n✓ verify-simple-iphone en verde.");
