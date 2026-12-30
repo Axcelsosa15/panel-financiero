@@ -375,6 +375,9 @@ export function calidadPatrimonioDetalle(state) {
   if (sinValor.length) capital.push(`${sinValor.length === 1 ? "1 inversión sin valor de hoy" : `${sinValor.length} inversiones sin valor de hoy`}: no entra${sinValor.length === 1 ? "" : "n"} · ${sinValor.map(row=>row.name || "Inversión sin nombre").join(", ")}`);
   const sinSaldo = ahorros.filter(row => blank(row.balance));
   if (sinSaldo.length) capital.push(`${sinSaldo.length === 1 ? "1 ahorro sin saldo" : `${sinSaldo.length} ahorros sin saldo`}: no entra${sinSaldo.length === 1 ? "" : "n"} · ${sinSaldo.map(row=>row.name || "Ahorro sin nombre").join(", ")}`);
+  // PF-AUDIT-005: el banco ya bajó por lo ahorrado y Ahorros todavía no lo tiene.
+  const sinSumar = state?.savings?.pendingLedger;
+  if (sinSumar?.count > 0) capital.push(`${Number(sinSumar.amount).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 })} de ahorro anotado (${sinSumar.count === 1 ? "1 movimiento" : `${sinSumar.count} movimientos`}${sinSumar.sinFirma ? " de este mes" : ""}) no figura en Ahorros: el patrimonio sale bajo hasta que guardes el saldo del ahorro`);
   const sinDeuda = obligaciones.filter(row => blank(row.currentBalance));
   if (sinDeuda.length) deudas.push(`${sinDeuda.map(row=>row.name || "Deuda sin nombre").join(", ")}: falta lo que debes; no se resta`);
   for(const [rows, campo, motivos, sinNombre] of [

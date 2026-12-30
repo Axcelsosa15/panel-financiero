@@ -5,6 +5,7 @@ import { propCashEvidence } from "../src/propFirmsStats.js";
 import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair, duplicateCreationIdentity } from "../src/transferEvidence.js";
 import { validDate } from "../src/financialMap.js";
 import { AMOUNT_MAX } from "./fieldParsers.js";
+import { ahorroSinSumar } from "../src/ahorroAnotado.js";
 
 const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
@@ -176,8 +177,12 @@ export function buildInvestments(model) {
   };
 }
 
-/** Ahorros: yield buckets on Equity (not liquid cuentas, not ledger section ahorro). */
-export function buildSavings(model) {
+/**
+ * Ahorros: yield buckets on Equity (not liquid cuentas, not ledger section ahorro).
+ * `pendingLedger` (PF-AUDIT-005): ahorro anotado desde una cuenta líquida que
+ * todavía no figura en el saldo escrito de Ahorros; el patrimonio lo avisa.
+ */
+export function buildSavings(model, txns = model?.txns, todayIso = "") {
   const rows = [...(Array.isArray(model.savings) ? model.savings : [])]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
     .map((row) => {
@@ -218,6 +223,7 @@ export function buildSavings(model) {
     withoutApr: withBalance.length - withApr.length,
     bestYield,
     count: rows.length,
+    pendingLedger: ahorroSinSumar(model, txns, todayIso),
   };
 }
 

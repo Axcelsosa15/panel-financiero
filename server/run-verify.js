@@ -204,6 +204,7 @@ const SUITES = [
   "server/verify-patrimonial-nav.js",
   "server/verify-immersive-routes.js",
   "server/verify-patrimonial-summary.js",
+  "server/verify-fase1-ahorro-patrimonio.js",
   "server/verify-import-atomicity.js",
   "server/verify-save-queue.js",
   "server/verify-sync-parent-conflicts.js",
