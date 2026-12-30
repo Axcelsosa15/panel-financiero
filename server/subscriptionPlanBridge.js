@@ -81,7 +81,7 @@ function planPaymentEvidence(model,plan,expectedMinor,today) {
   if(paidMinor==null||paidMinor>expectedMinor||exactMoney(p.amount)!==expectedMinor-paidMinor)return provisional;
   return {paymentState:paidMinor===expectedMinor?"registrado":"parcial",paidMinor,remainingMinor:expectedMinor-paidMinor};
 }
-function candidates(model,entry) {
+function candidateMatcher(entry) {
   const date=entry.dueDate,cents=exactMoney(entry.amount);
   const names=[entry.name,entry.category].filter(Boolean);
   const candidateNorm=v=>norm(v).normalize("NFD").replace(/\p{Diacritic}/gu,"");
@@ -91,6 +91,18 @@ function candidates(model,entry) {
     return (!validDate(dateValue)||near(dateValue))&&nameMatches(name,r.name,r.category,r.notes)
       || dateValue===date&&exactMoney(r.amount)===cents&&(entry.accountId==null||entry.accountId===account);
   };
+  return {near,nameMatches,similar};
+}
+/** Review-only evidence for a late manual/imported peer of a linked cycle.
+ * Never merge or alter either record, even when their names and amounts match. */
+export function potentialSubscriptionPlanPeers(plans,entry) {
+  // Shared category alone does not make a peer of an already linked cycle.
+  const {similar}=candidateMatcher({...entry,category:null});
+  return (plans||[]).filter(p=>EXPENSE_SECTIONS.has(p.section)&&lowerId(p.creationId)!==entry.creationId&&similar(p,p.dueDate,p.name,p.accountId));
+}
+function candidates(model,entry) {
+  const date=entry.dueDate;
+  const {near,nameMatches,similar}=candidateMatcher(entry);
   const plans=(model.plans||[]).filter(p=>lowerId(p.creationId)!==entry.creationId&&similar(p,p.dueDate,p.name,p.accountId));
   const txns=(model.txns||[]).filter(t=>actualSection(t)&&similar(t,t.date,t.name,t.accountId));
   const months=[...new Set([shiftDay(date,-2),date,shiftDay(date,2)].map(d=>d.slice(0,7)))];
@@ -125,7 +137,7 @@ function publicOverlap(overlap){
 }
 /** @typedef {{creationId:string,name:string,section:string,amount:number,dueDate:string,category:string|null,accountId:number|null}} SubscriptionPlanEntry */
 /** @typedef {{status:"no-disponible"|"por-confirmar"|"sin-importes"|"revisar",reason:string}
- * | {status:"ya-planeado",planId:number,section:string,expectedMinor:number,paymentState:string,paidMinor:number|null,remainingMinor:number|null}
+ * | {status:"ya-planeado",planId:number,section:string,expectedMinor:number,paymentState:string,paidMinor:number|null,remainingMinor:number|null,overlap?:Record<string,Array<{id:number,name:string,amountMinor:number|null,date:string|null}>>,overlapCounts?:Record<string,number>}
  * | {status:"borrador"|"posible-cobertura",entry:SubscriptionPlanEntry,accountName:string|null,proof:string,
  * overlap:Record<string,Array<{id:number,name:string,amountMinor:number|null,date:string|null}>>,overlapCounts:Record<string,number>,reason:string|null}} SubscriptionPlanPreview */
 /** Must receive the identity computed by the trusted runtime, never from a
@@ -154,7 +166,11 @@ export function previewSubscriptionPlan(model,request,today,derivedId) {
   if(plans.length){
     const p=plans[0],uniqueId=validId(p.id)&&count(model.plans||[],row=>transferIdentityKey(row.id)===transferIdentityKey(p.id))===1;
     if(plans.length!==1||p.creationId!==derivedId||!uniqueId||!EXPENSE_SECTIONS.has(p.section)||!samePlan(p,{...entry,section:p.section}))return {status:"revisar",reason:"Ya existe una partida de este ciclo que cambió o tiene identidad ambigua. No se creará otra."};
-    return {status:"ya-planeado",planId:p.id,section:p.section,expectedMinor:occurrence.amountMinor,...planPaymentEvidence(model,p,occurrence.amountMinor,today)};
+    const peers=potentialSubscriptionPlanPeers(model.plans,{...entry,section:p.section});
+    // A later manual plan cannot invalidate a proven link or payment by
+    // similarity alone. Surface the ambiguity separately and preserve both.
+    const lateCoverage=peers.length?{overlap:publicOverlap({plans:peers}),overlapCounts:{plans:peers.length}}:{};
+    return {status:"ya-planeado",planId:p.id,section:p.section,expectedMinor:occurrence.amountMinor,...planPaymentEvidence(model,p,occurrence.amountMinor,today),...lateCoverage};
   }
   if(request.cycleDate<today)return {status:"no-disponible",reason:"El ciclo ya pasó. Revisa primero los movimientos registrados."};
   const overlap=candidates(model,entry);

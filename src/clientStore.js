@@ -990,8 +990,12 @@ export const clientApi = {
       const ids=model.txns.filter(t=>t.monthId===monthId).map(t=>t.id);
       invalidateDeletedReviews(model,ids);invalidateAssistedLinks(model,ids);
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
+      model.plans = livePlans(model);
       dropDraftsForMonth(model, monthId);
       model.months = model.months.filter((month) => month.id !== monthId);
+      // Borrar el mes elegido vuelve a AUTO: si no, el panel queda sin mes
+      // activo y el respaldo descargado ya no se puede importar.
+      if (deleted?.kind === "plan" && model.settings.monthChoice === deleted.label) model.settings.monthChoice = "AUTO";
     }));
   },
 
@@ -1062,6 +1066,7 @@ export const clientApi = {
       invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===id).map(t=>t.id));
       model.txns = model.txns.filter((txn) => txn.transferGroupId !== id);
       if (model.txns.length === before) fail("No encontré esa transferencia");
+      model.plans = livePlans(model);
     }));
   },
 
@@ -1201,6 +1206,9 @@ export const clientApi = {
           if (draft.txnId === Number(id)) { draft.txnId = null; draft.status = "skipped"; }
         }
       }
+      // El previsto pagado con este movimiento vuelve a pendiente y queda así:
+      // el siguiente movimiento puede recibir el mismo id y no debe «pagarlo».
+      model.plans = livePlans(model);
     }));
   },
 

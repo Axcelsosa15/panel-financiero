@@ -21,6 +21,7 @@ import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 import MonthReport from "../MonthReport.jsx";
 import { isMonthReportRoute, monthReportHref } from "../monthReport.js";
 import "./mes.css";
+import { useSubmitLock } from "../useSubmitLock.js";
 
 const COL_WEEKS = [
   { id: 'week', label: 'Semana', width: 148, required: true, pin: 'start' },
@@ -133,6 +134,8 @@ export default function Mes({ state, save, route, inFrame = false }) {
   const [query, setQuery] = useState("");
   const [sectionId, setSectionId] = useState("all");
   const [selected, setSelected] = useState(() => clearSelection());
+  // Un doble toque en «Agregar…» no crea dos filas vacías (AUD-097).
+  const addLock = useSubmitLock();
 
   const accounts = state.accounts?.rows || SIN_CUENTAS;
   const acciones = useRef({});
@@ -427,7 +430,8 @@ export default function Mes({ state, save, route, inFrame = false }) {
                 <div className="week-empty-actions">
                   <button
                     type="button"
-                    onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: "ingreso" }))}
+                    disabled={addLock.busy}
+                    onClick={() => addLock.run(() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: "ingreso" })))}
                   >
                     Agregar ingreso
                   </button>
@@ -461,7 +465,8 @@ export default function Mes({ state, save, route, inFrame = false }) {
                         <button
                           className="ghost"
                           type="button"
-                          onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}
+                          disabled={addLock.busy}
+                          onClick={() => addLock.run(() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id })))}
                         >
                           Agregar
                         </button>
@@ -513,7 +518,8 @@ export default function Mes({ state, save, route, inFrame = false }) {
                         key={section.id}
                         className="ghost"
                         type="button"
-                        onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}
+                        disabled={addLock.busy}
+                        onClick={() => addLock.run(() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id })))}
                       >
                         {section.title}
                       </button>
