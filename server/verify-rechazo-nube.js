@@ -21,10 +21,10 @@ assert.match(rechazo("amount", 987654), /número 987654/);
 
 const sql = fs.readFileSync(new URL("../supabase/migrations/20261224180000_panel_reject_invalid_txns.sql", import.meta.url), "utf8");
 assert.ok(sql.includes("'panel_txn_invalid:%:%'"), "la migración y la app usan el mismo código");
-console.log("verify-rechazo-nube: ok");
-process.exit(0);
 
 const evidenceMessage=syncErrorMessage({code:"23514",message:"panel_plan_evidence_update_required"});
 const subscriptionMessage=syncErrorMessage({code:"23514",message:"panel_subscription_book_update_required"});
 assert.match(subscriptionMessage,/protegió el historial de Suscripciones.*cambios locales se conservan/);
 assert.match(evidenceMessage,/pagos vinculados/);assert.match(evidenceMessage,/Actualiza P. Finance/);assert.match(evidenceMessage,/cambios locales se conservan/);
+console.log("verify-rechazo-nube: ok");
+process.exit(0);
