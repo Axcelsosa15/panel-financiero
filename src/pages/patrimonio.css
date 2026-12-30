@@ -115,8 +115,10 @@ main.tower.cuentas-tower .sub a,
 main.tower.balance-tower .sub a {
   display: inline-flex;
   align-items: center;
-  padding-block: 12px;
-  margin-block: -12px;
+  /* 14 px arriba y abajo: con la línea de 18-20 px da 44 px o más para el
+     dedo; el margen negativo igual deja el texto donde estaba. */
+  padding-block: 14px;
+  margin-block: -14px;
 }
 
 .simple .s-legacy main.tower.cuentas-tower .pw-jump,
