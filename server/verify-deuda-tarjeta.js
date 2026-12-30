@@ -61,6 +61,16 @@ const stateOf = m => ({ ...compute(m, today), settings: m.settings });
   tree = buildAccountTree(stateOf(m));
   assert.equal(tree.groups.find(g => g.id === "tarjetas").banks.flatMap(b => b.accounts).find(a => a.id === 3).debt.cuadre, null, "sin saldo en Pasivos no se compara");
   m.debts[1].currentBalance = 40;
+  // Todas las tarjetas de Cuentas ya tienen deuda: una deuda de tarjeta suelta es otra tarjeta,
+  // no una copia. Se suma y no sale el aviso de «dos veces».
+  m.debts.push(debt(4, "Amex QA deuda", "Tarjeta", 100));
+  tree = buildAccountTree(stateOf(m));
+  tarjetas = tree.groups.find(g => g.id === "tarjetas");
+  assert.equal(tree.freeCards.length, 0);
+  assert.deepEqual(tarjetas.items.map(i => i.name), ["Amex QA deuda"]);
+  assert.equal(tarjetas.note, undefined, "sin tarjetas libres no hay riesgo de contar dos veces");
+  assert.equal(tarjetas.total.cents, 44050, "34050 de las tarjetas + 10000 de la deuda suelta");
+  m.debts.pop();
   // Una liga a una cuenta que no es tarjeta no se toma en cuenta: la deuda sale aparte, como antes.
   m.debts[0].accountId = 1;
   tree = buildAccountTree(stateOf(m));
