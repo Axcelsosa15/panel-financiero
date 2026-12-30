@@ -30,6 +30,7 @@ const SUITES = [
   "server/verify-graficos.js",
   "server/verify-contraste.js",
   "server/verify-side-panel.js",
+  "server/verify-sprint1-doble-toque.js",
   "server/verify-ledger-filter.js",
   "server/verify-csv.js",
   "server/verify-security-headers.js",

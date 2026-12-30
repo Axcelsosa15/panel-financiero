@@ -20,6 +20,7 @@ import { num } from "../../server/financePrimitives.js";
 import { exactTransferCents } from "../transferEvidence.js";
 import { importesPendientesHoy, importesProvisionalesHoy } from "./hoyResumen.js";
 import AssistedPlanner from "./AssistedPlanner.jsx";
+import { useSubmitLock } from "../useSubmitLock.js";
 import { pendingDraftsForMonth } from "../../server/recurring.js";
 
 /**
@@ -311,6 +312,8 @@ export default function MesPlan({ state, save, route }) {
   const [, setLlegada] = useState(0); // repinta aunque la búsqueda ya estuviera vacía
   const lateral = useEntradaLateral("mes", current ? current.year * 12 + current.month : null);
   const filasListas = useFilasPorPartes(current?.id ?? null);
+  // Un doble toque en «Agregar…» no crea dos filas vacías (AUD-097).
+  const addLock = useSubmitLock();
   // Escribir va primero; la lista filtrada lo sigue en cuanto puede.
   const busca = useDeferredValue(query);
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
@@ -429,7 +432,7 @@ export default function MesPlan({ state, save, route }) {
     window.location.hash = remaining[0] ? `#/plan/mes/${remaining[0].id}` : "#/plan/mes";
   }
 
-  const add = (weekNum, section) => save(() => api.createTxn({ monthId: current.id, week: weekNum, section }));
+  const add = (weekNum, section) => addLock.run(() => save(() => api.createTxn({ monthId: current.id, week: weekNum, section })));
   const weeks = ledger.weeks.filter((item) => week === "all" || item.week === week);
   let quedan = filasListas;
   const primeras = (rows) => {
@@ -656,7 +659,7 @@ export default function MesPlan({ state, save, route }) {
               {empty && !filtering ? (
                 <div className="s-mes-empty">
                   <p>Semana vacía. Empieza por los ingresos.</p>
-                  <button type="button" className="s-primary" onClick={() => add(item.week, "ingreso")}>Agregar ingreso</button>
+                  <button type="button" className="s-primary" onClick={() => add(item.week, "ingreso")} disabled={addLock.busy}>Agregar ingreso</button>
                 </div>
               ) : (
                 <>
@@ -687,7 +690,7 @@ export default function MesPlan({ state, save, route }) {
                           ))}
                         </ul>
                         {!filtering ? (
-                          <button type="button" className="s-link-btn s-mes-add" onClick={() => add(item.week, section.id)}>+ Agregar a {section.title.toLowerCase()}</button>
+                          <button type="button" className="s-link-btn s-mes-add" onClick={() => add(item.week, section.id)} disabled={addLock.busy}>+ Agregar a {section.title.toLowerCase()}</button>
                         ) : null}
                         <datalist id={listId}>{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
                       </div>
@@ -710,7 +713,7 @@ export default function MesPlan({ state, save, route }) {
                     <div className="s-mes-addrow">
                       <span className="s-muted">Agregar:</span>
                       {SECTIONS.filter((section) => !weekFlow.some((txn) => txn.section === section.id)).map((section) => (
-                        <button key={section.id} type="button" className="s-chip" onClick={() => add(item.week, section.id)}>{section.title}</button>
+                        <button key={section.id} type="button" className="s-chip" onClick={() => add(item.week, section.id)} disabled={addLock.busy}>{section.title}</button>
                       ))}
                       {accounts.length >= 2 ? <a className="s-chip" href="#/patrimonio#transferencia">Transferencia</a> : null}
                     </div>
