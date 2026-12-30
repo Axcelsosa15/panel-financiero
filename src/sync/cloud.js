@@ -764,6 +764,8 @@ export async function syncNow() {
     if (isNetworkFailure(error)) setStatus({ state: "offline", pending: pendingNow(owner), message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
     else {
       anotarError(error, "sync");
+      // Si la sincronización no se arregla sola, su fallo tiene que llegar igual.
+      subirErrores(supabase);
       setStatus({ state: "error", pending: pendingNow(owner), message: syncErrorMessage(error), ...(error.code === "BANK_IMPORT_CONFLICT" && error.bankReview ? {bankReview:error.bankReview} : {}) });
     }
   } finally {
