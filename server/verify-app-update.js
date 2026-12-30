@@ -233,6 +233,16 @@ assert.deepEqual(
   assert.deepEqual(await activateUpdatedWorker({ serviceWorker, timeoutMs: 20 }), { activated: false });
 }
 
+{
+  // La página ya es la publicada: activa lo que espera, sin pedir otra versión.
+  let updates = 0;
+  const messages = [];
+  const registration = { waiting: { state: "installed", postMessage: (msg) => messages.push(msg) }, update: async () => { updates += 1; } };
+  await activateUpdatedWorker({ serviceWorker: { getRegistration: async () => registration }, timeoutMs: 20, buscar: false });
+  assert.equal(updates, 0);
+  assert.deepEqual(messages, [{ type: SW_SKIP_WAITING }]);
+}
+
 // La PWA instalada no se queda pegada en el layout viejo: el intento de
 // recarga caduca a los 30 min y al volver por la notificación se revisa.
 {

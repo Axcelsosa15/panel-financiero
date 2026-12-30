@@ -18,6 +18,7 @@ import {
   BACKUP_SNOOZE_KEY,
   postponeBackupReminder,
   readBackupSnooze,
+  settledSyncStatus,
   rememberDownload,
   readLastDownload,
   exportJsonName,
@@ -385,6 +386,19 @@ check("L2-26: solo nube confirmada reciente amplía a 30 días", () => {
   const never = backupReminder({ now, syncStatus: status });
   assert.equal(never.never, true, "aunque haya nube, nunca descargó copia independiente");
   assert.equal(backupReminder({ now, hasData: false, syncStatus: status }), null);
+});
+
+check("una sincronización de paso no enseña ni esconde el recordatorio", () => {
+  const now = new Date("2026-12-25T17:00:00.000Z");
+  const ok = { state: "ok", pending: false, lastSync: now.toISOString() };
+  const due = (status, previous) => Boolean(backupReminder({ lastDownload: new Date(+now - 10 * 86400000).toISOString(), now, syncStatus: settledSyncStatus(status, previous, now) }));
+  assert.equal(due(ok), false);
+  for (const passing of [{ ...ok, state: "syncing" }, { ...ok, pending: true }, { state: "off" }]) {
+    assert.equal(due(passing, ok), false, "sigue escondido mientras sube");
+    assert.equal(due(passing, { ...ok, state: "error" }), true, "sigue visible si la nube venía fallando");
+    assert.equal(due(passing), false, "al abrir no aparece para irse enseguida");
+  }
+  for (const state of ["error", "offline", "signed-out", "needs-config", "choose"]) assert.equal(due({ ...ok, state }, ok), true, state);
 });
 
 check("L2-26: posponer persiste siete días sin cambiar la descarga ni el diagnóstico", () => {
