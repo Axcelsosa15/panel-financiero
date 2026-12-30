@@ -1368,7 +1368,7 @@
 - **Severidad:** P3 · **Área:** Testing · **Informe unido:** PF-AUDIT-077 · **Estado de verificación:** Confirmado · **Sprint:** Abierto
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-quality.md`
 - **Archivo:** server/verify-import-client.js:124-131 (marcado por ESLint `no-constant-condition` en :127).
-- **Evidencia:** 
+- **Evidencia:**
   ```js
   try { // Mimic clientApi.importModel without replace
     if (!false) throw new Error("Marca «Reemplazar todo» para restaurar el JSON");
@@ -1501,4 +1501,3 @@
 - **Solución:** contar solo los archivos de entrada de A o B (los de su index.html).
 - **Esfuerzo:** S
 - **Criterios de aceptación:** la prueba compara solo entradas; sigue fallando si la página corre la build equivocada. PR #722.
-
