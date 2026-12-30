@@ -19,7 +19,9 @@ assert.equal(s.debts.rows[0].paidInDueMonth,.8);
 const past=compute(model([.1,.7],10),today);
 assert.equal(past.debts.rows[0].overdue,false,"no false arrears from floating point underflow");
 assert.equal(past.debts.rows[0].overdueAmount,null);
-assert.equal(s.accounts.rows[0].balance,9.21);assert.equal(s.balance.netWorth,-990.8);
+// Pagar una deuda es neutro para el patrimonio (sprint I, AUD-001/AUD-080):
+// banco 10.01 → 9.21 y deuda 1000.01 → 999.21; el neto sigue en −990.00.
+assert.equal(s.accounts.rows[0].balance,9.21);assert.equal(s.balance.netWorth,-990);
 for(let i=1;i<=256;i++){
  const amounts=Array.from({length:3+i%12},(_,j)=>(1+((i*293+j*101)%20000))/100);
  const sum=amounts.reduce((n,v)=>n+cents(v),0),opening=(sum+10001)/100;
@@ -27,7 +29,11 @@ for(let i=1;i<=256;i++){
  assert.equal(out.debts.rows[0].paymentStatus,"Pagado ✓");
  assert.equal(out.debts.rows[0].paidInDueMonth,sum/100);
  assert.equal(out.accounts.rows[0].balance,100.01);
- assert.equal(out.balance.netWorth,-900);
+ // La deuda baja con lo pagado (sin pasar de 0: un sobrepago es saldo a favor,
+ // que no cuenta) y el banco queda en 100.01.
+ const owed=Math.max(0,100001-sum);
+ assert.equal(out.balance.debts,owed/100);
+ assert.equal(out.balance.netWorth,(10001-owed)/100);
  assert.equal(out.ledger.find(r=>r.month.id===month.id).deuda,sum/100);
  assert.equal(out.ledger.find(r=>r.month.id===month.id).weeks[0].deuda,sum/100);
  assert.equal(out.annual.totals.deuda,sum/100);

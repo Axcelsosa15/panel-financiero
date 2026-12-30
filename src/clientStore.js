@@ -270,12 +270,18 @@ export function setPersistListener(fn) {
   persistListener = typeof fn === "function" ? fn : null;
 }
 
-function persist(model, { fromSync = false } = {}) {
+function persist(model, { fromSync = false, replacing = false } = {}) {
   const saved = writeModel(model);
   // Pedir persistencia no puede tumbar un guardado: si falta la API o rechaza, se ignora.
   void requestPersistentStorage();
   try {
-    if (hayCopiasDb()) programarCopiaDelDia();
+    // Un reemplazo entero (restaurar una copia, importar JSON, empezar de cero)
+    // no pisa la copia automática de hoy: es lo único que conserva lo anotado
+    // hoy si se hacen dos reemplazos seguidos (el respaldo tiene un solo hueco).
+    if (replacing) {
+      clearTimeout(copiaPendiente);
+      copiaPendiente = null;
+    } else if (hayCopiasDb()) programarCopiaDelDia();
     else recordDailyCopy(model, { blank: isBlankHousehold(model) });
   } catch {
     // Una copia que no cabe no deshace el guardado ni borra las anteriores.
@@ -566,7 +572,7 @@ function markHouseholdReplacement() {
 
 /** Pone otro hogar entero. Quien llama ya respaldó el de ahora (conRespaldo). */
 function reemplazarHogar(model) {
-  persist(model);
+  persist(model, { replacing: true });
   markHouseholdReplacement();
   resetNoticeScope(); // Only local notice preferences for the previous home.
   undoHistory.clear();
@@ -993,6 +999,9 @@ export const clientApi = {
       model.plans = livePlans(model);
       dropDraftsForMonth(model, monthId);
       model.months = model.months.filter((month) => month.id !== monthId);
+      // Borrar el mes elegido vuelve a AUTO: si no, el panel queda sin mes
+      // activo y el respaldo descargado ya no se puede importar.
+      if (deleted?.kind === "plan" && model.settings.monthChoice === deleted.label) model.settings.monthChoice = "AUTO";
     }));
   },
 
