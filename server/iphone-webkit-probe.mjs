@@ -1,0 +1,24 @@
+import { webkit } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+const model = seedToModel(initialData());
+const b = await webkit.launch();
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const p = await ctx.newPage();
+await p.addInitScript(({ model }) => { if (!localStorage.getItem("panel-financiero-model-v1")) localStorage.setItem("panel-financiero-model-v1", JSON.stringify(model)); }, { model });
+await p.goto("http://127.0.0.1:4173/panel-financiero/#/hoy"); await p.locator(".s-eyebrow").first().waitFor(); await p.waitForTimeout(1200);
+const r = await p.evaluate(async () => {
+  const n = document.querySelector(".s-page-head .s-eyebrow");
+  const s = getComputedStyle(n);
+  const m = (tag) => { const q = n.getBoundingClientRect(); return `${tag}: w=${Math.round(q.width)} h=${Math.round(q.height)}`; };
+  const out = [m("inicio"), `tw=${s.textWrap} ws=${s.whiteSpace} font=${s.fontFamily.slice(0,40)} ${s.fontSize} tt=${s.textTransform} ls=${s.letterSpacing} fonts=${document.fonts.status}`];
+  out.push(`first-letter tt=${getComputedStyle(n, "::first-letter").textTransform}`);
+  const st = document.createElement("style"); st.textContent = ".s-page-head .s-eyebrow::first-letter{text-transform:none !important}"; document.head.append(st);
+  out.push(m("sin first-letter")); st.remove(); out.push(m("con first-letter otra vez"));
+  n.style.display = "none"; n.offsetHeight; n.style.display = ""; out.push(m("tras relayout"));
+  const range = document.createRange(); range.selectNodeContents(n); out.push("rects " + [...range.getClientRects()].map(q => Math.round(q.width) + "x" + Math.round(q.height)).join(","));
+  out.push("html " + n.outerHTML.slice(0, 200));
+  return out;
+});
+console.log("PROBE " + r.join("\nPROBE "));
+await b.close();
