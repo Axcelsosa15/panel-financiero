@@ -169,8 +169,14 @@ function obligations(state) {
       // Use gross contractual arrears for this slot, or explicit remaining
       // override with only future payments eligible; never deduct past credit twice.
       const manualRemainder=d.overdueOverride!=null;
+      // With a valid installment plan, this month's installments already
+      // reserve the current cycle. When that cycle is past due it is counted
+      // in monthsOverdue too, so only the earlier months are arrears here.
+      const planCovers=Boolean(d.plan&&partsFor(d.plan,state.today.slice(0,7),d.minPayment));
+      const currentCycleCounted=Boolean(d.cycleDue)&&state.today>d.cycleDue;
+      const arrearsMonths=Math.max(1,d.monthsOverdue||1)-(planCovers&&currentCycleCounted?1:0);
       // Gross arrears never exceed what is still owed (stored balance).
-      const grossArrears=Math.min(d.minPayment*Math.max(1,d.monthsOverdue||1),Math.max(0,Number(d.currentBalance)));
+      const grossArrears=Math.min(d.minPayment*arrearsMonths,Math.max(0,Number(d.currentBalance)));
       const overdueAmt=manualRemainder?d.overdueOverride:grossArrears;
       if(overdueAmt>0) {
         const atraso=d.monthsOverdue>1?`${d.name} lleva ${d.monthsOverdue} meses atrasado`:`${d.name} venció el ${d.cycleDue?fechaCorta(d.cycleDue):"ciclo actual"}`;

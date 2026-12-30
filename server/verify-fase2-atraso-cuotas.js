@@ -70,4 +70,17 @@ assert.equal(conPago.due, 650, "con plan: el pago baja el atraso una vez y la cu
 const manual = cheque(model({ overdueMonths: 2, overdueOverride: 75, plan }), "2026-12-12");
 assert.equal(manual.due, 225, "con plan: atraso manual $75.00 más la cuota del 10 dic");
 
+// El ciclo del mes ya vencido no se aparta dos veces (revisión de #747): el
+// 26 dic, con el mínimo del 25 sin pagar, el atraso del ciclo es el mismo
+// dinero que las cuotas de diciembre del plan.
+const dia26 = new Date(2026, 11, 26);
+const cheque26 = (debt) => {
+  const s = compute(model(debt), dia26);
+  return planPaycheck(s, { ...paycheckDefaults(s), payday: "2026-12-31", net: "0", essentials: "0", weekly: "0", floor: "0", extra: "0" });
+};
+assert.equal(cheque26({}).due, 300, "sin plan: el ciclo vencido se aparta una vez");
+assert.equal(cheque26({ plan }).due, 300, "con plan: las dos cuotas de diciembre, sin contar el ciclo otra vez como atraso");
+assert.equal(cheque26({ overdueMonths: 2 }).due, 600, "sin plan: dos meses de atraso, el de diciembre incluido");
+assert.equal(cheque26({ overdueMonths: 2, plan }).due, 600, "con plan: noviembre como atraso y las cuotas de diciembre");
+
 console.log("ok  verify-fase2-atraso-cuotas");
