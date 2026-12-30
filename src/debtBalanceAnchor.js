@@ -5,7 +5,7 @@
  */
 import { asDate, isoDate } from "../server/financePrimitives.js";
 import { exactTransferCents } from "./transferEvidence.js";
-import { accountsById, countsTowardDebtPaid } from "../server/ledgerRules.js";
+import { accountsById, countsTowardDebtPaid, debtPaymentView } from "../server/ledgerRules.js";
 import { resolveExclusions } from "../server/reconciliationReviews.js";
 
 const fechaOk = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && isoDate(asDate(value)) === value;
@@ -236,7 +236,8 @@ export function stampBalanceAnchor(debt, model, today = hoyIso(), interestStart 
   if (!debt || !fechaOk(today)) return debt;
   const estimated = interestStart !== undefined;
   const accountIndex = accountsById(model.accounts);
-  const eligible = resolveExclusions(model).effectiveTxns.filter(row=>countsTowardDebtPaid(row,accountIndex));
+  // PF-AUDIT-004: la misma vista de pagos que el motor; un pago con «Transferir» ya visto no se vuelve a restar.
+  const eligible = debtPaymentView(resolveExclusions(model).effectiveTxns, { debts: model.debts, accounts: model.accounts }).filter(row=>countsTowardDebtPaid(row,accountIndex));
   debt.balanceConfirmedAt = today;
   debt.balanceConfirmedTxnId = maxId(model?.txns);
   debt.balanceConfirmedPayId = maxId(model?.manualPayments);

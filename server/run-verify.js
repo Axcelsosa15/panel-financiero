@@ -76,6 +76,7 @@ const SUITES = [
   "server/verify-cuentas.js",
   "server/verify-estructura-cuentas.js",
   "server/verify-deuda-tarjeta.js",
+  "server/verify-fase1-transferir-tarjeta.js",
   "server/verify-account-guards.js",
   "server/verify-bank-directory.js",
   "server/verify-bank-directory-api.js",

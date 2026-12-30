@@ -21,6 +21,7 @@ import {
   isTransfer,
   ledgerMark,
   transferPayoffRisks,
+  debtPaymentView,
 } from "./ledgerRules.js";
 
 import { earlyPayments, splitEarly } from "./earlyPayments.js";
@@ -499,7 +500,9 @@ export function compute(model, todayInput) {
     if (!scored.length || (scored[1] && scored[0].distance === scored[1].distance && scored[0].amount === scored[1].amount)) return null;
     return scored[0].debt.id;
   };
-  const recordedDebtTxns = txns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex));
+  // PF-AUDIT-004: pagar la tarjeta con «Transferir» también es pagar su deuda.
+  const debtTxns = debtPaymentView(txns, { debts: model.debts, accounts: model.accounts });
+  const recordedDebtTxns = debtTxns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex));
   const recordedManual = model.manualPayments.filter(payment => debtNames.has(payment.debtName));
   const actualDebtTxns = recordedDebtTxns.filter(txn => actualDate(txn.date));
   const actualManual = recordedManual.filter(payment => actualDate(payment.date));
@@ -540,11 +543,11 @@ export function compute(model, todayInput) {
   const dueNameCount = new Map();
   for (const due of monthlyDues) dueNameCount.set(due.name, (dueNameCount.get(due.name) || 0) + 1);
   const early = earlyPayments(
-    txns,
+    debtTxns,
     monthlyDues.filter((due) => due.name && !due.skip && Number(due.dueDay) >= 1 && dueNameCount.get(due.name) === 1),
     (txn) => monthKeyById.get(txn.monthId) ?? null,
   );
-  const paymentTxns = splitEarly(txns, early);
+  const paymentTxns = splitEarly(debtTxns, early);
   const actualEarly = earlyPayments(actualDebtTxns,
     monthlyDues.filter(due => due.name && !due.skip && Number(due.dueDay) >= 1 && dueNameCount.get(due.name) === 1),
     txn => monthKeyById.get(txn.monthId) ?? null);
