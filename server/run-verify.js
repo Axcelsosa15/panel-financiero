@@ -125,6 +125,7 @@ const SUITES = [
   "server/verify-senales.js",
   "server/verify-fase2-fondo-primer-mes.js",
   "server/verify-upcoming-horizon.js",
+  "server/verify-sprint1-ventana-proximos.js",
   "server/verify-obligaciones-incompletas.js",
   "server/verify-reconciliation-batch.js",
   "server/verify-account-widgets.js",

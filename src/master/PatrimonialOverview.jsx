@@ -12,7 +12,7 @@ export default function PatrimonialOverview({state}){
  const [period,setPeriod]=useState("3");
  const {accounts,debts,cashRows,missing,unassigned,warnings,saldoCalidad,saldoProvisional,net,assets,debt,liquid,liquidExpected,parts}=patrimonialSummary(state);
  const posParts=parts.filter(p=>Number(p[1])>0),denom=posParts.reduce((n,p)=>n+Number(p[1]),0);
- const next=(state.upcoming?.rows||[]).filter(r=>r.remaining>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+ const next=(state.upcoming?.dueRows||state.upcoming?.rows||[]).filter(r=>r.remaining>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
  const {visible,only}=patrimonialHistory(state,period),d=state.dashboard||{};
  const allMetrics=[
   ["Patrimonio neto",net,warnings.length?"Provisional · revisar datos":"Activos menos pasivos"],
