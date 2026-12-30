@@ -11,6 +11,7 @@ import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts 
 import { remapLedgerViewConflicts, remapLedgerViews } from "../../server/ledgerViewsSettings.js";
 import { mergeSavedLedgerViews } from "./ledgerViewsMerge.js";
 import { reconcileRecurringDraftRenames, reconcileRecurringDraftResolutions } from "./recurringRenames.js";
+import { reconcileCategoryRenames } from "./categoryRenames.js";
 import { occurrenceIdentity } from "../../server/recurring.js";
 import { isTransfer } from "../../server/ledgerRules.js";
 import { guardarChoques } from "./choques.js";
@@ -431,6 +432,7 @@ function unirHogares(base, local, remote, choques) {
   }
   mergedModel = reconcileRecurringDraftRenames(common, local, incoming, mergedModel);
   mergedModel = reconcileRecurringDraftResolutions(common, local, incoming, mergedModel,choques);
+  mergedModel = reconcileCategoryRenames(common, local, incoming, mergedModel);
   let merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergedModel, local, incoming),viewNotices));
   if(choques)choques.push(...viewNotices);
   else if(viewNotices.length)merged=guardarChoques(merged,viewNotices);
