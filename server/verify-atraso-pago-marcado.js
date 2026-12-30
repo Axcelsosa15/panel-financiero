@@ -35,6 +35,7 @@ const { openDb, loadModel, replaceModel } = await import("./db.js");
 const { mesDeFecha, mesesTrasPago, montoSugerido } = await import("../src/debtPayment.js");
 const { submitDebtPayment, newPaymentRow } = await import("../src/debtPaymentSubmission.js");
 const { normalizeOverdueApplied, appliedCentsIn, overdueKey } = await import("../src/overdueApplied.js");
+const { mergeModels } = await import("../src/sync/merge.js");
 
 const failures = [];
 async function check(name, fn) {
@@ -165,6 +166,20 @@ await check("dos pagos iguales nuevos a la vez no se pueden distinguir: sin marc
   const one = { ledger: [{ transactions: [{ ...txn, id: 8, creationId: "d".repeat(32) }] }] };
   assert.equal(newPaymentRow(before, one, txn).id, 8);
   assert.equal(newPaymentRow({ ledger: one.ledger }, one, txn), null, "ya existía antes");
+});
+
+await check("dos aparatos pagan sin conexión: meses y marca quedan del mismo lado, sin aviso extra", () => {
+  const model = seedToModel(initialData(new Date(2026, 11, 1)));
+  const debt = { id: 1, name: NAME, minPayment: MIN, currentBalance: 4800, dueDay: 20, overdueMonths: 4, sortOrder: 1 };
+  const base = { ...model, debts: [debt] };
+  const local = { ...model, debts: [{ ...debt, overdueMonths: 2, overdueApplied: [{ key: "c:" + "a".repeat(32), amount: 300 }] }] };
+  const remote = { ...model, debts: [{ ...debt, overdueMonths: 3, overdueApplied: [{ key: "c:" + "b".repeat(32), amount: 150 }] }] };
+  const choques = [];
+  const merged = mergeModels(base, local, remote, choques);
+  assert.equal(merged.debts[0].overdueMonths, 2);
+  assert.deepEqual(merged.debts[0].overdueApplied, local.debts[0].overdueApplied);
+  assert.ok(choques.some((c) => c.ruta.at(-1) === "overdueMonths"), "el choque de meses sí se avisa");
+  assert.ok(!choques.some((c) => c.ruta.includes("overdueApplied")), "la marca interna no genera un aviso propio");
 });
 
 // --- SQLite (modo servidor): sin creationId, la clave es id y fecha --------------
