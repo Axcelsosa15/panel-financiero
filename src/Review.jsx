@@ -269,7 +269,8 @@ export function Review({state, anchor, save, showClear = false}) {
     const account = findings.accounts.get(excluded.accountId);
     const amount = Number(excluded.amount);
     const flowDelta = excluded.section === "ingreso" ? -amount : amount;
-    const accountDelta = account?.kind === "tarjeta" && ["ingreso","fijo","variable"].includes(excluded.section) ? -amount : flowDelta;
+    // En tarjeta, una compra sube lo debido y un ingreso (reembolso) lo baja: quitarlos hace lo contrario.
+    const accountDelta = account?.kind === "tarjeta" ? (["fijo","variable"].includes(excluded.section) ? -amount : amount) : flowDelta;
     const blocker = blockerFor(pair,selection.keepId);
     return <div className="pay-box" style={{marginTop:12,padding:12}}>
       <h4>Conservar #{selection.keepId} · Excluir #{excluded.id}</h4>
