@@ -190,6 +190,7 @@ const SUITES = [
   "server/verify-proyeccion-anual.js",
   "server/verify-categorias.js",
   "server/verify-categorias-centavos.js",
+  "server/verify-sprint1-renombrar.js",
   "server/verify-finance-centavos.js",
   "server/verify-finance-volume-stress.js",
   "server/verify-presupuesto.js",

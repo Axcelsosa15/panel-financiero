@@ -10,6 +10,7 @@ import { parseDebtAccountLink } from "./debtAccountLink.js";
 import { stampBalanceAnchor } from "../src/debtBalanceAnchor.js";
 import { assertSuggestedBalance } from "../src/deudasStats.js";
 import { applyBatchMethod } from "../src/batchMethod.js";
+import { budgetRenameCascades } from "../src/clientEntityApi.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
 import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage, resolveExclusions } from "./reconciliationReviews.js";
@@ -235,6 +236,9 @@ function renameUses(oldName, newName, { section = null } = {}) {
   if (section) {
     db.prepare("UPDATE txn SET name = ? WHERE household_id = ? AND section = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
     db.prepare("UPDATE budget_line SET name = ? WHERE household_id = ? AND grp = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
+    db.prepare("UPDATE category SET name = ? WHERE household_id = ? AND grp = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
+    // Los pagos sueltos solo existen para deudas: se ligan por su nombre.
+    if (section === "deuda") db.prepare("UPDATE manual_payment SET debt_name = ? WHERE household_id = ? AND debt_name = ?").run(newName, HOUSEHOLD_ID, oldName);
     return;
   }
   db.prepare("UPDATE txn SET name = ? WHERE household_id = ? AND name = ?").run(newName, HOUSEHOLD_ID, oldName);
@@ -475,7 +479,8 @@ app.patch("/api/debts/:id", (req, res) => {
   // Renombrar toca deuda + movimientos + pagos sueltos + presupuesto + categorías:
   // a medias dejaría pagos huérfanos que ya no suman al total pagado.
   tx(db, () => {
-    if (renameFrom) renameUses(renameFrom, next.name);
+    // Solo la sección de deudas (igual que el almacén del navegador).
+    if (renameFrom) renameUses(renameFrom, next.name, { section: "deuda" });
     db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
       status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
       overdue_override=?, overdue_months=?, account_id=?, plan=?,
@@ -535,8 +540,9 @@ app.patch("/api/categories/:id", (req, res) => {
         // esa sección tenga su propia categoría o renglón con el nombre viejo.
         db.prepare(`UPDATE txn SET name = ? WHERE household_id = ? AND name = ? AND section <> ? AND section <> 'transferencia'
           AND NOT EXISTS (SELECT 1 FROM category c WHERE c.household_id = txn.household_id AND c.grp = txn.section AND c.name = ? AND c.id <> ?)
-          AND NOT EXISTS (SELECT 1 FROM budget_line b WHERE b.household_id = txn.household_id AND b.grp = txn.section AND b.name = ?)`)
-          .run(name, HOUSEHOLD_ID, category.name, category.grp, category.name, id, category.name);
+          AND NOT EXISTS (SELECT 1 FROM budget_line b WHERE b.household_id = txn.household_id AND b.grp = txn.section AND b.name = ?)
+          AND NOT (txn.section = 'deuda' AND EXISTS (SELECT 1 FROM debt d WHERE d.household_id = txn.household_id AND d.name = ?))`)
+          .run(name, HOUSEHOLD_ID, category.name, category.grp, category.name, id, category.name, category.name);
       }
     }
     db.prepare("UPDATE category SET name = ? WHERE id = ?").run(name, id);
@@ -599,8 +605,12 @@ app.patch("/api/budget/:id", (req, res) => {
       fail(budgetDuplicateMessage());
     }
   }
-  db.prepare("UPDATE budget_line SET name = ?, monthly_amount = ?, due_day = ?, week = ?, plan = ? WHERE id = ?").run(name, amount, due, week,
-    JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(line.plan), amount, fail)), id);
+  const plan = JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(line.plan), amount, fail));
+  const cascade = budgetRenameCascades(loadModel(db), { id, group: line.grp, name: line.name }, name, body.allowDuplicate);
+  tx(db, () => {
+    if (cascade) renameUses(line.name, name, { section: line.grp });
+    db.prepare("UPDATE budget_line SET name = ?, monthly_amount = ?, due_day = ?, week = ?, plan = ? WHERE id = ?").run(name, amount, due, week, plan, id);
+  });
   sendState(req, res);
 });
 
