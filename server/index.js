@@ -1,5 +1,5 @@
 import { localApiGuard } from "./localApiGuard.js";
-import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "./assistedMetadata.js";
+import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks, assistedRecordsUsingAccount } from "./assistedMetadata.js";
 import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "./partialPlanLinks.js";
 import { applyAssistedBatch, linkAssistedExisting, plannerId } from "./assistedPlanning.js";
 import { DEBT_STRATEGIES } from "./debtStrategy.js";
@@ -645,6 +645,7 @@ app.delete("/api/months/:id", (req, res) => {
     invalidateDeletedReviews(model,ids);invalidateAssistedLinks(model,ids);
     saveReviewEvents(model);
     db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+    persistUnlinkedPlans();
     db.prepare("DELETE FROM recurring_draft WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     db.prepare("DELETE FROM month WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   });
@@ -723,7 +724,9 @@ app.delete("/api/accounts/:id", (req, res) => {
   if (topesLinkedToAccount(mappedTopes, id).length) fail("Desvincula la cuenta de las categorías en Presupuesto antes de borrarla");
   const used = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n;
   if (used || db.prepare("SELECT COUNT(*) AS n FROM plan WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n) fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
-  const directory=loadModel(db).settings.bankDirectory;
+  const accountModel=loadModel(db);
+  if (assistedRecordsUsingAccount(accountModel.settings.assistedPlanning, id)) fail("Quita o cambia las transferencias previstas de esa cuenta antes de borrarla");
+  const directory=accountModel.settings.bankDirectory;
   const unlinked=directory==null?null:unlinkBankDirectoryAccount(directory,id);
   recordUndo("account");
   tx(db,()=>{
@@ -1047,7 +1050,7 @@ app.delete("/api/transfers/:groupId", (req, res) => {
   if (!count) fail("No encontré esa transferencia", 404);
   recordUndo("transfer");
   tx(db,()=>{const model=loadModel(db);invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===groupId).map(t=>t.id));
-  db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, groupId);});
+  db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, groupId);persistUnlinkedPlans();});
   sendState(req, res);
 });
 
@@ -1158,6 +1161,13 @@ app.patch("/api/txns/:id", (req, res) => {
   sendState(req, res);
 });
 
+/** Persiste la baja del vínculo previsto→movimiento borrado: el id puede
+ * reutilizarse y el previsto no debe quedar «pagado» por otro movimiento. */
+function persistUnlinkedPlans() {
+  db.prepare(`UPDATE plan SET paid_txn_id = NULL, paid_date = NULL WHERE household_id = ? AND paid_txn_id IS NOT NULL
+    AND paid_txn_id NOT IN (SELECT id FROM txn WHERE household_id = ?)`).run(HOUSEHOLD_ID, HOUSEHOLD_ID);
+}
+
 app.delete("/api/txns/:id", (req, res) => {
   const id = Number(req.params.id);
   const txn = db.prepare("SELECT * FROM txn WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
@@ -1167,7 +1177,7 @@ app.delete("/api/txns/:id", (req, res) => {
   recordUndo(txn.transfer_group_id != null ? "transfer" : "txn");
   if (txn.transfer_group_id != null) {
     tx(db,()=>{const model=loadModel(db);invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===txn.transfer_group_id).map(t=>t.id));
-    db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, txn.transfer_group_id);});
+    db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, txn.transfer_group_id);persistUnlinkedPlans();});
   } else {
     tx(db, () => {
       const model = loadModel(db);
@@ -1175,6 +1185,7 @@ app.delete("/api/txns/:id", (req, res) => {
       saveReviewEvents(model);
       db.prepare("UPDATE recurring_draft SET txn_id=NULL,status='skipped' WHERE household_id=? AND txn_id=?").run(HOUSEHOLD_ID,id);
       db.prepare("DELETE FROM txn WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+      persistUnlinkedPlans();
     });
   }
   sendState(req, res);

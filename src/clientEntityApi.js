@@ -12,6 +12,7 @@ import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
 import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
+import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
 
 export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId }) {
   const optionalNumber = value => parseOptionalNumber(value, fail);
@@ -261,6 +262,9 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           if (topesLinkedToAccount(leerTopes(model.settings.topes), accountId).length) fail("Desvincula la cuenta de las categorías en Presupuesto antes de borrarla");
           if (model.txns.some((txn) => txn.accountId === accountId) || model.plans.some((plan) => plan.accountId === accountId)) {
             fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
+          }
+          if (assistedRecordsUsingAccount(model.settings.assistedPlanning, accountId)) {
+            fail("Quita o cambia las transferencias previstas de esa cuenta antes de borrarla");
           }
           if (model.settings.bankDirectory != null) model.settings.bankDirectory = unlinkBankDirectoryAccount(model.settings.bankDirectory, accountId);
           unlinkDebtsFromAccount(model.debts, accountId);
