@@ -191,6 +191,7 @@ const SUITES = [
   "server/verify-ritmo-publicar.js",
   "server/verify-widgets-iphone.js",
   "server/verify-avisos-reglas.js",
+  "server/verify-sprint1-push-al-salir.js",
   "server/verify-anual-mes.js",
   "server/verify-month-report.js",
   "server/verify-proyeccion-anual.js",

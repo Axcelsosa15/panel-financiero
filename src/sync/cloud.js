@@ -28,6 +28,7 @@ import { mergeModels, modelCounts, sameValue } from "./merge.js";
 import { sinPatrimonioMensual } from "../patrimonioMensual.js";
 import { guardarChoques } from "./choques.js";
 import { anotarError, subirErrores } from "../registroErrores.js";
+import { soltarAvisosAlSalir } from "../pushClient.js";
 import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, OFFLINE_LOCAL, authMessage, canOpenOffline, isNetworkFailure } from "./authMessages.js";
 
 const META_KEY = `${STORAGE_KEY}.sync`;
@@ -389,6 +390,8 @@ export async function signOut() {
   offlineLocal = false; // no reabrir automáticamente por focus/online
   olvidarSnapshotPublicado();
   setIdFloor(null);
+  // Los avisos push de esta cuenta dejan de llegar a este aparato (no bloquea si no hay red).
+  if (supabase && owner) await soltarAvisosAlSalir(supabase);
   // Solo este aparato: el móvil o la computadora de la misma persona siguen dentro.
   if (supabase) await supabase.auth.signOut({ scope: "local" }).catch(() => {});
   if (!owner) forgetSyncStamp();
