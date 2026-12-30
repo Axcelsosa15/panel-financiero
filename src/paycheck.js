@@ -498,7 +498,16 @@ export function paycheckCashSchedule(state, { replayIndependentIncome = false, p
 
   // El pago extra del plan de deudas: el Simulador ya cuenta con ese dinero
   // para la fecha de salida, así que Cheque y el pronóstico lo apartan.
-  for (const row of eventosDelExtra(state, { ...(planExtra || {}), pagadoHoy })) {
+  // Un pago a deudas ya anotado con fecha futura cuenta primero contra los
+  // mínimos; lo que sobra es el extra de ese mes y no se aparta otra vez.
+  const pagadoPorMes = new Map();
+  for (const t of txns) {
+    if (!validDate(t.date) || t.date <= state.today || t.amount == null || !liquidIds.has(t.accountId)) continue;
+    if (t.section !== "deuda" || t.transferGroupId != null) continue;
+    const sobra = Math.max(0, cents(t.amount) - (creditedFuture.get(t.id) || 0));
+    if (sobra > 0) pagadoPorMes.set(t.date.slice(0, 7), (pagadoPorMes.get(t.date.slice(0, 7)) || 0) + sobra);
+  }
+  for (const row of eventosDelExtra(state, { ...(planExtra || {}), pagadoHoy, pagadoPorMes })) {
     if (row.date < state.today) continue;
     addOutflow(row.date, row.name, row.amount, { tipo: "extraDeuda" });
   }

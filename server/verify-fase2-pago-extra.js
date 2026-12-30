@@ -21,11 +21,13 @@ function check(name, fn) {
   try { fn(); checks.push(`ok  ${name}`); } catch (error) { checks.push(`FAIL ${name}: ${error.stack}`); process.exitCode = 1; }
 }
 
-function hogar(extraPayment, { today = new Date(2026, 11, 16, 12), balance = 4200 } = {}) {
+function hogar(extraPayment, { today = new Date(2026, 11, 16, 12), balance = 4200, pagos = [] } = {}) {
   const model = seedToModel(initialData(today));
   model.accounts = [{ id: 1, name: "Banco QA", kind: "banco", openingBalance: 3000, sortOrder: 1 }];
   model.budgetLines = [];
-  model.txns = [];
+  // Pagos a la Visa anotados en Movimientos, cada uno en el mes de su fecha.
+  const mes = (date) => model.months.find((m) => m.year === Number(date.slice(0, 4)) && m.month === Number(date.slice(5, 7))).id;
+  model.txns = pagos.map(([date, amount], i) => ({ id: 50 + i, monthId: mes(date), week: 1, name: "Visa QA", section: "deuda", amount, date, accountId: 1, sortOrder: i + 1 }));
   model.plans = [];
   model.debts = [{ id: 1, name: "Visa QA", currentBalance: balance, apr: 0.2699, minPayment: 120, dueDay: 20, sortOrder: 1 }];
   model.settings = { ...model.settings, extraPayment, strategy: "Avalancha" };
@@ -53,6 +55,19 @@ check("con extra $0 (o sin extra guardado) nada cambia", () => {
 
 check("sin deuda no se aparta extra", () => {
   const f = buildCashForecast(hogar(200, { balance: 0 }), { days: 90, weekly: "0" });
+  assert.deepEqual(extras(f), []);
+});
+
+check("un pago a la deuda ya anotado con el extra no se aparta dos veces", () => {
+  // $320 el 1 de enero: $120 del mínimo de enero y $200 del extra de enero.
+  const f = buildCashForecast(hogar(200, { pagos: [["2027-01-01", 320]] }), { days: 60, weekly: "0" });
+  const enero1 = f.rows.find((row) => row.date === "2027-01-01");
+  assert.equal(enero1.outgoing, 320);
+  assert.deepEqual(extras(f), [["2027-02-01", 200]]);
+});
+
+check("si los pagos anotados ya saldaron la deuda, no se aparta extra", () => {
+  const f = buildCashForecast(hogar(200, { balance: 500, pagos: [["2026-12-16", 500]] }), { days: 90, weekly: "0" });
   assert.deepEqual(extras(f), []);
 });
 

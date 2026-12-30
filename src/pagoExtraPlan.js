@@ -40,7 +40,9 @@ export function salidasDelExtra(state, extra, meses) {
 
 /** Meses que dura el plan con ese extra: 0 sin deuda, null si no termina. */
 export function mesesDelExtra(state, extra, estrategia = normalizeDebtStrategy(state?.settings?.strategy)) {
-  const debts = state?.debts?.rows || [];
+  // Como el Simulador: arranca del saldo tras los pagos ya anotados.
+  const debts = (state?.debts?.rows || []).map((debt) => (debt.owedAfterPayments != null && String(debt.currentBalance ?? "").trim() !== ""
+    ? { ...debt, currentBalance: debt.owedAfterPayments } : debt));
   if (!debts.some((debt) => Number(debt.currentBalance) > 0)) return 0;
   return simulate({ debts, strategy: estrategia, extra, start: inicioDelExtra(state) }).months;
 }
@@ -50,17 +52,21 @@ export function mesesDelExtra(state, extra, estrategia = normalizeDebtStrategy(s
  * `extra` y `meses` vienen del plan guardado si no se pasan (un escenario del
  * Simulador pasa los suyos). `pagadoHoy` (centavos) es lo que Cheque ya resta
  * como «Pago extra hoy»: se descuenta de los primeros extras, nunca de más.
+ * `pagadoPorMes` (mes "AAAA-MM" → centavos) es lo que ya anotaste a deudas con
+ * fecha futura por encima de los mínimos: cubre el extra de ese mes.
  * @param {any} state
- * @param {{ extra?: number, meses?: number|null, pagadoHoy?: number }} [opciones]
+ * @param {{ extra?: number, meses?: number|null, pagadoHoy?: number, pagadoPorMes?: Map<string, number> }} [opciones]
  */
-export function eventosDelExtra(state, { extra, meses, pagadoHoy = 0 } = {}) {
+export function eventosDelExtra(state, { extra, meses, pagadoHoy = 0, pagadoPorMes } = {}) {
   const monto = extra === undefined ? extraDelPlan(state) : Math.max(0, Number(extra) || 0);
   if (!(cents(monto) > 0)) return [];
   const duracion = meses === undefined ? mesesDelExtra(state, monto) : meses;
   let resta = Math.max(0, Math.round(Number(pagadoHoy) || 0));
   const eventos = [];
   for (const row of salidasDelExtra(state, monto, duracion)) {
-    const c = cents(row.amount), usado = Math.min(resta, c);
+    const mes = row.date.slice(0, 7), anotado = Math.min(cents(row.amount), Math.max(0, pagadoPorMes?.get(mes) || 0));
+    if (anotado) pagadoPorMes.set(mes, pagadoPorMes.get(mes) - anotado);
+    const c = cents(row.amount) - anotado, usado = Math.min(resta, c);
     resta -= usado;
     if (c - usado > 0) eventos.push({ date: row.date, name: row.name, amount: c - usado });
   }

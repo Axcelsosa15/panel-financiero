@@ -163,7 +163,8 @@ function calcular(state, cheque, cambios) {
 
   // El extra (el del plan o el que pruebas) lo aparta Cheque mismo, el día 1
   // de cada mes mientras quede deuda; aquí solo se le dice cuál y cuántos meses.
-  const planExtra = { extra, meses: run ? run.months : 0 };
+  // Sin cambio de deuda es tu plan tal cual: Cheque lo calcula igual que siempre.
+  const planExtra = pago ? { extra, meses: run ? run.months : 0 } : undefined;
   const salen = [], entran = [], sinCobro = [];
   for (const cambio of cambios) {
     const amount = cambio.tipo === "sinCobro" ? null : texto(montoDe(cambio.monto));
