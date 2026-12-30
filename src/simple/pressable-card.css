@@ -20,19 +20,23 @@
 }
 .pf-pressable-card[data-card-pressed] { transform: scale(.993); box-shadow: inset 0 0 0 2px rgba(86,124,67,.28); }
 .pf-card-detail-toggle {
-  display: flex; gap: 4px; align-items: center; justify-content: flex-start;
-  min-height:44px; max-width:100%; text-align:left;
-  padding: 0; border-radius: 6px; background: transparent; color: inherit;
-  border: 0; box-shadow: none; font: inherit; font-size:.875rem; font-weight: 600;
+  display:grid; place-items:center; width:44px; height:44px;
+  min-width:44px; min-height:44px; max-width:100%; flex:none;
+  padding:0; border:0; box-shadow:none; border-radius:50%; background:transparent; color:inherit; text-decoration:none;
+  line-height:1; cursor:pointer; box-sizing:border-box;
 }
-.pf-card-detail-toggle > span:last-child { margin-left:0; }
-.pf-card-detail-toggle > .pf-card-toggle-text { font:inherit; color:inherit; }
-.pf-card-detail-toggle:focus-visible { outline: 3px solid #668c65; outline-offset: 2px; }
-.pf-card-detail { cursor: auto; padding-block: 6px; min-width: 0; overflow-wrap:anywhere; }
+.pf-card-detail-toggle { justify-self:end; align-self:end; margin-inline-start:auto; }
+.pf-card-detail-toggle .pf-card-toggle-label[hidden] { display:none !important; }
+.pf-detail-chevron { display:block; width:20px; height:20px; flex:none; transition: transform 160ms ease; }
+.pf-card-detail-toggle[aria-expanded=true] > .pf-detail-chevron { transform:rotate(180deg); }
+.pf-card-detail-toggle:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.pf-card-detail-toggle:is(:hover,:focus-visible,:active) { color:inherit; background:color-mix(in srgb,currentColor 8%,transparent); }
+@media (prefers-reduced-motion: reduce) { .pf-detail-chevron { transition:none; } }
+.pf-card-detail { cursor: auto; box-sizing:border-box; min-width: 0; overflow-wrap:anywhere; overflow-anchor:none; }
+.pf-card-detail-inner { display:flow-root; padding-block:6px; min-width:0; }
 .pf-pressable-card > .pf-card-detail[hidden] { display: none !important; }
-.pf-card-detail > :first-child { margin-top:0; }
-.pf-card-detail > :last-child { margin-bottom:0; }
-.pf-card-toggle-label { position:absolute; width:1px;height:1px;overflow:hidden;clip-path:inset(50%); white-space:nowrap; }
+.pf-card-detail-inner > :first-child { margin-top:0; }
+.pf-card-detail-inner > :last-child { margin-bottom:0; }
 .pf-pressable-card :is(a,button,input,select,textarea,summary,label) { cursor:auto; }
 .pf-pressable-card :is(a[href],button,summary):not(:disabled) { cursor:pointer; }
 @media (prefers-reduced-motion: reduce) {
@@ -48,7 +52,6 @@
 .pf-inline-trace dd { margin:0; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .pf-inline-trace ul { padding-inline-start:18px; }
 .pf-inline-trace p { margin-block:6px; }
-.pf-card-detail-toggle { min-width:0; white-space:normal; overflow-wrap:anywhere; }
 .pf-inline-trace dd { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
 
 /* Keep neighbouring summary cards compact while one real detail expands. */
@@ -63,13 +66,11 @@
 /* Notes should inherit the actual card foreground (including dark heroes). */
 .pf-inline-trace .pf-detail-note { color: inherit; line-height:1.45; }
 .pf-inline-trace dt { min-width:0; overflow-wrap:anywhere; max-width:100%; }
-.pf-pressable-card .pf-card-detail-toggle { margin-block-start: 4px; }
+.pf-pressable-card .pf-card-detail-toggle { margin-block-start: 0; }
 .pat-summary,.cf-kpis,.lt-kpis,.cf-horizon-grid,.lt-snapshot,.s-stats { align-items:start; }
 /* Generic primary-button hover styling must not repaint a secondary disclosure
    with its inherited dark foreground on dark green (or the inverse in dark heroes). */
 .pf-pressable-card .pf-card-detail-toggle:is(:hover,:focus-visible,:active) {
   color:inherit;
-  background:transparent;
-  text-decoration:underline;
-  text-underline-offset:.2em;
+  background:color-mix(in srgb,currentColor 8%,transparent);
 }

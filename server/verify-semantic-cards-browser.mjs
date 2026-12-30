@@ -30,7 +30,7 @@ try {
  const raw=await p.evaluate(k=>localStorage.getItem(k),key),hash=await p.evaluate(()=>location.hash);
  for(let i=0;i<count;i++){
  const control=controls.nth(i),target=await control.getAttribute("aria-controls");
- await control.scrollIntoViewIfNeeded();const box=await control.boundingBox();assert.ok(box.height>=43,`${path} detail target <44px`);
+ await control.scrollIntoViewIfNeeded();const box=await control.boundingBox();assert.ok(box.height>=43,`${path} detail target <44px`);assert.ok(box.width>=43,`${path} detail target width <44px`);assert.equal(await control.innerText(),"",`${path} uses a discreet icon`);assert.equal(await control.locator(".pf-detail-chevron").count(),1);assert.match(await control.getAttribute("aria-label"),/^Ver detalle de .+/);
  await control.focus();await control.press("Enter");assert.equal(await control.getAttribute("aria-expanded"),"true");
  const detail=p.locator(`[id="${target}"]`);assert.ok(await detail.isVisible());assert.ok((await detail.innerText()).trim(),`${path} detail must contain source evidence`);
  assert.ok(await detail.evaluate(n=>n.scrollWidth<=n.clientWidth+2),`${path} detail horizontal overflow at ${width}`);
