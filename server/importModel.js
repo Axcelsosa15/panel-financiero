@@ -3,6 +3,7 @@ import { normalizeAssistedMetadata } from "./assistedMetadata.js";
 import { normalizePartialLinks } from "./partialPlanLinks.js";
 import { readReservation } from "./planReservations.js";
 import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
+import { normalizeOverdueApplied } from "../src/overdueApplied.js";
 import { CLAVE_AHORRO } from "../src/ahorroAnotado.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { cleanDebtAccountLinks } from "./debtAccountLink.js";
@@ -225,6 +226,7 @@ export function normalizeImportModel(raw) {
       decision: item.decision ?? null,
       overdueOverride: money(item.overdueOverride, "Atraso"),
       overdueMonths: optionalMonths(item.overdueMonths, fail),
+      overdueApplied: item.overdueMonths == null ? null : normalizeOverdueApplied(item.overdueApplied),
       ...normalizeBalanceAnchor(item),
       // Liga opcional con su tarjeta en Cuentas; se revisa cuando ya se leyeron las cuentas.
       ...(item.accountId != null ? { accountId: Number(item.accountId) } : {}),
