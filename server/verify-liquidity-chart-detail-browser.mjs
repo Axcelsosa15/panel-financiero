@@ -16,6 +16,27 @@ model.txns=[
 const darkTokens={primary:"#8BC9A8",background:"#111819",surface:"#1B2426",textPrimary:"#E8EFEC",positive:"#77D6A0",warning:"#F1C36A",negative:"#FF9C96",editable:"#253537"};
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try {
+ // Native selects do not expose a scrollWidth for clipped selected text.
+ for(const [width,route,full,zoom] of [[320,"/mapa-financiero","patrimonial",100],[390,"/mapa-financiero","actual",100],[430,"/patrimonio/mapa-financiero","patrimonial",100],[320,"/mapa-financiero","actual",200],[390,"/patrimonio/mapa-financiero","patrimonial",200],[1280,"/mapa-financiero","actual",100]]){
+  const cx=await browser.newContext({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+  await cx.addInitScript(({key,model,full})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full}));},{key,model,full});
+  const p=await cx.newPage();await p.clock.setFixedTime(now);await p.goto(base+"#"+route);
+  await p.locator(".lt-panel").waitFor();await p.evaluate(zoom=>document.documentElement.style.fontSize=zoom+"%",zoom);await p.evaluate(()=>document.fonts.ready);
+  const before=await p.evaluate(key=>localStorage.getItem(key),key);
+  for(const name of ["Filtrar por cuenta","Cuenta de liquidez"]){
+   const control=p.getByLabel(name,{exact:true});await control.waitFor();
+   const sizes=await control.evaluate(s=>{const c=document.createElement("canvas").getContext("2d"),st=getComputedStyle(s);c.font=st.fontWeight+" "+st.fontSize+" "+st.fontFamily;return {label:s.options[s.selectedIndex].text,width:s.clientWidth,need:Math.ceil(c.measureText(s.options[s.selectedIndex].text).width+40)};});
+   assert.ok(sizes.width>=sizes.need,`${width} ${route} texto ${zoom}: ${name} tiene que leerse entero ${JSON.stringify(sizes)}`);
+   await control.selectOption("1");assert.equal(await control.inputValue(),"1");
+   await control.selectOption("all");assert.equal(await control.inputValue(),"all");
+  }
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),before);
+  if(process.env.EVIDENCE_DIR){await p.locator(".fm-toolbar").screenshot({path:process.env.EVIDENCE_DIR+"/map-filters-"+width+"-"+zoom+".png"});await p.locator(".lt-controls").screenshot({path:process.env.EVIDENCE_DIR+"/liquidity-filters-"+width+"-"+zoom+".png"});}
+  await cx.close();console.log("PASS readable account filters",width,route,zoom);
+ }
+
  for(const [width,height,dpr,route,glass,dark,zoom] of [
   [390,844,3,"/patrimonio/mapa-financiero",true,false,100],
   [430,932,3,"/mapa-financiero",false,true,100],

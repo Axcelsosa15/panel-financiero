@@ -90,7 +90,10 @@ export default function Gota({ activa }) {
         { transform: "none" },
       ], { duration: DURA_MS, easing: CURVA });
 
-      const este = { destino, nodo, tipo, puesta: false, llego: false };
+      // A reversal can land on the still-selected link before the first
+      // navigation commits. In that case activa never changes, so there is
+      // no layout effect to acknowledge this final destination.
+      const este = { destino, nodo, tipo, puesta: destino === actual, llego: false };
       este.cerrar = () => {
         clearTimeout(este.espera);
         animacion.onfinish = null;
