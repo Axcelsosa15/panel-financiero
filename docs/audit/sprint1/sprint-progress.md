@@ -22,6 +22,9 @@ Documentos del sprint en `docs/audit/sprint1/`. Los nombres que pedía el sprint
 | 17:05 | AUD-069 ya estaba arreglado en `main` (0e39726); no hace falta PR. |
 | 17:10–17:20 | #753 (importar JSON: textos y «pagado»), #756 («Lo próximo» de Hoy), #757 (redacción de la pila de fallos). |
 | 17:00 | Otra sesión une #735 (diseño); `main` 2a7066c. La misma sesión pasa a la fase 2 del plan unido (#747, #750, #751, #752). |
+| 17:25 | Prueba de la unión de todos los borradores: 241 suites en verde. Documentos al día en #723. |
+| 17:30–17:36 | #759 (avisos push al salir de la cuenta), #760 (salida de la pantalla de error en Hoy). |
+| 17:40 | Se une #745 (diseño); `main` fdf4976. Nueva prueba de la unión con los 24 borradores: 243 suites en verde. |
 
 ## Ramas y PR
 
@@ -59,6 +62,8 @@ Documentos del sprint en `docs/audit/sprint1/`. Los nombres que pedía el sprint
 | #753 | `claude/sprint1-import-textos` | AUD-055 | `verify-sprint1-import-textos.js` | borrador |
 | #756 | `claude/sprint1-lo-proximo` | AUD-044 | `verify-sprint1-lo-proximo.js` | borrador |
 | #757 | `claude/sprint1-redaccion-fallos` | parte de AUD-070 | `verify-sprint1-redaccion-fallos.js` | borrador |
+| #759 | `claude/sprint1-push-al-salir` | AUD-072 | `verify-sprint1-push-al-salir.js` (RLS de mentira) | borrador |
+| #760 | `claude/sprint1-salida-del-error` | parte de AUD-083 | `verify-sprint1-salida-del-error.js`; `verify-errores-browser.mjs` actualizada (CI) | borrador |
 | #723 | `claude/sprint1-audit-docs` | estos documentos | — | borrador |
 
 Cada PR: `npm test` completo en verde, `npm run lint` y `npm run typecheck` sin problemas nuevos, y `git merge-tree` sin conflictos contra `main` y los demás PR abiertos. Los de interfaz, también `npm run build:pages`.
@@ -93,6 +98,8 @@ Cada PR: `npm test` completo en verde, `npm run lint` y `npm run typecheck` sin 
 - Fallo al guardar (#749): el aviso global ya no se filtra por «última acción»; se va cuando la persona hace otra acción después de verlo.
 - Importar JSON (#753): número → texto en nombre, nota y método; objeto → error con la fila; «pagado» acepta 1/0/true/false también en texto (respaldos viejos) y rechaza lo demás.
 - «Lo próximo» (#756): muestra lo que se paga y « · apartado» o « · faltan $X por apartar»; lo no apartado va antes que un previsto ya apartado.
+- Avisos push (#759): salir borra la suscripción del aparato y la da de baja (máximo 3 s sin red); un endpoint que quedó de otra cuenta se rehace al activar.
+- Pantalla de error (#760): si lo que falló es Hoy, la salida es Ajustes (Tus datos › Descargar JSON), no otra vez Hoy.
 - Redacción de fallos (#757): la cabecera de la pila se cambia por el mensaje limpio; se tapan «…_token=» y hex de 32+. Nombres de cuentas siguen sin taparse (decisión de diseño).
 - Aserciones viejas cambiadas: cada una fijaba la incoherencia del hallazgo y lleva su comentario (verify.js «highest apr», verify-deudas-centavos, verify-finance-centavos, verify-deudas-saldadas, verify-recurring, verify-datos-perdidos, verify-bank-flow, verify-bank-cent-stress, verify-household-lifecycle-scale, verify-resumen-metas).
 
@@ -109,7 +116,7 @@ Cada PR: `npm test` completo en verde, `npm run lint` y `npm run typecheck` sin 
 
 ## Prueba de la unión
 
-17:25 · todos los borradores del sprint juntos (#723 a #757, que ya traen #726 y #734 por la cadena de abajo) sobre `main` 2a7066c, en una rama local no publicada: se unen sin conflicto y `npm test` da **241 suites en verde** (113 s); lint y typecheck sin problemas nuevos; `build:pages` bien. Esa unión tampoco choca con #731, #745, #747, #748, #750, #751 ni #752.
+17:40 · los 24 borradores del sprint juntos (#723 a #760, que ya traen #726 y #734 por la cadena de abajo) sobre `main` fdf4976, en una rama local no publicada: se unen sin conflicto y `npm test` da **243 suites en verde** (112 s); lint y typecheck sin problemas nuevos; `build:pages` bien. Esa unión tampoco choca con #731, #747, #748, #750, #751 ni #752. (17:25, con 22 borradores sobre 2a7066c: 241 en verde.) En CI, `verify` y las 4 tandas de navegador están en verde en los borradores que ya terminaron.
 
 **Cadena entre #723 y #740.** Otra sesión unió en cada una de esas ramas `main` y los PR anteriores («Integrar main y #7xx, que entra antes»), igual que a las 15:22. Unir #740 trae también #723 a #739, #726 y #734. Hay que unirlos en orden (#723, #724, … #740) o revisar el diff de cada uno contra el anterior. #741 a #757 siguen sueltos: cada uno trae solo su arreglo.
 

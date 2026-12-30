@@ -90,11 +90,11 @@
 | AUD-069 | PF-AUDIT-049 | P2 | Testing | Un fallo con origen «trazabilidad» bloquea la subida de TODO el registro de fallos a la nube | Ya corregido en main (0e39726) |
 | AUD-070 | PF-AUDIT-074 | P2 | Defensivo y privacidad | La redacción de fallos deja pasar montos enteros, nombres y tokens no-JWT; en `pila` el mensaje va casi sin… | Parcial (#757: pila y tokens; faltan nombres) |
 | AUD-071 | PF-AUDIT-057 | P2 | Persistencia y sincronización | Restaurar una versión guardada anterior a una suscripción (o a un pago parcial vinculado) falla siempre, co… | Abierto |
-| AUD-072 | PF-AUDIT-073 | P2 | Defensivo y privacidad | Al cerrar sesión el aparato sigue suscrito a los avisos push de la cuenta anterior, y otra cuenta no puede … | Abierto |
+| AUD-072 | PF-AUDIT-073 | P2 | Defensivo y privacidad | Al cerrar sesión el aparato sigue suscrito a los avisos push de la cuenta anterior, y otra cuenta no puede … | Corregido (#759) |
 | AUD-073 | PF-AUDIT-048 | P2 | Backend | La guardia de migraciones no ata el sí a un contenido: tras poner «migracion-aprobada», commits nuevos al m… | Abierto |
 | AUD-081 | PF-AUDIT-035 | P2 | Testing | 21 suites de navegador (cuota llena, varias pestañas, atomicidad de captura, accesibilidad…) nunca corren e… | Abierto |
 | AUD-082 | PF-AUDIT-017 | P2 | Testing | Un fallo al guardar se pierde sin aviso si otra acción entra en la cola antes de que se muestre | Corregido (#749) |
-| AUD-083 | PF-AUDIT-043 | P2 | Testing | Un solo ErrorBoundary para toda la app: si falla un widget de Hoy (pantalla de inicio), en el iPhone instal… | Abierto |
+| AUD-083 | PF-AUDIT-043 | P2 | Testing | Un solo ErrorBoundary para toda la app: si falla un widget de Hoy (pantalla de inicio), en el iPhone instal… | Parcial (#760: salida desde Hoy; faltan bordes por pantalla) |
 | AUD-085 | PF-AUDIT-046 | P2 | Rendimiento | Cada guardado relee, re-serializa y recalcula el hogar entero: el costo crece lineal con el historial y los… | Abierto |
 | AUD-092 | PF-AUDIT-047 | P2 | Rendimiento | El arranque carga 1.59 MB de JS (507 KB gzip) y 461 KB de CSS en un solo bloque, incluidas pantallas raras … | Abierto |
 | AUD-097 | PF-AUDIT-061 | P2 | Integridad de datos | Doble toque en «Agregar ingreso» / «+ Agregar a …» del Mes crea dos filas vacías (botones sin bloqueo) | Corregido (#719, unido) |
@@ -1163,7 +1163,7 @@
 - **Criterios de aceptación:** nuevo verify_restore_after_subscription.sql: rev1 sin libro, rev2 con contrato, restore(1) aplicado = true y el contrato sigue en el estado; prueba de navegador: la versión irrestaurable se muestra deshabilitada o se restaura conservando el libro.
 
 ### AUD-072 · Al cerrar sesión el aparato sigue suscrito a los avisos push de la cuenta anterior, y otra cuenta no puede activar avisos en ese aparato
-- **Severidad:** P2 · **Área:** Defensivo y privacidad · **Informe unido:** PF-AUDIT-073 · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P2 · **Área:** Defensivo y privacidad · **Informe unido:** PF-AUDIT-073 · **Estado de verificación:** Confirmado · **Sprint:** Corregido (#759)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-backend.md`
 - **Archivo:** src/sync/cloud.js:365-404 (signOut no llama a desactivarNotificaciones ni borra la fila de push_subscriptions); src/pushClient.js:175-195 (select por endpoint + upsert onConflict "endpoint"); supabase/migrations/20261220033000_ritmo_snapshot_push.sql (endpoint `unique` global + políticas «solo lo mío»)
 - **Evidencia:** en la base local:
@@ -1300,7 +1300,7 @@
 - **Criterios de aceptación:** prueba unitaria con save-gen.mjs que exige ver el error de la primera acción cuando la segunda tiene éxito; suite de navegador: dos `patchSettings` seguidos con el primero forzado a fallar muestran el aviso.
 
 ### AUD-083 · Un solo ErrorBoundary para toda la app: si falla un widget de Hoy (pantalla de inicio), en el iPhone instalado no hay salida a otra pestaña ni a descargar el respaldo
-- **Severidad:** P2 · **Área:** Testing · **Informe unido:** PF-AUDIT-043 · **Estado de verificación:** Sospecha (por código; falta un dato real que haga fallar un widget) · **Sprint:** Abierto
+- **Severidad:** P2 · **Área:** Testing · **Informe unido:** PF-AUDIT-043 · **Estado de verificación:** Sospecha (por código; falta un dato real que haga fallar un widget) · **Sprint:** Parcial (#760: salida desde Hoy; faltan bordes por pantalla)
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-quality.md`
 - **Archivo:** src/main.jsx:46-48 (único borde, alrededor de `<App/>`); src/ErrorBoundary.jsx:30,55-68 (se limpia solo con `hashchange`; botones «Volver a intentar», «Ir a Hoy» = `location.hash="#/hoy"`, «Recargar»); único otro borde: src/TrazaHoja.jsx:34-38.
 - **Evidencia:** `grep -rn "getDerivedStateFromError" src` → solo ErrorBoundary.jsx y TrazaHoja.jsx. La barra de pestañas, el aviso de sincronización y Ajustes (descargar JSON) viven dentro de `<App/>`, así que el borde los reemplaza todos por la pantalla de error. Si la ruta que falla es #/hoy: «Ir a Hoy» no cambia el hash (no hay hashchange) y `reset()` vuelve a pintar Hoy → mismo error; «Recargar» abre otra vez Hoy. En la app instalada (standalone) no hay barra de direcciones para escribir otro #/.

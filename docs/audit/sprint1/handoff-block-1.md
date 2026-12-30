@@ -3,8 +3,8 @@
 ## Estado al cerrar el bloque 1
 
 - Auditoría del sprint: `docs/audit/sprint1/hallazgos.md`, 96 hallazgos únicos (P0 2, P1 17, P2 43, P3 34) con estado por id y su PF-AUDIT. El informe de la auditoría profunda (92 hallazgos, ids PF-AUDIT) está en `docs/audit/master-audit-100.md` desde #714: esa es la lista común. Evidencia: `docs/audit/_borrador/` (rama `claude/auditoria-profunda-100`) y `docs/audit/sprint1/fuentes/`.
-- 33 PR: 11 unidos (#712, #713, #715 a #722, #729) y 22 en borrador (#723 a #757, sin los de otras sesiones). 42 hallazgos corregidos y 2 en parte (AUD-070, AUD-078), cada uno con prueba nueva que falla en `main`. AUD-069 ya estaba arreglado en `main`. Lista en `sprint-progress.md`.
-- `main` 2a7066c: 220 suites en verde. Todos los borradores juntos sobre `main`: 241 suites en verde, lint, typecheck y `build:pages` bien (17:25).
+- 35 PR: 11 unidos (#712, #713, #715 a #722, #729) y 24 en borrador (#723 a #760, sin los de otras sesiones). 43 hallazgos corregidos (P0 2, P1 15, P2 21, P3 5) y 3 en parte (AUD-070, AUD-078, AUD-083), cada uno con prueba nueva que falla en `main`. AUD-069 ya estaba arreglado en `main`. Quedan 49 abiertos. Lista en `sprint-progress.md`.
+- `main` fdf4976: 220 suites en verde. Todos los borradores juntos sobre `main`: 243 suites en verde, lint, typecheck y `build:pages` bien (17:40).
 - #723 a #740 forman una cadena (otra sesión unió en cada rama los PR anteriores, #726 y #734). Se unen en orden. #741 a #757 son sueltos.
 - A las 15:37 una unión en cadena dejó `main` sin compilar; #729 lo arregló. Nada tocó Supabase ni datos reales. Sin migraciones.
 

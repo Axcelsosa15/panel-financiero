@@ -1,6 +1,6 @@
 # Integridad financiera · Sprint I
 
-Cómo se verifica cada cifra y qué invariantes fija la suite. Base: `main` 2a7066c (con #712, #713, #715 a #722 y #729). Los borradores #723 a #757 se probaron juntos sobre esa base: 241 suites en verde.
+Cómo se verifica cada cifra y qué invariantes fija la suite. Base: `main` fdf4976 (con #712, #713, #715 a #722 y #729). Los 24 borradores #723 a #760 se probaron juntos sobre esa base: 243 suites en verde.
 
 ## Fuentes de verdad
 

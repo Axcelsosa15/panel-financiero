@@ -38,8 +38,10 @@ Orden por impacto financiero, riesgo de pérdida de datos y causas raíz compart
 | #753 | Importar copia textos de cualquier tipo y lee «"0"» como pagado | AUD-055 | borrador |
 | #756 | Un campo mezcla «cuánto falta apartar» y «cuánto se paga» | AUD-044 | borrador |
 | #757 | La pila repite el mensaje sin tapar | parte de AUD-070 | borrador |
+| #759 | La suscripción push no está ligada a la sesión | AUD-072 | borrador |
+| #760 | «Ir a Hoy» desde Hoy vuelve a la pantalla rota | parte de AUD-083 | borrador |
 
-Todos los borradores juntos sobre `main` 2a7066c: 241 suites en verde (17:25). Ninguno trae migraciones. #723 a #740 están encadenados (se unen en orden); #741 a #757 son sueltos. Antes de unir varios seguidos, `npm test` sobre la unión: así se habría visto lo de las 15:37.
+Todos los borradores juntos sobre `main` fdf4976: 243 suites en verde (17:40). Ninguno trae migraciones. #723 a #740 están encadenados (se unen en orden); #741 a #757 son sueltos. Antes de unir varios seguidos, `npm test` sobre la unión: así se habría visto lo de las 15:37.
 
 ## Siguiente (bloque 2), por prioridad
 
@@ -50,7 +52,7 @@ Todos los borradores juntos sobre `main` 2a7066c: 241 suites en verde (17:25). N
 | 3 | AUD-015 | «Disponible» cuenta lo planeado dos veces (022 y 023 ya en #736 y #733) | P2 |
 | 4 | AUD-025 | Etapas con cobro quincenal (024 y 026 ya en #732 y #730); cambia la regla de Etapas, mejor con el sí de Axcel | P2 |
 | 5 | AUD-049, 053 | Listas sin id en dos aparatos; cuota llena con la base de sync | P2 |
-| 6 | AUD-081, 083 | Suites de navegador fuera de CI; un solo ErrorBoundary (082 ya en #749) | P2 |
+| 6 | AUD-081, resto de 083 | Suites de navegador fuera de CI; bordes de error por pantalla para que la navegación siga visible (082 ya en #749; la salida desde Hoy en #760) | P2 |
 | 7 | AUD-019 | Semana «lunes a domingo» en la cifra de Hoy y el widget; guardar la preferencia en `settings` | M; toca la cifra principal de Hoy |
 | 8 | Resto de AUD-070 y AUD-078 | Tapar nombres de cuentas en los fallos; avisar antes de llegar al tope de 4 MB de la nube | diseño |
 
