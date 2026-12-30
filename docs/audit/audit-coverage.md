@@ -11,6 +11,7 @@
 | 2 a 9. Búsqueda | Tres rondas con revisores separados por área: matemática base, deudas y proyecciones, sincronización y persistencia, backend y seguridad, integración entre módulos, UI y móvil, casos extremos e importación, pruebas y arquitectura, dinero de inversiones, fondeo y ahorros, y lógica de pantallas. |
 | 10. Revalidación | Dos revisores independientes, sin acceso a la conclusión de quien encontró cada hallazgo, volvieron a correr cada prueba e intentaron tumbarla. Después, cada número de línea se volvió a comprobar contra el commit al redactar. |
 | Ronda 4 | Cerró huecos de cobertura: las partes de pantallas que nadie había leído, sesión vencida a mitad de un guardado, desfase de reloj, conciliación, copias en IndexedDB, y los 30 puntos de `docs/mejoras-existentes-30.md` uno por uno. Agregó 8 hallazgos (PF-AUDIT-085 a 092), revalidados volviendo a correr sus pruebas. |
+| Ronda 5 | Páginas del panel clásico y componentes sueltos que nadie había auditado. Agregó 16 hallazgos (PF-AUDIT-093 a 108), revalidados volviendo a correr sus pruebas. |
 
 Todo con datos inventados, sobre copias desechables del repo. No se tocó el Supabase real, ningún dato real, ninguna rama de otro agente ni ningún PR abierto.
 
@@ -27,6 +28,7 @@ Todo con datos inventados, sobre copias desechables del repo. No se tocó el Sup
 | Pantallas | `src/simple/Hoy.jsx`, `Futuro.jsx`, `Organizar.jsx`, `Pasivos.jsx`, `GastoRapido.jsx`, `TxnEdit.jsx`, `MesPlan.jsx`, `SemanaDia.jsx`, `Cheque.jsx`, `PagosFijos.jsx`, `ResumenMetas.jsx`, `SimpleApp.jsx`, `Patrones.jsx`, `TopesWidget.jsx`, `Retos.jsx`, `DailyNoticeTray.jsx`; `src/pages/Equity.jsx`, `PropFirms.jsx`, `Anual.jsx`, `Simulador.jsx`, `Paycheck.jsx`, `CentroAvisos.jsx`, `Mes.jsx`, `Deudas.jsx`; `src/App.jsx`, `ErrorBoundary.jsx`, `ui.jsx`; CSS de `src/simple/` y `src/mobile.css` | Lectura de código y build; sin navegador |
 | Navegación | `src/lienzos.js`, `navGroups.js`, `routeAliases.js`, `hashRoute.js`, `commandItems.js` | Las 62 rutas escritas en el código resuelven a una pantalla; los alias no hacen ciclos |
 | Ronda 4 | `src/reconciliation.js` (3,000 casos al azar contra un conteo por fuerza bruta, sin diferencias), `src/persistentStorage.js`, `src/copiasDb.js`, `src/sync/backend.js`, `server/reconciliationReviews.js`, `src/TusDatos.jsx`, y las partes de `Hoy.jsx`, `Futuro.jsx`, `Organizar.jsx`, `MesPlan.jsx`, `Pasivos.jsx` y `SimpleApp.jsx` que faltaban | Escenarios en Node; supabase-js real con respuestas falsas |
+| Ronda 5 | Las páginas del panel clásico (`src/pages/Cuentas.jsx`, `Detalle.jsx`, `Mes.jsx`, `Semana.jsx`, `Dia.jsx`, `Resumen.jsx`, `Balance.jsx`, `Categorias.jsx`, `Ajustes.jsx`, `Ayuda.jsx`, `Proximos.jsx`, `Presupuesto.jsx`, `LiquidityTimeline.jsx`, `FinancialMap.jsx`, `EstructuraCuentas.jsx`, `HorarioCierre.jsx`, `ResetHousehold.jsx`, `AccountActivityDetails.jsx`, `AccountWidgets.jsx`, `Etapas.jsx`, `PropFirms.jsx`) y los componentes sueltos (`Review.jsx`, `BatchAccount.jsx`, `LedgerTools.jsx`, `PaymentPlan.jsx`, `PagoDeuda.jsx`, `DeudaSaldoSugerido.jsx`, `ObligacionesIncompletas.jsx`, `Weekly.jsx`, `SinglePart.jsx`, `TusDatos.jsx`, `DataHealth.jsx`, `txnCapture.js` y otros), más `Pasivos.jsx` 120-280, `MesPlan.jsx` 204-384 y `SimpleApp.jsx` 1-260 | Escenarios en Node con el almacén real |
 | Calidad | `server/run-verify.js`, `verify-suites-registradas.js`, las suites citadas, `.github/scripts/patrimonial-release.sh` | `npm test`, `npm run lint`, `npm run typecheck`, grafo de importaciones, código sin uso |
 
 ## 3. Escenarios probados
@@ -51,7 +53,7 @@ Todo con datos inventados, sobre copias desechables del repo. No se tocó el Sup
 | Qué código devuelve hoy Supabase para un JWT vencido | Se probó con supabase-js real y respuestas falsas (PGRST301 y PGRST303 caen igual) | PF-AUDIT-087 queda en sospecha |
 | IndexedDB real de Safari con operaciones de más de 10 s | Se probó con un almacén lento falso | PF-AUDIT-086 queda en sospecha |
 | La unión de suscripciones (`subscriptionBookMerge`) | Tiene 80 casos de prueba propios en verde; no se auditó aparte | Ninguno conocido |
-| Partes de pantallas largas | Tiempo. Sin leer: `Pasivos.jsx` 120-280, `MesPlan.jsx` 204-384 y `SimpleApp.jsx` 1-260 | Puede haber más problemas de pantalla ahí |
+| Componentes que se leyeron solo por encima | Tiempo: `src/DataLinks.jsx`, `QuickAddFab.jsx` después de la línea 235, `DueCalendar.jsx`, `SemanaSinLinea.jsx`, `LedgerViews`, `EstructuraCuentas.jsx`, `AccountWidgets.jsx`, `AssignmentReview.jsx`, `reconciliationBatch.js`; y los que usa Ajustes: `CycleLog`, `Views`, `UpdateCheck`, `VidrioAjuste`, `MasterPickers` | Puede haber más problemas de pantalla ahí |
 | El servidor local SQLite completo | Solo se arrancó para una prueba de paridad; lo demás se comparó leyendo el código | PF-AUDIT-071 |
 | Datos reales de Axcel (prior M11) | Fuera de alcance | PF-AUDIT-061 explica una forma en que pudieron nacer filas vacías |
 
@@ -97,5 +99,5 @@ Revisado punto por punto contra el código de `a8a6fb8` (el clon no tiene el his
 - **Cada hallazgo confirmado se reprodujo** con datos inventados sobre el código real, o es inequívoco al leerlo. Su entrada mínima y su salida están en el informe, para que cualquiera lo repita.
 - **Los nombres de archivo de escenarios** que aparecen en el informe (`t2.mjs`, `s9.mjs`, `p3-ambiguous.mjs` y otros) son los scripts propios de la auditoría. No se suben al repo porque este PR es solo de documentos; la evidencia de cada hallazgo basta para rehacerlos.
 - **Que una prueba pase no se tomó como prueba de que el módulo funciona.** Hay una suite en verde que fija un valor equivocado (PF-AUDIT-022) y otra que no puede fallar (PF-AUDIT-077).
-- **No se rellenó la lista.** Quedaron 92 de 100. Las categorías con menos hallazgos que su objetivo están explicadas en el resumen del informe.
+- **No se rellenó la lista.** Son 108, y ninguno se agregó para llegar a 100. Las categorías con menos hallazgos que su objetivo están explicadas en el resumen del informe.
 - **La lista no está cerrada.** Con un navegador, con el iPhone y con las partes de pantallas sin leer, es probable que aparezcan más hallazgos, sobre todo de UI y móvil.

@@ -1,7 +1,7 @@
 # Integridad financiera · Panel Financiero
 
 - **Commit auditado:** `main` `a8a6fb86b0ffdd4f01b08573503414f7c6066248` (30 dic 2026).
-- **Qué es:** la parte de la auditoría dedicada a la matemática y a la consistencia del dinero. El detalle de cada problema, con evidencia y criterios de aceptación, está en [`master-audit-100.md`](master-audit-100.md) (92 hallazgos); aquí van el mapa de fuentes de verdad, lo que se comprobó que está bien y el análisis por tipo de error.
+- **Qué es:** la parte de la auditoría dedicada a la matemática y a la consistencia del dinero. El detalle de cada problema, con evidencia y criterios de aceptación, está en [`master-audit-100.md`](master-audit-100.md) (108 hallazgos); aquí van el mapa de fuentes de verdad, lo que se comprobó que está bien y el análisis por tipo de error.
 - **Método:** cada cálculo se rehízo por separado (fórmulas propias en Node, centavo por centavo) y se comparó con lo que devuelven los módulos reales sobre hogares inventados. Cuando una misma cifra sale en varias pantallas, se calculó por cada camino sobre el mismo hogar y se compararon los resultados. No se usaron datos reales.
 
 ## 1. Conclusión
@@ -12,7 +12,7 @@
 2. **Varias cifras tienen dos o tres fórmulas distintas según la pantalla** (semana, plazo, promedio mensual, mínimos, día impulsivo, deuda a atacar primero). Ver la sección 5.
 3. **Lo que se liga por nombre** (deuda ↔ categoría ↔ renglón ↔ movimiento) cambia cifras cuando se renombra o se borra algo.
 
-Mientras PF-AUDIT-001, 004, 005 y 008 sigan abiertos, **el patrimonio neto que muestra el panel no es confiable** en cualquier mes con pagos de deuda, ahorros anotados, pagos de tarjeta por transferencia o reembolsos en tarjeta.
+Mientras PF-AUDIT-001, 004, 005, 008 y 093 sigan abiertos, **el patrimonio neto que muestra el panel no es confiable** en cualquier mes con pagos de deuda, ahorros anotados, pagos de tarjeta por transferencia o reembolsos en tarjeta.
 
 ## 2. Fuentes de verdad de cada dato
 
@@ -57,16 +57,16 @@ Comprobado con datos inventados sobre los módulos reales. Sirve de línea base:
 | Tipo de error | Hallazgos |
 |---|---|
 | Doble conteo | PF-AUDIT-001 (el pago resta del banco y la deuda no baja), PF-AUDIT-018 (lo planeado y lo anotado), PF-AUDIT-010 (un gasto con el nombre de la deuda cuenta como pago), PF-AUDIT-085 (un cargo que el banco asienta 4 días o más después de anotarlo entra otra vez) |
-| Dinero que desaparece | PF-AUDIT-005 (el ahorro sale del banco y no entra en ningún activo), PF-AUDIT-007 (pago de Fondeo), PF-AUDIT-004 (pago de tarjeta por transferencia) |
-| Signo equivocado | PF-AUDIT-008 (reembolso en tarjeta), PF-AUDIT-012 (pagos y reembolsos de extractos Chase descartados) |
-| Disponible frente a comprometido | PF-AUDIT-011 (no aparta un atraso), PF-AUDIT-023 y PF-AUDIT-028 (aparta de más), PF-AUDIT-026 (no aparta el pago extra), PF-AUDIT-018 |
-| Bordes de periodo | PF-AUDIT-031 (inicio de semana), PF-AUDIT-021 (el promedio incluye el mes abierto), PF-AUDIT-030 (fondo de emergencia con pocos días de gasto), PF-AUDIT-053 (semana de la renta), PF-AUDIT-062 (corte de las 5 AM), PF-AUDIT-089 («Esta semana» corta en el día 1 del mes) |
+| Dinero que desaparece | PF-AUDIT-093 (cambiar el tipo de una tarjeta convierte su deuda en dinero), PF-AUDIT-005 (el ahorro sale del banco y no entra en ningún activo), PF-AUDIT-007 (pago de Fondeo), PF-AUDIT-004 (pago de tarjeta por transferencia) |
+| Signo equivocado | PF-AUDIT-008 (reembolso en tarjeta), PF-AUDIT-108 (aviso de Conciliación que suma ingresos y gastos con el mismo signo), PF-AUDIT-096 (sobregiro mostrado como $0), PF-AUDIT-012 (pagos y reembolsos de extractos Chase descartados) |
+| Disponible frente a comprometido | PF-AUDIT-011 (no aparta un atraso), PF-AUDIT-106 (pagar la mitad de un atraso lo deja en $0 y Cheque deja de apartar el resto), PF-AUDIT-023 y PF-AUDIT-028 (aparta de más), PF-AUDIT-026 (no aparta el pago extra), PF-AUDIT-018 |
+| Bordes de periodo | PF-AUDIT-031 (inicio de semana), PF-AUDIT-098 (Semana 4 de 10 días comparada con una de 7), PF-AUDIT-095 (borrar el mes elegido deja el panel sin mes), PF-AUDIT-021 (el promedio incluye el mes abierto), PF-AUDIT-030 (fondo de emergencia con pocos días de gasto), PF-AUDIT-053 (semana de la renta), PF-AUDIT-062 (corte de las 5 AM), PF-AUDIT-089 («Esta semana» corta en el día 1 del mes) |
 | Editar o borrar sin recalcular bien | PF-AUDIT-001 (el pago se olvida al cambiar de mes), PF-AUDIT-014 (id reutilizado), PF-AUDIT-020 (borrar deuda), PF-AUDIT-016 (borrar cuenta de inversión), PF-AUDIT-003 y 009 (renombrar) |
 | Supuestos de proyección | PF-AUDIT-001, PF-AUDIT-027 (el pago del mes como si se repitiera), PF-AUDIT-023, PF-AUDIT-026, PF-AUDIT-056 |
 | Datos viejos en cálculos nuevos | PF-AUDIT-015 (widget y push), PF-AUDIT-024 (mínimos de deudas saldadas) |
 | Redondeo | PF-AUDIT-064 (comparación en coma flotante, solo con gasto exactamente igual al ingreso). En totales no se encontró ninguno. |
 | Tipos | PF-AUDIT-050 (montos y APR en texto si llegan así de una copia vieja o de un JSON editado a mano) |
-| Totales que no cuadran en la misma pantalla | PF-AUDIT-055 (Planificar), PF-AUDIT-054 (gráfica de Anual), PF-AUDIT-060 (total de Capital) |
+| Totales que no cuadran en la misma pantalla | PF-AUDIT-099 («Lo que más se pasó» ignora las líneas por semana), PF-AUDIT-055 (Planificar), PF-AUDIT-054 (gráfica de Anual), PF-AUDIT-060 (total de Capital) |
 
 ## 5. Fórmulas duplicadas con resultados distintos
 

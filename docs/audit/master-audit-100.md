@@ -7,14 +7,14 @@
 
 ## Resumen ejecutivo
 
-**El objetivo de 100 no se alcanzó, y no se rellenó.** De 95 candidatos en bruto de las rondas 1 a 3, la revalidación independiente rechazó 2 por ser comportamiento a propósito, y 11 se unieron con otros porque repetían la misma causa raíz. Eso dejó 84. Una cuarta ronda cerró huecos de cobertura y agregó 8 más. Quedan **92 problemas reales y distintos**.
+**Se encontraron 108 problemas reales y distintos, y ninguno se agregó para llegar a 100.** De 95 candidatos en bruto de las rondas 1 a 3, la revalidación independiente rechazó 2 por ser comportamiento a propósito, y 11 se unieron con otros porque repetían la misma causa raíz. Eso dejó 84. La cuarta ronda cerró huecos de cobertura y agregó 8. La quinta revisó las páginas del panel clásico y los componentes sueltos, que nadie había auditado, y agregó 16. Un candidato más de esa ronda se unió a PF-AUDIT-041 por tener la misma causa.
 
 | Medida | Valor |
 |---|---|
-| Problemas confirmados (reproducidos o inequívocos en el código) | **82** |
+| Problemas confirmados (reproducidos o inequívocos en el código) | **98** |
 | Sospechas pendientes de verificar (necesitan navegador o iPhone, o un ajuste de despliegue que no está en el repo) | **8** |
 | Oportunidades de optimización | **2** |
-| Por severidad | **P0: 1 · P1: 10 · P2: 42 · P3: 39** |
+| Por severidad | **P0: 1 · P1: 12 · P2: 48 · P3: 47** |
 | Pruebas existentes en `main` | 210 suites en verde (`npm test`, 61.3 s). Una de ellas exige hoy un valor de patrimonio equivocado (PF-AUDIT-022). |
 | Preparación para producción | **No está listo para que confíes en el patrimonio ni en las cifras de deudas.** Guardado, validación y acceso a la nube están bien. El riesgo está en las cuentas de dinero alrededor de las deudas y en el vínculo por nombre entre deudas, categorías y movimientos. Ver [`quality-scorecard.md`](quality-scorecard.md). |
 
@@ -22,11 +22,11 @@
 
 | Categoría | Objetivo | Encontrados | P0 | P1 | P2 | P3 |
 |---|---:|---:|---:|---:|---:|---:|
-| Matemática y cálculos financieros | 15 | 16 | 1 | 3 | 8 | 4 |
-| Lógica de negocio | 10 | 11 | 0 | 4 | 2 | 5 |
-| Integridad y consistencia de datos | 10 | 11 | 0 | 1 | 8 | 2 |
+| Matemática y cálculos financieros | 15 | 20 | 1 | 4 | 8 | 7 |
+| Lógica de negocio | 10 | 13 | 0 | 4 | 3 | 6 |
+| Integridad y consistencia de datos | 10 | 18 | 0 | 2 | 12 | 4 |
 | Backend y Supabase | 10 | 3 | 0 | 0 | 1 | 2 |
-| UI/UX y calidad visual | 10 | 10 | 0 | 0 | 2 | 8 |
+| UI/UX y calidad visual | 10 | 13 | 0 | 0 | 3 | 10 |
 | Responsive y móvil | 8 | 4 | 0 | 0 | 2 | 2 |
 | Rendimiento | 8 | 2 | 0 | 0 | 2 | 0 |
 | Integración entre módulos | 8 | 7 | 0 | 1 | 6 | 0 |
@@ -34,13 +34,13 @@
 | Arquitectura y deuda técnica | 5 | 6 | 0 | 0 | 0 | 6 |
 | Seguridad y privacidad | 5 | 7 | 0 | 0 | 1 | 6 |
 | Testing y manejo de errores | 4 | 5 | 0 | 0 | 4 | 1 |
-| **Total** | **100** | **92** | **1** | **10** | **42** | **39** |
+| **Total** | **100** | **108** | **1** | **12** | **48** | **47** |
 
-Backend, móvil y Rendimiento quedan por debajo del objetivo por razones distintas. En Backend la revisión encontró poco: las políticas de acceso cubren todas las tablas, las migraciones aplican limpias y dos guardados a la vez dejan exactamente uno. En UI, móvil y rendimiento no se pudo abrir la app en un navegador, porque este entorno bloquea la descarga de Chromium. Esas categorías se revisaron leyendo el código y la build, y es probable que una revisión en el iPhone encuentre más. Ver [`audit-coverage.md`](audit-coverage.md).
+Matemática, Lógica, Integridad y UI superan su objetivo, porque es donde estaban los problemas. Backend, móvil y Rendimiento quedan por debajo por razones distintas. En Backend la revisión encontró poco: las políticas de acceso cubren todas las tablas, las migraciones aplican limpias y dos guardados a la vez dejan exactamente uno. En UI, móvil y rendimiento no se pudo abrir la app en un navegador, porque este entorno bloquea la descarga de Chromium. Esas categorías se revisaron leyendo el código y la build, y es probable que una revisión en el iPhone encuentre más. Ver [`audit-coverage.md`](audit-coverage.md).
 
 **Módulos más problemáticos**
 
-1. **Deudas** (Pasivos, Simulador, Cheque, pronóstico): 14 hallazgos, incluido el único P0 (PF-AUDIT-001, 004, 010, 011, 015, 020, 023, 024, 026, 027, 028, 038, 056, 059). El saldo de la deuda es un dato escrito a mano que los pagos no tocan, y cada pantalla lo corrige, o no, a su manera.
+1. **Deudas** (Pasivos, Simulador, Cheque, pronóstico): 16 hallazgos, incluido el único P0 (PF-AUDIT-001, 004, 010, 011, 015, 020, 023, 024, 026, 027, 028, 038, 056, 059, 093, 106). El saldo de la deuda es un dato escrito a mano que los pagos no tocan, y cada pantalla lo corrige, o no, a su manera.
 2. **Vínculos por nombre** (categorías, renglones de Límites, topes, deudas): 6 hallazgos (PF-AUDIT-003, 009, 010, 020, 025, 033). Renombrar o borrar algo arrastra o deja huérfanos otros registros. Es la deuda B7/TD21 de las auditorías anteriores, ahora con rutas concretas que mueven dinero.
 3. **Sincronización entre aparatos**: 7 hallazgos (PF-AUDIT-002, 013, 032, 033, 040, 052, 058). La unión de tres vías funciona en lo que tiene `creationId` y falla en lo que no lo tiene: deudas, renglones, categorías y listas de ajustes.
 4. **Hoy, Próximos, avisos y widget**: 6 hallazgos de cifras que no coinciden entre pantallas el mismo día (PF-AUDIT-015, 018, 029, 031, 034, 042).
@@ -48,9 +48,9 @@ Backend, móvil y Rendimiento quedan por debajo del objetivo por razones distint
 **Riesgos financieros** (cifras que pueden llevarte a una mala decisión)
 
 - El patrimonio baja con cada pago de deuda registrado, y el Simulador proyecta desde el saldo de antes del pago (PF-AUDIT-001). En el ejemplo: $650.00 en vez de $800.00, y 26 meses en vez de unos 3.
-- Pagar la tarjeta con «Transferir» no cuenta como pago, y la deuda sale atrasada (PF-AUDIT-004).
+- Pagar la tarjeta con «Transferir» no cuenta como pago, y la deuda sale atrasada (PF-AUDIT-004). Cambiar el tipo de una tarjeta en Cuentas desliga su deuda y la convierte en dinero (PF-AUDIT-093).
 - Un reembolso en la tarjeta sube lo que debes (PF-AUDIT-008), y anotar un ahorro baja el patrimonio (PF-AUDIT-005).
-- Cheque no aparta el atraso de una deuda con cuotas (PF-AUDIT-011), y en cambio reserva de más en deudas casi liquidadas (PF-AUDIT-023, PF-AUDIT-028).
+- Pagar la mitad de un atraso lo deja en $0 y Cheque deja de apartar lo que falta (PF-AUDIT-106). Cheque tampoco aparta el atraso de una deuda con cuotas (PF-AUDIT-011), y en cambio reserva de más en deudas casi liquidadas (PF-AUDIT-023, PF-AUDIT-028).
 - «Disponible» cuenta dos veces lo planeado (PF-AUDIT-018), y el mismo día salen tres cifras distintas de «semana» (PF-AUDIT-031).
 - Fondeo pierde un pago ya cobrado si la cuenta se quema después (PF-AUDIT-007).
 
@@ -60,7 +60,8 @@ Backend, móvil y Rendimiento quedan por debajo del objetivo por razones distint
 - Reimportar un extracto que se solapa en un día duplica un cargo (PF-AUDIT-006), y un cargo que el banco asienta 4 días o más después de anotarlo entra otra vez como nuevo (PF-AUDIT-085).
 - «Reemplazar todo» se une con la nube en vez de reemplazarla si el aparato va atrasado (PF-AUDIT-013).
 - Si editas las reglas del banco o los topes en dos aparatos, se pierde la lista de uno (PF-AUDIT-032).
-- Un fallo al guardar puede desaparecer sin aviso (PF-AUDIT-017).
+- Un fallo al guardar puede desaparecer sin aviso (PF-AUDIT-017), y quitar o marcar pagados varios movimientos a la vez se aplica a medias si falla uno (PF-AUDIT-104).
+- Anotar con Gasto rápido en un mes que ya existe como «Hist» crea otro mes y el mismo mes queda partido en dos libros (PF-AUDIT-105).
 - Si IndexedDB tarda más de 10 s, la copia del día de quien salió de la cuenta puede sobrevivir al borrado (PF-AUDIT-086, sospecha).
 
 **Dependencias y bloqueos**
@@ -74,10 +75,10 @@ Backend, móvil y Rendimiento quedan por debajo del objetivo por razones distint
 **Evidencia de las pruebas realizadas**
 
 - `npm test` completo en `a8a6fb8`: 210 suites en verde (61.3 s).
-- 115 archivos de prueba propios (escenarios y ayudantes) que ejecutan en Node los módulos reales con datos inventados: `server/finance.js`, `src/clientStore.js`, `src/sync/merge.js` y otros. Cada hallazgo confirmado trae en «Evidencia verificable» su entrada mínima y su salida real, para que se pueda repetir sin esos archivos.
+- 144 archivos de prueba propios (escenarios y ayudantes) que ejecutan en Node los módulos reales con datos inventados: `server/finance.js`, `src/clientStore.js`, `src/sync/merge.js` y otros. Cada hallazgo confirmado trae en «Evidencia verificable» su entrada mínima y su salida real, para que se pueda repetir sin esos archivos.
 - Base de datos: las 17 migraciones aplicadas en orden a un PostgreSQL 16 desechable. Los 12 `supabase/verify_*.sql` y los 2 scripts de concurrencia pasan. Encima, pruebas propias de restauración, registro de fallos y concurrencia.
 - `npm run build:pages`, `npm run lint` (línea base: 84 errores) y `npm run typecheck` (148 errores), solo para medir.
-- Revalidación: dos revisores independientes volvieron a correr las pruebas e intentaron tumbar cada hallazgo de las rondas 1 y 2. Rechazaron 2, bajaron la severidad de 15 y corrigieron números de línea. Las rondas 3 y 4 las revalidé yo, volviendo a correr sus pruebas, y bajé una más (PF-AUDIT-092). Subí la severidad de 2: PF-AUDIT-001 (a P0) y la parte de PF-AUDIT-004 que venía como P2.
+- Revalidación: dos revisores independientes volvieron a correr las pruebas e intentaron tumbar cada hallazgo de las rondas 1 y 2. Rechazaron 2, bajaron la severidad de 15 y corrigieron números de línea. Las rondas 3, 4 y 5 las revalidé yo, volviendo a correr sus pruebas, y bajé una más (PF-AUDIT-092). Subí la severidad de 2: PF-AUDIT-001 (a P0) y la parte de PF-AUDIT-004 que venía como P2.
 
 ## Las 20 correcciones de mayor impacto
 
@@ -86,32 +87,32 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | # | ID | Qué arreglar | Sev. | Punt. |
 |---:|---|---|---|---:|
 | 1 | PF-AUDIT-001 | Pagar una deuda baja el patrimonio y el Simulador sigue usando el saldo de antes del pago | P0 | 76.2 |
-| 2 | PF-AUDIT-002 | Subida confirmada con respuesta perdida y una edición después duplican deudas, renglones y categorías | P1 | 62.8 |
-| 3 | PF-AUDIT-003 | Renombrar una categoría o una deuda arrastra movimientos de otra sección con el mismo nombre | P1 | 62.0 |
-| 4 | PF-AUDIT-004 | Pagar la tarjeta con «Transferir» no cuenta como pago: la deuda sale atrasada y el patrimonio baja | P1 | 60.8 |
-| 5 | PF-AUDIT-005 | Anotar un ahorro baja el patrimonio neto en el monto ahorrado | P1 | 57.5 |
-| 6 | PF-AUDIT-006 | Reimportar un extracto que empieza o termina el mismo día que el anterior duplica el cargo que el banco reescribió | P1 | 55.0 |
-| 7 | PF-AUDIT-007 | Fondeo: marcar «Quemada» una cuenta que ya cobró borra su pago del neto y la cuenta como fallida | P1 | 53.5 |
-| 8 | PF-AUDIT-008 | Un ingreso (reembolso) anotado en una tarjeta sube lo que se debe en vez de bajarlo | P1 | 53.0 |
-| 9 | PF-AUDIT-009 | Renombrar un renglón de Límites deja sus gastos «sin línea» y el renglón en $0 | P1 | 52.2 |
-| 10 | PF-AUDIT-010 | Un gasto variable, fijo o de ahorro con el nombre de una deuda cuenta como pago de esa deuda | P1 | 52.0 |
-| 11 | PF-AUDIT-011 | Una deuda con cuotas a medida y meses de atraso no aparta el atraso en Cheque ni en Para gastar | P1 | 50.8 |
-| 12 | PF-AUDIT-012 | Extracto de tarjeta Chase: todos los pagos a la tarjeta se descartan por «el signo contradice el tipo» | P2 | 50.8 |
-| 13 | PF-AUDIT-013 | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla si el aparato está atrasado | P2 | 47.2 |
-| 14 | PF-AUDIT-085 | Importar el banco: un cargo asentado 4 días o más después de anotarlo a mano entra como nuevo y queda duplicado | P2 | 47.0 |
-| 15 | PF-AUDIT-014 | Borrar el pago de un previsto y anotar otro gasto lo vuelve a marcar pagado (id reutilizado) | P2 | 46.8 |
-| 16 | PF-AUDIT-015 | Widget y push «deuda vence en 3 días» avisan de una deuda ya pagada y tapan la que sigue pendiente | P2 | 44.2 |
-| 17 | PF-AUDIT-016 | Quitar una cuenta de inversión cambia sus metas a «todo el portafolio» sin avisar | P2 | 44.0 |
-| 18 | PF-AUDIT-017 | Un fallo al guardar se pierde sin aviso si otra acción entra en la cola antes de mostrarse | P2 | 43.2 |
-| 19 | PF-AUDIT-018 | «Disponible» resta los gastos guardados hasta el cobro y también cada gasto que ya anotas | P2 | 42.2 |
-| 20 | PF-AUDIT-019 | Los recurrentes («Repetir cada mes») no aparecen en Próximos, Pagos fijos, Calendario ni Liquidez | P2 | 42.0 |
+| 2 | PF-AUDIT-106 | Pagar una deuda atrasada resta el pago dos veces: paga $300 de $600 atrasados y queda «atrasada · $0» | P1 | 64.5 |
+| 3 | PF-AUDIT-002 | Subida confirmada con respuesta perdida y una edición después duplican deudas, renglones y categorías | P1 | 62.8 |
+| 4 | PF-AUDIT-003 | Renombrar una categoría o una deuda arrastra movimientos de otra sección con el mismo nombre | P1 | 62.0 |
+| 5 | PF-AUDIT-004 | Pagar la tarjeta con «Transferir» no cuenta como pago: la deuda sale atrasada y el patrimonio baja | P1 | 60.8 |
+| 6 | PF-AUDIT-005 | Anotar un ahorro baja el patrimonio neto en el monto ahorrado | P1 | 57.5 |
+| 7 | PF-AUDIT-006 | Reimportar un extracto que empieza o termina el mismo día que el anterior duplica el cargo que el banco reescribió | P1 | 55.0 |
+| 8 | PF-AUDIT-007 | Fondeo: marcar «Quemada» una cuenta que ya cobró borra su pago del neto y la cuenta como fallida | P1 | 53.5 |
+| 9 | PF-AUDIT-008 | Un ingreso (reembolso) anotado en una tarjeta sube lo que se debe en vez de bajarlo | P1 | 53.0 |
+| 10 | PF-AUDIT-009 | Renombrar un renglón de Límites deja sus gastos «sin línea» y el renglón en $0 | P1 | 52.2 |
+| 11 | PF-AUDIT-010 | Un gasto variable, fijo o de ahorro con el nombre de una deuda cuenta como pago de esa deuda | P1 | 52.0 |
+| 12 | PF-AUDIT-093 | Cambiar el «Tipo» de una tarjeta en Cuentas desliga su deuda y pasa lo que se debe a dinero, sin confirmar | P1 | 52.0 |
+| 13 | PF-AUDIT-011 | Una deuda con cuotas a medida y meses de atraso no aparta el atraso en Cheque ni en Para gastar | P1 | 50.8 |
+| 14 | PF-AUDIT-012 | Extracto de tarjeta Chase: todos los pagos a la tarjeta se descartan por «el signo contradice el tipo» | P2 | 50.8 |
+| 15 | PF-AUDIT-013 | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla si el aparato está atrasado | P2 | 47.2 |
+| 16 | PF-AUDIT-085 | Importar el banco: un cargo asentado 4 días o más después de anotarlo a mano entra como nuevo y queda duplicado | P2 | 47.0 |
+| 17 | PF-AUDIT-014 | Borrar el pago de un previsto y anotar otro gasto lo vuelve a marcar pagado (id reutilizado) | P2 | 46.8 |
+| 18 | PF-AUDIT-104 | «Quitar» y «Marcar pagado» en lote se aplican a medias si falla una fila, y el reintento falla siempre | P2 | 45.0 |
+| 19 | PF-AUDIT-105 | Captura rápida y Gasto rápido crean un mes plan duplicado de un mes que ya existe como «Hist …» | P2 | 44.5 |
+| 20 | PF-AUDIT-015 | Widget y push «deuda vence en 3 días» avisan de una deuda ya pagada y tapan la que sigue pendiente | P2 | 44.2 |
 
 ## Cómo leer este informe
 
 - **Severidad:** P0 crítico (pérdida de datos o cifras de dinero equivocadas en un flujo central) · P1 alto · P2 medio · P3 bajo.
 - **Estado:** Confirmado (reproducido con datos inventados sobre el código real, o inequívoco al leerlo) · Sospecha (falta navegador, iPhone o un ajuste de despliegue para cerrarlo) · Optimización (no es un error, es costo evitable).
 - **Puntuación (0 a 100):** impacto financiero 30 % · integridad de datos 25 % · impacto funcional 20 % · frecuencia 15 % · experiencia 10 %. Cada dimensión se califica de 0 a 100, y el total es el promedio ponderado. El método está en [`quality-scorecard.md`](quality-scorecard.md).
-- **Orden:** por severidad y, dentro de cada severidad, por puntuación. Los ID 001 a 084 siguen ese orden. Los ID 085 a 092 salieron en la cuarta ronda y se agregaron al final para no renumerar los anteriores. El índice de abajo los ordena todos por severidad y puntuación.
+- **Orden:** por severidad y, dentro de cada severidad, por puntuación. Los ID 001 a 084 siguen ese orden. Los ID 085 a 092 (cuarta ronda) y 093 a 108 (quinta ronda) se agregaron al final para no renumerar los anteriores. El índice de abajo los ordena todos por severidad y puntuación.
 - **Antecedente:** id de una auditoría anterior (AUDITORIA.md, TECH_DEBT.md, docs/mejoras-existentes-30.md) cuando el hallazgo ya estaba registrado y sigue vigente.
 
 ## Índice
@@ -119,6 +120,7 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | ID | Título | Categoría | Sev. | Estado | Punt. |
 |---|---|---|---|---|---:|
 | PF-AUDIT-001 | Pagar una deuda baja el patrimonio y el Simulador sigue usando el saldo de antes del pago | Matemática y cálculos financieros | P0 | Confirmado | 76.2 |
+| PF-AUDIT-106 | Pagar una deuda atrasada resta el pago dos veces: paga $300 de $600 atrasados y queda «atrasada · $0» | Matemática y cálculos financieros | P1 | Confirmado | 64.5 |
 | PF-AUDIT-002 | Subida confirmada con respuesta perdida y una edición después duplican deudas, renglones y categorías | Persistencia, sincronización y offline | P1 | Confirmado | 62.8 |
 | PF-AUDIT-003 | Renombrar una categoría o una deuda arrastra movimientos de otra sección con el mismo nombre | Lógica de negocio | P1 | Confirmado | 62.0 |
 | PF-AUDIT-004 | Pagar la tarjeta con «Transferir» no cuenta como pago: la deuda sale atrasada y el patrimonio baja | Integración entre módulos | P1 | Confirmado | 60.8 |
@@ -128,17 +130,21 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-008 | Un ingreso (reembolso) anotado en una tarjeta sube lo que se debe en vez de bajarlo | Matemática y cálculos financieros | P1 | Confirmado | 53.0 |
 | PF-AUDIT-009 | Renombrar un renglón de Límites deja sus gastos «sin línea» y el renglón en $0 | Lógica de negocio | P1 | Confirmado | 52.2 |
 | PF-AUDIT-010 | Un gasto variable, fijo o de ahorro con el nombre de una deuda cuenta como pago de esa deuda | Lógica de negocio | P1 | Confirmado | 52.0 |
+| PF-AUDIT-093 | Cambiar el «Tipo» de una tarjeta en Cuentas desliga su deuda y pasa lo que se debe a dinero, sin confirmar | Integridad y consistencia de datos | P1 | Confirmado | 52.0 |
 | PF-AUDIT-011 | Una deuda con cuotas a medida y meses de atraso no aparta el atraso en Cheque ni en Para gastar | Lógica de negocio | P1 | Confirmado | 50.8 |
 | PF-AUDIT-012 | Extracto de tarjeta Chase: todos los pagos a la tarjeta se descartan por «el signo contradice el tipo» | Integridad y consistencia de datos | P2 | Confirmado | 50.8 |
 | PF-AUDIT-013 | «Reemplazar todo» (importar JSON) se une con la nube en vez de reemplazarla si el aparato está atrasado | Persistencia, sincronización y offline | P2 | Confirmado | 47.2 |
 | PF-AUDIT-085 | Importar el banco: un cargo asentado 4 días o más después de anotarlo a mano entra como nuevo y queda duplicado | Integridad y consistencia de datos | P2 | Confirmado | 47.0 |
 | PF-AUDIT-014 | Borrar el pago de un previsto y anotar otro gasto lo vuelve a marcar pagado (id reutilizado) | Integridad y consistencia de datos | P2 | Confirmado | 46.8 |
+| PF-AUDIT-104 | «Quitar» y «Marcar pagado» en lote se aplican a medias si falla una fila, y el reintento falla siempre | Integridad y consistencia de datos | P2 | Confirmado | 45.0 |
+| PF-AUDIT-105 | Captura rápida y Gasto rápido crean un mes plan duplicado de un mes que ya existe como «Hist …» | Integridad y consistencia de datos | P2 | Confirmado | 44.5 |
 | PF-AUDIT-015 | Widget y push «deuda vence en 3 días» avisan de una deuda ya pagada y tapan la que sigue pendiente | Integración entre módulos | P2 | Confirmado | 44.2 |
 | PF-AUDIT-016 | Quitar una cuenta de inversión cambia sus metas a «todo el portafolio» sin avisar | Integridad y consistencia de datos | P2 | Confirmado | 44.0 |
 | PF-AUDIT-017 | Un fallo al guardar se pierde sin aviso si otra acción entra en la cola antes de mostrarse | Testing y manejo de errores | P2 | Confirmado | 43.2 |
 | PF-AUDIT-018 | «Disponible» resta los gastos guardados hasta el cobro y también cada gasto que ya anotas | Matemática y cálculos financieros | P2 | Confirmado | 42.2 |
 | PF-AUDIT-019 | Los recurrentes («Repetir cada mes») no aparecen en Próximos, Pagos fijos, Calendario ni Liquidez | Integración entre módulos | P2 | Confirmado | 42.0 |
 | PF-AUDIT-020 | Borrar una deuda deja vivos sus previstos y pagos; una deuda nueva con el mismo nombre hereda el historial | Integridad y consistencia de datos | P2 | Confirmado | 41.5 |
+| PF-AUDIT-095 | Borrar en Mes el mes elegido en «Mes a ver» deja el panel sin mes activo y todo en $0 | Integridad y consistencia de datos | P2 | Confirmado | 41.5 |
 | PF-AUDIT-021 | «Promedio de N meses» de Movimientos incluye el mes en curso y no cuadra con Anual | Matemática y cálculos financieros | P2 | Confirmado | 41.0 |
 | PF-AUDIT-022 | La suite verde exige el patrimonio neto con el pago de deuda restado dos veces | Testing y manejo de errores | P2 | Confirmado | 40.8 |
 | PF-AUDIT-023 | Cheque y el pronóstico reservan el mínimo de cada deuda 13 meses aunque la deuda se liquide antes | Matemática y cálculos financieros | P2 | Confirmado | 40.2 |
@@ -150,10 +156,12 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-029 | El ajuste «Próximos N días» recorta en silencio Hoy, Calendario, Liquidez 14 días y Deudas | Integración entre módulos | P2 | Confirmado | 37.2 |
 | PF-AUDIT-030 | «Meses que cubre el fondo» usa el gasto de pocos días como si fuera un mes completo | Matemática y cálculos financieros | P2 | Confirmado | 36.8 |
 | PF-AUDIT-031 | «Semana: Lunes a domingo» no cambia la semana de Hoy ni del widget: tres cifras de semana el mismo día | Matemática y cálculos financieros | P2 | Confirmado | 36.0 |
+| PF-AUDIT-100 | Categorías: renombrar acepta un nombre que solo cambia mayúsculas, y el uso mezcla nombres que Presupuesto separa | Integridad y consistencia de datos | P2 | Confirmado | 36.0 |
 | PF-AUDIT-032 | Reglas del banco y topes editados en dos aparatos: se descarta la lista entera de uno de los dos | Persistencia, sincronización y offline | P2 | Confirmado | 35.2 |
 | PF-AUDIT-033 | Renombrar una categoría en un aparato y anotar con el nombre viejo en otro deja gastos huérfanos sin aviso | Persistencia, sincronización y offline | P2 | Confirmado | 35.0 |
 | PF-AUDIT-034 | Hoy «Lo próximo» muestra $0 para un previsto ya apartado y lo pone delante de un pago real | Integración entre módulos | P2 | Confirmado | 34.2 |
 | PF-AUDIT-035 | 21 suites de navegador nunca corren en CI y la guardia de registro las da por registradas | Testing y manejo de errores | P2 | Confirmado | 34.0 |
+| PF-AUDIT-099 | Presupuesto › Mes: «Lo que más se pasó» ignora las líneas por semana aunque el total del mes sí las cuenta | Lógica de negocio | P2 | Confirmado | 34.0 |
 | PF-AUDIT-036 | Etapas › Protección manda a Ahorros, pero su criterio no lee Ahorros | Integración entre módulos | P2 | Confirmado | 33.5 |
 | PF-AUDIT-037 | Borrar algo que ya no existe «funciona», dice «Se quitó…» y pisa el Deshacer del borrado real | Integridad y consistencia de datos | P2 | Confirmado | 32.2 |
 | PF-AUDIT-038 | Con «Bola de nieve» guardada, la señal «Avance en la deuda» sigue diciendo «Foco <mayor APR>» | Lógica de negocio | P2 | Confirmado | 31.5 |
@@ -167,17 +175,24 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-044 | Falta `viewport-fit=cover` y en el iPhone las zonas seguras del CSS valen 0 | Responsive y móvil | P2 | Sospecha | 23.5 |
 | PF-AUDIT-045 | Excel y CSV sueltan el archivo enseguida y en iPhone la descarga puede salir vacía | Responsive y móvil | P2 | Sospecha | 23.0 |
 | PF-AUDIT-086 | Copias del día en IndexedDB: tras el tope de 10 s una escritura tardía sobrevive al cierre de sesión y pisa una copia más nueva | Persistencia, sincronización y offline | P2 | Sospecha | 23.0 |
+| PF-AUDIT-102 | Cancelar la confirmación de un renombre deja la celda en rojo con «No guardado. cancelado» y un borrador sucio | UI/UX y calidad visual | P2 | Confirmado | 21.8 |
 | PF-AUDIT-046 | Cada guardado relee, re-serializa y recalcula el hogar entero | Rendimiento | P2 | Optimización | 21.2 |
 | PF-AUDIT-047 | El arranque carga 1.59 MB de JavaScript y 461 KB de CSS en un solo bloque | Rendimiento | P2 | Optimización | 20.5 |
 | PF-AUDIT-048 | La guardia de migraciones acepta commits nuevos tras el sí y no detecta UPDATE masivo ni aflojar RLS | Seguridad y privacidad | P2 | Confirmado | 20.0 |
 | PF-AUDIT-049 | Un fallo con origen «trazabilidad» bloquea la subida de todo el registro de fallos a la nube | Backend y Supabase | P2 | Confirmado | 17.5 |
+| PF-AUDIT-103 | Renombrar un método de pago no actualiza las vistas guardadas que filtran por él: la vista queda vacía en silencio | Integridad y consistencia de datos | P3 | Confirmado | 27.5 |
 | PF-AUDIT-092 | Un reto por categoría da «logrado» sin avisar que hay gastos sin categoría en su ventana | Lógica de negocio | P3 | Confirmado | 27.0 |
 | PF-AUDIT-050 | Tipos sin normalizar al cargar, restaurar o importar: montos en texto y nombres no textuales dan cifras distintas o rompen pantallas | Integridad y consistencia de datos | P3 | Confirmado | 26.8 |
 | PF-AUDIT-051 | Dos reglas distintas de «día impulsivo»: Patrones y Hábito no cuadran con los gastos con emoción | Lógica de negocio | P3 | Confirmado | 22.8 |
 | PF-AUDIT-052 | «Usar lo descartado» pisa un valor editado después del choque y el aviso sigue mostrando el valor viejo | Persistencia, sincronización y offline | P3 | Confirmado | 22.5 |
 | PF-AUDIT-053 | Etapas «4 semanas sin déficit» falla siempre en la semana de la renta con cobro semanal | Lógica de negocio | P3 | Confirmado | 22.5 |
+| PF-AUDIT-107 | Salud de los datos cuenta como «Deuda incompleta» una deuda ya saldada que solo no tiene APR o día límite | Lógica de negocio | P3 | Confirmado | 21.5 |
+| PF-AUDIT-098 | Semana 4 clásica dice «$300 más que la semana 3» con el mismo gasto diario: compara 10 días contra 7 | Matemática y cálculos financieros | P3 | Confirmado | 21.0 |
 | PF-AUDIT-054 | Anual: la gráfica «Gastos» no incluye los pagos de deuda y no cuadra con el flujo | Matemática y cálculos financieros | P3 | Confirmado | 20.5 |
+| PF-AUDIT-096 | Balance › Composición: con sobregiro la leyenda dice «Líquido $0» mientras la tarjeta de arriba dice −$200 | Matemática y cálculos financieros | P3 | Confirmado | 20.5 |
+| PF-AUDIT-108 | Conciliación: «El disponible es provisional … ($X)» suma ingresos y gastos sin cuenta como si tuvieran el mismo signo | Matemática y cálculos financieros | P3 | Confirmado | 18.2 |
 | PF-AUDIT-055 | Futuro › Planificar: «Previsto», «Ya apartado» y «Falta apartar» no cuadran entre sí | Matemática y cálculos financieros | P3 | Confirmado | 17.8 |
+| PF-AUDIT-101 | «Borrar todos los datos» también borra el nombre del hogar, las categorías propias y los ajustes, y el aviso no lo dice | Integridad y consistencia de datos | P3 | Confirmado | 17.8 |
 | PF-AUDIT-056 | Simulador: cuando un mínimo no cubre el interés, «Solo mínimo» y «Ahorro» dan una razón equivocada | UI/UX y calidad visual | P3 | Confirmado | 17.5 |
 | PF-AUDIT-057 | Volver a una versión guardada anterior al libro de Suscripciones o a un pago parcial vinculado falla siempre | Backend y Supabase | P3 | Confirmado | 17.5 |
 | PF-AUDIT-058 | Crear la misma categoría en dos aparatos sin conexión deja dos categorías iguales | Persistencia, sincronización y offline | P3 | Confirmado | 17.0 |
@@ -190,12 +205,14 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 | PF-AUDIT-064 | Alerta «Gasto del mes por encima del ingreso» cuando el gasto es exactamente igual al ingreso | Matemática y cálculos financieros | P3 | Confirmado | 14.0 |
 | PF-AUDIT-087 | Un 401 «JWT expired» al subir no intenta renovar la sesión y manda a salir de la cuenta | Persistencia, sincronización y offline | P3 | Sospecha | 14.0 |
 | PF-AUDIT-088 | «Tus datos» mide el espacio contra la cuota del navegador en GB, no contra los ~5 MB de localStorage donde vive el hogar | UI/UX y calidad visual | P3 | Confirmado | 13.5 |
+| PF-AUDIT-094 | Cuentas › «Detalle de actividad por cuenta» muestra la hora en 24 h («14:30») y no en AM/PM | UI/UX y calidad visual | P3 | Confirmado | 12.5 |
 | PF-AUDIT-065 | Los errores de la nube llegan en inglés crudo a la tarjeta de sincronización | UI/UX y calidad visual | P3 | Confirmado | 12.0 |
 | PF-AUDIT-066 | Un hogar grande choca con el tope de 4 MB de la nube antes que con el del navegador, sin aviso previo | Backend y Supabase | P3 | Confirmado | 12.0 |
 | PF-AUDIT-067 | El CSV exportado no lleva BOM y Excel muestra las tildes rotas | Integridad y consistencia de datos | P3 | Confirmado | 11.8 |
 | PF-AUDIT-068 | El chequeo de tipos no mira los 139 archivos .jsx ni los nulos | Arquitectura y deuda técnica | P3 | Confirmado | 11.2 |
 | PF-AUDIT-069 | `ritmo-push` lee el rol del JWT sin verificar la firma y no reconoce las claves `sb_secret_…` | Seguridad y privacidad | P3 | Sospecha | 11.0 |
 | PF-AUDIT-070 | Letra de 10 a 11 px y botones de 40 px en el teléfono | Responsive y móvil | P3 | Confirmado | 11.0 |
+| PF-AUDIT-097 | Día clásico: el filtro «Transferencias» siempre da «Sin coincidencias» aunque haya una transferencia ese día | UI/UX y calidad visual | P3 | Confirmado | 11.0 |
 | PF-AUDIT-071 | Los dos almacenes ya divergen: el servidor local crea movimientos sin `creationId` | Arquitectura y deuda técnica | P3 | Confirmado | 10.5 |
 | PF-AUDIT-072 | Tres campos de dinero abren el teclado equivocado en el iPhone | Responsive y móvil | P3 | Confirmado | 10.0 |
 | PF-AUDIT-073 | Al salir de la cuenta el aparato sigue recibiendo los avisos push de esa cuenta | Seguridad y privacidad | P3 | Confirmado | 8.0 |
@@ -1222,6 +1239,7 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 - **Criterios de aceptación:** Escribir «2027» en el año de un previsto produce un solo guardado con 2027 · no aparece «Fecha no válida» al teclear · la hora «10:30» produce un solo guardado · vaciar la fecha sigue guardando null.
 - **Prueba para verificar la corrección:** Extender `server/verify-controles-guardan-browser.mjs` con un caso que teclee el año de un previsto y cuente las llamadas a `patchPlan` (debe ser 1, con 2027).
 - **Antecedente:** —
+- **Otra ubicación (ronda 5):** En Fondeo, los campos «Fecha de compra» (`src/pages/PropFirms.jsx:85-91`, `onChange` en :90) y «Fecha de pago» (`src/pages/PropFirms.jsx:110-116`, `onChange` en :115) son `<input type="date">` que llaman a `cambiar(row, …)` → `api.patchPropEval` en cada cambio, en lugar de usar `DateEdit` (`src/ui.jsx:120`), que guarda al salir del campo. Al teclear el año en escritorio, `optionalDate` rechaza 0002-12-05 y 0020-12-05 con «Fecha no válida» mientras la persona escribe, y acepta y guarda 0202-12-05 antes de llegar a 2026-12-05. Si se sale del campo justo en 0202, la evaluación queda con una fecha absurda y su gasto sale de «Gastado» por fecha inválida. El arreglo es el mismo: `<DateEdit required={false} … onSave={v => save(() => api.patchPropEval(row.id, { purchaseDate: v }))} />` (igual con `payoutDate`).
 - **Puntuación:** financiero 10 · integridad 30 · funcional 40 · frecuencia 40 · experiencia 55 → **30.0**
 
 
@@ -2622,3 +2640,459 @@ Ordenadas por severidad y luego por puntuación. El orden de trabajo, con depend
 - **Prueba para verificar la corrección:** Extender `server/verify-conducta.js` con el estado del ejemplo (reto `tipo: "categoria"` de $50.00 desde 21 dic 2026, gasto sin nombre de $40.00 el 22 dic) y los tres casos de los criterios.
 - **Antecedente:** mejoras-existentes-30 #4.
 - **Puntuación:** financiero 10 · integridad 25 · funcional 35 · frecuencia 45 · experiencia 40 → **27.0**
+
+## Agregados en la quinta ronda
+
+### PF-AUDIT-093 · Cambiar el «Tipo» de una tarjeta en Cuentas desliga su deuda y pasa lo que se debe a dinero, sin confirmar
+- **Categoría:** Integridad y consistencia de datos
+- **Severidad:** P1
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`clientStore` + `finance.js` en Node).
+- **Archivo y línea:** `src/pages/Cuentas.jsx:310-316`, `src/clientEntityApi.js:247-251`, `server/financeBalances.js:22-33`, `server/financeBalances.js:68-73`
+- **Página o módulo afectado:** Cuentas (tabla de cuentas, columna «Tipo»); Pasivos, Mapa bancario y Estructura de cuentas (liga deuda–tarjeta).
+- **Descripción:** El select «Tipo de …» guarda en cuanto cambia, sin preguntar. Si la cuenta era tarjeta, la tienda borra `debt.accountId` de su deuda. El saldo cambia de signo: lo que se debía pasa a contar como dinero. Volver a «Tarjeta» repone el saldo, pero la deuda sigue sin tarjeta.
+- **Evidencia verificable:** Tarjeta «Visa QA» con saldo inicial $300.00, deuda ligada y un gasto de $50.00 en la tarjeta.
+  ```
+  linked: debt.accountId= 1 visa balance= 350 kind= tarjeta
+  after kind->banco: debt.accountId= null visa balance= 250 kind= banco
+  after kind->tarjeta again: debt.accountId= null visa balance= 350 kind= tarjeta
+  ```
+- **Comportamiento actual:** Un toque en el select (o la rueda del ratón sobre el select enfocado) convierte $350.00 que se deben en +$250.00 de «Saldo sin tarjetas», un giro de $600.00 en esa cuenta. La liga con la deuda se pierde en silencio y no vuelve al deshacer el cambio a mano.
+- **Comportamiento esperado:** Antes de cambiar el tipo de una tarjeta con deuda ligada, pedir confirmación que nombre la deuda y el saldo que cambia de lado. Si se cancela, el select vuelve a «Tarjeta» y la deuda queda ligada.
+- **Causa raíz:** El `onChange` llama a `api.patchAccount(id, { kind })` sin guarda, y `patchAccount` llama a `unlinkDebtsFromAccount` siempre que el tipo nuevo no es tarjeta. El efecto de cada movimiento en el saldo depende de `kind` (`accountEffect`).
+- **Impacto:** Financiero: disponible y patrimonio inflados ($250.00 de más en «Saldo sin tarjetas» en el ejemplo). Integridad: se pierde la liga deuda–tarjeta. Funcional: Mapa bancario y Estructura dejan de mostrar la deuda junto a su tarjeta.
+- **Condiciones en las que ocurre:** Cambiar el tipo de una cuenta tarjeta que tiene deuda ligada (o pasar un banco a tarjeta, que invierte el signo del saldo).
+- **Solución recomendada:** En Cuentas.jsx, antes de `patchAccount({ kind })`, buscar la deuda ligada (`state.debts.rows.find(d => d.accountId === id)`) y pedir `window.confirm` con su nombre y el saldo que cambia de lado; si se cancela, reponer el valor del select. Guardar la liga previa en el registro de deshacer para que «Deshacer» la recupere.
+- **Dependencias afectadas:** Cuentas, Pasivos, Mapa bancario, Estructura de cuentas, `server/verify-deuda-tarjeta.js` (la regla de desligar debe seguir igual cuando se confirma).
+- **Riesgo de regresión:** Bajo: solo añade una confirmación en un único llamador; la regla de la tienda no cambia.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con deuda ligada, cambiar «Tipo» a Banco muestra una confirmación con el nombre de la deuda · cancelar deja `kind: "tarjeta"` y `debt.accountId` intacto · confirmar desliga como hoy · «Deshacer» tras confirmar repone la liga.
+- **Prueba para verificar la corrección:** Extender `server/verify-cuentas.js` con el caso tarjeta $300.00 + gasto $50.00 + deuda ligada: el guardia de Cuentas devuelve que hace falta confirmar, y tras deshacer el cambio a Banco `debt.accountId` vuelve a ser la tarjeta.
+- **Antecedente:** —
+- **Puntuación:** financiero 60 · integridad 65 · funcional 50 · frecuencia 15 · experiencia 55 → **52.0**
+
+
+### PF-AUDIT-094 · Cuentas › «Detalle de actividad por cuenta» muestra la hora en 24 h («14:30») y no en AM/PM
+- **Categoría:** UI/UX y calidad visual
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; lectura de código y grep (único sitio con `time.slice(0,5)`).
+- **Archivo y línea:** `src/pages/AccountActivityDetails.jsx:31`, `src/format.js:68-76`
+- **Página o módulo afectado:** Cuentas › widget «Detalle de actividad por cuenta».
+- **Descripción:** La fila corta la hora con `row.time.slice(0,5)`. El resto de la app usa `hora12` y muestra «2:30 PM». La regla del proyecto es mostrar horas en AM/PM.
+- **Evidencia verificable:**
+  ```
+  <span className="aw-detail-date">{dateLabel(row.date)}{row.time?<small>{row.time.slice(0,5)}</small>:null}</span>
+  ```
+  Un gasto de hoy con `time: "14:30:00"` se lee «14:30» en este widget y «2:30 PM» en Plan › Mes.
+- **Comportamiento actual:** Horas como «14:30» o «20:15».
+- **Comportamiento esperado:** «2:30 PM», «8:15 PM», igual que MesPlan, TxnEdit, Futuro y Review.
+- **Causa raíz:** Formato a mano en lugar del helper común `hora12`.
+- **Impacto:** Funcional/visual: formato de hora inconsistente; sin efecto en cifras.
+- **Condiciones en las que ocurre:** Movimientos, previstos o transferencias con hora en los últimos 7 días o los próximos 14.
+- **Solución recomendada:** `import { hora12 } from "../format"` y mostrar `{row.time ? <small>{hora12(row.time)}</small> : null}`.
+- **Dependencias afectadas:** Widget de actividad de Cuentas; pruebas que fijen «14:30». Mismo tipo de problema que PF-AUDIT-075 (Centro de avisos), en otro sitio.
+- **Riesgo de regresión:** Bajo: cambio de una línea de presentación.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con `time: "14:30:00"` la fila muestra «2:30 PM» · con `time: "09:05"` muestra «9:05 AM» · sin hora no muestra nada.
+- **Prueba para verificar la corrección:** Extender `server/verify-account-activity-details.js` con un movimiento `time: "14:30:00"` y comprobar que el texto formateado es «2:30 PM».
+- **Antecedente:** —
+- **Puntuación:** financiero 0 · integridad 0 · funcional 10 · frecuencia 50 · experiencia 30 → **12.5**
+
+
+### PF-AUDIT-095 · Borrar en Mes el mes elegido en «Mes a ver» deja el panel sin mes activo y todo en $0
+- **Categoría:** Integridad y consistencia de datos
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`clientStore.deleteMonth` + `compute`).
+- **Archivo y línea:** `src/clientStore.js:982-997`, `server/finance.js:445-452`, `src/pages/Resumen.jsx:252-263`, `src/pages/Mes.jsx:566-574`, `src/simple/MesPlan.jsx:425-428`, `src/simple/simpleModel.js:59-62`
+- **Página o módulo afectado:** Mes clásico y Plan › Mes («Eliminar este mes»); Panorama («Mes a ver»), Hoy, Movimientos, Presupuesto.
+- **Descripción:** `deleteMonth` no toca `settings.monthChoice`. Si la etiqueta guardada ya no existe, `compute` no cae al mes de hoy: la caída solo corre con «AUTO». El panel queda sin `activeMonth` aunque existan otros meses, y el selector «Mes a ver» queda en blanco.
+- **Evidencia verificable:** Doce meses plan desde Dic-2026; elegir «Ene-2027» en «Mes a ver» y borrarlo.
+  ```
+  activeMonth after choosing Ene-2027: Ene-2027
+  after deleting Ene-2027: settings.monthChoice= Ene-2027 | activeMonth= null | dashboard.flow= 0 | months still: [ 'Dic-2026', 'Feb-2027', 'Mar-2027' ]
+  ```
+- **Comportamiento actual:** Hoy, Panorama, Movimientos y Presupuesto leen «sin mes»: flujo $0.00, presupuesto vacío. El select apunta a un mes que no existe y nada explica por qué.
+- **Comportamiento esperado:** Al borrar el mes elegido, `monthChoice` vuelve a «AUTO» en la misma mutación y el panel muestra el mes de hoy (Dic-2026).
+- **Causa raíz:** La preferencia guarda una etiqueta que nadie invalida al borrar, y `compute` no trata una etiqueta huérfana como «AUTO». También pasa si otro aparato borra el mes y llega por sincronización.
+- **Impacto:** Funcional: las cifras centrales quedan en $0.00 o vacías hasta volver a elegir mes en Panorama. Financiero: se lee un flujo y un presupuesto que no son los reales.
+- **Condiciones en las que ocurre:** Haber elegido un mes concreto en «Mes a ver» y luego borrarlo, en este aparato o en otro.
+- **Solución recomendada:** En `deleteMonth`, `if (model.settings.monthChoice === deleted?.label) model.settings.monthChoice = "AUTO";`. En `compute`, si la etiqueta no existe entre los meses plan, usar la rama de «AUTO». En Resumen, si el valor no está entre las opciones, mostrar «Mes actual (auto)».
+- **Dependencias afectadas:** Mes, Plan › Mes, Panorama, Hoy (`activeLedger`), Movimientos, Presupuesto; mezcla de sincronización de `settings`.
+- **Riesgo de regresión:** Bajo: la caída solo cambia el caso hoy roto (etiqueta inexistente).
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Tras borrar el mes elegido, `monthChoice === "AUTO"` · `activeMonth` es Dic-2026 · con una etiqueta huérfana llegada por sincronización, `compute` también da Dic-2026 · el select muestra «Mes actual (auto)».
+- **Prueba para verificar la corrección:** Extender `server/verify-fechas-mes.js` con el caso: elegir «Ene-2027», borrarlo y esperar `settings.monthChoice === "AUTO"` y `activeMonth.label === "Dic-2026"`; y un segundo caso con `monthChoice: "Ene-2027"` inexistente puesto a mano.
+- **Antecedente:** —
+- **Puntuación:** financiero 40 · integridad 35 · funcional 65 · frecuencia 15 · experiencia 55 → **41.5**
+
+
+### PF-AUDIT-096 · Balance › Composición: con sobregiro la leyenda dice «Líquido $0» mientras la tarjeta de arriba dice −$200
+- **Categoría:** Matemática y cálculos financieros
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; lectura de código y cálculo directo, falta navegador.
+- **Archivo y línea:** `src/pages/Balance.jsx:96-102`, `src/pages/Balance.jsx:257-270`, `src/pages/Balance.jsx:195`, `src/master/PatrimonialOverview.jsx:14`, `src/master/PatrimonialOverview.jsx:34`, `src/clientEntityApi.js:234`
+- **Página o módulo afectado:** Balance clásico › panel «Composición».
+- **Descripción:** Cada parte de la composición se recorta con `Math.max(0, …)`. El mismo valor recortado sirve para el ancho de la barra y para el texto de la leyenda. Con el líquido en negativo la leyenda dice $0.00, mientras la tarjeta «Líquido» de la misma página y Panorama muestran el valor real.
+- **Evidencia verificable:** Cuenta banco con saldo inicial −$200.00 (permitido: `allowNegative: true`) y una deuda de $1,000.00.
+  ```
+  { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquidToday ?? bal.liquid) || 0), ... }
+  ...
+  <strong>{money(part.value)}</strong>
+  ```
+  Resultado: leyenda «Líquido $0.00» y «Pasivos $1,000.00 · 100%»; tarjeta «Líquido» −$200.00; Panorama «Saldo sin tarjetas» −$200.00.
+- **Comportamiento actual:** La leyenda esconde el sobregiro.
+- **Comportamiento esperado:** La barra recorta a 0, pero la leyenda muestra «Líquido −$200.00» sin porcentaje, como hace la vista nueva (PatrimonialOverview solo recorta la barra).
+- **Causa raíz:** Un solo campo `value` para el ancho y para el texto.
+- **Impacto:** Financiero: cifra de dinero equivocada en pantalla ($200.00 en el ejemplo) justo en el caso de estrés. Sin efecto en datos.
+- **Condiciones en las que ocurre:** Suma de cuentas no tarjeta menor que 0 (o inversiones/ahorros negativos).
+- **Solución recomendada:** Guardar `raw` y `bar = Math.max(0, raw)` por parte; usar `bar` en `width` y en `compositionTotal`, y `money(raw)` en la leyenda y el `title`; porcentaje solo si `raw > 0`.
+- **Dependencias afectadas:** Solo Balance.jsx (panel Composición).
+- **Riesgo de regresión:** Bajo: cambio local de presentación.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con `liquidToday = -200` la leyenda dice «Líquido −$200.00» · la barra no tiene segmento de líquido · el porcentaje de Pasivos se calcula sobre las partes positivas · con valores positivos nada cambia.
+- **Prueba para verificar la corrección:** Extender `server/verify-patrimonio-hoy.js` con un hogar de banco −$200.00 y deuda $1,000.00, sacando el cálculo de partes a una función pura y esperando `raw: -200, bar: 0` para «Líquido».
+- **Antecedente:** —
+- **Puntuación:** financiero 30 · integridad 10 · funcional 20 · frecuencia 10 · experiencia 35 → **20.5**
+
+
+### PF-AUDIT-097 · Día clásico: el filtro «Transferencias» siempre da «Sin coincidencias» aunque haya una transferencia ese día
+- **Categoría:** UI/UX y calidad visual
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; lectura de código, falta navegador.
+- **Archivo y línea:** `src/pages/Dia.jsx:37-46`, `src/pages/Dia.jsx:262-280`, `src/LedgerTools.jsx:5`, `src/simple/SemanaDia.jsx:65`
+- **Página o módulo afectado:** Día clásico › «De este día».
+- **Descripción:** Día quita las transferencias antes de filtrar (`!isTransfer(txn)`). Pero LedgerTools siempre ofrece el chip «Transferencias». Ese chip nunca puede dar resultado. La vista nueva sí esconde el chip cuando no muestra transferencias.
+- **Evidencia verificable:**
+  ```
+  const dayItems = useMemo(
+    () => allTxns.filter(
+      (txn) => txn.date === day && !isTransfer(txn),
+  ...
+  const SECTION_CHIPS = [{ id: "all", title: "Todas" }, ...SECTIONS, TRANSFER_SECTION];
+  ```
+  Con solo una transferencia Banco→Efectivo hoy: `dayItems = []`, la página dice «Día vacío. Agrega un movimiento arriba.» y el chip «Transferencias» da «Sin coincidencias.»
+- **Comportamiento actual:** Un filtro que nunca encuentra nada, y un día con movimiento de dinero que se lee vacío.
+- **Comportamiento esperado:** Sin chip «Transferencias» en Día (como Plan › Mes › Día), o las transferencias del día listadas aparte como «No suman al flujo», como hace Semana.
+- **Causa raíz:** LedgerTools no recibe qué secciones aplican, y Día excluye transferencias antes de filtrar.
+- **Impacto:** Funcional: confusión al buscar una transferencia por día. Sin efecto en cifras.
+- **Condiciones en las que ocurre:** Siempre en Día clásico.
+- **Solución recomendada:** Añadir a LedgerTools una prop `showTransfers` (o `sections`) y pasar `false` desde Dia.jsx, igual que SemanaDia.jsx:65.
+- **Dependencias afectadas:** LedgerTools (Mes, Semana, Día); Mes y Semana deben seguir mostrando el chip.
+- **Riesgo de regresión:** Bajo: prop nueva con valor por defecto igual al de hoy.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** En Día clásico no aparece el chip «Transferencias» · Mes y Semana lo siguen mostrando · el resto de filtros de Día no cambia.
+- **Prueba para verificar la corrección:** Extender `server/verify-ledger-filter.js` con la lista de chips que LedgerTools arma con `showTransfers: false` (sin «transferencia») y con el valor por defecto (con «transferencia»).
+- **Antecedente:** —
+- **Puntuación:** financiero 0 · integridad 0 · funcional 25 · frecuencia 20 · experiencia 30 → **11.0**
+
+
+### PF-AUDIT-098 · Semana 4 clásica dice «$300 más que la semana 3» con el mismo gasto diario: compara 10 días contra 7
+- **Categoría:** Matemática y cálculos financieros
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`weekRange` y la resta de Semana.jsx).
+- **Archivo y línea:** `src/pages/Semana.jsx:133-138`, `src/pages/Semana.jsx:185-189`, `server/financePrimitives.js:68-74`
+- **Página o módulo afectado:** Semana clásica › tarjeta «Gastos».
+- **Descripción:** La comparación resta el total de la semana anterior al de la semana actual. La semana 4 va del 22 al último día del mes, de 7 a 10 días. En meses de 29 a 31 días la semana 4 siempre «sale peor», aunque el ritmo sea igual. El proyecto trata la semana como unidad base de 7 días.
+- **Evidencia verificable:** Gasto de $100.00 cada día del 15 al 31 dic 2026.
+  ```
+  w3 2026-12-15 → 2026-12-21 spent 700 | w4 2026-12-22 → 2026-12-31 spent 1000 | delta shown by Semana 4: 300 más que la semana 3
+  ```
+- **Comportamiento actual:** «$300.00 más que la semana 3» con $100.00 por día en ambas semanas.
+- **Comportamiento esperado:** Comparar por día («Igual ritmo que la semana 3») o decir los días («10 días vs 7»).
+- **Causa raíz:** Resta directa de totales de rangos de distinto largo.
+- **Impacto:** Funcional: señal de conducta falsa cada fin de mes de 29–31 días (+43 % de días en un mes de 31). Sin efecto en datos.
+- **Condiciones en las que ocurre:** Semana 4 en meses de más de 28 días.
+- **Solución recomendada:** Calcular los días de cada semana (`to − from + 1`); si difieren, comparar `spent / días` y decirlo («$X/día más que la semana 3, 10 días vs 7»).
+- **Dependencias afectadas:** Solo el texto de Semana.jsx.
+- **Riesgo de regresión:** Bajo: las semanas 1–3 tienen 7 días y no cambian.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con el escenario del ejemplo, Semana 4 dice «Igual ritmo que la semana 3» o muestra los días · semanas 2 y 3 siguen comparando totales · febrero de 28 días no cambia.
+- **Prueba para verificar la corrección:** Extender `server/verify-weekly-ui.js` con $100.00 diarios del 15 al 31 dic 2026, sacando el texto de comparación a una función pura, y esperar diferencia por día 0.
+- **Antecedente:** —
+- **Puntuación:** financiero 15 · integridad 5 · funcional 25 · frecuencia 45 · experiencia 35 → **21.0**
+
+
+### PF-AUDIT-099 · Presupuesto › Mes: «Lo que más se pasó» ignora las líneas por semana aunque el total del mes sí las cuenta
+- **Categoría:** Lógica de negocio
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`compute` + `biggestOverrun`).
+- **Archivo y línea:** `src/pages/Presupuesto.jsx:69`, `src/pages/Presupuesto.jsx:74-75`, `src/pages/Presupuesto.jsx:96`, `src/pages/Presupuesto.jsx:168-176`, `server/finance.js:818-825`
+- **Página o módulo afectado:** Presupuesto clásico, vista «Mes».
+- **Descripción:** En la vista Mes, Plan y Gastado usan `state.budgetTotal` y `state.budgetSpent`, que cuentan todas las líneas. Pero «Lo que más se pasó» usa el grupo `week: null` de `budgetWeeks`, que solo tiene las líneas sin semana. El peor desvío del mes puede quedar fuera.
+- **Evidencia verificable:** Línea «Gas» mensual: plan $100.00, gastado $110.00. Línea «Comida» de la semana 2: plan $50.00, gastado $300.00.
+  ```
+  active 1 budgetTotal 150 spent 410
+  Mes bucket lines [ [ 'Gas', null, -10 ] ]
+  Mes view worst (as page computes): { id: 2, name: 'Gas', group: 'variable', over: 10 }
+  Over whole month budget: { id: 1, name: 'Comida', group: 'variable', over: 250 }
+  ```
+- **Comportamiento actual:** La tarjeta dice «Gas · $10.00 sobre el plan» y esconde «Comida» con $250.00. Si solo se pasan líneas semanales, dice «Nada» y «Ninguna línea de gasto registrada supera su plan.»
+- **Comportamiento esperado:** En la vista Mes, «Comida · $250.00 sobre el plan», con enlace a la semana 2.
+- **Causa raíz:** El grupo `week == null` de `budgetWeeks` significa «líneas sin semana», no «todo el mes»; la página lo usa como si fuera el mes entero.
+- **Impacto:** Financiero/funcional: avisa del desvío equivocado y esconde el mayor ($250.00 frente a $10.00 en el ejemplo).
+- **Condiciones en las que ocurre:** Usar líneas por semana y abrir Presupuesto › Mes.
+- **Solución recomendada:** En la vista Mes, `biggestOverrun(selectedWeek == null ? state.budget : weekBucket.groups)`; el enlace va a `/<semana>#budget-<grupo>` cuando la línea es semanal.
+- **Dependencias afectadas:** Presupuesto clásico (tarjeta resumen y su enlace); `presupuestoStats.biggestOverrun`.
+- **Riesgo de regresión:** Bajo: solo cambia la fuente en la vista Mes; las vistas por semana siguen igual.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con los datos del ejemplo, la vista Mes muestra «Comida · $250.00» · el enlace abre la semana 2 · la vista Semana 2 sigue mostrando «Comida» · sin líneas pasadas sigue diciendo «Nada».
+- **Prueba para verificar la corrección:** Extender `server/verify-presupuesto.js` con las dos líneas del ejemplo y esperar que el peor desvío de la vista Mes sea «Comida», 250, semana 2.
+- **Antecedente:** —
+- **Puntuación:** financiero 35 · integridad 10 · funcional 50 · frecuencia 40 · experiencia 50 → **34.0**
+
+
+### PF-AUDIT-100 · Categorías: renombrar acepta un nombre que solo cambia mayúsculas, y el uso mezcla nombres que Presupuesto separa
+- **Categoría:** Integridad y consistencia de datos
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`clientEntityApi`, `categoriasStats`, `compute`).
+- **Archivo y línea:** `src/pages/Categorias.jsx:164`, `src/pages/Categorias.jsx:178`, `src/clientEntityApi.js:122`, `src/clientEntityApi.js:135`, `src/categoriasStats.js:7`
+- **Página o módulo afectado:** Categorías (alta y renombre); Presupuesto (emparejar gasto con línea).
+- **Descripción:** El formulario de alta bloquea «comida» si existe «Comida». El campo de renombrar no valida, y la tienda compara con `===`, así que lo acepta. El conteo de uso pasa a minúsculas y suma las dos. Presupuesto empareja por nombre exacto y deja el gasto «comida» como «sin plan».
+- **Evidencia verificable:** Categorías «Comida» y «Gym», un gasto de $40.00 «Comida» y uno de $30.00 «Gym»; renombrar Gym → «comida»; línea de presupuesto «Comida» $100.00.
+  ```
+  UI create check (isDuplicateName 'comida'): true
+  rename Gym->comida ACCEPTED
+  usage Comida {"txns":2,...}   usage comida {"txns":2,...}
+  after budget line Comida: [ [ 'Comida', 40, 60 ] ] unplanned {"total":30,"rows":[{"name":"comida","amount":30}]}
+  ```
+- **Comportamiento actual:** Quedan «Comida» y «comida» en el selector, cada una «Usada en 2 movimientos». Los $30.00 de «comida» no bajan la línea «Comida» y salen como gasto sin plan.
+- **Comportamiento esperado:** Renombrar rechaza un nombre que ya existe sin importar mayúsculas («Esa categoría ya existe»), igual que el alta. El conteo de uso sigue la misma regla que Presupuesto.
+- **Causa raíz:** Tres reglas de igualdad: la UI de alta ignora mayúsculas; la tienda y Presupuesto exigen el texto exacto; el conteo de uso ignora mayúsculas.
+- **Impacto:** Financiero: gasto que no baja su línea ($30.00 en el ejemplo). Integridad: dos categorías casi iguales y conteo de uso falso (también en el aviso de borrado).
+- **Condiciones en las que ocurre:** Renombrar en Categorías a un nombre que solo cambia mayúsculas, o anotar/importar con otras mayúsculas.
+- **Solución recomendada:** Pasar a `Edit` una validación con `isDuplicateName(state.categories, group, value, category.id)`; en `createCategory`/`patchCategory` comparar con `trim().toLowerCase()`. Contar el uso por nombre exacto y listar aparte las variantes de mayúsculas. No fusionar datos ya guardados en silencio.
+- **Dependencias afectadas:** Categorías, Presupuesto, borrado de categoría. Relacionado con PF-AUDIT-058 (categorías duplicadas entre aparatos), causa distinta; y con PF-AUDIT-003 (renombrar arrastra otras secciones).
+- **Riesgo de regresión:** Medio: hogares que ya tengan variantes de mayúsculas verán rechazos o avisos nuevos.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Renombrar Gym → «comida» falla con «Esa categoría ya existe» · `createCategory` en la tienda también lo rechaza · el conteo de uso de «Comida» no suma movimientos «comida» · Presupuesto no cambia para nombres exactos.
+- **Prueba para verificar la corrección:** Extender `server/verify-categorias.js` con el caso del ejemplo: `patchCategory(gym, { name: "comida" })` rechaza, y `categoryUsage` da 1 movimiento por nombre exacto.
+- **Antecedente:** —
+- **Puntuación:** financiero 30 · integridad 45 · funcional 40 · frecuencia 25 · experiencia 40 → **36.0**
+
+
+### PF-AUDIT-101 · «Borrar todos los datos» también borra el nombre del hogar, las categorías propias y los ajustes, y el aviso no lo dice
+- **Categoría:** Integridad y consistencia de datos
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`resetToSeed`).
+- **Archivo y línea:** `src/pages/ResetHousehold.jsx:91`, `src/clientStore.js:704-706`
+- **Página o módulo afectado:** Ajustes › Zona de riesgo.
+- **Descripción:** El texto lista solo datos financieros y dice que conserva «las categorías iniciales». `resetToSeed` reemplaza el modelo entero con `seedToModel(initialData())`. Vuelve «Mi hogar», se pierden las categorías propias y todo `settings`: horario de cierre, ventana de Próximos, fondo de emergencia, reglas, topes, retos, vistas y mapa bancario.
+- **Evidencia verificable:** Hogar «Casa QA», categoría «Mi categoria», cierre a las 10 PM, ventana 45 días, fondo $500.00.
+  ```
+  settings keys before: cierrePorDia,emergencyFund,extraPayment,monthChoice,patrimonioMensual,paycheck,strategy,windowDays
+  household: {"id":1,"name":"Mi hogar"}
+  settings after: {"monthChoice":"AUTO","extraPayment":null,"strategy":"Avalancha","windowDays":30,"emergencyFund":null,"paycheck":null}
+  custom cat kept? false
+  ```
+- **Comportamiento actual:** Tras el reinicio el hogar se llama «Mi hogar», el aviso de cierre vuelve a las 9 PM y las reglas del banco desaparecen, sin que la confirmación lo diga.
+- **Comportamiento esperado:** El texto nombra todo lo que se pierde (nombre del hogar, categorías propias, reglas, topes, retos, vistas guardadas, mapa bancario, horario de avisos) y dice «Vuelven las categorías iniciales»; o el reinicio conserva el nombre del hogar y el horario.
+- **Causa raíz:** El texto se escribió pensando en datos financieros; el reinicio reemplaza también `household.name` y `settings`.
+- **Impacto:** Integridad/UX: ajustes perdidos que la persona descubre después. No se pierde dinero (hay respaldo previo).
+- **Condiciones en las que ocurre:** Cada uso de «Borrar todos los datos».
+- **Solución recomendada:** Cambiar el texto de ResetHousehold.jsx para enumerar lo que se pierde. Si se prefiere conservar, copiar `household.name` (y `cierrePorDia`) en `resetToSeed`.
+- **Dependencias afectadas:** Zona de riesgo; pruebas de reinicio que fijan el hogar vacío.
+- **Riesgo de regresión:** Bajo para el texto; Medio si se cambia lo que conserva el reinicio.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** El texto nombra el hogar, las categorías propias y los ajustes · no dice «Conserva las categorías iniciales» · si se conserva el nombre, tras el reinicio sigue «Casa QA».
+- **Prueba para verificar la corrección:** Extender `server/verify-guia-respaldo.js` con el caso del ejemplo: comparar el modelo antes y después de `resetToSeed` y fijar qué claves de `settings` y `household` se pierden o se conservan.
+- **Antecedente:** AUDITORIA.md A2 (alcance del aviso de «Empezar de cero»; otro aspecto, ya arreglado en #158).
+- **Puntuación:** financiero 5 · integridad 25 · funcional 20 · frecuencia 10 · experiencia 45 → **17.8**
+
+
+### PF-AUDIT-102 · Cancelar la confirmación de un renombre deja la celda en rojo con «No guardado. cancelado» y un borrador sucio
+- **Categoría:** UI/UX y calidad visual
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado; la función se reprodujo en Node con datos inventados; el aspecto de la celda se deduce del código de `Edit`.
+- **Archivo y línea:** `src/presupuestoRename.js:36-41`, `src/ui.jsx:50`, `src/ui.jsx:51-57`, `src/ui.jsx:69`, `src/ui.jsx:78`, `src/pages/Presupuesto.jsx:272`, `src/simple/PresupuestoCompleto.jsx:202`, `src/pages/Mes.jsx:69`, `src/pages/Dia.jsx:302`, `src/pages/Semana.jsx:311`, `src/pages/Deudas.jsx:520`, `src/simple/Pasivos.jsx:261`, `src/simple/MesPlan.jsx:149`
+- **Página o módulo afectado:** Presupuesto clásico y Presupuesto completo (renombrar línea); mismo patrón en Mes, Semana, Día, Deudas, Pasivos y Plan › Mes.
+- **Descripción:** `Edit` solo entiende «cancelar» si `onSave` devuelve `false`. Los llamadores lanzan `new Error("cancelado")` cuando la persona contesta «Cancelar». `Edit` lo trata como fallo de guardado: deja el texto, marca la celda sin guardar, muestra el error y marca borrador pendiente.
+- **Evidencia verificable:** Líneas «Comida» y «Gas»; renombrar Gas → «Comida» y contestar Cancelar.
+  ```
+  confirm(): Ya existe «Comida» en este periodo. ¿Guardar de todos modos?
+  onSave THREW: cancelado | saved: false
+  ```
+  ```
+  try{const result=await onSave(parsed.value);cancelled=result===false;success=!cancelled;}
+  ```
+- **Comportamiento actual:** La celda queda con «Comida», en rojo, «No guardado. cancelado», botones Reintentar/Descartar, y la guardia de borradores avisa de cambios sin guardar al salir.
+- **Comportamiento esperado:** Tras «Cancelar», la celda vuelve a «Gas» sin error ni borrador.
+- **Causa raíz:** El contrato de `Edit` (devolver `false` = cancelar) y los llamadores (lanzar un `Error`) no coinciden.
+- **Impacto:** Funcional/UX: parece un fallo, invita a «Reintentar» lo rechazado y deja la página «sucia». No se pierden datos.
+- **Condiciones en las que ocurre:** Contestar «Cancelar» a una confirmación dentro de un `Edit`: renombre duplicado en Presupuesto, avisos de doble conteo en Mes, Semana, Día, Deudas, Pasivos y Plan › Mes.
+- **Solución recomendada:** En los 8 sitios, `return false;` en lugar de `throw new Error("cancelado")`.
+- **Dependencias afectadas:** `Edit` (ui.jsx) y sus 8 llamadores; revisar que ningún llamador dependa de que la promesa rechace.
+- **Riesgo de regresión:** Bajo: usa el camino de cancelar que `Edit` ya tiene.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** `renameBudgetLine(...)("Comida")` con Cancelar resuelve a `false` · la celda muestra «Gas» sin `.is-unsaved` · `hasDrafts()` es false · contestar «Aceptar» sigue guardando.
+- **Prueba para verificar la corrección:** Extender `server/verify-presupuesto.js` con el renombre Gas → «Comida» y `confirm` que devuelve false: esperar que `onSave` resuelva a `false` sin lanzar; y `server/verify-inline-edit-feedback-browser.mjs` con la celda sin estado de error tras cancelar.
+- **Antecedente:** —
+- **Puntuación:** financiero 0 · integridad 10 · funcional 40 · frecuencia 35 · experiencia 60 → **21.8**
+
+
+### PF-AUDIT-103 · Renombrar un método de pago no actualiza las vistas guardadas que filtran por él: la vista queda vacía en silencio
+- **Categoría:** Integridad y consistencia de datos
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`patchCategory` + `ledgerFilter`).
+- **Archivo y línea:** `src/clientEntityApi.js:138-143`, `server/ledgerViewsSettings.js:115-127`, `src/ledgerFilter.js:122`, `src/pages/Categorias.jsx:132`
+- **Página o módulo afectado:** Categorías › Métodos de pago; Movimientos y Detalle (vistas guardadas).
+- **Descripción:** En el grupo `metodo`, `patchCategory` solo reescribe `txn.method`. No llama a `renameUses` ni toca `settings.ledgerViews`. La vista guardada sigue filtrando por el nombre viejo. La página promete «Cambiar un nombre aquí también lo cambia en tus movimientos».
+- **Evidencia verificable:** Método «Visa», un gasto con método Visa y vista «Solo Visa» (`filter.method: "Visa"`); renombrar a «Visa Chase».
+  ```
+  txn.method after rename: [ 'Visa Chase' ]
+  saved view filter.method after rename: Visa
+  txns matching saved view 'Solo Visa' after rename: 0 of 1
+  ```
+- **Comportamiento actual:** La vista «Solo Visa» muestra 0 movimientos y $0.00 sin aviso.
+- **Comportamiento esperado:** El renombre también cambia `filter.method` en las vistas que lo usan (salvo `methodLiteral`), y la vista encuentra 1 de 1.
+- **Causa raíz:** La rama `metodo` de `patchCategory` es un caso aparte, y la propagación de renombres no conoce `ledgerViews`.
+- **Impacto:** Financiero/funcional: totales de la vista en $0.00; la persona puede creer que no gastó con esa tarjeta.
+- **Condiciones en las que ocurre:** Tener vistas guardadas por método y renombrar (o borrar) el método.
+- **Solución recomendada:** En la rama `metodo`, recorrer `model.settings.ledgerViews` y cambiar `filter.method === viejo` por el nombre nuevo, con `normalizeLedgerViews`; mismo cambio en `server/index.js` para paridad. Al borrar un método usado por una vista, decirlo en la confirmación.
+- **Dependencias afectadas:** Categorías, vistas guardadas de Movimientos/Detalle, mezcla de sincronización de `ledgerViews`. Relacionado con PF-AUDIT-033 (renombres que dejan referencias viejas), otro caso.
+- **Riesgo de regresión:** Bajo: solo reescribe vistas que apuntaban al nombre viejo.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Tras renombrar, `filter.method === "Visa Chase"` · la vista encuentra 1 de 1 · una vista con `methodLiteral` no cambia · borrar el método avisa de la vista afectada.
+- **Prueba para verificar la corrección:** Extender `server/verify-ledger-filter.js` con el caso del ejemplo: tras `patchCategory`, la vista «Solo Visa» tiene `filter.method: "Visa Chase"` y filtra 1 movimiento.
+- **Antecedente:** —
+- **Puntuación:** financiero 20 · integridad 35 · funcional 35 · frecuencia 15 · experiencia 35 → **27.5**
+
+
+### PF-AUDIT-104 · «Quitar» y «Marcar pagado» en lote se aplican a medias si falla una fila, y el reintento falla siempre
+- **Categoría:** Integridad y consistencia de datos
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (bucle de `deleteTxn` del `clientStore`).
+- **Archivo y línea:** `src/pages/Mes.jsx:258-283`, `src/pages/Semana.jsx:103-127`, `src/pages/Dia.jsx:104-128`, `src/simple/SemanaDia.jsx:71-88`, `src/simple/MesPlan.jsx:398-418`, `src/LedgerTools.jsx:201-220`, `src/App.jsx:671-695`, `src/clientStore.js:1189-1192`
+- **Página o módulo afectado:** Barra de acciones en lote de Mes, Semana y Día (clásicas y Plan).
+- **Descripción:** El lote es un `for` de `await api.deleteTxn(id)` (o `patchTxn`) dentro de un solo `save`, y cada llamada guarda por separado. Si una fila falla, las anteriores ya quedaron hechas. `save` solo actualiza el estado si todo va bien, así que la lista sigue mostrando las filas ya borradas. La selección conserva IDs que ya no existen.
+- **Evidencia verificable:** Filas A, B y C seleccionadas; B ya no existe (quitada en otro aparato).
+  ```
+  bulk 1: error: No encontré ese movimiento remaining [ 'C' ]
+  bulk 2 (retry same selection): error: No encontré ese movimiento remaining [ 'C' ]
+  ```
+  A se borró, C no; el reintento tropieza con A y nunca llega a C.
+- **Comportamiento actual:** Un «¿Quitar 3 movimientos?» confirmado queda aplicado en parte; la vista muestra A como presente y seleccionada; el aviso solo dice «No encontré ese movimiento»; reintentar no sirve. `bulkMarkPaid` marca las primeras fijas y no las demás.
+- **Comportamiento esperado:** Todo o nada (como `batchAccount`/`applyBatchMethod`, que validan antes de mutar); o, como mínimo, recargar el estado tras el fallo, quitar de la selección los IDs inexistentes y decir «Se quitaron N de M».
+- **Causa raíz:** Secuencia de mutaciones independientes sin validación previa ni recarga en el error.
+- **Impacto:** Integridad: borrados o pagos parciales que no se ven; totales viejos en pantalla hasta recargar. Funcional: el reintento prometido por el comentario nunca funciona.
+- **Condiciones en las que ocurre:** Cualquier fallo a mitad del lote: fila quitada por sincronización o en otra pestaña, error de guardado o almacenamiento lleno.
+- **Solución recomendada:** Añadir `deleteTxns(ids)` y `patchTxns(ids, { paid })` en clientStore (y `server/index.js`) que validen todas las filas y apliquen en una sola `mutateDestructive`, dentro del mismo grupo de deshacer. Mientras tanto, en el `catch` recargar con `api.state()` y limpiar la selección.
+- **Dependencias afectadas:** Mes, Semana, Día, SemanaDia, MesPlan, LedgerTools, deshacer agrupado (`beginUndoGroup`).
+- **Riesgo de regresión:** Medio: cambia la forma de guardar de cinco pantallas; el deshacer en grupo debe seguir cubriendo el lote.
+- **Esfuerzo estimado:** M (uno o dos días)
+- **Criterios de aceptación:** Con 3 filas y la 2.ª inexistente, o bien las 3 siguen (atómico), o el estado recargado ya no tiene la 1.ª y la selección solo tiene la 3.ª · reintentar quita la 3.ª · un «Deshacer» repone todo el lote.
+- **Prueba para verificar la corrección:** Extender `server/verify-fechas-mes.js` (ya usa `deletableIds`) con el lote A, B, C donde B no existe, y esperar que nada se borre o que el reintento termine con 0 filas.
+- **Antecedente:** —
+- **Puntuación:** financiero 35 · integridad 60 · funcional 55 · frecuencia 20 · experiencia 55 → **45.0**
+
+
+### PF-AUDIT-105 · Captura rápida y Gasto rápido crean un mes plan duplicado de un mes que ya existe como «Hist …»
+- **Categoría:** Integridad y consistencia de datos
+- **Severidad:** P2
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`clientStore` + `mesDeFecha`).
+- **Archivo y línea:** `src/QuickAddFab.jsx:46-51`, `src/QuickAddFab.jsx:87`, `src/QuickAddFab.jsx:128`, `src/simple/GastoRapido.jsx:26-31`, `src/simple/GastoRapido.jsx:62-73`, `src/debtPayment.js:44-49`, `src/PagoDeuda.jsx:67`, `src/clientStore.js:949-950`
+- **Página o módulo afectado:** Captura rápida (FAB), Gasto rápido, Pagar deuda; Mes, Anual y reportes.
+- **Descripción:** FAB y Gasto rápido buscan el mes solo entre los meses plan. Si el mes existe como «Hist Oct-2026», no lo ven y crean «Oct-2026» plan. `createMonth` no lo impide porque compara etiquetas. Pagar deuda sí mira el historial, y tras crearse el plan cambia de libro. El mismo mes queda partido en dos.
+- **Evidencia verificable:** «Hist Oct-2026» con un gasto de $40.00; hoy 30 dic 2026; captura de $25.00 del 20 oct 2026.
+  ```
+  PagoDeuda mesDeFecha -> Hist Oct-2026
+  FAB/GastoRapido monthForDate -> null mesCreable true
+  months now: ... [13,"Hist Oct-2026","history"],[14,"Oct-2026","plan"]
+  ledger months for Oct: [["Hist Oct-2026",[40]],["Oct-2026",[25]]]
+  PagoDeuda now -> Oct-2026
+  ```
+- **Comportamiento actual:** Un gasto atrasado de octubre abre un «Oct-2026» nuevo; el aviso dice «se crea en tu plan al guardar». Desde entonces, los pagos de deuda de octubre van al mes nuevo y los anteriores quedan en el Hist.
+- **Comportamiento esperado:** Las tres capturas resuelven el mes con la misma regla (plan o historial del mismo año y mes), y nunca se crea un segundo libro para un mes que ya existe.
+- **Causa raíz:** Tres resolutores de mes distintos y una deduplicación por etiqueta, no por (año, mes).
+- **Impacto:** Integridad: movimientos de un mes repartidos en dos libros. Financiero: Mes, Anual, promedios y reportes ven dos «octubres» ($40.00 y $25.00 separados en el ejemplo).
+- **Condiciones en las que ocurre:** Hogar con meses «Hist» (`server/seed-data.json` trae «Hist Sep-2026» y «Hist Oct-2026») y una captura fechada en uno de ellos dentro del último año.
+- **Solución recomendada:** Un único resolutor (plan o history) compartido por QuickAddFab, GastoRapido y PagoDeuda; en `createMonth`, rechazar un (año, mes) que ya exista con cualquier `kind`. Si los Hist deben ser de solo lectura, que el FAB avise en vez de crear y que PagoDeuda los excluya.
+- **Dependencias afectadas:** QuickAddFab, GastoRapido, PagoDeuda, `createMonth`, Mes, Anual, reportes.
+- **Riesgo de regresión:** Medio: hay que decidir si los Hist reciben capturas nuevas.
+- **Esfuerzo estimado:** M (uno o dos días)
+- **Criterios de aceptación:** Con «Hist Oct-2026», guardar desde FAB, Gasto rápido y Pagar un movimiento del 20 oct 2026 deja un solo mes de oct 2026 · los tres caen en el mismo `monthId` · `createMonth({ year: 2026, month: 10, kind: "plan" })` falla con «Ese mes ya existe».
+- **Prueba para verificar la corrección:** Extender `server/verify-txn-capture.js` con el caso del ejemplo y esperar un solo mes de oct 2026; y `server/verify-pago-deuda.js` con `mesDeFecha` igual al resolutor del FAB.
+- **Antecedente:** —
+- **Puntuación:** financiero 35 · integridad 60 · funcional 50 · frecuencia 30 · experiencia 45 → **44.5**
+
+
+### PF-AUDIT-106 · Pagar una deuda atrasada resta el pago dos veces: paga $300 de $600 atrasados y queda «atrasada · $0»
+- **Categoría:** Matemática y cálculos financieros
+- **Severidad:** P1
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`mesesTrasPago` + `submitDebtPayment` + `compute` + `paycheck`).
+- **Archivo y línea:** `src/PagoDeuda.jsx:75`, `src/PagoDeuda.jsx:104`, `src/debtPayment.js:28-41`, `src/debtPayment.js:54-58`, `server/finance.js:105-127`, `src/paycheck.js:172`
+- **Página o módulo afectado:** Hoja «Pagar» de una deuda; Pasivos, Cheque, «Para gastar».
+- **Descripción:** Al pagar, la hoja baja `overdueMonths` según cuántos mínimos cubre el pago. El motor, además, resta el mismo pago como `paidInCycle` del atraso. Con día de pago definido, un abono parcial deja el atraso en $0.00 aunque sigue «atrasada».
+- **Evidencia verificable:** Saldo $4,800.00, mínimo $150.00, 4 meses atrasados, día 20; pago de $300.00 hoy.
+  ```
+  dueDay=20 antes: overdue=true months=4 overdueAmount=600 paidInCycle=0 sugerido="600"
+  dueDay=20 tras pagar $300 (overdueMonths 4→2): overdue=true months=2 overdueAmount=0 paidInCycle=300 sugerido=""
+  dueDay=null tras pagar $300 (overdueMonths 4→2): overdue=true months=2 overdueAmount=300 paidInCycle=null sugerido="300"
+  tras pago $300 + overdueMonths 2: [] overdueAmount 0      (Cheque: sin debt-od)
+  ```
+- **Comportamiento actual:** «Atrasada · 2 meses» con «Dinero atrasado $0.00»; Pagar no propone monto; Cheque y «Para gastar» no apartan los $300.00 que siguen vencidos.
+- **Comportamiento esperado:** $300.00 atrasados, pago sugerido «300» y reserva `debt-od` de $300.00 en Cheque.
+- **Causa raíz:** Dos mecanismos reconocen el mismo pago: el ajuste de `overdueMonths` que escribe la hoja (`mesesTrasPago`) y el `paidInCycle` que `debtOverdue` resta (`centsOf(min)*months - centsOf(paid)`).
+- **Impacto:** Financiero: el atraso real desaparece de Pasivos, del pago sugerido y de la reserva de Cheque; «Para gastar» sobrestima el disponible en $300.00 en el ejemplo, justo en una deuda vencida.
+- **Condiciones en las que ocurre:** Deuda con `overdueMonths ≥ 2`, `dueDay` y mínimo definidos; pago parcial de al menos un mínimo y menor que el atraso, fechado dentro del ciclo.
+- **Solución recomendada:** Que un pago cuente una sola vez: o la hoja no toca `overdueMonths` y el motor deriva los meses de lo pagado, o se guarda junto a `overdueMonths` el id del pago que ya lo descontó y `debtOverdue` lo excluye de `paid`.
+- **Dependencias afectadas:** PagoDeuda, `debtOverdue`, Pasivos, Cheque, «Para gastar», avisos de atraso, `server/verify-overdue-months.js`. Relacionado con PF-AUDIT-028 (atraso sin tope al saldo) y PF-AUDIT-011 (atraso no apartado con cuotas a medida); causa distinta.
+- **Riesgo de regresión:** Medio: toca el motor de atraso que usan varias pantallas.
+- **Esfuerzo estimado:** M (uno o dos días)
+- **Criterios de aceptación:** Con mínimo $150.00, 4 meses, día 20 y pago de $300.00 hoy: `overdueAmount === 300` · `montoSugerido === "300"` · `paycheck` incluye `debt-od` de $300.00 · el pago total (4→0) sigue limpiando el atraso.
+- **Prueba para verificar la corrección:** Extender `server/verify-pago-deuda.js` (hoy solo cubre el pago total y una deuda sin `dueDay`) con el pago parcial de $300.00 y `dueDay: 20`, esperando los tres valores de arriba.
+- **Antecedente:** —
+- **Puntuación:** financiero 80 · integridad 55 · funcional 70 · frecuencia 45 · experiencia 60 → **64.5**
+
+
+### PF-AUDIT-107 · Salud de los datos cuenta como «Deuda incompleta» una deuda ya saldada que solo no tiene APR o día límite
+- **Categoría:** Lógica de negocio
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; reproducido con datos inventados sobre el código real (`compute`, `dataHealth`, `obligacionesIncompletas`).
+- **Archivo y línea:** `server/finance.js:640`, `server/finance.js:1020`, `server/finance.js:1062`, `src/dataHealth.js:75-80`, `src/obligacionesIncompletas.js:41-42`
+- **Página o módulo afectado:** Guía › Salud de los datos; aviso de Panorama; Etapas.
+- **Descripción:** `incomplete` es verdadero si falta saldo, APR, mínimo o día, sin mirar si el saldo es 0. «Por completar» sí salta las deudas con saldo ≤ 0 («certainly closed»). Hay dos definiciones de «incompleta» para la misma deuda.
+- **Evidencia verificable:** Deuda «Tienda (saldada)», saldo $0.00, mínimo $0.00, sin APR ni día.
+  ```
+  DataHealth: [["deudas-incompletas",1,["Tienda (saldada)"]]] total 1
+  Por completar: []
+  dashboard incomplete: 1
+  ```
+- **Comportamiento actual:** Salud de los datos nunca llega a «No hay problemas» y dice «el plan de deudas queda a medias»; Panorama pide «Completa en Pasivos lo que falta de 1 deuda».
+- **Comportamiento esperado:** Una deuda con saldo ≤ 0 no cuenta como incompleta, igual que en «Por completar».
+- **Causa raíz:** La regla de `finance.js:640` no excluye deudas saldadas.
+- **Impacto:** Funcional/UX: aviso permanente que empuja a inventar un APR para una deuda cerrada. Sin efecto en totales.
+- **Condiciones en las que ocurre:** Deuda saldada con APR o día vacío.
+- **Solución recomendada:** En `finance.js:640`, `incomplete` falso si el saldo no está vacío y es ≤ 0 (salvo `paymentAllocationAmbiguous`).
+- **Dependencias afectadas:** Salud de los datos, Panorama, Etapas, pruebas que cuenten `debts.incomplete`.
+- **Riesgo de regresión:** Bajo: solo deja de contar deudas saldadas.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con la deuda del ejemplo, Salud de los datos da 0 y `incomplete` da 0 · una deuda con saldo $100.00 sin APR sigue contando · `paymentAllocationAmbiguous` sigue contando.
+- **Prueba para verificar la corrección:** Extender `server/verify-data-health.js` con la deuda saldada sin APR ni día (esperar grupo «deudas-incompletas» ausente) y una con saldo $100.00 sin APR (esperar 1).
+- **Antecedente:** —
+- **Puntuación:** financiero 5 · integridad 25 · funcional 25 · frecuencia 35 · experiencia 35 → **21.5**
+
+
+### PF-AUDIT-108 · Conciliación: «El disponible es provisional … ($X)» suma ingresos y gastos sin cuenta como si tuvieran el mismo signo
+- **Categoría:** Matemática y cálculos financieros
+- **Severidad:** P3
+- **Estado de verificación:** Confirmado; lectura de código inequívoca.
+- **Archivo y línea:** `src/Review.jsx:297`, `src/reconciliation.js:72`, `server/financeBalances.js:22-33`
+- **Página o módulo afectado:** Revisar › Conciliación.
+- **Descripción:** La cifra entre paréntesis suma `Number(t.amount)` de todos los movimientos sin cuenta. `withoutAccount` mezcla ingresos, gastos, ahorro y deuda. El total no es el efecto en el disponible ni otra cifra con sentido.
+- **Evidencia verificable:**
+  ```
+  ({money(withoutAccount.reduce((s,t)=>s+(Number(t.amount)||0),0))})
+  ```
+  Ingreso sin cuenta de $1,000.00 y gasto sin cuenta de $200.00: el aviso dice «… a 2 movimientos ($1,200.00)»; asignados a una cuenta líquida, el saldo cambia +$800.00 (`accountEffect`: ingreso +, gasto −).
+- **Comportamiento actual:** Muestra $1,200.00.
+- **Comportamiento esperado:** Mostrar el neto (+$800.00) o separar «entran $1,000.00 · salen $200.00».
+- **Causa raíz:** Suma sin signo por sección.
+- **Impacto:** Financiero (lectura): se sobrestima cuánto cambia el disponible ($400.00 de diferencia en el ejemplo). Sin efecto en datos.
+- **Condiciones en las que ocurre:** Movimientos sin cuenta de secciones distintas.
+- **Solución recomendada:** Calcular el neto con `accountEffect(t, false)` o mostrar dos cifras por signo.
+- **Dependencias afectadas:** Solo el aviso de Review.jsx.
+- **Riesgo de regresión:** Bajo: cambio de una cifra de texto.
+- **Esfuerzo estimado:** S (una tarde)
+- **Criterios de aceptación:** Con ingreso $1,000.00 y gasto $200.00 sin cuenta, el aviso muestra +$800.00 (o «entran $1,000.00 · salen $200.00») · con solo gastos, muestra el total en negativo o como «salen».
+- **Prueba para verificar la corrección:** Extender `server/verify-reconciliation.js` con los dos movimientos del ejemplo, sacando el cálculo del aviso a una función pura y esperando 800 de neto.
+- **Antecedente:** —
+- **Puntuación:** financiero 20 · integridad 5 · funcional 15 · frecuencia 30 · experiencia 35 → **18.2**
