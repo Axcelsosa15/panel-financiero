@@ -12,20 +12,25 @@ fixture.budgetLines=[...(fixture.budgetLines||[]),{id:9001,name:"Renta QA",group
 const out=process.env.EVIDENCE_DIR;
 if(out)await mkdir(out,{recursive:true});
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
-try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false] of [["actual",320,650],["v3",320,650],["v3",320,650,false,true],["v3",390,844],["v3",390,844,true],["v3",430,900],["v3",1280,900],["v3",1280,900,false,false,true]]){
+try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false] of [["actual",320,650],["v3",320,650],["v3",320,650,false,true],["v3",390,844],["v3",390,844,true],["v3",430,900],["v3",844,300],["v3",1280,900],["v3",1280,900,false,false,true]]){
   const cx=await b.newContext({viewport:{width,height},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce",hasTouch:width<760});await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
-  if(glass||wideDesktop)await cx.route("**/*.css",async route=>{if(!route.request().url().startsWith(root))return route.abort();const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g,'"DejaVu Sans", $&')});});
+  const landscape=width>height&&height<=420;
+  if(glass||wideDesktop||landscape)await cx.route("**/*.css",async route=>{if(!route.request().url().startsWith(root))return route.abort();const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g,landscape?'"DejaVu Sans Mono", Menlo, monospace, $&':'"DejaVu Sans", $&')});});
   const suffix=glass?"-glass":wideClock?"-wide-clock":wideDesktop?"-wide-desktop":"";
   const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(date);const errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.addInitScript(({fixture,key,daily,glass})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));if(glass)localStorage.setItem("panel-financiero-vidrio","on");window.qaWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return set.call(this,k,v);};},{fixture,key,daily,glass});
   await p.goto(root+"#/hoy");const tray=p.getByRole("region",{name:"Avisos de Hoy"});const trigger=tray.locator(".pf-hoy-notice-trigger"),island=p.locator(".pf-island-trigger");
   await trigger.waitFor();const read=()=>p.evaluate(k=>localStorage.getItem(k),key),before=await read(),writes=await p.evaluate(()=>window.qaWrites);
   const y=await p.evaluate(()=>scrollY);await trigger.click();assert.equal(await p.evaluate(()=>scrollY),y);assert.equal(await trigger.getAttribute("aria-expanded"),"true");assert.ok(await trigger.evaluate(e=>document.activeElement===e));
+  await trigger.press("Escape");
+  assert.equal(await trigger.getAttribute("aria-expanded"),"false");
+  await trigger.press("Enter");
   const urg=tray.getByRole("region",{name:"Urgentes"}),rows=urg.locator(".pf-daily-notice");
   assert.ok(await rows.count()>=2,"fixture must include two urgent notices");const ids=await rows.evaluateAll(els=>els.map(e=>e.dataset.noticeId));console.log("urgentes",width,ids);
   if(out)await p.screenshot({path:`${out}/after-inline-${width}${suffix}.png`});
   const first=rows.first(),firstId=ids[0];await first.getByRole("button",{name:"Marcar leído"}).click();assert.match(await tray.locator(`[data-notice-id="${firstId}"]`).innerText(),/Leído/);
-  await first.getByRole("button",{name:/^Ocultar /}).click();await tray.locator(`[data-notice-id="${firstId}"]`).waitFor({state:"detached"});await tray.getByRole("button",{name:"Deshacer",exact:true}).click();await tray.locator(`[data-notice-id="${firstId}"]`).waitFor();
+  await first.getByRole("button",{name:/^Ocultar /}).click();await tray.locator(`[data-notice-id="${firstId}"]`).waitFor({state:"detached"});assert.match(await tray.locator(".pf-daily-feedback").innerText(),/se ocultó temporalmente/);
+  await tray.getByRole("button",{name:"Deshacer",exact:true}).click();await tray.locator(`[data-notice-id="${firstId}"]`).waitFor();
   // Hide each urgent, then open the global capsule to recover them.
   for(const id of ids){const row=tray.locator(`[data-notice-id="${id}"]`);await row.getByRole("button",{name:/^Ocultar /}).click();}
   assert.equal(await rows.count(),0);
@@ -33,9 +38,14 @@ try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false]
   // toggle back into view before measuring the collapse itself, rather than
   // requiring the page to jump back to the initial opening position.
   await trigger.scrollIntoViewIfNeeded();
-  const closeY=await p.evaluate(()=>scrollY);
+  // A sticky header can cover the toggle on short screens. Measure from
+  // the actual click, after the browser has positioned it for interaction.
+  await trigger.evaluate(el=>el.addEventListener("click",()=>{
+    el.dataset.scrollBeforeClose=String(scrollY);
+  },{capture:true,once:true}));
   await trigger.click();assert.equal(await trigger.getAttribute("aria-expanded"),"false");
-  assert.equal(await p.evaluate(()=>scrollY),closeY,"closing must not jump the page");
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  assert.equal(await p.evaluate(()=>scrollY),Number(await trigger.getAttribute("data-scroll-before-close")),"closing must not jump the page");
   assert.ok(await trigger.evaluate(e=>document.activeElement===e),"closing keeps toggle focus");
   assert.equal(await read(),before);assert.equal(await p.evaluate(()=>window.qaWrites),writes);
   await p.reload();await trigger.waitFor();await trigger.click();await tray.getByRole("button",{name:/^Ocultas/}).click();
@@ -63,12 +73,19 @@ try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false]
   assert.ok(await popup.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}));
   await p.keyboard.press("Escape");await popup.waitFor({state:"detached"});assert.ok(await island.evaluate(e=>document.activeElement===e));
   await island.click();await popup.waitFor();await p.locator(".day-clock.is-simple").click();await popup.waitFor({state:"detached"});
+  await island.click();await popup.waitFor();
+  await p.evaluate(()=>{location.hash="#/mas";});
+  await popup.waitFor({state:"detached"});
+  assert.equal(await island.getAttribute("aria-expanded"),"false");
+  await p.evaluate(()=>{location.hash="#/hoy";});
+  await trigger.waitFor();
+  assert.equal(await island.getAttribute("aria-expanded"),"false");
   await p.goto(root+"#/mas");const settings=p.getByRole("region",{name:"Notificaciones y widget"});await settings.waitFor();
   await settings.getByRole("button",{name:"Revisar estado",exact:true}).click();assert.ok(await settings.locator(".pf-device-status").isVisible());
   await settings.getByRole("button",{name:/Solo lo urgente/}).click();assert.equal(await settings.getByRole("button",{name:/Solo lo urgente/}).getAttribute("aria-pressed"),"true");
   await settings.getByRole("button",{name:/Resumen diario/}).click();assert.equal(await settings.getByRole("button",{name:/Resumen diario/}).getAttribute("aria-pressed"),"true");
   const privacy=settings.getByRole("checkbox",{name:"Ocultar importes"});assert.equal(await privacy.isChecked(),true);await privacy.uncheck();assert.match(await settings.locator(".pf-device-widget-example").innerText(),/\$42\.70/);
-  await p.reload();await settings.waitFor();assert.equal(await settings.getByRole("button",{name:/Resumen diario/}).getAttribute("aria-pressed"),"true");assert.equal(await privacy.isChecked(),false);
+  await p.reload();await settings.waitFor();await settings.getByRole("button",{name:/Resumen diario/,pressed:true}).waitFor();assert.equal(await privacy.isChecked(),false);
   await settings.getByRole("button",{name:/Personalizar/}).click();
   const morning=settings.getByRole("combobox",{name:"Hora del resumen",exact:true});
   const closure=settings.getByRole("combobox",{name:"Hora del cierre",exact:true});
@@ -81,7 +98,8 @@ try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false]
   for(const control of [morning,closure]){const r=await control.boundingBox();assert.ok(r.height>=44&&r.x>=0&&r.x+r.width<=width+1);}
   if(out){await closure.scrollIntoViewIfNeeded();await p.screenshot({path:`${out}/device-close-${width}${suffix}.png`});}
   await p.evaluate(()=>document.documentElement.style.fontSize="200%");
-  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  const settingWidth=await p.evaluate(()=>({width:innerWidth,content:document.documentElement.scrollWidth}));
+  assert.ok(settingWidth.content<=settingWidth.width+2,JSON.stringify({width,height,...settingWidth}));
   for(const control of [morning,closure]){const r=await control.boundingBox();assert.ok(r.height>=44&&r.x>=0&&r.x+r.width<=width+1);}
   await p.evaluate(()=>document.documentElement.style.fontSize="");
   await closure.selectOption("");assert.equal(await closure.inputValue(),"");
@@ -102,6 +120,16 @@ try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false]
     assert.deepEqual(await p.locator(".day-clock.is-simple").boundingBox(),clockBefore);
     assert.equal(await p.evaluate(()=>scrollY),beforeY);
     if(out)await p.screenshot({path:`${out}/after-arrival-${width}${suffix}.png`});
+    const preview=p.locator(".pf-island-preview");
+    assert.ok((await preview.boundingBox()).height>=44);
+    await preview.focus();
+    await p.waitForTimeout(5200);
+    assert.ok(await preview.evaluate(el=>el===document.activeElement),"Focused preview remains available");
+    await preview.click();
+    await popup.waitFor();
+    await p.keyboard.press("Escape");
+    await popup.waitFor({state:"detached"});
+    assert.equal(await preview.count(),0);
     await other.close();await p.locator(".pf-island-trigger.is-pulse").waitFor({state:"detached",timeout:6000});
   }
   await p.evaluate(()=>document.documentElement.style.fontSize="200%");
