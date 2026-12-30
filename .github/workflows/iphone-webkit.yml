@@ -30,6 +30,7 @@ jobs:
         run: |
           VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
           for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
+          if [ -f server/iphone-webkit-probe.mjs ]; then node server/iphone-webkit-probe.mjs || true; fi
           node server/iphone-webkit-audit.mjs
       - name: Screenshots in the log (base64 tar)
         if: always()
