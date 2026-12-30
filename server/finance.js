@@ -26,9 +26,9 @@ import {
 
 import { earlyPayments, splitEarly } from "./earlyPayments.js";
 
-import { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, roundUp, isBlank, num, weekRange, weekOf, centsOf, sumCents } from "./financePrimitives.js";
+import { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, isBlank, num, weekRange, weekOf, centsOf, sumCents } from "./financePrimitives.js";
 import { accountEffect, buildAccounts, buildInvestments, buildSavings, buildEquity, buildPropFirms, buildTransfers } from "./financeBalances.js";
-import { orderDebts, simulate, monthlyDebtInterest } from "./financeSimulator.js";
+import { orderDebts, simulate, monthlyDebtInterest, payoffWithPayment } from "./financeSimulator.js";
 import { normalizeDebtStrategy } from "./debtStrategy.js";
 
 // Keep the existing public entry point stable for both runtimes and callers.
@@ -53,19 +53,32 @@ export function controlMessage(txn, month) {
   return `Semana ${txn.week}`;
 }
 
-/** Meses para liquidar con un pago constante. Fórmula de Deudas col. J. */
+/**
+ * Pagos para liquidar con una cuota constante. Es un número entero de pagos,
+ * el mismo que da el Simulador (PF-AUDIT-027): antes era la fórmula continua
+ * de Deudas col. J (57.5 meses donde el Simulador dice 58).
+ */
 export function monthsIfConstantPayment(balance, apr, payment) {
+  const payoff = constantPaymentPayoff(balance, apr, payment);
+  return payoff && typeof payoff === "object" ? payoff.months : payoff;
+}
+
+/** Plazo e interés con una cuota constante: { months, interest }, un texto si no se puede, o null. */
+export function constantPaymentPayoff(balance, apr, payment) {
   if (isBlank(balance) || isBlank(payment) || Number(payment) === 0) return null;
   const principal = Number(balance);
   const pay = Number(payment);
   const rate = Number(apr || 0);
-  if (principal <= 0) return 0;
-  if (rate === 0) return roundUp(principal / pay, 1);
+  if (principal <= 0) return { months: 0, interest: 0 };
   const monthlyRate = rate / 12;
-  if (pay <= principal * monthlyRate) return "pago no cubre interés";
-  const months = -Math.log(1 - (principal * monthlyRate) / pay) / Math.log(1 + monthlyRate);
+  if (rate > 0 && pay <= principal * monthlyRate) return "pago no cubre interés";
+  const exact = payoffWithPayment(principal, rate, pay);
+  if (exact) return exact;
+  // Más de 30 años: el plazo en pagos enteros; el interés, con la fórmula
+  // continua, que no cobra entero el último pago parcial.
+  const months = rate === 0 ? principal / pay : -Math.log(1 - (principal * monthlyRate) / pay) / Math.log(1 + monthlyRate);
   if (!Number.isFinite(months)) return "revisar pago";
-  return months;
+  return { months: Math.ceil(months - 1e-9), interest: rate === 0 ? 0 : pay * months - principal };
 }
 
 function nextDue(today, dueDay) {
@@ -646,11 +659,10 @@ export function compute(model, todayInput) {
     // un abono puntual no se repite cada mes. Sin mínimo, el pago del mes.
     const payoffPayment = !isBlank(debt.minPayment) && Number(debt.minPayment) > 0 ? Number(debt.minPayment)
       : num(actualPaymentThisMonth) > 0 ? actualPaymentThisMonth : (isBlank(debt.minPayment) ? null : Number(debt.minPayment));
-    const monthsToPayoff = owedNow > 0 && !knownApr ? null : monthsIfConstantPayment(owedNow, debt.apr, payoffPayment);
-    let projectedInterest = null;
-    if (typeof monthsToPayoff === "number") {
-      projectedInterest = num(debt.apr) === 0 ? 0 : num(payoffPayment) * monthsToPayoff - owedNow;
-    }
+    const payoff = owedNow > 0 && !knownApr ? null : constantPaymentPayoff(owedNow, debt.apr, payoffPayment);
+    const monthsToPayoff = payoff && typeof payoff === "object" ? payoff.months : payoff;
+    // Interés del mismo calendario de pagos que el Simulador, en centavos.
+    const projectedInterest = payoff && typeof payoff === "object" ? (num(debt.apr) === 0 ? 0 : payoff.interest) : null;
     const incomplete = paymentAllocationAmbiguous || (Boolean(debt.name) && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank));
     const cycle = debt.name ? cycleDue(today, debt.dueDay) : null;
     const cycleMonth = cycle ? months.find(month => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1) : null;
@@ -941,6 +953,7 @@ export function compute(model, todayInput) {
     extra: model.settings.extraPayment,
     start,
   });
+  const focusDebt = simulator.rows?.length ? debtRows.find((debt) => debt.id === simulator.rows[0].id) || null : null;
 
   // El plan registrado se conserva íntegro, pero una previsión no es una
   // observación. Solo un mes cerrado con fechas civiles del mes y montos
@@ -1179,7 +1192,7 @@ export function compute(model, todayInput) {
 
   const accountsBlock=buildAccounts(model,txns,isoDate(today));
   const investmentsBlock=buildInvestments(model);
-  const savingsBlock=buildSavings(model);
+  const savingsBlock=buildSavings(model,txns,isoDate(today));
   const propBlock=buildPropFirms(model,isoDate(today));
   return {
     today: isoDate(today),
@@ -1241,6 +1254,9 @@ export function compute(model, todayInput) {
       paymentThisMonth: sumCents(debtRows, (debt) => debt.paymentThisMonth),
       highest: highest ? { name: highest.name, apr: highest.apr, months: highest.monthsToPayoff } : null,
       smallest: smallest ? { name: smallest.name, balance: smallest.currentBalance } : null,
+      // Primer objetivo del plan con la estrategia guardada: el mismo que da
+      // dashboard.freeLabel, para que foco y fecha salgan del mismo plan.
+      focus: focusDebt ? { name: focusDebt.name, apr: focusDebt.apr, months: focusDebt.monthsToPayoff, strategy: normalizeDebtStrategy(model.settings.strategy) } : null,
       collections: {
         count: inCollection.length,
         balance: collectionBalance,

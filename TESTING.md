@@ -4,6 +4,7 @@
 - **Regla de merge:** no se une un PR hasta que `verify` esté en verde sobre su cabeza actual, y `backend` cuando corre (detalle, porqué y cómo unir por tandas en `CLAUDE.md`).
 - **Cómo está armado `verify`:** desde #304 es un check que junta dos trabajos: `logic` (lógica y almacén del navegador) y `browser (shard 0–3)` (las pruebas de navegador repartidas en 4). Sale en verde solo si los dos salen en verde.
 - **Varias a la vez:** cada shard corre 3 suites de navegador en paralelo (`BROWSER_JOBS` en `ui-check.yml`, corredor en `.github/scripts/browser-pool.mjs`). Las que miden milisegundos, cuadros o la velocidad de un gesto están en `exclusive` de `.github/scripts/browser-shard-costs.json` y corren solas. En local va de una en una salvo que pongas `BROWSER_JOBS=3`.
+- **En `main`, tras varias fusiones seguidas:** corre un `verify` y espera otro, el del último commit. Los intermedios que aún no habían empezado se cancelan. Por eso las dos pruebas condicionales (actualización sin conexión y orden de guardado) corren siempre en `main`: comparar con el commit anterior dejaría fuera los cambios de uno cancelado.
 - **Nunca** se salta, desactiva o aísla una prueba para poner el verde. Subir un techo de rendimiento cuenta igual.
 
 ## 1. Qué corre y dónde

@@ -23,6 +23,30 @@ export function monthlyDebtInterest(balance, apr) {
   return Number(monthlyFee(BigInt(cents), monthlyRate(apr))) / 100;
 }
 
+/**
+ * Pagos enteros para liquidar un saldo con una cuota fija, con el mismo cálculo
+ * del Simulador (interés de cada mes en centavos y el último pago parcial).
+ * Devuelve { months, interest } o null si no termina en 360 meses.
+ */
+export function payoffWithPayment(balance, apr, payment) {
+  const start = centsOf(Math.max(0, num(balance)));
+  const pay = centsOf(Math.max(0, num(payment)));
+  if (start == null || pay == null || !Number.isSafeInteger(start) || !Number.isSafeInteger(pay)) return null;
+  if (start === 0) return { months: 0, interest: 0 };
+  if (pay === 0) return null;
+  const rate = monthlyRate(apr);
+  let left = BigInt(start), interest = 0n;
+  const cuota = BigInt(pay);
+  for (let month = 1; month <= 360; month += 1) {
+    const fee = monthlyFee(left, rate);
+    interest += fee;
+    left += fee;
+    left -= left < cuota ? left : cuota;
+    if (left === 0n) return { months: month, interest: Number(interest) / 100 };
+  }
+  return null;
+}
+
 export function orderDebts(debts, strategy) {
   const active = debts.filter((d) => d.name && Number(d.currentBalance) > 0);
   const tie = (a, b) => (a.sourceRow || a.id || 0) - (b.sourceRow || b.id || 0);
