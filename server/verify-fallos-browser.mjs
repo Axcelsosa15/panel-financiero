@@ -10,8 +10,8 @@
  *  - Abrir la tarjeta no cambia el hogar guardado.
  *  - Lo de versiones anteriores va aparte, plegado.
  *  - Los vigilantes de verdad: un congelón, un salto, una recarga en bucle y
- *    una página que no baja salen en la tarjeta; un «¿seguro?» abierto o
- *    recargar a mano, no.
+ *    una página que no baja salen en la tarjeta; un «¿seguro?» abierto,
+ *    recargar a mano, cambiar de página con Atrás o usar un filtro, no.
  *  - Con cuenta, un fallo atascado de antes sube y «Probar el registro» recorre
  *    la cadena entera con el cliente real de Supabase (servidor falso que
  *    rechaza orígenes como la base). Si no deja subir, la tarjeta lo dice.
@@ -236,6 +236,52 @@ try {
     await espera("congelada");
     await page.waitForTimeout(800);
     assert.equal((await cola()).filter((m) => m.startsWith("[congelada]")).length, 1);
+
+    // Atrás y Adelante no llegan a la página como un toque, pero los pide la persona.
+    await page.evaluate(() => { window.location.hash = "#/plan"; });
+    await page.waitForTimeout(1500);
+    const alCambiar = async (paso, mover) => {
+      await page.evaluate(`window.addEventListener("hashchange", ${mover}, { once: true }); history.go(${paso});`);
+      await page.waitForTimeout(1500);
+    };
+    await alCambiar(-1, () => { const d = document.createElement("div"); d.id = "qa-salto"; d.style.height = "500px"; document.getElementById("root").prepend(d); });
+    await alCambiar(1, () => document.getElementById("qa-salto").remove());
+    assert.equal((await cola()).filter((m) => m.startsWith("[salto]")).length, 0, "cambiar de página con Atrás no es un salto");
+    // Lo mismo al elegir en un filtro o escribir: ni el selector del teléfono ni el dictado le pasan un toque a la página.
+    await page.evaluate(() => {
+      const mover = () => {
+        const puesto = document.getElementById("qa-salto");
+        if (puesto) { puesto.remove(); return; }
+        const d = document.createElement("div");
+        d.id = "qa-salto";
+        d.style.height = "500px";
+        document.getElementById("root").prepend(d);
+      };
+      const filtro = document.createElement("div");
+      filtro.id = "qa-filtro";
+      filtro.style.cssText = "position:fixed;top:0;left:0;z-index:99999";
+      filtro.innerHTML = "<select><option>a</option><option>b</option></select><input>";
+      filtro.querySelector("select").addEventListener("change", mover);
+      const campo = filtro.querySelector("input");
+      // Enter manda otro evento justo después de moverse la página: no puede tapar que ya se había escrito.
+      const enter = new MessageChannel();
+      enter.port1.onmessage = () => campo.dispatchEvent(new Event("change", { bubbles: true }));
+      campo.addEventListener("input", () => requestAnimationFrame(() => { mover(); enter.port2.postMessage(0); }));
+      document.body.append(filtro);
+    });
+    for (const opcion of ["b", "a"]) {
+      await page.locator("#qa-filtro select").selectOption(opcion);
+      await page.waitForTimeout(1500);
+    }
+    for (const texto of ["renta", "luz"]) {
+      await page.locator("#qa-filtro input").fill(texto);
+      await page.waitForTimeout(1500);
+    }
+    assert.equal((await cola()).filter((m) => m.startsWith("[salto]")).length, 0, "elegir o escribir en un filtro no es un salto");
+    await page.evaluate(() => { document.getElementById("qa-filtro").remove(); });
+    // Quitar un campo a medio editar lanza «change»: se deja pasar para que el salto de abajo sea sin nadie.
+    await page.waitForTimeout(1000);
+
 
     await page.evaluate(() => { const d = document.createElement("div"); d.style.height = "500px"; document.getElementById("root").prepend(d); });
     await espera("salto");

@@ -18,6 +18,8 @@ const BLOQUEO_MS = 1500;
 /** Más que esto es la computadora dormida, no la app. */
 const DORMIDA_MS = 60000;
 const SALTO = 0.25;
+/** Lo mismo que Chrome da de margen tras un toque. */
+const CAMBIO_MS = 500;
 const RECARGAS = 4;
 const RECARGAS_MS = 60000;
 const CARGAS_KEY = "panel.cargas";
@@ -84,8 +86,15 @@ function vigilarSaltos() {
   let primero = 0;
   let anterior = 0;
   let avisado = false;
+  // Atrás, el selector del teléfono o el dictado los usa la persona, pero Chrome no ve un toque.
+  let cambio = -Infinity;
+  for (const evento of ["hashchange", "input", "change"]) {
+    window.addEventListener(evento, () => { cambio = performance.now(); }, true);
+  }
   observar("layout-shift", (e) => {
     if (e.hadRecentInput || e.startTime < ARRANQUE_MS) return;
+    // Sale negativo si hubo otro cambio (Enter, otra letra) antes de llegar este aviso.
+    if (e.startTime - cambio < CAMBIO_MS) return;
     if (e.startTime - anterior > 1000 || e.startTime - primero > 5000) { suma = 0; primero = e.startTime; avisado = false; }
     anterior = e.startTime;
     suma += e.value;
