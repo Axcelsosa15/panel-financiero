@@ -156,7 +156,10 @@
 
 /* Schedule controls within each notification rule, with 44px touch targets. */
 .pf-device-hour{display:grid;gap:4px;min-width:0;font-size:.83rem;color:var(--s-muted)}
-.pf-device-hour select{max-width:100%;width:100%;min-height:44px;padding:8px 10px;font:inherit;border:1px solid var(--s-line);border-radius:8px;background:var(--s-card);color:var(--s-ink)}
+.pf-device-hour select{appearance:none;grid-area:2/1;max-width:100%;width:100%;min-height:44px;padding:8px 32px 8px 10px;font:inherit;border:1px solid var(--s-line);border-radius:8px;background:var(--s-card);color:var(--s-ink)}
+
+.pf-device-hour::after{content:"";grid-area:2/1;justify-self:end;align-self:center;margin-right:14px;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);pointer-events:none}
+.pf-device-hour:has(select:disabled)::after{opacity:.5}
 
 /* Android/Chromium can pick broader system digits than the iPhone. At
    320px the non-glass header had only 92px of clock content and wrapped

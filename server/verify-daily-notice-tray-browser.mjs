@@ -85,7 +85,7 @@ try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false]
   await settings.getByRole("button",{name:/Solo lo urgente/}).click();assert.equal(await settings.getByRole("button",{name:/Solo lo urgente/}).getAttribute("aria-pressed"),"true");
   await settings.getByRole("button",{name:/Resumen diario/}).click();assert.equal(await settings.getByRole("button",{name:/Resumen diario/}).getAttribute("aria-pressed"),"true");
   const privacy=settings.getByRole("checkbox",{name:"Ocultar importes"});assert.equal(await privacy.isChecked(),true);await privacy.uncheck();assert.match(await settings.locator(".pf-device-widget-example").innerText(),/\$42\.70/);
-  await p.reload();await settings.waitFor();assert.equal(await settings.getByRole("button",{name:/Resumen diario/}).getAttribute("aria-pressed"),"true");assert.equal(await privacy.isChecked(),false);
+  await p.reload();await settings.waitFor();await settings.getByRole("button",{name:/Resumen diario/,pressed:true}).waitFor();assert.equal(await privacy.isChecked(),false);
   await settings.getByRole("button",{name:/Personalizar/}).click();
   const morning=settings.getByRole("combobox",{name:"Hora del resumen",exact:true});
   const closure=settings.getByRole("combobox",{name:"Hora del cierre",exact:true});
