@@ -144,8 +144,10 @@ export function buildAccountTree(state) {
       const group = build(GRUPOS[1], { banks: porBanco(tarjetas, dir, account => accountValid(account)?linked.get(account.id) || null:null), items: cardDebts });
       if(ambiguousLink||tarjetas.some(a=>!accountValid(a))||cardDebts.some(item=>!item.identityValid))return {...group,total:{cents:null,partial:false},note:"Identidad de tarjeta o deuda por confirmar. No se suma ni se liga una cuenta ambigua."};
       // Una misma tarjeta puede estar como cuenta y como deuda en Pasivos.
-      // Mientras no estén ligadas, sumar las dos la contaría dos veces.
-      if (tarjetas.length && cardDebts.length) return { ...group, total: { cents: null, partial: false }, note: "Una tarjeta puede salir dos veces: como cuenta y como deuda en Pasivos. Liga cada deuda a su tarjeta para ver el total." };
+      // Mientras quede alguna tarjeta de Cuentas sin ligar, sumar las dos podría contarla
+      // dos veces. Si todas ya tienen su deuda, las deudas sueltas son tarjetas que no están
+      // en Cuentas: no se repiten y sí se suman.
+      if (cardDebts.length && tarjetas.some(account => !linked.has(account.id))) return { ...group, total: { cents: null, partial: false }, note: "Una tarjeta puede salir dos veces: como cuenta y como deuda en Pasivos. Liga cada deuda a su tarjeta para ver el total." };
       const noCuadran = group.banks.flatMap(bank => bank.accounts).filter(account => account.debt?.cuadre).length;
       if (noCuadran) return { ...group, note: `${noCuadran === 1 ? "1 tarjeta no cuadra" : `${noCuadran} tarjetas no cuadran`} con su deuda en Pasivos. El total usa el saldo de Cuentas.` };
       return group;
