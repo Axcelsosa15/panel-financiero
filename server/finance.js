@@ -525,8 +525,9 @@ export function compute(model, todayInput) {
   // PF-AUDIT-004: pagar la tarjeta con «Transferir» también es pagar su deuda.
   // PF-AUDIT-020: los pagos de una deuda ya borrada no cuentan para otra con su nombre.
   const deletedDebtPayment = deletedDebtPaymentLookup(model.settings);
-  const debtTxns = debtPaymentView(txns, { debts: model.debts, accounts: model.accounts }).filter(txn => !deletedDebtPayment(txn, "txn"));
-  const recordedDebtTxns = debtTxns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex));
+  // Se quedan en la lista: un fijo con el mismo nombre sigue cobrando su pago. Solo dejan de ser pago de deuda.
+  const debtTxns = debtPaymentView(txns, { debts: model.debts, accounts: model.accounts, ignore: txn => deletedDebtPayment(txn, "txn") });
+  const recordedDebtTxns = debtTxns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex) && !deletedDebtPayment(txn, "txn"));
   const recordedManual = model.manualPayments.filter(payment => debtNames.has(payment.debtName) && !deletedDebtPayment(payment, "pay"));
   const actualDebtTxns = recordedDebtTxns.filter(txn => actualDate(txn.date));
   const actualManual = recordedManual.filter(payment => actualDate(payment.date));
@@ -556,7 +557,7 @@ export function compute(model, todayInput) {
     ...model.debts.map((debt) => ({
       name: debt.name, dueDay: debt.dueDay, amount: debt.minPayment,
       skip: Boolean(debt.plan) || num(debt.overdueMonths) > 0,
-      accepts: (txn) => countsTowardDebtPaid(txn, accountIndex),
+      accepts: (txn) => countsTowardDebtPaid(txn, accountIndex) && !deletedDebtPayment(txn, "txn"),
     })),
     ...model.budgetLines.filter((line) => line.group === "fijo" && !debtNames.has(line.name)).map((line) => ({
       name: line.name, dueDay: line.dueDay, amount: line.monthlyAmount,

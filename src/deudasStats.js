@@ -107,7 +107,7 @@ function ledgerTxns(state) {
   // PF-AUDIT-004: la misma vista de pagos que el motor (Transferir a la tarjeta paga su deuda).
   const accounts = state?.accounts?.rows || state?.accounts || [];
   const deleted = deletedPayment(state);
-  return debtPaymentView(out, { debts: state?.debts?.rows || state?.debts || [], accounts: Array.isArray(accounts) ? accounts : [] })
+  return debtPaymentView(out, { debts: state?.debts?.rows || state?.debts || [], accounts: Array.isArray(accounts) ? accounts : [], ignore: (txn) => deleted(txn, "txn") })
     .filter((txn) => !deleted(txn, "txn"));
 }
 

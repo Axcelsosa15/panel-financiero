@@ -52,6 +52,12 @@ async function historia(api, label) {
   m = await api.model();
   row = compute(m, today).debts.rows.find((d) => d.name === "QA Visa");
   assert.equal(row.totalPaid, 40, `${label}: lo que se paga después sí le cuenta`);
+
+  // Renombrar la deuda nueva renombra también los pagos viejos: siguen sin contarle.
+  await api.patchDebt(nueva, { name: "QA Visa Nueva" });
+  m = await api.model();
+  row = compute(m, today).debts.rows.find((d) => d.name === "QA Visa Nueva");
+  assert.equal(row.totalPaid, 40, `${label}: renombrarla no le devuelve los pagos viejos`);
   console.log(`ok  ${label}: borrar una deuda quita sus previstos y una nueva con su nombre empieza de cero`);
 }
 
@@ -81,4 +87,65 @@ try {
   server.kill();
   fs.rmSync(workDir, { recursive: true, force: true });
 }
+// Casos de la revisión, en el navegador.
+{
+  clientApi.applySyncedModel(structuredClone(clientApi.exportModel()));
+  let m = clientApi.exportModel();
+  const monthId = m.months.find((x) => x.year === today.getFullYear() && x.month === today.getMonth() + 1)?.id ?? m.months.at(-1).id;
+  const row = (name) => compute(clientApi.exportModel(), today).debts.rows.find((d) => d.name === name);
+
+  // Una transferencia nueva a la tarjeta no se toma por el pago viejo de la deuda borrada.
+  await clientApi.createAccount({ name: "QA Banco", kind: "banco", openingBalance: 1000 });
+  await clientApi.createAccount({ name: "QA Tarjeta", kind: "tarjeta" });
+  m = clientApi.exportModel();
+  const banco = m.accounts.find((a) => a.name === "QA Banco").id, tarjeta = m.accounts.find((a) => a.name === "QA Tarjeta").id;
+  await clientApi.createDebt({ name: "QA Tarjeta" });
+  let id = clientApi.exportModel().debts.find((d) => d.name === "QA Tarjeta").id;
+  await clientApi.patchDebt(id, { accountId: tarjeta, originalBalance: 900, currentBalance: 900 });
+  await clientApi.createTxn({ monthId, week: 1, section: "deuda", name: "QA Tarjeta", amount: 100, date: hoy, accountId: banco });
+  await clientApi.deleteDebt(id);
+  await clientApi.createDebt({ name: "QA Tarjeta" });
+  id = clientApi.exportModel().debts.find((d) => d.name === "QA Tarjeta").id;
+  await clientApi.patchDebt(id, { accountId: tarjeta, originalBalance: 800, currentBalance: 800 });
+  await clientApi.createTransfer({ fromAccountId: banco, toAccountId: tarjeta, amount: 100, monthId, date: hoy });
+  assert.equal(row("QA Tarjeta").totalPaid, 100, "la transferencia nueva de $100 a la tarjeta cuenta");
+
+  // El ancla de saldo de la deuda nueva no toma los pagos viejos como vistos.
+  const viejo = clientApi.exportModel().txns.find((t) => t.section === "deuda" && t.name === "QA Tarjeta" && t.amount === 100);
+  await clientApi.patchDebt(id, { currentBalance: 700 });
+  const ancla = clientApi.exportModel().debts.find((d) => d.id === id).balanceConfirmedTxnKeys || [];
+  assert.ok(!ancla.some((key) => viejo.creationId && key.includes(viejo.creationId)), "el ancla de saldo no guarda el pago de la deuda borrada");
+
+  // Un fijo con el nombre de la deuda borrada sigue pagado en Próximos.
+  await clientApi.createBudget({ group: "fijo", name: "QA Gym", monthlyAmount: 50, dueDay: today.getDate() });
+  await clientApi.createDebt({ name: "QA Gym" });
+  const gym = clientApi.exportModel().debts.find((d) => d.name === "QA Gym").id;
+  await clientApi.createTxn({ monthId, week: 1, section: "fijo", name: "QA Gym", amount: 50, date: hoy, accountId: banco });
+  await clientApi.deleteDebt(gym);
+  const conBorradas = clientApi.exportModel();
+  const sinBorradas = structuredClone(conBorradas);
+  delete sinBorradas.settings.pagosDeudasBorradas;
+  const gymFijo = (model) => compute(model, today).upcoming.rows.find((r) => r.name === "QA Gym" && r.source === "fijo");
+  assert.equal(gymFijo(sinBorradas)?.status, "Pagado ✓", "la prueba necesita el fijo pagado");
+  assert.equal(gymFijo(conBorradas)?.status, "Pagado ✓", "borrar la deuda no deja sin pagar el fijo del mismo nombre");
+
+  // Ida y vuelta por SQLite: los pagos sueltos excluidos siguen excluidos.
+  const { openDb, replaceModel, loadModel } = await import("./db.js");
+  await clientApi.createDebt({ name: "QA Suelto" });
+  await clientApi.createPayment({ debtName: "QA Suelto", amount: 60, date: hoy });
+  await clientApi.deleteDebt(clientApi.exportModel().debts.find((d) => d.name === "QA Suelto").id);
+  await clientApi.createDebt({ name: "QA Suelto" });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "panel-borrar-deuda-sqlite-"));
+  try {
+    const db = openDb(path.join(dir, "panel.db"));
+    replaceModel(db, clientApi.exportModel());
+    const vuelta = loadModel(db);
+    db.close();
+    assert.equal(compute(vuelta, today).debts.rows.find((d) => d.name === "QA Suelto").totalPaid, 0, "tras SQLite el pago suelto viejo sigue sin contar");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  console.log("ok  navegador: transferencia nueva, ancla, fijo homónimo e ida y vuelta por SQLite");
+}
+
 console.log("PASS fase 3 borrar deuda: sus previstos se van, los pagos quedan y una deuda nueva con su nombre empieza de cero, en los dos almacenes");

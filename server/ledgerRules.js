@@ -328,7 +328,7 @@ const cents = (value) => Math.round(Number(value) * 100);
  * - Si el mismo pago ya está anotado con «Pagar deuda» (sección deuda, mismo
  *   nombre, mes y monto), cuenta una sola vez; `transferPayoffRisks` sigue avisando.
  */
-export function debtPaymentView(txns, { debts = [], accounts = [] } = {}) {
+export function debtPaymentView(txns, { debts = [], accounts = [], ignore = null } = {}) {
   const list = Array.isArray(txns) ? txns : [];
   const byId = accountsById(accounts);
   const linked = new Map();
@@ -356,7 +356,8 @@ export function debtPaymentView(txns, { debts = [], accounts = [] } = {}) {
   }
   const recorded = new Map();
   for (const txn of list) {
-    if (!isDebtPayoff(txn) || !txn.name) continue;
+    // Un pago que no cuenta (PF-AUDIT-020: de una deuda ya borrada) no tapa una transferencia nueva.
+    if (!isDebtPayoff(txn) || !txn.name || ignore?.(txn)) continue;
     const key = `${txn.monthId}|${txn.name}|${cents(txn.amount)}`;
     recorded.set(key, (recorded.get(key) || 0) + 1);
   }
