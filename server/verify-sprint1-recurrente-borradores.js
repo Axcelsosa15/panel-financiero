@@ -5,12 +5,12 @@
  * pendientes. Los confirmados y los saltados no se tocan. La misma historia
  * corre contra el almacén del navegador y el servidor Node. Datos sintéticos.
  */
+import "./relojFijo.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { mock } from "node:test";
 
 async function historia(api, label) {
   const st = await api.state();
@@ -52,8 +52,6 @@ async function historia(api, label) {
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), key: (i) => [...store.keys()][i] ?? null, get length() { return store.size; } };
 const { clientApi } = await import("../src/clientStore.js");
-// La historia es de diciembre 2026 y el hogar vacío arranca en el mes de hoy.
-mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 1, 12) });
 await clientApi.resetToSeed();
 await historia({
   state: () => clientApi.state(),
@@ -62,7 +60,6 @@ await historia({
   propose: (b) => clientApi.proposeRecurringDrafts(b),
   confirm: (id) => clientApi.confirmRecurringDraft(id), skip: (id) => clientApi.skipRecurringDraft(id),
 }, "navegador");
-mock.timers.reset();
 
 // --- servidor Node ---------------------------------------------------------------
 const PORT = Number(process.env.VERIFY_PORT || 8827), BASE = `http://127.0.0.1:${PORT}`;

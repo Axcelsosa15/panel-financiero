@@ -7,6 +7,7 @@
  * internet, no se reemplaza y no se cambia nada. Usa la librería real de
  * Supabase con un `fetch` falso.
  */
+import "./relojFijo.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -66,9 +67,8 @@ const nombres = (m) => ({
 store.clear();
 {
   const semilla = await clientApi.resetToSeed();
-  // El hogar vacío arranca en el mes real: el gasto va en ese mes, no en uno fijo.
-  const mes = semilla.months.plan[0];
-  await clientApi.createTxn({ monthId: mes.id, week: 1, section: "variable", name: "QA Comida", amount: 10, date: `${mes.year}-${String(mes.month).padStart(2, "0")}-02` });
+  const dic = semilla.months.plan.find((m) => m.year === 2026 && m.month === 12) || semilla.months.plan[0];
+  await clientApi.createTxn({ monthId: dic.id, week: 1, section: "variable", name: "QA Comida", amount: 10, date: "2026-12-02" });
 }
 const respaldo = JSON.parse(JSON.stringify(clientApi.exportModel()));
 
