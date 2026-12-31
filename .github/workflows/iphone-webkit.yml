@@ -82,7 +82,7 @@ jobs:
           for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
           env -u CHROME_BIN timeout 300 node server/tmp-webkit-ruta.mjs || true
           status=0
-          for pair in "1 gasto-rapido" "2 gasto-rapido-fijo" "3 caso-800" "4 pago" "5 pago-otra-seccion" "6 dia-a-dia" "6 dayclock"; do
+          for pair in "1 gasto-rapido" "2 gasto-rapido-fijo" "3 caso-800" "4 pago" "5 pasivos" "6 dia-a-dia" "6 dayclock"; do
             set -- $pair
             echo "::group::PUNTO $1 · verify-$2-browser.mjs"
             if env -u CHROME_BIN PF_BROWSER=webkit timeout 900 node server/verify-$2-browser.mjs; then echo "CHECKLIST $1 $2 PASS"; else echo "CHECKLIST $1 $2 FAIL"; status=1; fi

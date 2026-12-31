@@ -21,7 +21,9 @@
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { chromium } from "playwright";
+import { chromium as chromiumEngine, webkit as webkitEngine } from "playwright";
+// Solo en la rama de revisión de iPhone: PF_BROWSER=webkit corre la misma prueba con el motor de Safari.
+const chromium = process.env.PF_BROWSER === "webkit" ? webkitEngine : chromiumEngine;
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
