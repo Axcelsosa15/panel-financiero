@@ -9,6 +9,7 @@ import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
 import { leerTopes, pruneTopesOfDeletedLine, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
+import { mismoNombre } from "../server/nombreCategoria.js";
 import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
 import { firmaAhorros } from "./ahorroAnotado.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
@@ -144,7 +145,8 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const name = String(body.name || "").trim();
           if (!GROUPS.has(group)) fail("Grupo de categoría no válido");
           if (!name) fail("Escribe el nombre");
-          if (model.categories.some((category) => category.group === group && category.name === name)) fail("Esa categoría ya existe");
+          // Sin importar mayúsculas, como el formulario (PF-AUDIT-100).
+          if (model.categories.some((category) => category.group === group && mismoNombre(category.name, name))) fail("Esa categoría ya existe");
           const sortOrder = Math.max(0, ...model.categories.filter((category) => category.group === group).map((category) => category.sortOrder || 0)) + 1;
           model.categories.push({ id: nextId(model.categories), group, name, sortOrder });
         }));
@@ -157,7 +159,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const name = String(body.name || "").trim();
           if (!name) fail("El nombre no puede quedar vacío");
           if (name !== category.name) {
-            if (model.categories.some((row) => row.group === category.group && row.name === name && row.id !== category.id)) {
+            if (model.categories.some((row) => row.group === category.group && mismoNombre(row.name, name) && row.id !== category.id)) {
               fail("Esa categoría ya existe");
             }
             if (category.group === "metodo") {
