@@ -4,6 +4,25 @@ import { leerRetos, renameRetoCategory } from "../../server/retosSettings.js";
 
 const one = (model, key, id) => (model?.[key] || []).find((row) => row?.id === id);
 
+/** Algo de la base que usaba `oldName` en `group` ya se llama `newName` en `renamer`. */
+function renameEvidence(base, renamer, group, oldName, newName) {
+  const byCreation = (key) => new Map((renamer[key] || []).filter((row) => row?.creationId).map((row) => [row.creationId, row]));
+  const txns = byCreation("txns");
+  if ((base.txns || []).some((txn) => txn?.creationId && txn.section === group && txn.name === oldName && txns.get(txn.creationId)?.name === newName)) return true;
+  const plans = byCreation("plans");
+  if ((base.plans || []).some((plan) => plan?.creationId && plan.section === group && plan.category === oldName && plans.get(plan.creationId)?.category === newName)) return true;
+  const rules = byCreation("recurring");
+  if ((base.recurring || []).some((rule) => rule?.creationId && rule.section === group && (rule.category || rule.name) === oldName
+    && (rules.get(rule.creationId)?.category || rules.get(rule.creationId)?.name) === newName)) return true;
+  const lines = new Map((renamer.budgetLines || []).map((line) => [line.id, line]));
+  if ((base.budgetLines || []).some((line) => line.group === group && line.name === oldName
+    && lines.get(line.id)?.group === group && lines.get(line.id)?.name === newName)) return true;
+  const before = leerTopes(base.settings?.topes) || [], after = leerTopes(renamer.settings?.topes) || [];
+  return before.some((row) => row.seccion === group && row.categoria === oldName)
+    && after.some((row) => row.seccion === group && row.categoria === newName)
+    && !after.some((row) => row.seccion === group && row.categoria === oldName);
+}
+
 /**
  * PF-AUDIT-033: una categoría renombrada en un aparato mientras el otro anota
  * sin conexión con el nombre viejo. Los movimientos, previstos y recurrentes se
@@ -30,7 +49,11 @@ export function reconcileCategoryRenames(base, local, remote, merged) {
     if (now.name !== newName) continue;
     const group = shared.group;
     if ((result.categories || []).some((row) => row.group === group && row.name === oldName)) continue;
-    const unaware = leftRenamed ? remote : local;
+    const unaware = leftRenamed ? remote : local, renamer = leftRenamed ? local : remote;
+    // Borrar la categoría y crear otra en el mismo aparato puede reusar su id:
+    // eso no es un renombre. Solo cuenta si algo que usaba el nombre viejo en
+    // la base ya lleva el nuevo en el aparato que renombró.
+    if (!renameEvidence(base, renamer, group, oldName, newName)) continue;
     const baseCreations = new Set();
     for (const key of ["txns", "plans", "recurring", "recurringDrafts"])
       for (const row of base[key] || []) if (row?.creationId) baseCreations.add(row.creationId);
@@ -39,10 +62,12 @@ export function reconcileCategoryRenames(base, local, remote, merged) {
       for (const row of unaware[key] || []) if (row?.creationId && !baseCreations.has(row.creationId)) fresh.add(row.creationId);
     const isFresh = (row) => row?.creationId && fresh.has(row.creationId);
     // Igual que patchCategory: un movimiento de otra sección con este nombre
-    // también lo sigue, salvo que esa sección tenga su propio dueño del nombre.
-    const ownName = (section) => (result.categories || []).some((row) => row.group === section && row.name === oldName)
-      || (result.budgetLines || []).some((line) => line.group === section && line.name === oldName)
-      || (section === "deuda" && (result.debts || []).some((debt) => debt.name === oldName));
+    // también lo sigue, salvo que esa sección tenga su propio dueño del nombre
+    // en el aparato que lo anotó (antes de unir, por si esa sección también
+    // renombró el suyo).
+    const ownName = (section) => (unaware.categories || []).some((row) => row.group === section && row.name === oldName)
+      || (unaware.budgetLines || []).some((line) => line.group === section && line.name === oldName)
+      || (section === "deuda" && (unaware.debts || []).some((debt) => debt.name === oldName));
     const txns = (result.txns || []).map((txn) => {
       if (!isFresh(txn) || txn.name !== oldName) return txn;
       if (txn.section === group || (txn.section !== "transferencia" && !ownName(txn.section))) return { ...txn, name: newName };
