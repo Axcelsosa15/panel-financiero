@@ -67,6 +67,8 @@ try {
    await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).settings.retos.retos.some(r=>r.nombre==="Comida casera QA"&&r.marcas.length===1),key);
    await p.screenshot({path:`${evidence}/${prefix}-reto-manual-${width}${daily==="v3"?"-v3":""}.png`});
    await p.reload();await row.waitFor();
+   assert.equal(await row.getByRole("button",{name:"Editar",exact:true}).count(),0);
+   await row.locator(".s-reto19-main").click();
    await row.getByRole("button",{name:"Editar",exact:true}).click();
    assert.equal(await p.getByRole("button",{name:"Crear el mío",exact:true}).isDisabled(),true);
    await form.getByLabel("Nombre",{exact:true}).fill("Cocinar QA");

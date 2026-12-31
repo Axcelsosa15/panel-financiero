@@ -269,7 +269,9 @@ for(const width of [320,390,430]){
   await row("Reto exacto QA").waitFor();
   const snapshot=await p.evaluate(k=>localStorage.getItem(k),key);
   assert.match(await row("Reto exacto QA").innerText(),/Logrado/);assert.match(await row("Reto exacto QA").innerText(),/49.99/);
-  assert.match(await row("Reto incompleto QA").innerText(),/faltan datos de gasto para confirmar el resultado/);
+  assert.match(await row("Reto incompleto QA").innerText(),/Datos de gasto pendientes[\s\S]*Por confirmar/);
+  await row("Reto incompleto QA").locator(".s-reto19-main").click();
+  assert.match(await row("Reto incompleto QA").innerText(),/Faltan datos de gasto para confirmar el resultado/);
   assert.doesNotMatch(await row("Reto incompleto QA").innerText(),/Logrado/);
   assert.match(await row("Reto activo QA").innerText(),/restante por confirmar/);
   assert.match(await row("Reto excedido QA").innerText(),/Se rompió/);
