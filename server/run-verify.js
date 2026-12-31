@@ -159,6 +159,7 @@ const SUITES = [
   "server/verify-sprint1-reemplazar-nube.js",
   "server/verify-sync-offline.js",
   "server/verify-sprint1-sync.js",
+  "server/verify-fase4-sesion-vencida.js",
   "server/verify-prop-firms.js",
   "server/verify-app-update.js",
   "server/verify-day-clock.js",
