@@ -56,6 +56,7 @@ const SUITES = [
   "server/verify-scenarios.js",
   "server/verify-health.js",
   "server/verify-reconciliation.js",
+  "server/verify-fase2-conciliacion-neto.js",
   "server/verify-reconciliation-paging.js",
   "server/verify-sw-cache-guards.js",
   "server/verify-category-settings-integrity.js",
