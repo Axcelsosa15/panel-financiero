@@ -74,6 +74,8 @@ try{
     // An actual save failure (only in this synthetic store) uses the same
     // stationary feedback motion; the unsaved amount and prior row survive.
     await p.evaluate(k=>{const original=Storage.prototype.setItem;window.__restoreMotionStore=()=>{Storage.prototype.setItem=original;};Storage.prototype.setItem=function(name,value){if(name===k)throw new DOMException("QA store full","QuotaExceededError");return original.call(this,name,value);};},key);
+    // El + ignora el toque pegado al guardado anterior (mismo gesto, 400 ms).
+    await p.waitForTimeout(450);
     await add.tap();await dialog.waitFor();await amount.fill("4.25");await dialog.getByLabel("Cuenta",{exact:true}).selectOption("1");await dialog.getByRole("button",{name:/Guardar gasto/}).tap();
     const alert=p.locator(".avisos-error .motion-feedback[role=alert]");await alert.waitFor();
     const feedback=await alert.evaluate(e=>{const s=getComputedStyle(e),icon=e.querySelector(".aviso-motion-icon");return {transform:s.transform,animation:s.animationName,icon:icon.getAttribute("aria-hidden")};});

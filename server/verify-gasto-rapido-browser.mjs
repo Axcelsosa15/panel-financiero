@@ -641,6 +641,39 @@ try {
     assert.deepEqual(after.accounts,before.accounts);assert.deepEqual(after.txns,before.txns);
     await context.close();console.log("PASS selected cash account exact opening evidence",width,daily);
   }
+  // Doble toque en «Guardar gasto»: una sola fila y la hoja se queda cerrada
+  // (el segundo toque caía en el + de abajo y abría otra hoja vacía).
+  for (const daily of ["actual", "v3"]) for (const [width, height] of [[320, 900], [390, 844], [1280, 900]]) {
+    const label = `${daily} ${width}px doble toque`;
+    const { context, page, hoja, monto, errores } = await open(width, height, daily);
+    const antes = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).txns.length, key);
+    await monto.fill("7");
+    await hoja.locator("form > .s-primary").dblclick();
+    await hoja.waitFor({ state: "detached" });
+    await page.waitForTimeout(250);
+    assert.equal(await page.getByRole("dialog", { name: "Gasto rápido" }).count(), 0, `${label}: el segundo toque no abre otra hoja`);
+    assert.equal(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).txns.length, key), antes + 1, `${label}: una sola fila`);
+    // Pasado el gesto, el + vuelve a abrir la hoja.
+    await page.waitForTimeout(450);
+    await page.locator(width < 700 ? ".s-bottom-add" : ".s-quick-btn").click();
+    await page.getByRole("dialog", { name: "Gasto rápido" }).waitFor();
+    if (width < 700) {
+      // Con el dedo: el toque que llega justo después de guardar es del mismo gesto.
+      await monto.fill("8");
+      await hoja.locator("form > .s-primary").tap();
+      await hoja.waitFor({ state: "detached" });
+      await page.locator(".s-bottom-add").tap();
+      await page.waitForTimeout(250);
+      assert.equal(await page.getByRole("dialog", { name: "Gasto rápido" }).count(), 0, `${label}: el toque pegado al guardado no abre otra hoja`);
+      assert.equal(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).txns.length, key), antes + 2, `${label}: dos filas en total`);
+      await page.waitForTimeout(450);
+      await page.locator(".s-bottom-add").tap();
+      await page.getByRole("dialog", { name: "Gasto rápido" }).waitFor();
+    }
+    assert.deepEqual(errores, [], `${label}: sin errores`);
+    await context.close();
+    console.log("PASS doble toque en Guardar", label);
+  }
   console.log("\nPASS hoja de Gasto rápido");
 } finally {
   await browser.close();
