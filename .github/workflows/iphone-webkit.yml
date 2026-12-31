@@ -36,6 +36,7 @@ jobs:
         run: |
           pgrep -f "vite preview" > /dev/null || (VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &)
           for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
+          env -u CHROME_BIN timeout 300 node server/tmp-webkit-hoy.mjs || true
           status=0
           for pair in "1 gasto-rapido" "2 gasto-rapido-fijo" "3 caso-800" "4 pago" "5 pago-otra-seccion" "6 dia-a-dia" "6 dayclock" "7 sync" "8 update"; do
             set -- $pair
