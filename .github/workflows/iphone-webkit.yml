@@ -1,7 +1,20 @@
 name: iPhone (WebKit) audit
 # Revisión con el motor de Safari en tamaños de iPhone. No bloquea nada: solo
-# informa. Corre en las ramas claude/iphone-* y a mano.
+# informa. La revisión completa corre en las ramas claude/iphone-* y a mano.
+# «hoy» corre además en los PR que tocan lo que hizo saltar o recargar Hoy (#758).
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "public/sw.js"
+      - "src/AutoUpdate.jsx"
+      - "src/appUpdate.js"
+      - "src/backupHistory.js"
+      - "src/simple/Hoy.jsx"
+      - "server/verify-sync-browser.mjs"
+      - "server/verify-auto-update-real-browser.mjs"
+      - ".github/scripts/verify-update-upgrade.sh"
+      - ".github/workflows/iphone-webkit.yml"
   push:
     branches: ["claude/iphone-*"]
   workflow_dispatch:
@@ -11,7 +24,53 @@ concurrency:
   group: iphone-webkit-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  hoy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build:pages
+      - name: Install pinned browser test runner
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0
+          npx playwright install --with-deps webkit
+      - name: Hoy does not move while syncing
+        env:
+          QA_ENGINE: webkit
+          QA_HOY_QUIETA_ONLY: "1"
+        run: |
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
+          node server/verify-sync-browser.mjs
+      - name: A real update does not reload Hoy on its own
+        if: always()
+        env:
+          QA_ENGINE: webkit
+          UPDATE_FORCE: "1"
+        run: bash .github/scripts/verify-update-upgrade.sh
+      - name: TEMP control, the version before the fix must fail
+        if: always()
+        env:
+          QA_ENGINE: webkit
+          UPDATE_FORCE: "1"
+          OLD: 824797e181f3878ee2df4936368fe4834f632fd9
+        run: |
+          pkill -f "vite preview" || true
+          git fetch --no-tags --depth=1 origin $OLD
+          mkdir -p /tmp/old && git archive $OLD | tar -x -C /tmp/old && ln -s "$PWD/node_modules" /tmp/old/node_modules
+          (cd /tmp/old && npm run build:pages > /tmp/old-build.log 2>&1)
+          rm -rf dist && cp -r /tmp/old/dist dist
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/p2.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
+          if QA_HOY_QUIETA_ONLY=1 node server/verify-sync-browser.mjs; then echo "CONTROL HOY: PASO"; else echo "CONTROL HOY: FALLO"; fi
+          if bash .github/scripts/verify-update-upgrade.sh; then echo "CONTROL UPDATE: PASO"; else echo "CONTROL UPDATE: FALLO"; fi
   webkit:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -31,24 +90,6 @@ jobs:
           VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
           for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
           node server/iphone-webkit-audit.mjs
-      - name: Hoy does not move while syncing (WebKit)
-        if: always()
-        run: QA_ENGINE=webkit QA_HOY_QUIETA_ONLY=1 node server/verify-sync-browser.mjs
-      - name: Real update does not reload Hoy twice (WebKit)
-        if: always()
-        run: QA_ENGINE=webkit UPDATE_FORCE=1 bash .github/scripts/verify-update-upgrade.sh
-      - name: TEMP control before the fix must fail
-        if: always()
-        run: |
-          pkill -f "vite preview" || true
-          git fetch --no-tags --depth=1 origin 824797e181f3878ee2df4936368fe4834f632fd9
-          mkdir -p /tmp/old && git archive 824797e181f3878ee2df4936368fe4834f632fd9 | tar -x -C /tmp/old && ln -s "$PWD/node_modules" /tmp/old/node_modules
-          (cd /tmp/old && npm run build:pages > /tmp/old-build.log 2>&1)
-          rm -rf dist && cp -r /tmp/old/dist dist
-          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/p2.log 2>&1 &
-          for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
-          QA_ENGINE=webkit QA_HOY_QUIETA_ONLY=1 node server/verify-sync-browser.mjs && echo "CONTROL HOY: PASO (mal)" || echo "CONTROL HOY: FALLO (bien)"
-          QA_ENGINE=webkit UPDATE_FORCE=1 bash .github/scripts/verify-update-upgrade.sh && echo "CONTROL UPDATE: PASO (mal)" || echo "CONTROL UPDATE: FALLO (bien)"
       - name: Screenshots in the log (base64 tar)
         if: always()
         run: |
