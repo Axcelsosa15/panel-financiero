@@ -20,6 +20,7 @@ import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, ove
 import { DeudaSaldoSugerido } from "../DeudaSaldoSugerido.jsx";
 import "./deudas.css";
 import { useSubmitLock } from "../useSubmitLock.js";
+import { deleteDebtConfirmMessage, pendingPlansOfDebt } from "../../server/deletedDebtPayments.js";
 
 /**
  * Deudas › Pasivos, nativo del diseño nuevo (25 dic). Antes envolvía la página
@@ -215,7 +216,7 @@ function Detalle({ debt, state, save }) {
       ) : null}
 
       <button type="button" className="s-link-btn s-pas-quitar" onClick={() => {
-        if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id));
+        if (window.confirm(deleteDebtConfirmMessage(debt.name, pendingPlansOfDebt(state?.plans?.rows, debt.name).length))) save(() => api.deleteDebt(debt.id));
       }}>Quitar acreedor</button>
     </div>
   );

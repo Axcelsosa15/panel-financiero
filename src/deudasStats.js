@@ -7,6 +7,9 @@ import { countsTowardDebtPaid, debtPaymentView, isTransfer } from "../server/led
 import { observedPaymentsIntact, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla, leerAncla } from "./debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
 import { APR_MAX } from "../server/validation.js";
+import { DELETED_DEBT_PAYMENTS_KEY, deletedDebtPaymentLookup } from "../server/deletedDebtPayments.js";
+
+const deletedPayment = (state) => deletedDebtPaymentLookup({ [DELETED_DEBT_PAYMENTS_KEY]: state?.deletedDebtPayments });
 const num = v => Number(v) || 0;
 const round = n => Math.round(n * 100) / 100;
 const dayNumber = iso => {
@@ -103,7 +106,9 @@ function ledgerTxns(state) {
   if (!out.length && Array.isArray(state?.txns)) out.push(...state.txns);
   // PF-AUDIT-004: la misma vista de pagos que el motor (Transferir a la tarjeta paga su deuda).
   const accounts = state?.accounts?.rows || state?.accounts || [];
-  return debtPaymentView(out, { debts: state?.debts?.rows || state?.debts || [], accounts: Array.isArray(accounts) ? accounts : [] });
+  const deleted = deletedPayment(state);
+  return debtPaymentView(out, { debts: state?.debts?.rows || state?.debts || [], accounts: Array.isArray(accounts) ? accounts : [], ignore: (txn) => deleted(txn, "txn") })
+    .filter((txn) => !deleted(txn, "txn"));
 }
 
 function cuentasPorId(state) {
@@ -133,7 +138,8 @@ function pagosDeDeuda(debt, state, today) {
   if (!fechaCivil(ancla.date)) return { pagos: [], ambiguo: false, ancla };
   if (stored.date > today || debt.balanceConfirmedAt != null && !stored.date) return { pagos: [], ambiguo: true };
   const byId = cuentasPorId(state);
-  const txns = ledgerTxns(state), manual = state?.manualPayments || [];
+  const deleted = deletedPayment(state);
+  const txns = ledgerTxns(state), manual = (state?.manualPayments || []).filter((payment) => !deleted(payment, "pay"));
   if (!observedPaymentsIntact(stored,txns.filter(row=>row?.name===name && countsTowardDebtPaid(row,byId)),"txn")
     || !observedPaymentsIntact(stored,manual.filter(row=>row?.debtName===name),"pay")) return {pagos:[],ambiguo:true};
   const txnIdentity = transferEvidenceLookups([], txns), manualIdentity = transferEvidenceLookups([], manual);
@@ -255,7 +261,8 @@ export function assertSuggestedBalance(model, debtId, requested, today, fail) {
 function pagosSueltosDelMes(debt, state) {
   const monthKey = fechaCivil(state?.today) ? state.today.slice(0, 7) : null;
   if (!monthKey || !debt?.name) return { cents: 0, uncertain: true };
-  const all = state?.manualPayments || [];
+  const deleted = deletedPayment(state);
+  const all = (state?.manualPayments || []).filter((payment) => !deleted(payment, "pay"));
   const lookup = transferEvidenceLookups([], all);
   let cents = 0, uncertain = false;
   for (const payment of all) {
