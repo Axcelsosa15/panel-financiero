@@ -88,7 +88,7 @@ export default function ResetHousehold({ save }) {
       <div className="ajustes-reset-intro">
         <div>
           <h3>Borrar todos los datos</h3>
-          <p className="hint">Deja vacío tu hogar activo: cuentas, movimientos, deudas, pagos, presupuestos, metas e historial financiero. Conserva las categorías iniciales, tu acceso y las preferencias visuales.</p>
+          <p className="hint">Deja vacío tu hogar activo: cuentas, movimientos, deudas, pagos, presupuestos, metas e historial financiero. También se borran el nombre del hogar, las categorías que agregaste y tus ajustes: reglas del banco, topes, retos, vistas guardadas, horario de avisos y fondo de emergencia. Vuelven las categorías iniciales. Conserva tu acceso y las preferencias visuales.</p>
           <p className="hint">{cloud ? "El reinicio se sincroniza con tu cuenta y tus otros dispositivos. Cierra otras sesiones del panel y sincroniza antes de confirmar." : "Solo afecta los datos del hogar de este navegador."} No elimina tu cuenta ni las copias de seguridad existentes; no es un borrado permanente de los respaldos.</p>
           {cloud && sync.email ? <p className="hint">Cuenta activa: {sync.email}</p> : null}
           <p className="hint">Se guarda un respaldo recuperable antes del reinicio. También puedes descargar una copia independiente.</p>

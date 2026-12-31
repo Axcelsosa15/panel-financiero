@@ -186,6 +186,7 @@ const SUITES = [
   "server/verify-buscador-acciones.js",
   "server/verify-fondeo-rapido.js",
   "server/verify-tus-datos.js",
+  "server/verify-fase4-aviso-borrar-todo.js",
   "server/verify-ajustes.js",
   "server/verify-ajustes-junto.js",
   "server/verify-deudas-encabezado-vivo.js",
