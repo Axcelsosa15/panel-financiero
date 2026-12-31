@@ -1,3 +1,4 @@
+import { previewCategorySpend } from "../src/simple/gastoCategoryPreview.js";
 /**
  * Control diario (src/simple/controlDiario.js): veredicto «¿puedo gastar
  * esto?», sobrante y ajustes. Escenarios: normal, mes apretado, primer
@@ -93,7 +94,39 @@ check("mes apretado: pasado con alternativa de mañana", () => {
   assert.equal(v.nivel, "pasado");
   assert.ok(v.alternativa && v.alternativa.manana >= 0);
   const directo = veredictoGasto(estado({ txns }), 100, { tono: "directo" });
-  assert.match(directo.titulo, /No/);
+  assert.match(directo.titulo, /límite diario/i);
+  assert.doesNotMatch(directo.titulo,/gástalo|nada más|te pasas/i);
+});
+
+check("la estimación es presupuesto, no una orden de gastar",()=>{
+  for(const tono of ["suave","directo"]){
+    const v=veredictoGasto(estado(),1,{tono});
+    assert.match(v.titulo,/presupuesto/i);
+    assert.doesNotMatch(v.titulo,/gástalo|sí\.|sí,/i);
+  }
+});
+
+check("el tope de categoría conserva su alcance y centavos",()=>{
+// A proposed expense must use its own category and actual book month; it
+// cannot be approved merely because the aggregate daily budget has room.
+const capRows=[{categoria:"Comida",seccion:"variable",dia:{queda:56},semana:{queda:80},mes:{queda:56}},
+ {categoria:"Comida",seccion:"fijo",dia:{queda:1000}}];
+const capContext={today:"2026-12-31",activeMonth:{year:2026,month:12}};
+const caps=amount=>previewCategorySpend(capRows,"variable","Comida",amount,capContext);
+assert.deepEqual(caps(75).map(r=>[r.periodo,r.restante,r.estado]),[["dia",-19,"supera"],["semana",5,"dentro"],["mes",-19,"supera"]]);
+assert.deepEqual(caps(32).map(r=>r.restante),[24,48,24]);
+const evidenced=[{categoria:"Comida",seccion:"variable",mes:{tope:240,gastado:184,queda:56}}];
+assert.deepEqual(previewCategorySpend(evidenced,"variable","Comida",75,capContext),[{periodo:"mes",estado:"supera",restante:-19,evidence:{limite:240,registrado:184}}]);
+
+assert.equal(caps(56.01)[0].restante,-.01);
+assert.deepEqual(previewCategorySpend(capRows,"variable","No existe",75,capContext),[]);
+assert.deepEqual(previewCategorySpend(capRows,"fijo","Comida",75,capContext),[],"fixed already-reserved spending is never judged as variable");
+assert.deepEqual(previewCategorySpend(capRows,"variable","Comida",75,{...capContext,activeMonth:{year:2027,month:1}}).map(r=>r.periodo),["dia","semana"]);
+const partialCaps=structuredClone(capRows);partialCaps[0].mes.spendProvisional=true;
+assert.deepEqual(previewCategorySpend(partialCaps,"variable","Comida",75,capContext).at(-1),{periodo:"mes",estado:"por-confirmar",restante:null});
+assert.deepEqual(previewCategorySpend(capRows,"variable","Comida",0.005,capContext),[]);
+
+
 });
 
 check("primer día del mes", () => {

@@ -142,8 +142,8 @@ export function veredictoGasto(state, monto, prefsCrudas) {
     return {
       sinLimites: true,
       nivel: null,
-      titulo: "Sin límites, no puedo decirte",
-      texto: "Pon tus límites mensuales en Presupuesto y aquí verás si este gasto cabe en tu día, tu semana y tu mes.",
+      titulo: "Presupuesto sin límites",
+      texto: "Configura los límites mensuales para estimar día, semana y mes.",
     };
   }
   const quedaHoy = cents(ritmo.porDia - datos.gastadoHoy);
@@ -155,8 +155,8 @@ export function veredictoGasto(state, monto, prefsCrudas) {
   const estado = estadoRitmoHoy(ritmo, cents(datos.gastadoHoy + gasto));
   const nivel = estado.nivel;
   const titulos = {
-    suave: { bien: "Sí, cabe en tu día", apretado: "Cabe, pero te deja apretado", pasado: "Hoy no cabe sin pasarte" },
-    directo: { bien: "Sí. Gástalo", apretado: "Cabe justo. Nada más hoy", pasado: "No. Te pasas del día" },
+    suave: { bien: "Cabe en el presupuesto de hoy", apretado: "Presupuesto de hoy ajustado", pasado: "Supera el presupuesto de hoy" },
+    directo: { bien: "Dentro del presupuesto", apretado: "Margen diario ajustado", pasado: "Fuera del límite diario" },
   };
   const manana = dias > 1 ? cents(Math.max(0, datos.left - gasto) / (dias - 1)) : null;
   return {
