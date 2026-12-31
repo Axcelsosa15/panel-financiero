@@ -31,6 +31,24 @@ jobs:
           VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
           for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
           node server/iphone-webkit-audit.mjs
+      - name: Hoy does not move while syncing (WebKit)
+        if: always()
+        run: QA_ENGINE=webkit QA_HOY_QUIETA_ONLY=1 node server/verify-sync-browser.mjs
+      - name: Real update does not reload Hoy twice (WebKit)
+        if: always()
+        run: QA_ENGINE=webkit UPDATE_FORCE=1 bash .github/scripts/verify-update-upgrade.sh
+      - name: TEMP control before the fix must fail
+        if: always()
+        run: |
+          pkill -f "vite preview" || true
+          git fetch --no-tags --depth=1 origin 824797e181f3878ee2df4936368fe4834f632fd9
+          mkdir -p /tmp/old && git archive 824797e181f3878ee2df4936368fe4834f632fd9 | tar -x -C /tmp/old && ln -s "$PWD/node_modules" /tmp/old/node_modules
+          (cd /tmp/old && npm run build:pages > /tmp/old-build.log 2>&1)
+          rm -rf dist && cp -r /tmp/old/dist dist
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/p2.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
+          QA_ENGINE=webkit QA_HOY_QUIETA_ONLY=1 node server/verify-sync-browser.mjs && echo "CONTROL HOY: PASO (mal)" || echo "CONTROL HOY: FALLO (bien)"
+          QA_ENGINE=webkit UPDATE_FORCE=1 bash .github/scripts/verify-update-upgrade.sh && echo "CONTROL UPDATE: PASO (mal)" || echo "CONTROL UPDATE: FALLO (bien)"
       - name: Screenshots in the log (base64 tar)
         if: always()
         run: |

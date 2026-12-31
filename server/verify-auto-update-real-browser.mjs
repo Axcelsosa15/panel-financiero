@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { compute } from "./finance.js";
@@ -75,7 +75,10 @@ async function supabase(route){
  if(u.pathname==="/rest/v1/panel_errors"&&method==="POST")return json(route,201,null);
  return json(route,404,{message:`QA unsupported ${method} ${u.pathname}`});
 }
-const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:["--no-proxy-server"]});
+// QA_ENGINE=webkit corre lo mismo con el motor de Safari (iphone-webkit.yml).
+const browser=process.env.QA_ENGINE==="webkit"
+ ?await playwright.webkit.launch({headless:true})
+ :await playwright.chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:["--no-proxy-server"]});
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(fn,why,timeout=30000){const limit=Date.now()+timeout;for(;;){try{if(await fn())return;}catch{/* The page may be between navigations while the real worker activates. */}if(Date.now()>limit)throw Error(why);await sleep(100);}}
 const storage=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||"null"),key);

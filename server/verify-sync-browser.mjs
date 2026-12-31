@@ -14,7 +14,7 @@
 import "./browserFailureAnnotation.mjs";
 import { textoRespaldo } from "./leerRespaldoBrowser.mjs";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import {installmentHeads,conflictingInstallmentHeads,partsFor} from "./installments.js";
@@ -153,7 +153,10 @@ async function fakeSupabase(route) {
   return json(route, 404, { message: `sin ruta ${method} ${url.pathname}` });
 }
 
-const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+// QA_ENGINE=webkit corre lo mismo con el motor de Safari (iphone-webkit.yml).
+const browser = process.env.QA_ENGINE === "webkit"
+  ? await playwright.webkit.launch({ headless: true })
+  : await playwright.chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 
 async function device(width, height, seed) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce" });
