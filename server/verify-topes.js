@@ -25,6 +25,21 @@ import * as topesModel from "../src/simple/topes.js";
 import { compute } from "./finance.js";
 import { initialData } from "./initial.js";
 
+// The visible scope must use the same selected book month as monthly caps;
+// the civil week/day still follows today (including the year boundary).
+assert.deepEqual(topesModel.rangoTope("mes","2027-01-01",{year:2026,month:12}),{desde:"2026-12-01",hasta:"2026-12-31"});
+assert.deepEqual(topesModel.rangoTope("mes","2026-03-01",{year:2024,month:2}),{desde:"2024-02-01",hasta:"2024-02-29"});
+assert.deepEqual(topesModel.rangoTope("mes","2026-03-01",{year:1900,month:2}),{desde:"1900-02-01",hasta:"1900-02-28"});
+assert.deepEqual(topesModel.rangoTope("mes",null,{year:0,month:2}),{desde:"0000-02-01",hasta:"0000-02-29"});
+assert.deepEqual(topesModel.rangoTope("semana","2026-12-31"),{desde:"2026-12-28",hasta:"2027-01-03"});
+assert.deepEqual(topesModel.rangoTope("dia","2026-12-31"),{desde:"2026-12-31",hasta:"2026-12-31"});
+for(const month of [null,{year:2026,month:13},{year:2026,month:"12"},{year:10000,month:1}])assert.equal(topesModel.rangoTope("mes","2026-12-31",month),null);
+assert.equal(topesModel.rangoTope("dia","2026-12-32"),null);
+assert.equal(topesModel.textoRangoTope(topesModel.rangoTope("mes",null,{year:2026,month:12})),"1–31 dic 2026");
+assert.equal(topesModel.textoRangoTope(topesModel.rangoTope("semana","2026-12-31")),"28 dic 2026 – 3 ene 2027");
+assert.equal(topesModel.textoRangoTope(topesModel.rangoTope("dia","2026-12-31")),"31 dic 2026");
+assert.equal(topesModel.textoRangoTope(null),"Periodo por confirmar");
+
 const checks = [];
 function ok(name) {
   checks.push(`ok  ${name}`);

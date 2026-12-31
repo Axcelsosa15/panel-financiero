@@ -13,7 +13,7 @@ import RevisionSemanal from "./RevisionSemanal.jsx";
 import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
 import { colorCategoria } from "./hoyResumen.js";
-import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
+import { nivelBarra, presupuestoPorCuenta, rangoTope, textoQueda, textoRangoTope, topesConCambios, topesGuardados } from "./topes.js";
 import { reglaParaPendiente } from "../../server/reglasSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../../server/topesSettings.js";
 import { transferEvidenceLookups } from "../transferEvidence.js";
@@ -539,7 +539,7 @@ function Presupuesto({ state, save }) {
     <div className="s-stack s-budget-simple">
       <Stats state={state} />
       <Senales state={state} title="Fondeo este mes" signals={senalesPresupuesto(state)} here="#/plan/presupuesto" />
-      <section className="s-card" aria-labelledby="s-budget-title">
+      <section className="s-card" aria-labelledby="s-budget-title" id="limites-categoria">
         <header className="s-card-head">
           <h2 id="s-budget-title">Presupuesto por categoría</h2>
           {editing ? (
@@ -551,6 +551,7 @@ function Presupuesto({ state, save }) {
             <button type="button" className="s-ghost" onClick={() => { setDone(""); setEditing(true); }}>Editar límites</button>
           )}
         </header>
+        <p className="s-hint s-topes-periodo" data-budget-period>{textoRangoTope(rangoTope("mes",state.today,state.activeMonth))}</p>
         {done ? <p className="s-done" role="status">{done}</p> : null}
         {blockedDraft ? <p className="s-hint" role="alert">Una identidad cambió durante la edición. Cancela y revisa antes de guardar.</p> : null}
         {bars.length ? (

@@ -1,8 +1,8 @@
 import { ExpandableCard } from "./PressableCard.jsx";
 import { CardDetailRows,moneyRecorded } from "./CardDetails.jsx";
 import { hrefOf } from "./routes.js";
-import { money, monthName } from "./simpleModel.js";
-import { nivelBarra, semanaDe, topesDe, totalDe } from "./topes.js";
+import { money } from "./simpleModel.js";
+import { nivelBarra, rangoTope, textoRangoTope, topesDe, totalDe } from "./topes.js";
 import { colorCategoria, topeDestacado } from "./hoyResumen.js";
 
 const TITULO = { dia: "Topes de hoy", semana: "Topes de la semana", mes: "Topes del mes" };
@@ -11,11 +11,6 @@ const VACIO = {
   semana: "Aún no tienes topes de semana.",
   mes: "Aún no tienes límites por categoría.",
 };
-
-function corto(iso) {
-  const [, m, d] = String(iso).split("-").map(Number);
-  return `${d} ${monthName(m).slice(0, 3)}`;
-}
 
 /**
  * Lo gastado sin categoría en el periodo: no baja ningún tope, así que se dice
@@ -35,17 +30,19 @@ export function SinCategoria({ monto, cuando = "" }) {
  * Un widget de Hoy · Mi día: lo que te queda en cada categoría con tope en el
  * periodo (día, semana o mes). Solo lee; los topes se cambian en Presupuesto.
  */
-export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) {
+export default function TopesWidget({ periodo, rows, today, activeMonth, sinCategoria = 0 }) {
   const list = topesDe(rows, periodo);
   const total = totalDe(rows, periodo);
   const id = `s-topes-${periodo}`;
-  const semana = periodo === "semana" ? semanaDe(today) : null;
+  const rango=rangoTope(periodo,today,activeMonth);
+  const scope=textoRangoTope(rango);
+  const editarHref=`${hrefOf("/plan/presupuesto")}#limites-categoria`;
   // La categoría más cerca de su límite se destaca; el resto va igual.
   const limitProvisional = list.some(row => row[periodo].limitProvisional);
   const spendProvisional = list.some(row => row[periodo].spendProvisional);
   const provisional = limitProvisional || spendProvisional;
   const destacado = topeDestacado(list.filter(row => !row[periodo].limitProvisional && !row[periodo].spendProvisional), periodo);
-  const editar = <a className="s-link" href={hrefOf("/plan/presupuesto")}>{list.length ? "Cambiar topes →" : "Poner topes →"}</a>;
+  const editar = <a className="s-link" href={editarHref}>{list.length ? "Cambiar topes →" : "Poner topes →"}</a>;
 
   return (
     <ExpandableCard className={`s-card s-topes s-widget s-widget-topes${total.over ? " is-over" : ""}`} aria-labelledby={id} label={TITULO[periodo]} summary={<>
@@ -58,7 +55,7 @@ export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) 
         ) : null}
       </header>
       {provisional ? <p className="s-hint">Total provisional · {limitProvisional && spendProvisional ? "hay límites y movimientos por confirmar" : limitProvisional ? "hay límites por confirmar" : "hay movimientos por confirmar"}.</p> : null}
-      {semana ? <p className="s-hint">Lunes {corto(semana.desde)} a domingo {corto(semana.hasta)}</p> : null}
+      <p className="s-hint s-topes-periodo" data-period-start={rango?.desde} data-period-end={rango?.hasta}>{scope}</p>
       {list.length ? (
         <ul className="s-bars">
           {list.map((row) => {
@@ -93,6 +90,6 @@ export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) 
       )}
       <SinCategoria monto={sinCategoria} />
       {list.length ? <p className="s-hero-foot s-topes-foot">{editar}</p> : null}
-    </>} details={<CardDetailRows rows={list.map(row=>{const m=row[periodo];return [row.categoria,`Gastado: ${moneyRecorded(m.gastado)} · Límite: ${m.limitProvisional?"Por confirmar":moneyRecorded(m.tope)} · Margen: ${m.spendProvisional||m.limitProvisional?"Por confirmar":moneyRecorded(m.queda)}`];})} empty={VACIO[periodo]} note={provisional?"Límites o movimientos por confirmar.":"Misma selección de categoría y período."} href={hrefOf("/plan/presupuesto")} link="Cambiar topes →"/>}/>
+    </>} details={<CardDetailRows rows={list.map(row=>{const m=row[periodo];return [row.categoria,`Gastado: ${moneyRecorded(m.gastado)} · Límite: ${m.limitProvisional?"Por confirmar":moneyRecorded(m.tope)} · Margen: ${m.spendProvisional||m.limitProvisional?"Por confirmar":moneyRecorded(m.queda)}`];})} empty={VACIO[periodo]} note={provisional?`${scope} · límites o movimientos por confirmar.`:scope} href={editarHref} link="Cambiar topes →"/>}/>
   );
 }
