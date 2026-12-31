@@ -3,6 +3,8 @@
  * Candidate matches are hints, never authorization to modify a transaction. */
 import { isTransfer, hasAmount, baseKey, eligible, hasKnownAccount, pairKey, activeReviewIndex, bankDistinct } from "../server/reconciliationReviews.js";
 import { batchIdentityIndex } from "./batch.js";
+import { accountEffect } from "../server/financeBalances.js";
+import { money } from "./format.js";
 
 const combinations = n => n * (n - 1) / 2;
 const pairId = (a,b) => a.id < b.id ? a.id+":"+b.id : b.id+":"+a.id;
@@ -185,4 +187,26 @@ export function reconciliationHealth(state) {
     withoutAccount: findings.withoutAccount,
     withoutDate: findings.withoutDate,
   };
+}
+
+/**
+ * Lo que los movimientos sin cuenta cambiarían en el disponible (banco o
+ * efectivo) cuando les asignes una: un ingreso entra, un gasto, ahorro o pago
+ * de deuda sale. Antes se sumaban todos los importes como si fueran lo mismo
+ * (PF-AUDIT-108). En dólares.
+ */
+export function efectoSinCuenta(rows) {
+  let entran = 0, salen = 0;
+  for (const t of rows || []) {
+    const c = accountEffect(t, false);
+    if (c > 0) entran += c;
+    else if (c < 0) salen -= c;
+  }
+  return { entran: entran / 100, salen: salen / 100, neto: (entran - salen) / 100 };
+}
+
+/** El paréntesis del aviso «El disponible es provisional…»: «entran $X · salen $Y». */
+export function textoSinCuenta(rows) {
+  const { entran, salen } = efectoSinCuenta(rows);
+  return [entran ? `entran ${money(entran)}` : null, salen ? `salen ${money(salen)}` : null].filter(Boolean).join(" · ");
 }

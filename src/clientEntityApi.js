@@ -4,6 +4,7 @@
  */
 import { ACCOUNT_KINDS, ASSET_CLASSES, BUDGET_GROUPS, GROUPS, PROP_STATUSES, isEmpty, optionalText, parseAccountName, optionalNumber as parseOptionalNumber, optionalUserAmount as parseOptionalAmount, optionalDate as parseOptionalDate, optionalDay as parseOptionalDay, optionalMonths as parseOptionalMonths } from "../server/fieldParsers.js";
 import { isoDate, optionalBudgetWeek } from "../server/finance.js";
+import { renameLedgerViewMethod } from "../server/ledgerViewsSettings.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage, goalsOfDeletedAccountMessage } from "../server/validation.js";
 import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
@@ -181,6 +182,8 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
               for (const txn of model.txns) {
                 if (txn.method === category.name) txn.method = name;
               }
+              const vistas = renameLedgerViewMethod(model.settings.ledgerViews, category.name, name);
+              if (vistas.changed) model.settings.ledgerViews = vistas.views;
             } else {
               const oldName = category.name;
               renameUses(model, oldName, name, { section: category.group });

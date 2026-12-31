@@ -1,6 +1,6 @@
 # Informe · Dejar P. Finance listo para producción
 
-**Veredicto: GO condicionado a la prueba en el iPhone.** El candidato integrado #778 (`7094935`) junta los 7 arreglos y pasa toda la CI. El caso de $800 da $500 libres en cada paso, y los dos fallos graves (P1) que quedaban ya están corregidos: el atraso que bajaba dos veces (#787) y el gasto con nombre de deuda que contaba como pago (#793). No queda ningún fallo crítico ni grave abierto. Falta la revisión en un iPhone de verdad, que es tuya (lista abajo). GO es una recomendación sobre el candidato: no autoriza unir ni desplegar.
+**Veredicto: GO condicionado a la prueba en el iPhone (actualizado 31 dic, 15:40 UTC).** Desde la versión anterior entraron en `main` #772, #773, #775, #783 y, para AUD-032, #797 (regla «Deuda» y «Fijo», que reemplaza a #793, cerrado). El candidato #778 se rehízo sobre `main` `8788f96` con los cuatro PR que siguen abiertos: #771, #774, #787 y #811 (nuevo). La lista del iPhone corrida con el motor de Safari (WebKit) encontró dos fallos reales, los dos ya corregidos en borrador: el doble toque en Guardar no se frenaba en Safari (#771) y la app podía quedarse en la pantalla anterior si la dirección cambiaba justo al recargar (#811). No queda ningún fallo crítico ni grave abierto. Falta lo que solo se ve en un iPhone de verdad (lista abajo). GO es una recomendación: no autoriza unir ni desplegar.
 
 - **Tarea:** 30 dic 2026. Inicio 20:46 UTC, hora límite 01:46 UTC. Sin merge a main, sin deploy, sin migraciones, sin datos reales, sin gastos.
 - **Tiempo realmente trabajado:** 2 h 40 min aprox. (30 dic 20:46–22:01 y 22:02–22:47 UTC; 31 dic 09:42–10:20 UTC, tras tu «continúa»).
@@ -22,6 +22,23 @@
 | #778 | Candidato integrado (no unir). | Toda la CI. | Verde en `21ef717` y en `dcf0ccc`; verde en `d2fc41a`. |
 
 Cada PR se revierte con `git revert` de su commit; ninguno trae migraciones de Supabase ni toca datos. #787 añade un campo opcional a la deuda (`overdueApplied`): en la nube no hace falta migración porque el hogar es un JSON y `validate_model` conserva campos que no conoce; en SQLite local se añade la columna `overdue_applied` con `ALTER TABLE` al abrir la base. El candidato se descarta cerrando #778 y borrando su rama.
+
+## Lista del iPhone imitando un iPhone (31 dic)
+
+Sobre el candidato `d051897` (main `8788f96` + #771, #774, #787, #811), con datos inventados. WebKit en GitHub (flujo `iphone-webkit.yml`, rama de revisión `claude/iphone-checklist-candidato-2`, que no se une) y Chrome imitando un iPhone 13 en local.
+
+| Punto | WebKit (motor de Safari) | Chrome como iPhone | Qué queda para el iPhone de verdad |
+|---|---|---|---|
+| 1 Doble toque en Guardar | Pasa, tras arreglar #771: Safari no dice en el clic que vino del dedo, así que la guarda no saltaba y el segundo toque abría otra hoja (visto en 320 px, panel actual). | Pasa | El toque real con el dedo. |
+| 2 Pagar un fijo apartado | Pasa | Pasa | — |
+| 3 Esta semana / caso de $800 | Pasa, tras arreglar #811. Antes fallaba: al recargar en Pagos fijos y pasar a Hoy, la barra decía `#/hoy` y la pantalla seguía en Pagos fijos (reproducido aparte con `location.hash`). | Pasa | Que se lea sin cortes con la barra de Safari y la muesca. |
+| 4 Pago de deuda atrasada | Pasa (una corrida falló solo por el aviso «ResizeObserver loop…», que WebKit da y la app no registra). | Pasa | — |
+| 5 Aviso de otra sección | Pasivos pasa. Con #797 el aviso dice «Gastos variables o de ahorro con el nombre de una deuda: Carro. No cuentan como pago: si lo fueron, pásalos a «Deuda» o «Fijo».» Sale en Pasivos (diario); en Deudas del panel completo no sale (#797 no lo puso ahí; no bloquea). | Pasa en Pasivos, sin scroll de lado. | — |
+| 6 Horas AM/PM | Las dos pruebas fallan por la prueba, no por la app: el reloj fijo de Playwright no arranca en WebKit antes de abrir la página, y el aviso de ResizeObserver. | Pasa | Ver AM/PM en el teléfono. |
+| 7 Sin red y sincronizar | Pasa con la herramienta de WebKit de `main` (#788): «Hoy quieta al sincronizar». | Pasa | Modo avión real y abrir desde la pantalla de inicio. |
+| 8 Actualizar | Pasa con #788: actualización A→B real, recarga sin red, gasto pendiente de $42.75 que sube una vez. | La prueba vieja falla a veces en local en «assets precargados sin red» (el mismo intermitente de la CI). | Modo avión real y «Buscar actualizaciones» en Ajustes. |
+
+La auditoría de WebKit (`iphone-webkit-audit.mjs`) marca además 74 controles de menos de 44 px (enlaces «Hoy», «Metas» y «Más» de la barra de abajo y «Revisar» en el mapa financiero) y 6 hojas. No bloquean; quedan como P2.
 
 ## Caso de $800 (resultado)
 
@@ -89,7 +106,7 @@ No encontré la lista de 19 ni cuáles 4 eran parciales. Lo más cercano es el P
 5. **Total de Pasivos (decidido, no hecho; no bloquea).** El encabezado de Pasivos suma el saldo guardado y el patrimonio usa el saldo tras los pagos. Decidiste usar una sola cifra (#767, punto 0e); queda para el bloque 2.
 6. Sin Supabase de ensayo: crear una rama cuesta dinero. El job `backend` de la CI prueba las migraciones en un PostgreSQL desechable.
 
-**Para unir a main (tu decisión):** primero la prueba del iPhone. Después, revisar y unir en este orden: #775, #773, #774, #771, #772, #787 y #793. Tras #793, abrir Pasivos y mover a «Deuda» lo que avise. #778 y #783 no se unen.
+**Para unir a main (tu decisión):** primero la prueba del iPhone. Después, revisar y unir en este orden: #774, #771, #811 y #787 (ya entraron #772, #773, #775 y #797; #793 se cerró). Tras unir, abrir Pasivos y pasar a «Deuda» o «Fijo» lo que avise. #778 no se une.
 
 ## Prueba en el iPhone (tu paso)
 
@@ -99,7 +116,7 @@ Hazla en Safari, con la app en la pantalla de inicio y datos de prueba, no los r
 2. **Pagar un fijo:** en Gasto rápido elige un gasto fijo ya apartado (por ejemplo, Vivienda). No debe salir el aviso rojo «Hoy no cabe sin pasarte».
 3. **Esta semana:** en Hoy, «Esta semana» y su desglose «De dónde sale» se leen enteros, sin cortes ni scroll de lado, con el teléfono en vertical.
 4. **Pagar una deuda atrasada:** en Pasivos, abre una deuda con meses atrasados, toca «Registrar un pago» y paga dos mínimos. Debe decir que el atraso baja dos meses, y después mostrar como atrasado solo lo que queda.
-5. **Aviso de otra sección:** anota un gasto variable con el nombre exacto de una deuda. En Pasivos, esa deuda debe decir que hay 1 movimiento en otra sección que no cuenta como pago.
+5. **Aviso de otra sección:** anota un gasto variable con el nombre exacto de una deuda. En Pasivos debe salir «Gastos variables o de ahorro con el nombre de una deuda» con ese nombre, y la deuda no baja.
 6. **Horas:** los avisos y el diario muestran AM/PM.
 7. **Sin red:** activa el modo avión, abre la app desde la pantalla de inicio, anota un gasto y quita el modo avión. El gasto debe subir una sola vez.
 8. **Actualizar:** en Ajustes, «Buscar actualizaciones» con red dice que ya tienes la versión más reciente; en modo avión dice «Sin internet».
@@ -114,7 +131,7 @@ Si todo da sí, el veredicto queda en GO. Si alguno falla, mándame qué punto y
 
 ## Siguiente acción
 
-La prueba en el iPhone (lista arriba). Si sale bien, revisar y unir los PR en el orden indicado y mover en Pasivos lo que avise tras #793.
+La prueba en el iPhone (lista arriba). Si sale bien, revisar y unir #774, #771, #811 y #787 en ese orden y pasar en Pasivos lo que avise.
 
 ## Prompt de reanudación
 

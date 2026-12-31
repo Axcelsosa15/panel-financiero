@@ -1,0 +1,57 @@
+name: iPhone (WebKit) en cada PR
+# La revisión completa con el motor de Safari (server/iphone-webkit-audit.mjs)
+# en cada PR a main. Lo pidió Axcel el 31 dic 2026. No es parte de `verify`
+# ni la espera Pages: sale en rojo solo con lo que en un iPhone se ve roto
+# (desborde, texto cortado, zoom en campos, errores, toques de menos de 44 px
+# en el modo simple a 390 y 430 px). Las capturas van en el artefacto y en el
+# log. El job «hoy» y la revisión en ramas claude/iphone-* siguen en
+# iphone-webkit.yml.
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: iphone-webkit-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  safari:
+    name: Safari (iPhone)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build:pages
+      - name: Install pinned browser test runner
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0
+          npx playwright install --with-deps webkit
+      - name: WebKit audit at iPhone sizes
+        env:
+          IPHONE_STRICT: graves
+        run: |
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
+          node server/iphone-webkit-audit.mjs
+      - name: Screenshots in the log (base64 tar)
+        if: always()
+        run: |
+          [ -d qa-screenshots/iphone-webkit ] || exit 0
+          cd qa-screenshots && tar czf /tmp/iphone.tgz iphone-webkit
+          echo "::group::IPHONE-TGZ"
+          echo "IPHONE-TGZ-BEGIN"
+          base64 -w 0 /tmp/iphone.tgz | fold -w 8000
+          echo
+          echo "IPHONE-TGZ-END"
+          echo "::endgroup::"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: iphone-webkit-pr
+          path: qa-screenshots/iphone-webkit
+          retention-days: 7

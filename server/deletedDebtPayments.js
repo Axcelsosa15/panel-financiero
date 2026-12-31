@@ -10,10 +10,12 @@ export const DELETED_DEBT_PAYMENTS_KEY = "pagosDeudasBorradas";
 
 const CREATION = /^[a-f0-9]{32}$/;
 // La misma identidad que el ancla de saldo: el creationId sobrevive a que la
-// nube cambie el id; sin él (SQLite) queda la huella id|fecha|monto.
-export function deletedPaymentKey(row) {
-  return typeof row?.creationId === "string" && CREATION.test(row.creationId)
-    ? `c:${row.creationId}` : `v2:${row?.id ?? ""}|${row?.date ?? ""}|${row?.amount ?? ""}`;
+// nube cambie el id; la huella id|fecha|monto, a un viaje por SQLite, que no
+// guarda el creationId de los pagos sueltos. Se guardan las dos.
+export function deletedPaymentKeys(row) {
+  const keys = [`v2:${row?.id ?? ""}|${row?.date ?? ""}|${row?.amount ?? ""}`];
+  if (typeof row?.creationId === "string" && CREATION.test(row.creationId)) keys.unshift(`c:${row.creationId}`);
+  return keys;
 }
 
 const keyList = (value) => Array.isArray(value) && value.every((key) => typeof key === "string" && key.length > 0) ? value : null;
@@ -34,8 +36,8 @@ export function leerPagosDeudasBorradas(raw) {
 /** Junta las identidades de los pagos de `name` y las suma a lo ya guardado. */
 export function withDeletedDebtPayments(raw, name, { txns = [], manualPayments = [] } = {}) {
   const current = leerPagosDeudasBorradas(raw) || {};
-  const txnKeys = txns.filter((row) => row?.name === name && row.section !== "ingreso").map(deletedPaymentKey);
-  const payKeys = manualPayments.filter((row) => row?.debtName === name).map(deletedPaymentKey);
+  const txnKeys = txns.filter((row) => row?.name === name && row.section !== "ingreso").flatMap(deletedPaymentKeys);
+  const payKeys = manualPayments.filter((row) => row?.debtName === name).flatMap(deletedPaymentKeys);
   if (!name || (!txnKeys.length && !payKeys.length)) return leerPagosDeudasBorradas(raw);
   const prev = current[name] || { txn: [], pay: [] };
   return { ...current, [name]: { txn: [...new Set([...prev.txn, ...txnKeys])], pay: [...new Set([...prev.pay, ...payKeys])] } };
@@ -45,11 +47,11 @@ export function withDeletedDebtPayments(raw, name, { txns = [], manualPayments =
 export function deletedDebtPaymentLookup(settings) {
   const saved = leerPagosDeudasBorradas(settings?.[DELETED_DEBT_PAYMENTS_KEY]);
   if (!saved) return () => false;
-  const sets = new Map(Object.entries(saved).map(([name, entry]) => [name, { txn: new Set(entry.txn), pay: new Set(entry.pay) }]));
-  return (row, kind) => {
-    const entry = sets.get(kind === "pay" ? row?.debtName : row?.name);
-    return Boolean(entry && (kind === "pay" ? entry.pay : entry.txn).has(deletedPaymentKey(row)));
-  };
+  // Sin mirar el nombre: renombrar la deuda nueva renombra también los pagos
+  // viejos, y siguen sin contarle.
+  const txn = new Set(Object.values(saved).flatMap((entry) => entry.txn));
+  const pay = new Set(Object.values(saved).flatMap((entry) => entry.pay));
+  return (row, kind) => deletedPaymentKeys(row).some((key) => (kind === "pay" ? pay : txn).has(key));
 }
 
 /** Los previstos de una deuda que aún no se pagaron se van con ella. */
