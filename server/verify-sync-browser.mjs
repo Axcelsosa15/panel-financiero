@@ -54,6 +54,7 @@ function eqParam(url, name) {
 let holdPage = null, releaseRev = null;
 let dropExpenseAckFor = null;
 let unacknowledgedExpenseRev = null;
+let rejectProofFor = null;
 async function fakeSupabase(route) {
   const request = route.request();
   const url = new URL(request.url());
@@ -99,6 +100,17 @@ async function fakeSupabase(route) {
     const currentRev = row?.rev ?? 0;
     if (currentRev !== body.p_expected_rev) {
       return json(route, 200, { applied: false, revision: row?.rev ?? null, updatedAt: row?.updated_at ?? null });
+    }
+    if(rejectProofFor && request.frame().page()===rejectProofFor && row){
+      rejectProofFor=null;
+      const next=structuredClone(row.model);
+      next.categories.push({id:904,group:"variable",name:"Categoría de otro aparato QA",sortOrder:2});
+      // Two cloud revisions raced the rejected commit. The intermediate
+      // revision is no longer in history, but this RPC was explicitly rejected.
+      const later={...row,model:next,rev:currentRev+2,updated_at:new Date().toISOString()};
+      rows.set(body.p_owner_id,later);
+      versiones.set(`${body.p_owner_id}:${later.rev}`,structuredClone(later.model));
+      return json(route,200,{applied:false,revision:later.rev,updatedAt:later.updated_at});
     }
     const saved = { user_id: body.p_owner_id, model: body.p_model, rev: currentRev + 1,
       device: body.p_device, updated_at: new Date().toISOString() };
@@ -215,6 +227,121 @@ async function waitForUploaded(page, timeout = 15000) {
 
 function localModel(page) {
   return page.evaluate((key) => localStorage.getItem(key) || "", key);
+}
+
+/** AUD-002: apparent duplicate records after a confirmed but unacknowledged
+ * upload. No real service is contacted; the same fake commit/history models
+ * the acknowledgement loss and another device's following revision. */
+async function verifyPendingProof(mode) {
+  rows.clear();versiones.clear();dropExpenseAckFor=null;unacknowledgedExpenseRev=null;
+  const fixture=structuredClone(model);
+  fixture.debts=[];fixture.budgetLines=[];fixture.categories=[];fixture.txns=[];
+  const d=await device(390,844,fixture);
+  const p=d.page,syncCard=()=>p.locator(".s-sync"),syncButton=()=>syncCard().getByRole("button",{name:"Sincronizar ahora"});
+  const remoteWait=async(predicate,label)=>{
+    for(let i=0;i<150;i++){if(predicate())return;await new Promise(r=>setTimeout(r,100));}
+    throw new Error(label);
+  };
+  const setLocal=async(stage)=>p.evaluate(({key,stage})=>{
+    const x=JSON.parse(localStorage.getItem(key));
+    if(stage==="new"){
+      x.debts.push({id:901,name:"Visa QA",currentBalance:500,apr:.2,minPayment:50,dueDay:20,sortOrder:1});
+      x.budgetLines.push({id:902,group:"fijo",name:"Renta QA",monthlyAmount:800,dueDay:20,week:null,sortOrder:1});
+      x.categories.push({id:903,group:"variable",name:"Cine QA",sortOrder:1});
+    } else {
+      x.debts.find(r=>r.id===901).currentBalance=400;
+      x.budgetLines.find(r=>r.id===902).monthlyAmount=850;
+      x.categories.find(r=>r.id===903).name="Cine y series QA";
+    }
+    localStorage.setItem(key,JSON.stringify(x));
+    // Actual writes have an advisory dirty bit; the app still checks its data
+    // against the base rather than trusting that bit.
+    const meta=JSON.parse(localStorage.getItem(key+".sync")||"{}");
+    localStorage.setItem(key+".sync",JSON.stringify({...meta,dirty:true}));
+  },{key,stage});
+  const checkUnique=(x,changed)=>{
+    assert.deepEqual(x.debts.filter(r=>r.name==="Visa QA").map(r=>r.currentBalance),[changed?400:500]);
+    assert.deepEqual(x.budgetLines.filter(r=>r.name==="Renta QA").map(r=>r.monthlyAmount),[changed?850:800]);
+    assert.equal(x.categories.filter(r=>r.name==="Cine QA"||r.name==="Cine y series QA").length,1);
+    assert.ok(x.categories.some(r=>r.id===903&&r.name===(changed?"Cine y series QA":"Cine QA")));
+  };
+  try{
+    await signIn(p);await syncCard().getByText("Sincronizado",{exact:true}).first().waitFor();
+    const baseRev=rows.get(userId).rev;
+    await setLocal("new");
+    if(mode==="compact"||mode==="advanced"||mode==="missing-history"||mode==="all"){
+      await p.evaluate(({key,mode})=>{
+        window.qaProofStorage=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(name,value){
+          if(name===key+".sync"){
+            const meta=JSON.parse(value);
+            if(meta.pendingPush&&(mode==="all"||meta.base))throw new DOMException("QA pending proof quota","QuotaExceededError");
+          }
+          return window.qaProofStorage.call(this,name,value);
+        };
+      },{key,mode});
+    }
+    if(mode==="rejected"){
+      rejectProofFor=p;
+      await syncButton().click();
+      await remoteWait(()=>!rejectProofFor,"explicit revision rejection delivered");
+      // If the rejected marker is treated as an uncertain successful commit,
+      // the newer row with no intermediate history will block this safe retry.
+      for(let i=0;i<150;i++){
+        if(rows.get(userId).rev>baseRev+2)break;
+        if(await syncCard().getByText(/No se pudo verificar la subida anterior/).isVisible())assert.fail("a rejected upload cannot have been applied");
+        await new Promise(r=>setTimeout(r,100));
+      }
+      assert.equal(rows.get(userId).rev,baseRev+3);
+      checkUnique(rows.get(userId).model,false);assert.ok(rows.get(userId).model.categories.some(r=>r.id===904));
+      console.log("PASS explicit rejection: no false unknown-commit blocker, independent remote row retained");
+      return;
+    }
+    if(mode==="all"){
+      await syncButton().click();
+      await syncCard().getByText(/No se subió: falta espacio para confirmar el guardado/).waitFor({timeout:10000});
+      assert.equal(rows.get(userId).rev,baseRev,"no upload without durable proof");
+      checkUnique(JSON.parse(await localModel(p)),false);
+      await p.evaluate(()=>{Storage.prototype.setItem=window.qaProofStorage;});
+      await syncButton().click();await remoteWait(()=>rows.get(userId).rev===baseRev+1,"retry uploads once after storage recovered");
+      checkUnique(rows.get(userId).model,false);
+      console.log("PASS pending proof storage fully blocked: remote untouched, local retained, retry exact");
+      return;
+    }
+    dropExpenseAckFor=p;
+    await syncButton().click();
+    await remoteWait(()=>unacknowledgedExpenseRev!=null,"cloud applied upload before losing response");
+    await syncCard().getByText(/Sin conexión con Supabase/i).first().waitFor();
+    const lostRev=unacknowledgedExpenseRev;
+    assert.equal(lostRev,baseRev+1);
+    const proof=await p.evaluate(k=>JSON.parse(localStorage.getItem(k+".sync")||"{}"),key);
+    if(mode!=="normal")await p.evaluate(()=>{Storage.prototype.setItem=window.qaProofStorage;});
+    await setLocal("edit");
+    dropExpenseAckFor=null;unacknowledgedExpenseRev=null;
+    if(mode==="advanced"||mode==="missing-history"){
+      const remote=structuredClone(rows.get(userId));remote.rev++;
+      remote.model.categories.push({id:904,group:"variable",name:"Categoría de otro aparato QA",sortOrder:2});
+      rows.set(userId,remote);versiones.set(`${userId}:${remote.rev}`,structuredClone(remote.model));
+      if(mode==="missing-history")versiones.delete(`${userId}:${lostRev}`);
+    }
+    await syncButton().click();
+    if(mode==="missing-history"){
+      await syncCard().getByText(/No se pudo verificar la subida anterior/).waitFor({timeout:10000});
+      assert.equal(rows.get(userId).rev,lostRev+1,"no union without own previous base");
+      checkUnique(rows.get(userId).model,false);checkUnique(JSON.parse(await localModel(p)),true);
+      assert.ok(rows.get(userId).model.categories.some(r=>r.id===904));
+      console.log("PASS unknown previous revision: both copies preserved, no silent merge");
+      return;
+    }
+    await remoteWait(()=>rows.get(userId).rev>lostRev && rows.get(userId).model.debts.some(r=>r.currentBalance===400),"new edit after lost ack reached cloud");
+    await syncCard().getByText("Sincronizado",{exact:true}).first().waitFor();
+    checkUnique(rows.get(userId).model,true);checkUnique(JSON.parse(await localModel(p)),true);
+    assert.equal(proof.pendingPush?.rev,lostRev,"lost upload identity stored before commit");
+    if(mode!=="normal")assert.equal(proof.base,null,"compact proof keeps revision but not oversized base");
+    if(mode==="advanced")assert.ok(rows.get(userId).model.categories.some(r=>r.id===904),"independent remote row survives");
+    assert.deepEqual(d.errors,[]);
+    console.log("PASS no duplicate debt/budget/category after lost acknowledgement",mode);
+  }finally{dropExpenseAckFor=null;unacknowledgedExpenseRev=null;rejectProofFor=null;await d.context.close();}
 }
 
 async function verifyDailyExpense(width) {
@@ -1168,6 +1295,7 @@ try {
   await verifyPlanConfirmationConflict(true);
   await verifyBankCollisionReview();
   await verifyMetadataQuotaLoss();
+  for(const mode of ["normal","compact","advanced","all","missing-history","rejected"])await verifyPendingProof(mode);
   await verifyInFlightTabLoss();
   rows.clear();versiones.clear();fallosSubidos.length=0;
   await verifySinBase();

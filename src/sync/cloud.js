@@ -556,6 +556,8 @@ export function syncErrorMessage(error) {
   if (code === "42P01" || code === "PGRST205" || /panel_state/.test(text) && /does not exist|could not find/i.test(text)) {
     return "Falta una tabla en Supabase: verifica las migraciones registradas en supabase/README.md.";
   }
+  if (code === "PANEL_SYNC_PROOF_STORAGE") return "No se subió: falta espacio para confirmar el guardado. Lo local se conserva.";
+  if (code === "PANEL_SYNC_PROOF_HISTORY") return "No se pudo verificar la subida anterior. Tus datos locales y los de la nube se conservaron sin unir.";
   if (code === "42501" || /row-level security/i.test(text)) {
     return "Supabase no dejó guardar: verifica tu sesión y las reglas de acceso.";
   }
@@ -615,19 +617,40 @@ export function modelFingerprint(model) {
  * Si la respuesta se pierde (la red cae justo después de confirmar), la
  * siguiente sincronización reconoce esa versión como propia y no la une como
  * si fuera de otro aparato (eso duplicaba deudas, renglones y categorías).
- * Si no cabe, no pasa nada: queda el camino de siempre. */
+ * Si la base completa no cabe, se conserva la marca compacta y se recupera
+ * la versión desde la nube. No se envía una revisión sin prueba duradera:
+ * una respuesta perdida volvería a dejar ambiguas las identidades. */
 function notePendingPush(owner, model, expectedRev) {
   const meta = readMeta();
-  if (meta.userId !== owner) return;
+  if (meta.userId !== owner) return null;
+  const pendingPush={rev:expectedRev+1,fingerprint:modelFingerprint(model)};
   try {
-    localStorage.setItem(META_KEY, JSON.stringify({ ...meta, pendingPush: { rev: expectedRev + 1, fingerprint: modelFingerprint(model) } }));
-  } catch { /* sin espacio: sin marca */ }
+    writeMeta({...meta,pendingPush});
+    const stored=readMeta();
+    if(stored.userId!==owner || stored.baseRev!==meta.baseRev ||
+       stored.pendingPush?.rev!==pendingPush.rev || stored.pendingPush?.fingerprint!==pendingPush.fingerprint)
+      throw new Error("No se conservó la comprobación de subida");
+    return {pendingPush,baseRev:meta.baseRev,previous:meta.pendingPush};
+  } catch {
+    throw Object.assign(new Error("No se subió: falta espacio para confirmar el guardado. Lo local se conserva."),{code:"PANEL_SYNC_PROOF_STORAGE"});
+  }
 }
 
 async function pushModel(supabase, owner, model, expectedRev) {
   if (userId !== owner) return false;
-  notePendingPush(owner, model, expectedRev);
-  return commitPanelModel(supabase, owner, model, expectedRev, deviceLabel());
+  const noted = notePendingPush(owner, model, expectedRev);
+  const applied = await commitPanelModel(supabase, owner, model, expectedRev, deviceLabel());
+  // An explicit rejection is not a lost acknowledgement. Retain any previous
+  // proof, and never replace a marker that another tab has since advanced.
+  if (!applied && noted && userId === owner) {
+    const latest=readMeta();
+    if (latest.userId===owner && latest.baseRev===noted.baseRev &&
+        latest.pendingPush?.rev===noted.pendingPush.rev &&
+        latest.pendingPush?.fingerprint===noted.pendingPush.fingerprint) {
+      try { writeMeta({...latest,pendingPush:noted.previous}); } catch { /* fail closed if storage remains full */ }
+    }
+  }
+  return applied;
 }
 
 /**
@@ -731,6 +754,10 @@ async function runOnce(supabase, owner) {
     if (candidate && modelFingerprint(candidate) === meta.pendingPush.fingerprint) ownBase = candidate;
     if (userId !== owner) return "cancelled";
     if (!current()) return "retry";
+    // With no retained evidence we cannot tell whether the attempted upload
+    // was applied before another device advanced the cloud. An older base
+    // could duplicate a newly created and then edited debt or budget line.
+    if (!candidate) throw Object.assign(new Error("No se pudo verificar la subida anterior. Tus datos locales y los de la nube se conservaron sin unir."),{code:"PANEL_SYNC_PROOF_HISTORY"});
   }
   const base = ownBase || meta.base || await recoverBase(supabase, owner, meta.baseRev);
   if (userId !== owner) return "cancelled";
