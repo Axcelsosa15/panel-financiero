@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import {waitForPageState} from "./browserWait.mjs";
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {initialData} from "./initial.js";
@@ -38,11 +39,11 @@ try{
    await link.click();
    await p.waitForURL(u=>u.hash==="#/presupuesto/2#budget-line-902");
    await p.locator("#budget-line-902").waitFor();
-   await p.waitForFunction(()=>document.activeElement?.id==="budget-line-902");
+   await waitForPageState(p,()=>document.activeElement?.id==="budget-line-902");
    assert.match(await card.innerText(),/\$70\.02/);
    await p.goto(base+"/presupuesto/1");
    await card.waitFor();
-   await p.waitForFunction(()=>document.querySelector(".ops-cell .ops-label")!==null);
+   await waitForPageState(p,()=>document.querySelector(".ops-cell .ops-label")!==null);
    assert.match(await card.innerText(),/\$5\.03/);
    assert.equal(await card.locator(".ops-meta a").getAttribute("href"),"#/presupuesto/1#budget-line-903");
    await p.goto(base+"/presupuesto/3");
