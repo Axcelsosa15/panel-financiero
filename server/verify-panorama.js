@@ -185,7 +185,8 @@ check("empty debt inventory cannot imply paid off", avalancheProgress({...state,
 check("empty debt inventory is caution", avalancheProgress({...state,debts:{rows:[],totalOriginal:0,totalBalance:0}}).level,"caution");
 check("unknown balance cannot imply paid off", avalancheProgress({...state,debts:{rows:[{currentBalance:null}],totalOriginal:0,totalBalance:0}}).progress,null);
 check("explicit zero balance is 100%", avalancheProgress({...state,debts:{rows:[{currentBalance:0}],totalOriginal:0,totalBalance:0}}).progress,1);
-check("avalanche progress ~0.2", Math.round((avalanche.progress || 0) * 100), 20);
+// Original $1,000, saldo guardado $800 y pago de $80 ya anotado: se debe $720 (bloque 2, total tras el pago).
+check("avalanche progress ~0.28", Math.round((avalanche.progress || 0) * 100), 28);
 
 const buffer = bufferHealth(state);
 check("buffer id", buffer.id, "buffer");

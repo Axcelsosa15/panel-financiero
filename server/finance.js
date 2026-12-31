@@ -21,6 +21,7 @@ import {
   isTransfer,
   ledgerMark,
   transferPayoffRisks,
+  outsideDebtSectionRisks,
   debtPaymentView,
 } from "./ledgerRules.js";
 
@@ -411,9 +412,14 @@ export function activeDebtSummary(rows) {
     return Number.isFinite(amount) ? amount : 0;
   };
   const active = (Array.isArray(rows) ? rows : []).filter((debt) => debt && debt.name && finite(debt.currentBalance) > 0);
+  // Lo que se debe tras los pagos ya anotados (`owedAfterPayments`), la misma
+  // cifra que el patrimonio; sin ella, el saldo guardado. Decisión de Axcel
+  // del 30 de diciembre: Pasivos y Patrimonio dicen el mismo total.
+  const owed = (debt) => debt.owedAfterPayments != null && Number.isFinite(Number(debt.owedAfterPayments))
+    ? Math.max(0, Number(debt.owedAfterPayments)) : finite(debt.currentBalance);
   return {
     rows: active,
-    totalBalance: active.reduce((sum, debt) => sum + centsOf(finite(debt.currentBalance)), 0) / 100,
+    totalBalance: active.reduce((sum, debt) => sum + centsOf(owed(debt)), 0) / 100,
     totalMin: active.reduce((sum, debt) => sum + Math.max(0, centsOf(finite(debt.minPayment))), 0) / 100,
   };
 }
@@ -782,7 +788,8 @@ export function compute(model, todayInput) {
 
   // Saldo total = lo que se debe: los saldos a favor cuentan como 0, no restan.
   const balances = debtRows.filter((debt) => owedBalance(debt) != null);
-  const totalBalance = balances.reduce((sum, debt) => sum + centsOf(owedBalance(debt)), 0)/100;
+  // Tras los pagos ya anotados, igual que `balance.debts` (patrimonio).
+  const totalBalance = balances.reduce((sum, debt) => sum + centsOf(debt.owedAfterPayments ?? owedBalance(debt)), 0)/100;
   const totalMin = sumCents(debtRows, (debt) => debt.minPayment);
   const activeDebt = activeDebtSummary(debtRows);
   // Carga mensual de mínimos para ratios y alertas: todo mínimo salvo el de
@@ -1174,6 +1181,8 @@ export function compute(model, todayInput) {
     accounts: model.accounts,
     txns,
   });
+  // AUD-032: «variable» o «ahorro» con el nombre de una deuda ya no la paga; se avisa.
+  const outsideSectionRisks = outsideDebtSectionRisks({ debts: model.debts, accounts: model.accounts, txns });
 
   const groupedTxns = months.map((month) => {
     const rows = [...(txnsByMonth.get(month.id)||[])]
@@ -1281,6 +1290,7 @@ export function compute(model, todayInput) {
       }),
       cardPurchasePayoffRisks: cardRisks,
       transferPayoffRisks: transferRisks,
+      outsideSectionRisks,
     },
     // Modo simple: lo planeado nunca suma a los totales del mes (planeado no es pagado).
     plans: {...buildPlans(unlinkDeletedTxns(model.plans || [], txns.map((txn) => txn.id)), today, txns),...(model.settings.assistedPlanning!=null?{transfers:projectAssistedTransfers(model.settings.assistedPlanning,model.accounts,txns,isoDate(today))}:{})},
