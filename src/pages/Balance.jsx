@@ -93,13 +93,17 @@ export default function Balance({ state }) {
   const provisional = quality.warnings.length > 0;
   const saldoCalidad = quality.saldoCalidad;
 
+  // The legend is the same signed, evidence-aware amount as the KPI.
+  // Only positive magnitudes can occupy a stacked bar; a deficit is neither
+  // positive liquidity nor a fabricated zero, even in an all-negative home.
   const parts = [
-    { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquidToday ?? bal.liquid) || 0), color: themeColors.primary },
-    { id: "inv", label: "Inversiones", value: Math.max(0, Number(bal.investments) || 0), color: themeColors.positive },
-    { id: "save", label: "Ahorros", value: Math.max(0, Number(bal.savings) || 0), color: themeColors.savings },
-    { id: "debt", label: "Pasivos", value: Math.max(0, Number(bal.debts) || 0), color: themeColors.negative },
-  ];
-  const compositionTotal = parts.reduce((sum, part) => sum + part.value, 0);
+    { id: "liquid", label: "Líquido", value: quality.liquid, color: themeColors.primary },
+    { id: "inv", label: "Inversiones", value: quality.investments, color: themeColors.positive },
+    { id: "save", label: "Ahorros", value: quality.savings, color: themeColors.savings },
+    { id: "debt", label: "Pasivos", value: quality.debt, color: themeColors.negative },
+  ].map(part => ({ ...part, barValue: Math.max(0, part.value ?? 0) }));
+  const compositionTotal = parts.reduce((sum, part) => sum + part.barValue, 0);
+  const compositionVisible = parts.some(part => part.value != null && part.value !== 0);
 
   const annualRows = state.annual?.rows || [];
   const flowHasData = annualRows.length > 1 && annualRows.some((row) => row.hasData);
@@ -244,30 +248,30 @@ export default function Balance({ state }) {
         {quality.warnings.some(([,label])=>label.startsWith("tarjetas"))?" Las tarjetas no son efectivo; registra sus deudas en Acreedores sin duplicarlas.":""}
       </div>:null}
         </WorkspacePanel>
-        <WorkspacePanel id="composition" label="Composición" minSpan={4} enabled={compositionTotal > 0}>
-      {compositionTotal > 0 ? (
+        <WorkspacePanel id="composition" label="Composición" minSpan={4} enabled={compositionVisible}>
+      {compositionVisible ? (
         <section className="panel composition" aria-label="Composición">
           <h2 className="composition-title">Composición</h2>
-          <div className="composition-bar" role="img" aria-label="Barras de líquido, inversiones, ahorros y deudas">
-            {parts.filter((part) => part.value > 0).map((part) => (
+          {compositionTotal > 0 ? <div className="composition-bar" role="img" aria-label="Composición de magnitudes positivas; los importes negativos se muestran en la leyenda">
+            {parts.filter((part) => part.barValue > 0).map((part) => (
               <span
                 key={part.id}
                 className="composition-segment"
                 style={{
-                  width: `${(part.value / compositionTotal) * 100}%`,
+                  width: `${(part.barValue / compositionTotal) * 100}%`,
                   background: part.color,
                 }}
                 title={`${part.label}: ${money(part.value)}`}
               />
             ))}
-          </div>
+          </div> : null}
           <ul className="composition-legend">
             {parts.map((part) => (
               <li key={part.id}>
                 <i style={{ background: part.color }} />
                 {part.label}
                 <strong>{money(part.value)}</strong>
-                {part.value > 0 ? <span className="muted"> · {Math.round((part.value / compositionTotal) * 100)}%</span> : null}
+                {part.barValue > 0 ? <span className="muted"> · {Math.round((part.barValue / compositionTotal) * 100)}%</span> : part.value < 0 ? <span className="muted"> · {compositionTotal > 0 ? "Déficit, fuera de la barra" : "Déficit"}</span> : null}
               </li>
             ))}
           </ul>
