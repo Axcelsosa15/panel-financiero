@@ -32,6 +32,7 @@ const SUITES = [
   "server/verify-paleta-sistema.js",
   "server/verify-color-palettes.js",
   "server/verify-graficos.js",
+  "server/verify-annual-spent-chart.js",
   "server/verify-contraste.js",
   "server/verify-side-panel.js",
   "server/verify-sprint1-doble-toque.js",
