@@ -63,6 +63,7 @@ const SUITES = [
   "server/verify-reconciliation-reviews.js",
   "server/verify-reconciliation-exclusions.js",
   "server/verify-ledger-rules.js",
+  "server/verify-bloque2-pago-deuda-fijo.js",
   "server/verify-ledger-confirm.js",
   "server/verify-panorama.js",
   "server/verify-fase2-foco-estrategia.js",

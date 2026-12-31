@@ -22,6 +22,7 @@ import {
   isTransfer,
   ledgerMark,
   transferPayoffRisks,
+  outsideDebtSectionRisks,
   debtPaymentView,
 } from "./ledgerRules.js";
 
@@ -1185,6 +1186,8 @@ export function compute(model, todayInput) {
     accounts: model.accounts,
     txns,
   });
+  // AUD-032: «variable» o «ahorro» con el nombre de una deuda ya no la paga; se avisa.
+  const outsideSectionRisks = outsideDebtSectionRisks({ debts: model.debts, accounts: model.accounts, txns });
 
   const groupedTxns = months.map((month) => {
     const rows = [...(txnsByMonth.get(month.id)||[])]
@@ -1292,6 +1295,7 @@ export function compute(model, todayInput) {
       }),
       cardPurchasePayoffRisks: cardRisks,
       transferPayoffRisks: transferRisks,
+      outsideSectionRisks,
     },
     // Modo simple: lo planeado nunca suma a los totales del mes (planeado no es pagado).
     plans: {...buildPlans(unlinkDeletedTxns(model.plans || [], txns.map((txn) => txn.id)), today, txns),...(model.settings.assistedPlanning!=null?{transfers:projectAssistedTransfers(model.settings.assistedPlanning,model.accounts,txns,isoDate(today))}:{})},

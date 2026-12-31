@@ -45,14 +45,42 @@ export function isDebtPayoff(txn) {
   return Boolean(txn) && !isTransfer(txn) && txn.section === "deuda";
 }
 
+/** Secciones que pueden pagar una deuda del mismo nombre (AUD-032). */
+export const DEBT_PAYMENT_SECTIONS = new Set(["deuda", "fijo"]);
+
 /**
  * Whether a txn should reduce debt totalPaid / paymentThisMonth.
- * Card purchases are spend, not payoff — even if the name matches a debt.
+ * AUD-032, decisión de Axcel del 31 de diciembre: cuentan la sección «deuda»
+ * y la «fijo» (la cuota del carro anotada como gasto fijo); un gasto
+ * «variable» o de «ahorro» con el mismo nombre (gasolina «Carro») ya no baja
+ * la deuda. Card purchases are spend, not payoff — even if the name matches a
+ * debt. `outsideDebtSectionRisks` avisa en Pasivos de los que dejan de contar.
  */
 export function countsTowardDebtPaid(txn, byId) {
-  if (!txn || isTransfer(txn) || txn.section === "ingreso") return false;
+  if (!txn || isTransfer(txn) || !DEBT_PAYMENT_SECTIONS.has(txn.section)) return false;
   if (isCardPurchase(txn, byId)) return false;
   return true;
+}
+
+/**
+ * Gastos «variable» o «ahorro» con el nombre exacto de una deuda: ya no
+ * restan saldo. Si alguno era un pago, la persona lo pasa a «Deuda».
+ */
+export function outsideDebtSectionRisks({ debts = [], accounts = [], txns = [] } = {}) {
+  const byId = accountsById(accounts);
+  const names = new Set((debts || []).map((debt) => debt?.name).filter(Boolean));
+  const totals = new Map();
+  for (const txn of txns || []) {
+    const name = txn?.name || "";
+    if (!names.has(name) || isTransfer(txn) || !["variable", "ahorro"].includes(txn.section)) continue;
+    if (isCardPurchase(txn, byId)) continue;
+    const amount = Math.round(amountOf(txn.amount) * 100);
+    if (!(amount > 0)) continue;
+    const row = totals.get(name) || { count: 0, cents: 0 };
+    totals.set(name, { count: row.count + 1, cents: row.cents + amount });
+  }
+  return [...totals].map(([name, row]) => ({ name, count: row.count, amount: row.cents / 100 }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
 }
 
 export function ledgerMark(txn, byId) {

@@ -62,7 +62,7 @@ console.log("PASS 256 exact-cent payment/account/ledger fixtures; no phantom arr
   };
   const movimiento=(id,date,section,amount)=>({id,monthId:1,week:1,date,section,name:"Banco Z",amount,accountId:1,sortOrder:id});
   const leer=(model)=>compute(model,new Date(2026,11,10));
-  const real=[movimiento(1,"2026-12-03","deuda",50.01),movimiento(2,"2026-12-04","variable",49.99)];
+  const real=[movimiento(1,"2026-12-03","deuda",50.01),movimiento(2,"2026-12-04","fijo",49.99)];
   const projected=[movimiento(3,"2026-12-09","ingreso",100),movimiento(4,"2026-12-20","deuda",100)];
   const a=leer({...base,txns:[...real,...projected]});
   assert.equal(a.debts.rows[0].totalPaid,200); // registrado incluye futuro, no ingreso
