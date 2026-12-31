@@ -268,7 +268,7 @@ export default function Detalle({ state, save, anchor }) {
           </span>
         </div>
         <p className="hint">También se edita en Metas › Resumen de metas.</p>
-        <Metric label="Meses que cubre el fondo" value={k.emergencyMonths == null ? (k.emergencyFund == null ? "Sin fondo" : k.averageProvisional ? "Por confirmar" : k.averageFromCurrentMonth ? "Al cerrar el primer mes" : "Sin gasto medio") : String(Math.round(k.emergencyMonths * 10) / 10) + " meses"} />
+        <Metric label="Meses que cubre el fondo" value={k.emergencyMonths == null ? (k.emergencyFund == null ? (k.emergencyFundProvisional ? "Por confirmar" : "Sin fondo") : k.averageProvisional ? "Por confirmar" : k.averageFromCurrentMonth ? "Al cerrar el primer mes" : "Sin gasto medio") : String(Math.round(k.emergencyMonths * 10) / 10) + " meses"} />
         <Metric label="Gasto real por día" value={k.dailySpendProvisional?"Por confirmar":k.dailySpend==null?"Sin datos":money(k.dailySpend,{digits:2})} />
         <Metric label="Le queda al presupuesto" value={money(k.budgetLeft)} />
         <Metric label="Presupuesto diario del plan" value={k.dailyBudget == null ? (k.remaining <= 0 ? "Mes cerrado" : "Sin plan") : money(k.dailyBudget)} />

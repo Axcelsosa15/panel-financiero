@@ -14,8 +14,8 @@ const moneyValue = (raw, { nonnegative = false, single = false } = {}) => {
 const countValue = raw => Number.isSafeInteger(raw) && raw >= 0 ? raw : null;
 const rawReserve = state => Object.hasOwn(state?.settings || {}, "emergencyFund")
   ? state.settings.emergencyFund : state?.kpis?.emergencyFund;
-export const reserveValue = state => moneyValue(rawReserve(state),{nonnegative:true,single:true});
-export const reserveInvalid = state => rawReserve(state) != null && rawReserve(state) !== "" && reserveValue(state) == null;
+export const reserveValue = state => state?.kpis?.emergencyFundProvisional===true ? null : moneyValue(rawReserve(state),{nonnegative:true,single:true});
+export const reserveInvalid = state => state?.kpis?.emergencyFundProvisional===true || (rawReserve(state) != null && rawReserve(state) !== "" && reserveValue(state) == null);
 const cents = (n) => exactTransferCents(n);
 
 /**

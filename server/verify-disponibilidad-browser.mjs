@@ -607,6 +607,56 @@ try {
     }
   });
   console.log("ok  la hoja sale con movimiento y luego se va");
+  // A manually recorded emergency fund and the applied protected floor are
+  // different inputs. Nothing is deducted merely because the fund was entered.
+  for (const [ruta,prefs,width,letra] of [
+    ["/hoy",{daily:"v3"},320,"200%"],["/hoy",{daily:"actual"},390,null],
+    ["/panorama",{full:"actual"},1280,null],
+  ]) {
+    const fixture=hogar();fixture.settings.emergencyFund=300.01;
+    const {cx,p,card,modelo,errores}=await abrir(ruta,fixture,{...prefs,width,letra});
+    try {
+      const antes=await modelo();
+      assert.deepEqual(await cifras(card),ESPERADO,"manual fund does not deduct cash");
+      assert.match(await card.locator("[data-reserve-review]").innerText(),/confirma si está incluido en el efectivo/);
+      await card.locator("summary").click();
+      const evidence=card.locator("[data-reserve-evidence]");
+      assert.match(await evidence.innerText(),/Fondo registrado: \$300\.01.*Saldo protegido aplicado: \$100\.00.*No se resta el fondo automáticamente/);
+      const eye=card.getByRole("button",{name:"Ocultar importes de Para gastar"});
+      await eye.click();
+      assert.equal(await card.locator("[data-reserve-review],[data-reserve-evidence]").count(),0,"hidden amounts cannot leak the fund discrepancy");
+      await eye.click();
+      assert.equal(await modelo(),antes,"opening detail and changing privacy do not write the financial model");
+      const enlace=card.getByRole("link",{name:"Revisar saldo protegido →",exact:true});
+      assert.match(await enlace.getAttribute("href"),/#saldo-protegido$/);
+      await enlace.click();
+      const target=p.locator("#saldo-protegido");
+      await target.waitFor();
+      assert.equal(Number(await target.locator("input").inputValue()),100);
+      assert.match(await p.locator("[data-reserve-floor-hint]").innerText(),/\$300\.01.*sin duplicarlo/);
+      for(let i=0;i<20&&!(await target.evaluate(el=>document.activeElement===el||el.contains(document.activeElement)));i++)await p.waitForTimeout(100);
+      assert.ok(await target.evaluate(el=>document.activeElement===el||el.contains(document.activeElement)),"anchor retains focus at the protected floor");
+      const geometry=await target.evaluate(el=>{
+        const sticky=Math.max(0,...Array.from(document.querySelectorAll(".s-top,.shell-top"),node=>node.getBoundingClientRect().bottom));
+        return {top:el.getBoundingClientRect().top,sticky,viewport:innerHeight};
+      });
+      assert.ok(geometry.top>=geometry.sticky-2 && geometry.top<geometry.viewport,JSON.stringify(geometry));
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      const actual=JSON.parse(await modelo()), original=JSON.parse(antes);
+      assert.equal(actual.settings.emergencyFund,original.settings.emergencyFund);
+      assert.deepEqual(actual.accounts,original.accounts);assert.deepEqual(actual.txns,original.txns);
+      await p.goBack();await card.waitFor();
+      assert.deepEqual(await cifras(card),ESPERADO);
+      assert.deepEqual(errores,[]);
+      console.log("PASS fund review: contextual anchor, unchanged margin and books, privacy",ruta,width);
+    }finally {await cx.close();}
+  }
+  {
+    const fixture=hogar();fixture.settings.emergencyFund=100;
+    const {cx,card}=await abrir("/hoy",fixture);
+    try {assert.equal(await card.locator("[data-reserve-review]").count(),0,"matching protected floor does not add a redundant alert");}
+    finally {await cx.close();}
+  }
   console.log("PASS Para gastar: hoy, semana y mes en los cuatro diseños");
 } finally {
   await browser.close();

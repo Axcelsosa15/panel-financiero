@@ -34,6 +34,12 @@ import { accountEffect, buildAccounts, buildInvestments, buildSavings, buildEqui
 import { orderDebts, simulate, monthlyDebtInterest, payoffWithPayment } from "./financeSimulator.js";
 import { normalizeDebtStrategy } from "./debtStrategy.js";
 
+/** The user-recorded emergency reserve needs exact nonnegative cents. */
+export function confirmedEmergencyFund(raw) {
+  const cents=exactTransferCents(raw);
+  return cents==null||cents<0||cents>AMOUNT_MAX*100?null:cents/100;
+}
+
 // Keep the existing public entry point stable for both runtimes and callers.
 export { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, weekRange, weekOf, sumCents };
 export { accountEffect, orderDebts, simulate };
@@ -1150,7 +1156,8 @@ export function compute(model, todayInput) {
     },
   ];
 
-  const emergency = model.settings.emergencyFund;
+  const rawEmergency = model.settings.emergencyFund;
+  const emergency = confirmedEmergencyFund(rawEmergency);
   const avgSpend = average("spent");
   const observedActive=active?observed.find(row=>row.month.id===active.id):null;
   const dailySpendProvisional=Boolean(observedActive?.expensePending);
@@ -1162,12 +1169,13 @@ export function compute(model, todayInput) {
     minVsAverageIncome: !averageProvisional&&average("ingreso") ? owedMin / average("ingreso") : null,
     debtVsAnnualIncome: !averageProvisional&&average("ingreso") ? totalBalance / (average("ingreso") * 12) : null,
     averageProvisional,
-    emergencyFund: isBlank(emergency) ? null : Number(emergency),
+    emergencyFund: emergency,
+    ...(!isBlank(rawEmergency)&&emergency==null?{emergencyFundProvisional:true}:{}),
     averageSpend: baseRows.length ? avgSpend : 0,
     // Sin un mes cerrado, el gasto medio sale de los días que van del mes en
     // curso: dividir el fondo entre ese gasto parcial lo infla (PF-AUDIT-030).
     averageFromCurrentMonth: !hasClosedEvidence && baseRows.length > 0,
-    emergencyMonths: isBlank(emergency)||averageProvisional||!hasClosedEvidence ? null : avgSpend ? Number(emergency) / avgSpend : null,
+    emergencyMonths: emergency==null||averageProvisional||!hasClosedEvidence ? null : avgSpend ? emergency / avgSpend : null,
     elapsed,
     remaining,
     daysInMonth,
