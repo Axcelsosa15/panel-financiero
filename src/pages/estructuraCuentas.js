@@ -1,6 +1,7 @@
 import {numericIdentityIndex,uniqueNumericIdentity,numericIdentityKey} from "../../server/debtAccountLink.js";
 import { balanceHoy } from "../cuentasStats.js";
 import { money } from "../format.js";
+import { presentationKey } from "../master/presentationStorage.js";
 
 /**
  * Árbol de cuentas para Patrimonio > Cuentas: Tipo > Banco > Cuenta > Tarjeta.
@@ -216,13 +217,17 @@ export const BUSCAR_DESDE = 8;
 
 /** Grupos que la persona cerró en este aparato. Solo presentación: no entra al hogar ni se sincroniza. */
 export const CERRADOS_KEY = "panel-financiero-estructura-cerrados-v1";
-export function leerCerrados(storage = globalThis.localStorage) {
+export function leerCerrados(storage = globalThis.localStorage, scope = "actual") {
   try {
-    const raw = JSON.parse(storage?.getItem(CERRADOS_KEY) || "[]");
+    // The old preference was global. Preserve it as the initial Patrimonial
+    // presentation until the person explicitly saves or toggles that design.
+    const saved = storage?.getItem(presentationKey(CERRADOS_KEY,scope));
+    const fallback = scope === "patrimonial" && saved == null ? storage?.getItem(CERRADOS_KEY) : null;
+    const raw = JSON.parse(saved ?? fallback ?? "[]");
     const ids = new Set(GRUPOS.map(group => group.id));
-    return Array.isArray(raw) ? raw.filter(id => ids.has(id)) : [];
+    return Array.isArray(raw) ? [...new Set(raw.filter(id => ids.has(id)))] : [];
   } catch { return []; }
 }
-export function guardarCerrados(ids, storage = globalThis.localStorage) {
-  try { storage?.setItem(CERRADOS_KEY, JSON.stringify([...new Set(ids)])); } catch { /* almacenamiento lleno o bloqueado: solo se pierde la preferencia */ }
+export function guardarCerrados(ids, storage = globalThis.localStorage, scope = "actual") {
+  try { storage?.setItem(presentationKey(CERRADOS_KEY,scope), JSON.stringify([...new Set(ids)])); } catch { /* almacenamiento lleno o bloqueado: solo se pierde la preferencia */ }
 }

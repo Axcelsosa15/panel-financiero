@@ -72,6 +72,7 @@ suite node server/verify-no-footer-connections-browser.mjs
 suite node server/verify-layout-modes-browser.mjs
 suite node server/verify-immersive-browser.mjs
 suite node server/verify-presentation-scope-browser.mjs
+suite node server/verify-view-account-prefs-browser.mjs
 suite node server/verify-patrimonial-palette-browser.mjs
 suite node server/verify-tus-datos-browser.mjs
 suite node server/verify-budget-links-browser.mjs
