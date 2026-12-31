@@ -52,3 +52,10 @@ Sin merge a main, sin deploy, sin migraciones, sin datos reales.
 - **Candidato:** `7094935` = main `7e8b649` + 7 PR. CI completa en verde; 251/251 y 13 recorridos de navegador en local.
 - **Intermitente:** `verify-update-browser.mjs` falló en la CI de #793 (paso «Sin internet»); pasó en el candidato con el mismo código. Dicho una vez en #793.
 - **Veredicto:** GO condicionado a la prueba en iPhone (lista en `informe.md`). AUD-004, que `hallazgos.md` marca abierto, ya está corregido en main.
+
+## Checkpoint 6 · 31 dic, 15:40 UTC · lista del iPhone imitando un iPhone
+
+- `main` avanzó a `8788f96`: entraron #772, #773, #775, #783 y #797 (AUD-032 con «Deuda» y «Fijo»); #793 se cerró. Candidato #778 rehecho sobre `main` + #771, #774, #787 y #811: `npm test` 255/255, cliente, build, calidad sin problemas nuevos y guardia de migraciones en verde.
+- WebKit encontró dos fallos reales: el doble toque en Safari (arreglado en #771, `ae00c61`) y la pantalla que no cambiaba si la URL cambiaba justo al recargar (#811, prueba que falla sin el arreglo).
+- Con los dos arreglos, en WebKit pasan los puntos 1, 2, 3, 4, 5, 7 y 8; el 6 solo falla por la herramienta de prueba.
+- Volver a correr el job de #793 dio 403; #793 ya no hace falta.

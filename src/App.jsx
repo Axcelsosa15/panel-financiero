@@ -192,6 +192,18 @@ function useRoute() {
     };
     // Retain the older trail for scroll restoration when history is restricted.
     let shown = canonicalClassicRoute(initial.path);
+    // La URL pudo cambiar entre el primer dibujo y este efecto (Safari, justo
+    // al recargar): ese hashchange llegó antes de escuchar. Se enseña la
+    // pantalla que nombra la URL ahora, no la de la primera lectura.
+    const ahora = readHashParts();
+    if (!ahora.path.startsWith("/inversiones")) {
+      const rutaAhora = canonicalClassicRoute(ahora.path);
+      if (rutaAhora !== shown || ahora.anchor !== initial.anchor) {
+        shown = rutaAhora;
+        setRoute(rutaAhora);
+        setAnchor(ahora.anchor);
+      }
+    }
     sessionTrail.note(shown);
     if (shownEntry !== null) routeEntries.set(shownIndex, { id: shownEntry, path: shown, hash: window.location.hash || `#${shown}` });
     const onChange = (event) => {
