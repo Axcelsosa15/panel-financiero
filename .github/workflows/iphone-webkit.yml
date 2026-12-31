@@ -13,6 +13,7 @@ on:
       - "src/simple/Hoy.jsx"
       - "server/verify-sync-browser.mjs"
       - "server/verify-auto-update-real-browser.mjs"
+      - "server/webkitQA.mjs"
       - ".github/scripts/verify-update-upgrade.sh"
       - ".github/workflows/iphone-webkit.yml"
   push:
@@ -53,9 +54,20 @@ jobs:
           QA_ENGINE: webkit
           UPDATE_FORCE: "1"
         run: bash .github/scripts/verify-update-upgrade.sh
-      - name: TEMP diagnosis
+      - name: TEMP control, Hoy before the fix must jump
         if: always()
-        run: QA_ENGINE=webkit node server/tmp-webkit-diag.mjs
+        env:
+          QA_ENGINE: webkit
+          OLD: 824797e181f3878ee2df4936368fe4834f632fd9
+        run: |
+          pkill -f "vite preview" || true
+          git fetch --no-tags --depth=1 origin $OLD
+          mkdir -p /tmp/old && git archive $OLD | tar -x -C /tmp/old && ln -s "$PWD/node_modules" /tmp/old/node_modules
+          (cd /tmp/old && npm run build:pages > /tmp/old-build.log 2>&1)
+          rm -rf dist && cp -r /tmp/old/dist dist
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/p2.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
+          if QA_HOY_QUIETA_ONLY=1 node server/verify-sync-browser.mjs; then echo "CONTROL HOY: PASO"; else echo "CONTROL HOY: FALLO"; fi
   webkit:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04

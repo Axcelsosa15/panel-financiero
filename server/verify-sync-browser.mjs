@@ -15,6 +15,7 @@ import "./browserFailureAnnotation.mjs";
 import { textoRespaldo } from "./leerRespaldoBrowser.mjs";
 import assert from "node:assert/strict";
 import * as playwright from "playwright";
+import { puenteSupabase, usaWebKit } from "./webkitQA.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import {installmentHeads,conflictingInstallmentHeads,partsFor} from "./installments.js";
@@ -154,13 +155,14 @@ async function fakeSupabase(route) {
 }
 
 // QA_ENGINE=webkit corre lo mismo con el motor de Safari (iphone-webkit.yml).
-const browser = process.env.QA_ENGINE === "webkit"
+const browser = usaWebKit
   ? await playwright.webkit.launch({ headless: true })
   : await playwright.chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 
 async function device(width, height, seed) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce" });
   await context.route(`${supabaseUrl}/**`, fakeSupabase);
+  if (usaWebKit) await puenteSupabase(context, supabaseUrl, fakeSupabase);
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
   const errors = [];

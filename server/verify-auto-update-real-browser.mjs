@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import * as playwright from "playwright";
+import { puenteSupabase, usaWebKit } from "./webkitQA.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { compute } from "./finance.js";
@@ -30,9 +31,10 @@ const common=manifests[0].filter(file=>manifests[1].includes(file)&&immutable(fi
 const newAssets=manifests[1].filter(file=>!manifests[0].includes(file)&&immutable(file)).map(file=>prefix+file.replace(/^\.\//,""));
 if(reuseMode)assert.ok(common.length&&newAssets.length,"two builds must have both reusable and changed hashes");
 const bRequests=new Map();
-let published=0;
+let published=0, sinRed=false;
 const types={".js":"application/javascript",".css":"text/css",".html":"text/html",".json":"application/json",".webmanifest":"application/manifest+json",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2"};
 const server=createServer(async (req,res)=>{
+ if(sinRed){req.socket.destroy();return;}
  try{
   const u=new URL(req.url,"http://localhost"), pathname=decodeURIComponent(u.pathname);
   if(!pathname.startsWith(prefix)){res.writeHead(404).end();return;}
@@ -55,6 +57,7 @@ let remote=null, allowCommit=true, rejected=0, applied=0;const revisions=new Map
 const headers={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,PATCH,PUT,OPTIONS","access-control-expose-headers":"*","content-type":"application/json"};
 const json=(route,status,body)=>route.fulfill({status,headers,body:body==null?"":JSON.stringify(body)});
 async function supabase(route){
+ if(sinRed)return route.abort();
  const req=route.request(),u=new URL(req.url()),method=req.method(),body=()=>JSON.parse(req.postData()||"{}");
  if(method==="OPTIONS")return json(route,200,null);
  if(u.pathname==="/auth/v1/token")return json(route,200,{access_token:"token-falso",token_type:"bearer",expires_in:31536000,expires_at:4102444800,refresh_token:"refresco-qa",user});
@@ -76,9 +79,11 @@ async function supabase(route){
  return json(route,404,{message:`QA unsupported ${method} ${u.pathname}`});
 }
 // QA_ENGINE=webkit corre lo mismo con el motor de Safari (iphone-webkit.yml).
-const browser=process.env.QA_ENGINE==="webkit"
+const browser=usaWebKit
  ?await playwright.webkit.launch({headless:true})
  :await playwright.chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:["--no-proxy-server"]});
+// En WebKit, setOffline rompe la recarga antes de llegar a la copia guardada: ahí se cae el servidor de verdad.
+async function sinInternet(cx,si){if(!usaWebKit)return cx.setOffline(si);sinRed=si;}
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(fn,why,timeout=30000){const limit=Date.now()+timeout;for(;;){try{if(await fn())return;}catch{/* The page may be between navigations while the real worker activates. */}if(Date.now()>limit)throw Error(why);await sleep(100);}}
 const storage=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||"null"),key);
@@ -105,13 +110,14 @@ try{
  await sleep(3000);
  assert.equal(navs,1,"a page that already runs the published version must not reload itself");
  assert.equal(await p.evaluate(()=>window.__misma),true);
- await cx.setOffline(true);await p.reload();await p.getByRole("button",{name:/Gasto rápido/}).first().waitFor();assert.equal(await fingerprintPage(p),fingerprints[1]);
+ await sinInternet(cx,true);await p.reload();await p.getByRole("button",{name:/Gasto rápido/}).first().waitFor();assert.equal(await fingerprintPage(p),fingerprints[1]);
  await cx.close();console.log("PASS return visit after a publish: B takes over without reloading Hoy");
  }
  for(const width of [320,390,430]){
- published=0;remote=null;allowCommit=true;rejected=0;applied=0;revisions.clear();bRequests.clear();
+ published=0;sinRed=false;remote=null;allowCommit=true;rejected=0;applied=0;revisions.clear();bRequests.clear();
  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:"reduce",timezoneId:"America/New_York",serviceWorkers:"allow"});
  await cx.route("**/*",route=>{const u=new URL(route.request().url());if(u.origin===fake)return supabase(route);if(u.origin===origin)return route.continue();return route.abort();});
+ if(usaWebKit)await puenteSupabase(cx,fake,supabase);
  const p=await cx.newPage();p.setDefaultTimeout(15000);await p.clock.setFixedTime(day);
  const errors=[],assetFailures=[];let navigations=0;
  p.on("pageerror",e=>errors.push(String(e)));p.on("request",req=>{if(req.isNavigationRequest()&&req.url().startsWith(root))navigations++;});p.on("requestfailed",req=>{if(req.url().includes("/assets/"))assetFailures.push(req.url());});
@@ -123,10 +129,10 @@ try{
  await until(()=>p.evaluate(async cache=>!!navigator.serviceWorker.controller&&(await caches.keys()).includes(cache),caches[0]),"worker A never controlled");
  assert.equal(await fingerprintPage(p),fingerprints[0]);
  // Leave a genuinely unsynced $7.25 expense while offline with A active.
- await cx.setOffline(true);await p.goto(root+"#/hoy");await p.getByRole("button",{name:/Gasto rápido/}).first().click();
+ await sinInternet(cx,true);await p.goto(root+"#/hoy");await p.getByRole("button",{name:/Gasto rápido/}).first().click();
  const sheet=p.getByRole("dialog",{name:"Gasto rápido"});await sheet.getByLabel(/Monto/).fill("7.25");await sheet.getByLabel("Cuenta",{exact:true}).selectOption("1");await sheet.getByRole("button",{name:"Guardar gasto"}).click();await sheet.waitFor({state:"detached"});
  checkExpense(await storage(p));assert.equal((await pending(p)).dirty,true);assert.equal(remote.model.txns.length,0);
- allowCommit=false;published=1;await cx.setOffline(false);
+ allowCommit=false;published=1;await sinInternet(cx,false);
  // Focus after the real recheck interval; no manual update or synthetic HTML.
  await p.clock.setFixedTime(new Date(day.getTime()+120000));await p.evaluate(()=>window.dispatchEvent(new Event("focus")));
  const baselineNav=navigations;
@@ -140,12 +146,12 @@ try{
  assert.equal(navigations,baselineNav+1,"automatic upgrade reloads once");
  // Prove that B's new hashed assets really work from the upgraded worker cache,
  // not merely in one online navigation after its installation.
- await cx.setOffline(true);await p.reload();
+ await sinInternet(cx,true);await p.reload();
  try{await p.getByRole("button",{name:/Gasto rápido/}).first().waitFor();}catch(e){
  console.log("QA offline B state",{width,url:p.url(),errors,assetFailures,body:(await p.locator("body").innerText()).slice(0,2000),worker:await p.evaluate(async()=>({controller:navigator.serviceWorker.controller?.state,caches:await caches.keys(),secure:isSecureContext,online:navigator.onLine,auth:!!localStorage.getItem("panel-financiero-auth"),meta:JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync")||"{}")?.dirty}))});throw e;
  }
  assert.equal(await fingerprintPage(p),fingerprints[1]);checkExpense(await storage(p));assert.equal((await pending(p)).dirty,true);
- allowCommit=true;await cx.setOffline(false);await p.goto(root+"#/mas");const card=p.locator(".s-sync");await card.getByRole("button",{name:"Sincronizar ahora"}).click();
+ allowCommit=true;await sinInternet(cx,false);await p.goto(root+"#/mas");const card=p.locator(".s-sync");await card.getByRole("button",{name:"Sincronizar ahora"}).click();
  await until(async()=>remote?.model?.txns?.length===1&&(await pending(p)).dirty===false,"pending expense never confirmed after reconnect");checkExpense(remote.model);checkExpense(await storage(p));assert.equal(remote.model.txns.length,1);assert.equal(errors.length,0,errors.join("\n"));
  if(reuseMode){
    assert.ok(newAssets.some(path=>bRequests.has(path)),"new hashed bytes really fetched from B");
