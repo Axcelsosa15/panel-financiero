@@ -81,6 +81,7 @@ const SUITES = [
   "server/verify-sprint1-error-guardado.js",
   "server/verify-registro-errores.js",
   "server/verify-sprint1-redaccion-fallos.js",
+  "server/verify-bloque2-nombres-fallos.js",
   "server/verify-calidad.js",
   "server/verify-api-guards.js",
   "server/verify-http-finance-safety.js",
