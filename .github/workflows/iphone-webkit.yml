@@ -54,6 +54,19 @@ jobs:
           QA_ENGINE: webkit
           UPDATE_FORCE: "1"
         run: bash .github/scripts/verify-update-upgrade.sh
+      - name: TEMP measure cancelled preloads
+        if: always()
+        env:
+          QA_ENGINE: webkit
+        run: |
+          B=474cf16125a227c9897c3b34526498af755d78a1
+          git fetch --no-tags --depth=1 origin $B
+          mkdir -p /tmp/A && git archive $B | tar -x -C /tmp/A
+          if cmp -s package-lock.json /tmp/A/package-lock.json; then ln -s "$PWD/node_modules" /tmp/A/node_modules; else (cd /tmp/A && npm ci > /dev/null 2>&1); fi
+          (cd /tmp/A && npm run build:pages > /tmp/A.log 2>&1)
+          for modo in 1 0; do for i in 1 2 3 4 5 6 7 8; do
+            if TEMP_SIN_ESPERA=$modo UPDATE_BUILD_A=/tmp/A/dist UPDATE_BUILD_B="$PWD/dist" node server/verify-auto-update-real-browser.mjs > /tmp/v.log 2>&1; then echo "MEDIDA sin_espera=$modo vuelta=$i PASA"; else echo "MEDIDA sin_espera=$modo vuelta=$i FALLA"; grep -E "·|rror" /tmp/v.log | head -12; fi
+          done; done
   webkit:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04

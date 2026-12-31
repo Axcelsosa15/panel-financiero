@@ -120,7 +120,11 @@ try{
  if(usaWebKit)await puenteSupabase(cx,fake,supabase);
  const p=await cx.newPage();p.setDefaultTimeout(15000);await p.clock.setFixedTime(day);
  const errors=[],assetFailures=[];let navigations=0;
- p.on("pageerror",e=>errors.push(String(e)));p.on("request",req=>{if(req.isNavigationRequest()&&req.url().startsWith(root))navigations++;});p.on("requestfailed",req=>{if(req.url().includes("/assets/"))assetFailures.push(req.url());});
+ p.on("pageerror",e=>errors.push(String(e)));p.on("request",req=>{if(req.isNavigationRequest()&&req.url().startsWith(root))navigations++;});
+ // Archivos en camino: la app adelanta las pestañas en ratos libres (paginasDiferidas.js).
+ const enCamino=new Set();const llego=req=>{enCamino.delete(req);};
+ p.on("request",req=>{if(req.url().includes("/assets/"))enCamino.add(req);});p.on("requestfinished",llego);
+ p.on("requestfailed",req=>{llego(req);if(req.url().includes("/assets/"))assetFailures.push(`${req.url()} · ${req.failure()?.errorText} · navegación ${navigations}${sinRed?" · sin red":""}`);});
  await p.addInitScript(({key,model,fake})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem(key+".supabase",JSON.stringify({url:fake,key:"clave-anon-de-prueba-0123456789"}));},{key,model,fake});
  await p.goto(root+"#/mas");assert.equal(await p.evaluate(()=>isSecureContext),true,"real SW requires secure test origin");
  const form=p.getByRole("form",{name:"Entrar"});await form.getByLabel("Correo").fill(user.email);await form.getByLabel("Contraseña").fill("clave-de-prueba");await form.getByRole("button",{name:"Entrar"}).click();
@@ -146,6 +150,8 @@ try{
  assert.equal(navigations,baselineNav+1,"automatic upgrade reloads once");
  // Prove that B's new hashed assets really work from the upgraded worker cache,
  // not merely in one online navigation after its installation.
+ // Recargar a mitad de esa precarga la corta, y el corte contaría como un archivo roto.
+ if(process.env.TEMP_SIN_ESPERA!=="1"){let quieta=Date.now();await until(async()=>{if(enCamino.size)quieta=Date.now();return Date.now()-quieta>=500;},"tab preload never settled");}
  await sinInternet(cx,true);await p.reload();
  try{await p.getByRole("button",{name:/Gasto rápido/}).first().waitFor();}catch(e){
  console.log("QA offline B state",{width,url:p.url(),errors,assetFailures,body:(await p.locator("body").innerText()).slice(0,2000),worker:await p.evaluate(async()=>({controller:navigator.serviceWorker.controller?.state,caches:await caches.keys(),secure:isSecureContext,online:navigator.onLine,auth:!!localStorage.getItem("panel-financiero-auth"),meta:JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync")||"{}")?.dirty}))});throw e;
