@@ -394,8 +394,11 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
 
   const monto = leerMonto(amount).value;
   // «¿Puedo gastar esto?»: veredicto en vivo solo para gasto variable de hoy.
+  // Cuenta la sección con la que se guarda (la de la categoría): pagar un fijo
+  // como Vivienda ya está apartado y no sale del ritmo de gasto variable.
   const prefsControl = cargarPrefsControl();
-  const veredicto = !planned && direction === "variable" && date === state.today && monto > 0
+  const seccionGuardada = category?.group || direction;
+  const veredicto = !planned && direction === "variable" && seccionGuardada === "variable" && date === state.today && monto > 0
     ? veredictoGasto(state, monto, prefsControl)
     : null;
   const cashAccountId = veredicto && !account.newAccount ? account.accountId : null;
