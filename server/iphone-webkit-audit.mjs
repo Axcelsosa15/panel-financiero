@@ -1,8 +1,8 @@
 /**
  * Revisión de iPhone con WebKit (el motor de Safari), no con Chromium.
  *
- * Abre cada pantalla del modo simple y del panel clásico en tamaños de iPhone
- * (320×568, 390×844 y 430×932), con el sistema en claro y en oscuro, y anota lo
+ * Abre cada pantalla del modo simple y del panel clásico en los anchos de iPhone
+ * de 320 a 440 px (oscuro también a 390), y anota lo
  * que en un iPhone se ve roto aunque Chrome no lo muestre:
  *  - página más ancha que la pantalla, cosas fuera del borde, texto cortado,
  *  - toques de menos de 44px (la medida de Apple),
@@ -59,12 +59,20 @@ const CLASSIC = [
 ];
 const only = (process.env.IPHONE_ROUTES || "").split(",").map((s) => s.trim()).filter(Boolean);
 const ROUTES = only.length ? only : [...SIMPLE, ...CLASSIC];
+// Anchos de iPhone de hoy: SE y mini (375), 12–14 (390), 15–16 (393),
+// 16 Pro (402), Plus y Pro Max (430, 440); 320 queda como el caso más
+// estrecho. El panel no tiene modo oscuro: el oscuro se revisa solo a 390,
+// por los controles de formulario de Safari.
 const SIZES = [
-  { name: "390", width: 390, height: 844 },
-  { name: "320", width: 320, height: 568 },
-  { name: "430", width: 430, height: 932 },
+  { name: "390", width: 390, height: 844, schemes: ["light", "dark"] },
+  { name: "320", width: 320, height: 568, schemes: ["light"] },
+  { name: "375", width: 375, height: 667, schemes: ["light"] },
+  { name: "393", width: 393, height: 852, schemes: ["light"] },
+  { name: "402", width: 402, height: 874, schemes: ["light"] },
+  { name: "430", width: 430, height: 932, schemes: ["light"] },
+  { name: "440", width: 440, height: 956, schemes: ["light"] },
 ];
-const SCHEMES = (process.env.IPHONE_SCHEMES || "light,dark").split(",");
+const ONLY_SCHEMES = process.env.IPHONE_SCHEMES ? process.env.IPHONE_SCHEMES.split(",") : null;
 const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1";
 
 const findings = [];
@@ -125,10 +133,10 @@ const engineVersion = browser.version();
 const counts = {};
 try {
   for (const size of SIZES) {
-    for (const scheme of SCHEMES) {
+    for (const scheme of size.schemes.filter((x) => !ONLY_SCHEMES || ONLY_SCHEMES.includes(x))) {
       const pass = `${size.name}-${scheme}`;
       const shoot = size.name === "390" && scheme === "light";
-      const firstScreen = size.name !== "390" && scheme === "light";
+      const firstScreen = ["320", "375", "440"].includes(size.name) && scheme === "light";
       const context = await browser.newContext({
         viewport: { width: size.width, height: size.height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
         userAgent: UA, colorScheme: scheme, reducedMotion: "no-preference", locale: "es-US", timezoneId: "America/New_York",
