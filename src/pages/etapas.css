@@ -20,6 +20,8 @@
 .etapas-stage-index { font-weight: 700; color: var(--primary); padding: 5px 8px; background: var(--surface-secondary); border-radius: var(--radius-sm); }
 .etapas-stage-meter { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; margin: 10px 0; color: var(--text-secondary); font-size: .9rem; }
 .etapas-criteria { list-style: none; padding: 0; margin: 0; }
+/* «Revisar» y «Abrir»: 44 px de alto para el dedo (mobile.css las dejaba en 40). */
+.etapas-list .etapas-criteria a, .etapas-list .etapas-stage-action a { min-height: 44px; }
 .etapas-criteria li { display: grid; grid-template-columns: 90px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
 .etapas-tag { border-radius: 4px; font-size: .78rem; padding: 3px 5px; text-align: center; background: var(--surface-secondary); color: var(--text-secondary); }
 .etapas-tag-ok { background: var(--positive-bg); color: var(--positive); }
