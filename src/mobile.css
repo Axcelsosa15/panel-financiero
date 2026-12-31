@@ -49,6 +49,8 @@
   :where(main, .s-main) li a:not([class]) {
     padding-block: 0;
   }
+  /* «Revisar» en Mapa financiero: medía 43 px de ancho; con 44 cabe el dedo. */
+  .lt-revisar { display: inline-block; padding: 10px 2px; margin: -10px -2px; }
 
   /* Pie del modo simple y barra de abajo. */
   .simple .s-foot { flex-wrap: wrap; gap: 0 14px; }

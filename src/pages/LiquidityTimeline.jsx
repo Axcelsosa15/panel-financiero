@@ -177,7 +177,7 @@ export default function LiquidityTimeline({state, projection, onOpenDay}) {
       <div className="lt-coverage">
         <h3>Fuera del cálculo <span>(todas las cuentas)</span></h3>
         <div className="lt-coverage-grid">
-          <div><span>Vencimientos pendientes hasta el horizonte</span><strong>{money(excluded.dueOut)}</strong><small>{excluded.due} obligaciones · {excluded.dueUnknown} sin monto{excluded.due>0&&<> · <a href="#/proximos">Revisar</a></>}</small></div>
+          <div><span>Vencimientos pendientes hasta el horizonte</span><strong>{money(excluded.dueOut)}</strong><small>{excluded.due} obligaciones · {excluded.dueUnknown} sin monto{excluded.due>0&&<> · <a className="lt-revisar" href="#/proximos">Revisar</a></>}</small></div>
           <div><span>Previstos vencidos sin confirmar</span><strong>{money(excluded.overdueOut)}</strong><small>{excluded.overdue} movimientos{excluded.overdue>0&&<> · <a href={powerhouse?immersiveHref("#/metas"):"#/metas"}>Confirmar o mover</a></>}</small></div>
           <div><span>Movimientos sin cuenta vinculada</span><strong>{money(excluded.unassignedOut)} salidas</strong><small>{money(excluded.unassignedIn)} ingresos · {excluded.unassigned} movimientos{excluded.unassigned>0&&<> · <a href="#/detalle#sin-cuenta">Asignar cuenta</a></>}</small></div>
           <div><span>Previstos sin fecha o monto</span><strong>{excluded.undated+excluded.unknownAmount}</strong><small>{excluded.undated+excluded.unknownAmount>0?<a href={powerhouse?immersiveHref("#/metas"):"#/metas"}>Completar en Próximos</a>:"Todo completo"}</small></div>
