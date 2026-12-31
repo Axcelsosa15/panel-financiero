@@ -66,11 +66,13 @@ assert.equal(cents(edited.investments,"currentValue"),1706);
 assert.equal(cents(edited.investmentGoals,"targetAmount"),4102);
 assert.equal(edited.investmentAccounts.find(r=>r.creationId===b.investmentAccounts[0].creationId).name,"Broker B");
 clientApi.applySyncedModel(b);
+// La meta va antes que su cuenta: una cuenta que mide una meta no se quita (PF-AUDIT-016).
+// El resultado borrado es el mismo de antes: las cinco filas fuera.
+await clientApi.deleteInvestmentGoal(b.investmentGoals[0].id);
 await clientApi.deleteInvestmentAccount(b.investmentAccounts[0].id);
 await clientApi.deletePropEval(b.propEvals[0].id);
 await clientApi.deleteSaving(b.savings[0].id);
 await clientApi.deleteInvestment(b.investments[0].id);
-await clientApi.deleteInvestmentGoal(b.investmentGoals[0].id);
 const deleted=mergeModels(b,clientApi.exportModel(),merged);
 for(const key of collections){assert.equal(deleted[key].length,1,key);assert.equal(deleted[key][0].creationId,a[key][0].creationId,key);}
 console.log("PASS edit and delete from stale numeric refs after rekey, no other record affected");
