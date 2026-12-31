@@ -83,7 +83,11 @@ const pagosGuardados = async (p) => (await modelo(p)).txns.filter((t) => t.secti
 async function leerHoy(p, etiqueta) {
   await p.goto(BASE + "/hoy");
   const card = p.locator(".disp");
-  await card.waitFor();
+  // Diagnóstico temporal (rama de revisión de iPhone): qué hay en pantalla si falta la tarjeta.
+  await card.waitFor().catch(async (error) => {
+    console.log("DIAG800", p.url(), (await p.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 500));
+    throw error;
+  });
   const semana = centavos(await card.locator('[data-disp="semana"]').innerText());
   await card.locator('.disp-cifra-boton:has([data-disp="semana"])').click();
   const detalle = await card.innerText();
