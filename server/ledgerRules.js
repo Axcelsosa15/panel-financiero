@@ -1,3 +1,5 @@
+import { transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "../src/transferEvidence.js";
+
 /**
  * Transfer vs card-purchase vs debt-payoff ledger rules.
  * Notion: propia transferencia ≠ ingreso/gasto; compra con tarjeta es gasto;
@@ -330,7 +332,6 @@ const cents = (value) => Math.round(Number(value) * 100);
  */
 export function debtPaymentView(txns, { debts = [], accounts = [] } = {}) {
   const list = Array.isArray(txns) ? txns : [];
-  const byId = accountsById(accounts);
   const linked = new Map();
   const byName = new Map();
   for (const debt of debts || []) {
@@ -347,12 +348,22 @@ export function debtPaymentView(txns, { debts = [], accounts = [] } = {}) {
     const rows = byName.get(account.name) || [];
     return rows.length === 1 && rows[0].accountId == null ? rows[0] : null;
   };
-  const groups = new Map();
-  for (const txn of list) {
-    const group = txn?.transferGroupId ?? txn?.transfer_group_id;
-    if (group == null) continue;
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push(txn);
+  // Read-only evidence: the same predicate as the account/forecast review.
+  // An imported or merged historic group remains in the ledger; a missing
+  // origin, identity collision or contradictory date cannot pay a debt.
+  const groups = transferEvidenceGroups(list, isTransfer);
+  if (!groups.size) return list;
+  const evidence = transferEvidenceLookups(accounts, list);
+  const validDate = value => typeof value === "string" && value.length === 10 &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value + "T00:00:00Z")) &&
+    new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
+  const paidByPair = new Map();
+  for (const legs of groups.values()) {
+    const pair = verifiedTransferPair(legs, { ...evidence, validDate });
+    if (!pair || !Number.isSafeInteger(pair.out.monthId) || pair.out.monthId <= 0 ||
+        pair.out.monthId !== pair.inn.monthId || isCardAccount(pair.a)) continue;
+    const debt = debtFor(pair.b);
+    if (debt) paidByPair.set(pair.inn, { debt, amount: pair.amount });
   }
   const recorded = new Map();
   for (const txn of list) {
@@ -362,15 +373,9 @@ export function debtPaymentView(txns, { debts = [], accounts = [] } = {}) {
   }
   let changed = false;
   const view = list.map((txn) => {
-    if (!isTransfer(txn) || (txn.transferLeg ?? txn.transfer_leg) !== "in") return txn;
-    const debt = debtFor(byId.get(txn.accountId ?? txn.account_id));
-    if (!debt) return txn;
-    const amount = cents(txn.amount);
-    if (!Number.isSafeInteger(amount) || amount <= 0) return txn;
-    const legs = groups.get(txn.transferGroupId ?? txn.transfer_group_id) || [];
-    const outs = legs.filter((leg) => (leg.transferLeg ?? leg.transfer_leg) === "out");
-    if (legs.length !== 2 || outs.length !== 1 || cents(outs[0].amount) !== amount
-      || isCardAccount(byId.get(outs[0].accountId ?? outs[0].account_id))) return txn;
+    const pair = paidByPair.get(txn);
+    if (!pair) return txn;
+    const { debt, amount } = pair;
     const key = `${txn.monthId}|${debt.name}|${amount}`;
     if (recorded.get(key) > 0) { recorded.set(key, recorded.get(key) - 1); return txn; }
     changed = true;
