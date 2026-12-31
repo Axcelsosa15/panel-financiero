@@ -405,7 +405,7 @@ export default function MesPlan({ state, save, route }) {
     try {
       const ids = deletableIds(selectedVisible, visible);
       suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
-      await save(async () => { for (const id of ids) await api.deleteTxn(id); });
+      await save(() => api.deleteTxns(ids));
     } catch {
       return; // save() ya enseña el error; la selección queda para reintentar
     }
@@ -416,7 +416,7 @@ export default function MesPlan({ state, save, route }) {
   async function bulkMarkPaid() {
     const ids = selectedVisible.filter((id) => allTxns.some(row => row.id === id && row.section === "fijo" && !isTransfer(row)));
     if (!ids.length) return;
-    await save(async () => { for (const id of ids) await api.patchTxn(id, { paid: true }); });
+    await save(() => api.patchTxns(ids, { paid: true }));
     setSelected(clearSelection());
   }
 
