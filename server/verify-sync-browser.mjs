@@ -154,7 +154,9 @@ async function fakeSupabase(route) {
   return json(route, 404, { message: `sin ruta ${method} ${url.pathname}` });
 }
 
-// QA_ENGINE=webkit corre lo mismo con el motor de Safari (iphone-webkit.yml).
+// QA_ENGINE=webkit corre Hoy quieta con el motor de Safari (iphone-webkit.yml). Las demás
+// cortan la red con setOffline o rutas por página, que ese puente no obedece: pasarían sin probar nada.
+if (usaWebKit) assert.equal(process.env.QA_HOY_QUIETA_ONLY, "1", "Con QA_ENGINE=webkit esta suite solo admite QA_HOY_QUIETA_ONLY=1");
 const browser = usaWebKit
   ? await playwright.webkit.launch({ headless: true })
   : await playwright.chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
