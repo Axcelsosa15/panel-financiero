@@ -11,6 +11,11 @@ import { exactTransferCents, transferEvidenceLookups, verifiedTransferPair, tran
 import { leerReglas, reglaPara } from "../../server/reglasSettings.js";
 
 export const DIAS_CERCA = 3;
+// Ventana para proponer «¿ya lo anotaste?» (PF-AUDIT-085). Muchos bancos
+// fechan por día de asiento: un fin de semana o un feriado por medio dan 4 o
+// 5 días entre la compra y el extracto. Solo pregunta: nada se enlaza sin que
+// la persona lo elija.
+export const DIAS_REVISAR = 7;
 export const AVISO_REFERENCIA_DUDOSA = "Coincide con una referencia anterior no válida. Revisa el extracto y el movimiento existente antes de volver a importar.";
 // Former imports could admit singleton (even nested) arrays by implicit
 // string coercion. Keep their raw metadata unchanged. A textual collision
@@ -49,7 +54,7 @@ const dia = (iso) => Date.parse(`${iso}T00:00:00Z`) / 86400000;
 function distancia(fila, txn, mes) {
   if (!txn.date) return mes && fila.fecha.startsWith(`${mes.year}-${String(mes.month).padStart(2, "0")}-`) ? DIAS_CERCA : null;
   const dias = Math.abs(dia(fila.fecha) - dia(txn.date));
-  return dias <= DIAS_CERCA ? dias : null;
+  return dias <= DIAS_REVISAR ? dias : null;
 }
 
 /** El mes al que va una fecha: el del plan; si no hay, el de Historial. */
@@ -208,7 +213,8 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
     const similares = txns.filter((txn) => (!txn.bank || reescritos.has(txn.id)) && enlazable(fila, txn, { cuentaId, cuentas, mes: mesPorId.get(txn.monthId) }));
     const evaluados = similares.map(txn => ({ txn, bloqueo: bloqueoEnlace(txn, { today: state.today, cuentas, grupos, lookups, dudosas }) }));
     const bloqueos = [...new Set(evaluados.map(x => x.bloqueo).filter(Boolean))];
-    const candidatos = evaluados.filter(x => !x.bloqueo).map(({ txn }) => ({ txn, dias: distancia(fila, txn, mesPorId.get(txn.monthId)) }));
+    const candidatos = evaluados.filter(x => !x.bloqueo).map(({ txn }) => ({ txn, dias: distancia(fila, txn, mesPorId.get(txn.monthId)) }))
+      .sort((a, b) => a.dias - b.dias || a.txn.id - b.txn.id);
     return { ...fila, grupo: bloqueos.length ? "revisar" : "", motivo: bloqueos.join(" "), candidatos, sugerida: "" };
   });
 

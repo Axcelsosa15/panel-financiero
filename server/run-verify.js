@@ -253,6 +253,7 @@ const SUITES = [
   "server/verify-patrimonio-mensual.js",
   "server/verify-importar-banco.js",
   "server/verify-sprint1-reimportar-borde.js",
+  "server/verify-fase4-banco-desfase.js",
   "server/verify-bank-single-row-sign.js",
   "server/verify-sprint1-chase-pagos.js",
   "server/verify-ganancia-sin-costo.js",
