@@ -5,6 +5,7 @@
  * pendientes. Los confirmados y los saltados no se tocan. La misma historia
  * corre contra el almacén del navegador y el servidor Node. Datos sintéticos.
  */
+import "./relojFijo.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";

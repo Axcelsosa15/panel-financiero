@@ -52,7 +52,7 @@ export default function Paycheck({state, save}) {
         <h2>Plan semanal</h2>
         <p>Confirma el saldo real de hoy. Se excluyen tarjetas y otras cuentas. Si ya cobraste, incluye el depósito en el saldo. Cambiar el saldo crea una simulación local, no modifica cuentas.</p>
         {fields.map(([key,title])=><label key={key}>{title}
-          <input type={key==="payday"?"date":"number"} step={key==="payday"?1:"0.01"} placeholder="0.00" value={input[key]}
+          <input type={key==="payday"?"date":"number"} inputMode={key==="payday"?undefined:"decimal"} step={key==="payday"?1:"0.01"} placeholder="0.00" value={input[key]}
             onChange={e=>setInput({...input,[key]:e.target.value})}/>
         </label>)}
         <p>Las horas extra solo se suman al próximo depósito. Usa la tarifa neta después de descuentos.</p>

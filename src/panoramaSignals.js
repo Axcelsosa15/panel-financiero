@@ -71,7 +71,7 @@ export function budgetPace(state) {
   const left = total - spent;
   let level = total <= 0 && spent === 0 ? "neutral" : "ok";
   let status = total > 0
-    ? `Quedan ${moneyWhole(left)} · ${pct(spendShare, 0)} del plan`
+    ? `Quedan ${moneyWhole(left)} · ${pct(spendShare, 0)} usado`
     : spent > 0
       ? `Gastado ${moneyWhole(spent)} · sin plan`
       : "Sin plan de gasto";

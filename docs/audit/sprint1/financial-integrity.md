@@ -23,7 +23,7 @@ Cómo se verifica cada cifra y qué invariantes fija la suite. Base: `main` fdf4
 
 ## Incoherencias abiertas de más peso (ids de `hallazgos.md`; el informe unido está en `../master-audit-100.md`)
 
-1. **Dos cifras de «lo que debes»** (AUD-001, 005, 006, 080): corregido en #713 para Patrimonio, Simulador, interés y plazo; el total de Pasivos sigue sumando saldos guardados (decisión pendiente).
+1. **Dos cifras de «lo que debes»** (AUD-001, 005, 006, 080): corregido en #713 para Patrimonio, Simulador, interés y plazo; el total de Pasivos sigue sumando saldos guardados; Axcel decidió (Dec 30) pasarlo al saldo tras el pago, pendiente para el bloque 2.
 2. **Pagos ligados por nombre** (AUD-031, 032, 033, 034, 041): renombres corregidos en #715; AUD-032 (gasto de otra sección con el nombre de la deuda) y AUD-041 (borrar deuda deja previstos) siguen abiertos.
 3. **Tarjeta como cuenta y como deuda** (AUD-004, AUD-014): el reembolso en la cuenta tarjeta ya baja lo que se debe (#724); una transferencia a la tarjeta sigue sin contar como pago de la deuda del mismo nombre (AUD-004, decisión de Axcel).
 4. **«Semana» con cinco significados** (AUD-019, AUD-030): sin tocar en el bloque 1 (AUD-019 es M y cambia la cifra principal de Hoy).

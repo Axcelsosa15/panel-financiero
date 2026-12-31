@@ -80,7 +80,7 @@ export default function Ayuda({ state, save, inFrame = false }) {
       <DataHealth state={state} />
       <h2>Reglas</h2>
       <ul>
-        <li>Un movimiento cuenta como pago de una deuda si se llama exactamente igual, en cualquier sección y también en el historial.</li>
+        <li>Un movimiento cuenta como pago de una deuda si se llama exactamente igual y está en «Deuda» o «Fijo», también en el historial. Un gasto variable o de ahorro con ese nombre (la gasolina del carro) no cuenta, y Pasivos lo avisa.</li>
         <li>Si cambias el nombre de un gasto fijo, solo cambia ahí. Para cambiar el nombre de una deuda, hazlo en Pasivos.</li>
         <li>No anotes como pago suelto algo que ya está en un mes: se contaría dos veces.</li>
         <li>Si pagas menos que el interés del mes, la deuda no baja.</li>

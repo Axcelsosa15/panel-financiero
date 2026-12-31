@@ -162,7 +162,12 @@ check("card risk on state", state.debts.cardPurchasePayoffRisks.some((row) => ro
 check("transfer risk on state", state.debts.transferPayoffRisks.some((row) => row.name === "Visa"), true);
 check("golden totalPaid shape", typeof state.debts.totalPaid, "number");
 
-// Cash expense with debt name still counts as debt paid (existing SUMIF behavior).
+const cashPayTxn = () => ({
+  id: 10, monthId: 1, week: 1, section: "variable", name: "Visa", date: "2026-12-10",
+  amount: 30, accountId: 1, transferGroupId: null, transferLeg: null,
+});
+// AUD-032 (decisión de Axcel, 31 dic): un gasto «variable» con el nombre de la
+// deuda ya no la paga; uno «fijo» (la cuota anotada como gasto fijo) sí.
 const cashPay = compute({
   ...model,
   txns: [{
@@ -178,7 +183,11 @@ const cashPay = compute({
     transferLeg: null,
   }],
 }, "2026-12-16");
-check("cash same-name still pays debt", cashPay.debts.rows[0].totalPaid, 30);
+check("variable same-name no longer pays debt", cashPay.debts.rows[0].totalPaid, 0);
+check("variable same-name is flagged in Pasivos", cashPay.debts.outsideSectionRisks?.[0]?.name, "Visa");
+const fixedPay = compute({ ...model, txns: [{ ...cashPayTxn(), section: "fijo" }] }, "2026-12-16");
+check("fixed same-name still pays debt", fixedPay.debts.rows[0].totalPaid, 30);
+check("fixed same-name is not flagged", fixedPay.debts.outsideSectionRisks?.length, 0);
 
 // Card purchase must not flip paymentStatus to Pagado (allocate uses debtPaidOpts).
 const cardOnly = compute({

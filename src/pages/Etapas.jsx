@@ -70,7 +70,7 @@ export default function Etapas({ state }) {
             <article key={w.start} className="etapas-week-card">
               <div className="ops-label">{shortDate(w.start)} – {shortDate(w.end)}</div>
               <strong className={!w.hasIncome || w.unverified ? "" : w.flow < 0 ? "warn-text" : "ok-text"}>{w.count ? money(w.flow) : "—"}</strong>
-              <span>{w.hasIncome ? "Ingreso " + money(w.income) : "Sin ingreso registrado"}</span>
+              <span>{w.hasIncome ? "Ingreso " + money(w.income) + (w.cheque ? " · mitad del cheque quincenal" : "") : "Sin ingreso registrado"}</span>
               <span>{w.count ? "Salidas " + money(w.out) : w.unverified ? "Sin importes confirmados" : "Sin movimientos"}</span>
               {w.unverified > 0 && <span className="warn-text">Flujo parcial · {w.unverified === 1 ? "1 importe por revisar" : `${w.unverified} importes por revisar`}</span>}
             </article>

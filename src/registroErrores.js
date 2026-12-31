@@ -40,6 +40,38 @@ export function limpiar(texto) {
     .replace(/\b\d{1,3}(,\d{3})+(\.\d+)?\b|\b\d+\.\d{1,2}\b/g, "[monto]");
 }
 
+/**
+ * Nombres que puso la persona (cuentas, deudas, categorías, renglones, metas):
+ * se tapan en el mensaje como «[nombre]» (AUD-070 / PF-AUDIT-074). Los
+ * aprende `storageSafety` cada vez que lee o guarda el hogar; el registro
+ * nunca guarda el hogar, solo esta lista en memoria.
+ */
+const LISTAS_CON_NOMBRE = ["accounts", "debts", "categories", "budgetLines", "savings", "investments", "investmentAccounts", "investmentGoals", "propFirms", "manualPayments"];
+let nombresDelHogar = [];
+const escapar = (texto) => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function recordarNombres(model) {
+  try {
+    const vistos = new Set();
+    for (const lista of LISTAS_CON_NOMBRE) {
+      for (const fila of Array.isArray(model?.[lista]) ? model[lista] : []) {
+        for (const campo of ["name", "debtName"]) {
+          const nombre = typeof fila?.[campo] === "string" ? fila[campo].trim() : "";
+          if (nombre.length >= 3 && nombre.length <= 80 && !/^\d+$/.test(nombre)) vistos.add(nombre);
+        }
+      }
+    }
+    nombresDelHogar = [...vistos].sort((a, b) => b.length - a.length).slice(0, 400)
+      .map((nombre) => new RegExp(`(?<![\\p{L}\\p{N}])${escapar(nombre)}(?![\\p{L}\\p{N}])`, "giu"));
+  } catch {
+    // aprender los nombres nunca rompe una lectura ni un guardado
+  }
+}
+export function taparNombres(texto) {
+  let limpio = String(texto ?? "");
+  for (const patron of nombresDelHogar) limpio = limpio.replace(patron, "[nombre]");
+  return limpio;
+}
+
 function leer() {
   try {
     const guardado = JSON.parse(localStorage.getItem(ERRORES_KEY) || "null");
@@ -147,7 +179,7 @@ export function anotarError(error, origen) {
     if (TROZO.test(crudo)) { anotarTrozo(crudo, error?.stack); return; }
     if (RUIDO.test(crudo) || error?.name === "AbortError" || isNetworkFailure(error)) return;
     // En el mensaje sobran los números largos; en la pila son líneas de código.
-    const mensaje = limpiar(crudo).replace(/\d{3,}/g, "[n]");
+    const mensaje = taparNombres(limpiar(crudo)).replace(/\d{3,}/g, "[n]");
     apuntar({ origen, mensaje, pila: pilaSinMensaje(error, mensaje) });
   } catch {
     // anotar un fallo nunca provoca otro

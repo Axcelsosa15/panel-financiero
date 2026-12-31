@@ -14,6 +14,7 @@ import { seedToModel } from "../src/clientStore.js";
 const root = process.env.UPDATE_BROWSER_URL || "http://127.0.0.1:4173/panel-financiero/";
 const base = `${root}#`;
 const key = "panel-financiero-model-v1";
+const MARCA = "panel-financiero-update-expected";
 const raw = initialData();
 const planMonth = raw.months[0];
 const today = `${planMonth.year}-${String(planMonth.month).padStart(2, "0")}-15`;
@@ -25,6 +26,10 @@ await mkdir("qa-screenshots", { recursive: true });
 async function open(options) {
   const context = await browser.newContext({ deviceScaleFactor: 1, reducedMotion: "reduce", ...options });
   const page = await context.newPage();
+  // Esta ruta no coincide con nada: solo enciende la intercepción antes de cargar y la
+  // deja encendida. Si la primera ruta llega con la página ya cargando, Chromium a veces
+  // no la aplica nunca a esa página y lo simulado («sin internet») sale a la red.
+  await page.route("**/solo-enciende-la-intercepcion", (route) => route.fallback());
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.addInitScript(({ key, model }) => {
@@ -90,9 +95,20 @@ async function checkFlow(page, label) {
       .map(el=>(el.getAttribute("src")||el.getAttribute("href")||"").match(/assets\/[^"'\s>?#]+\.(?:js|css)/)?.[0])
       .filter(Boolean);
     sessionStorage.setItem(k,[...new Set(own)].sort().join("|"));
-  }, "panel-financiero-update-expected");
+  }, MARCA);
+  // La marca se borra con el aviso ya en pantalla. Si se borrara al dibujar, un
+  // dibujo repetido por React (aparatos lentos) la encontraría vacía y no diría nada.
+  await page.addInitScript((k) => {
+    const borrar = Storage.prototype.removeItem;
+    Storage.prototype.removeItem = function (nombre) {
+      if (nombre === k && this.getItem(k)) window.__avisoAlBorrar = document.querySelector(".ajustes-update-status")?.textContent ?? "";
+      return borrar.call(this, nombre);
+    };
+  }, MARCA);
   await page.reload();
   await status(page).filter({ hasText: "Listo: ya estás en la versión nueva." }).waitFor();
+  await waitForPageState(page, (k) => sessionStorage.getItem(k) === null, MARCA, 5000);
+  assert.match(await page.evaluate(() => window.__avisoAlBorrar ?? ""), /Listo: ya estás en la versión nueva/, `${label}: la marca se borró antes de enseñar el aviso`);
 
   // Los datos siguen ahí.
   const kept = await page.evaluate((k) => Boolean(localStorage.getItem(k)), key);
