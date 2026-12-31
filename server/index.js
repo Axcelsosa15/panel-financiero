@@ -57,6 +57,8 @@ import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.j
 import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount, pruneTopesOfDeletedLine } from "./topesSettings.js";
 import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
 import { forgetLedgerViewRefs, normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
+import { DELETED_DEBT_PAYMENTS_KEY, withDeletedDebtPayments } from "./deletedDebtPayments.js";
+import { accountsById, countsTowardDebtPaid, debtPaymentView } from "./ledgerRules.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -508,10 +510,22 @@ app.patch("/api/debts/:id", (req, res) => {
 
 app.delete("/api/debts/:id", (req, res) => {
   const id = Number(req.params.id);
-  const debt = db.prepare("SELECT id FROM debt WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  const debt = db.prepare("SELECT id, name FROM debt WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!debt) fail("No encontré esa deuda", 404);
+  const name = String(debt.name ?? "");
+  // PF-AUDIT-020: con otra deuda del mismo nombre, previstos y pagos siguen siendo de ella.
+  const sole = name && !db.prepare("SELECT 1 FROM debt WHERE household_id = ? AND name = ? AND id <> ?").get(HOUSEHOLD_ID, name, id);
+  const model = sole ? loadModel(db) : null;
+  const saved = model ? withDeletedDebtPayments(model.settings?.[DELETED_DEBT_PAYMENTS_KEY], name, {
+    txns: debtPaymentView(model.txns, { debts: model.debts, accounts: model.accounts }).filter((txn) => countsTowardDebtPaid(txn, accountsById(model.accounts))),
+    manualPayments: model.manualPayments,
+  }) : null;
   recordUndo("debt");
-  db.prepare("DELETE FROM debt WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  tx(db, () => {
+    if (sole) db.prepare("DELETE FROM plan WHERE household_id = ? AND section = 'deuda' AND category = ? AND paid_txn_id IS NULL").run(HOUSEHOLD_ID, name);
+    if (saved) db.prepare("UPDATE settings SET pagos_deudas_borradas_json = ? WHERE household_id = ?").run(JSON.stringify(saved), HOUSEHOLD_ID);
+    db.prepare("DELETE FROM debt WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  });
   sendState(req, res);
 });
 

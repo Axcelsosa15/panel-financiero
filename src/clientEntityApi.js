@@ -16,6 +16,8 @@ import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgre
 import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
 import { forgetLedgerViewRefs } from "../server/ledgerViewsSettings.js";
 import { normalizeOverdueApplied } from "./overdueApplied.js";
+import { DELETED_DEBT_PAYMENTS_KEY, pendingPlansOfDebt, withDeletedDebtPayments } from "../server/deletedDebtPayments.js";
+import { accountsById, countsTowardDebtPaid, debtPaymentView } from "../server/ledgerRules.js";
 
 /**
  * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
@@ -138,8 +140,18 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
         return Promise.resolve(mutateDestructive("debt", (model) => {
           // Un id que ya no existe falla, como en el servidor (AUD-047): si no, se
           // guardaba otra foto como «deshacer» y se perdía el del borrado real.
-          if (!model.debts.some((debt) => debt.id === Number(id))) fail("No encontré esa deuda");
-          model.debts = model.debts.filter((debt) => debt.id !== Number(id));
+          const debt = model.debts.find((row) => row.id === Number(id));
+          if (!debt) fail("No encontré esa deuda");
+          // PF-AUDIT-020: con otra deuda del mismo nombre, previstos y pagos siguen siendo de ella.
+          if (debt.name && !model.debts.some((row) => row.id !== debt.id && row.name === debt.name)) {
+            const gone = new Set(pendingPlansOfDebt(model.plans, debt.name));
+            if (gone.size) model.plans = model.plans.filter((plan) => !gone.has(plan));
+            const accountIndex = accountsById(model.accounts);
+            const paid = debtPaymentView(model.txns, { debts: model.debts, accounts: model.accounts }).filter((txn) => countsTowardDebtPaid(txn, accountIndex));
+            const saved = withDeletedDebtPayments(model.settings?.[DELETED_DEBT_PAYMENTS_KEY], debt.name, { txns: paid, manualPayments: model.manualPayments });
+            if (saved) model.settings = { ...model.settings, [DELETED_DEBT_PAYMENTS_KEY]: saved };
+          }
+          model.debts = model.debts.filter((row) => row.id !== Number(id));
         }));
       },
 

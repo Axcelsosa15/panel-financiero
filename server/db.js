@@ -10,6 +10,7 @@ import { leerRetos } from "./retosSettings.js";
 import { leerTopes } from "./topesSettings.js";
 import { leerReglas } from "./reglasSettings.js";
 import { leerLedgerViews } from "./ledgerViewsSettings.js";
+import { DELETED_DEBT_PAYMENTS_KEY, leerPagosDeudasBorradas } from "./deletedDebtPayments.js";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -190,6 +191,7 @@ function migrateSchema(db) {
   if (!settingsCols.has("bank_directory_json")) db.exec("ALTER TABLE settings ADD COLUMN bank_directory_json TEXT");
   if (!settingsCols.has("reglas_json")) db.exec("ALTER TABLE settings ADD COLUMN reglas_json TEXT");
   if (!settingsCols.has("ledger_views_json")) db.exec("ALTER TABLE settings ADD COLUMN ledger_views_json TEXT");
+  if (!settingsCols.has("pagos_deudas_borradas_json")) db.exec("ALTER TABLE settings ADD COLUMN pagos_deudas_borradas_json TEXT");
   if (!settingsCols.has("assisted_planning_json")) db.exec("ALTER TABLE settings ADD COLUMN assisted_planning_json TEXT");
   if (!settingsCols.has("subscriptions_v1_json")) db.exec("ALTER TABLE settings ADD COLUMN subscriptions_v1_json TEXT");
   const txnCols = new Set(db.prepare("PRAGMA table_info(txn)").all().map((column) => column.name));
@@ -418,6 +420,7 @@ export function loadModel(db, householdId = 1) {
       ...(leerTopes(parsePaycheck(settingsRow.topes_json)) ? { topes: leerTopes(parsePaycheck(settingsRow.topes_json)) } : {}),
       ...(leerReglas(parsePaycheck(settingsRow.reglas_json)) ? { reglas: leerReglas(parsePaycheck(settingsRow.reglas_json)) } : {}),
       ...(leerLedgerViews(parsePaycheck(settingsRow.ledger_views_json)) ? { ledgerViews: leerLedgerViews(parsePaycheck(settingsRow.ledger_views_json)) } : {}),
+      ...(leerPagosDeudasBorradas(parsePaycheck(settingsRow.pagos_deudas_borradas_json)) ? { [DELETED_DEBT_PAYMENTS_KEY]: leerPagosDeudasBorradas(parsePaycheck(settingsRow.pagos_deudas_borradas_json)) } : {}),
       ...(settingsRow.bank_directory_json ? {bankDirectory:normalizeBankDirectory(JSON.parse(settingsRow.bank_directory_json),db.prepare("SELECT id FROM account WHERE household_id=?").all(householdId))} : {}),
       ...(settingsRow.installment_history_json ? { installmentHistory: normalizeInstallmentHistory(parsePaycheck(settingsRow.installment_history_json)) } : {}),
       ...(settingsRow.reconciliation_json ? reconciliationSettings(parsePaycheck(settingsRow.reconciliation_json)) : {}),
@@ -568,6 +571,8 @@ export function replaceModel(db, model, householdId = 1) {
     );
     if (model.settings.reglas) db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.reglas), hid);
     if (model.settings.ledgerViews) db.prepare("UPDATE settings SET ledger_views_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.ledgerViews), hid);
+    const deletedDebtPayments = leerPagosDeudasBorradas(model.settings[DELETED_DEBT_PAYMENTS_KEY]);
+    if (deletedDebtPayments) db.prepare("UPDATE settings SET pagos_deudas_borradas_json = ? WHERE household_id = ?").run(JSON.stringify(deletedDebtPayments), hid);
     if (model.settings.assistedPlanning) db.prepare("UPDATE settings SET assisted_planning_json = ? WHERE household_id = ?").run(JSON.stringify(model.settings.assistedPlanning), hid);
     if (subscriptions) db.prepare("UPDATE settings SET subscriptions_v1_json = ? WHERE household_id = ?").run(JSON.stringify(subscriptions), hid);
 

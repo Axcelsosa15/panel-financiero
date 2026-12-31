@@ -27,6 +27,7 @@ import {
 } from "./ledgerRules.js";
 
 import { earlyPayments, splitEarly } from "./earlyPayments.js";
+import { DELETED_DEBT_PAYMENTS_KEY, deletedDebtPaymentLookup, leerPagosDeudasBorradas } from "./deletedDebtPayments.js";
 
 import { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, isBlank, num, weekRange, weekOf, centsOf, sumCents } from "./financePrimitives.js";
 import { accountEffect, buildAccounts, buildInvestments, buildSavings, buildEquity, buildPropFirms, buildTransfers } from "./financeBalances.js";
@@ -529,9 +530,11 @@ export function compute(model, todayInput) {
     return scored[0].debt.id;
   };
   // PF-AUDIT-004: pagar la tarjeta con «Transferir» también es pagar su deuda.
-  const debtTxns = debtPaymentView(txns, { debts: model.debts, accounts: model.accounts });
+  // PF-AUDIT-020: los pagos de una deuda ya borrada no cuentan para otra con su nombre.
+  const deletedDebtPayment = deletedDebtPaymentLookup(model.settings);
+  const debtTxns = debtPaymentView(txns, { debts: model.debts, accounts: model.accounts }).filter(txn => !deletedDebtPayment(txn, "txn"));
   const recordedDebtTxns = debtTxns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex));
-  const recordedManual = model.manualPayments.filter(payment => debtNames.has(payment.debtName));
+  const recordedManual = model.manualPayments.filter(payment => debtNames.has(payment.debtName) && !deletedDebtPayment(payment, "pay"));
   const actualDebtTxns = recordedDebtTxns.filter(txn => actualDate(txn.date));
   const actualManual = recordedManual.filter(payment => actualDate(payment.date));
   const assignment = new Map(recordedDebtTxns.map(txn => [txn.id, resolveDebt(txn, txn.name)]));
@@ -1307,6 +1310,8 @@ export function compute(model, todayInput) {
     earlyPayments: early,
     // Reutilizado por Cheque: null denota un homónimo no resoluble.
     debtPaymentAssignments: Object.fromEntries(assignment),
+    // PF-AUDIT-020: los pagos de deudas borradas, para que las pantallas tampoco los cuenten.
+    deletedDebtPayments: leerPagosDeudasBorradas(model.settings?.[DELETED_DEBT_PAYMENTS_KEY]),
     budgetIncome,
     budgetIncomeActual,
     budgetWeeks,
