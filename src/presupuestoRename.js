@@ -34,11 +34,11 @@ export function renameBudgetLine({ state, save, line, group, week }) {
     let allowDuplicate = false;
     if (dup) {
       if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Guardar de todos modos?`)) {
-        throw new Error("cancelado");
+        return false;
       }
       allowDuplicate = true;
     } else if (next !== line.name && !confirmOtherGroup(allBudgetLines(state), { name: next, group, excludeId: line.id })) {
-      throw new Error("cancelado");
+      return false;
     }
     await save(() => api.patchBudget(line.id, { name: next, allowDuplicate }));
   };

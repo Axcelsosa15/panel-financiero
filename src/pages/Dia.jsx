@@ -295,7 +295,7 @@ export default function Dia({ state, save, route }) {
                 onSave={async (value) => {
                   const next = String(value || "").trim();
                   if (!(await guardLedgerName(next, txn.section, txn.accountId))) {
-                    throw new Error("cancelado");
+                    return false;
                   }
                   await save(() => api.patchTxn(txn.id, { name: value }));
                 }}

@@ -263,7 +263,7 @@ function PagosSueltos({ state, save }) {
                 <Campo label="Deuda" wide>
                   <Edit label="Deuda del pago suelto" list="s-pas-deudas" value={payment.debtName} onSave={async (value) => {
                     const next = String(value || "").trim();
-                    if (next && namePaidInMes(next) && !window.confirm(doubleCountConfirmMessage(next))) throw new Error("cancelado");
+                    if (next && namePaidInMes(next) && !window.confirm(doubleCountConfirmMessage(next))) return false;
                     await save(() => api.patchPayment(payment.id, { debtName: value }));
                   }} />
                 </Campo>

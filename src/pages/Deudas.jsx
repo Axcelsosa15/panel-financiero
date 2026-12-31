@@ -524,7 +524,7 @@ export default function Deudas({ state, save }) {
                     onSave={async (value) => {
                       const next = String(value || "").trim();
                       if (next && namePaidInMes(state, next)) {
-                        if (!window.confirm(doubleCountConfirmMessage(next))) throw new Error("cancelado");
+                        if (!window.confirm(doubleCountConfirmMessage(next))) return false;
                       }
                       await save(() => api.patchPayment(payment.id, { debtName: value }));
                     }}
