@@ -15,6 +15,7 @@ import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
 import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
 import { forgetLedgerViewRefs } from "../server/ledgerViewsSettings.js";
+import { normalizeOverdueApplied } from "./overdueApplied.js";
 
 /**
  * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
@@ -124,7 +125,11 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           if ("settlementDeadline" in body) debt.settlementDeadline = optionalDate(body.settlementDeadline);
           if ("decision" in body) debt.decision = optionalText(body.decision);
           if ("overdueOverride" in body) debt.overdueOverride = optionalAmount(body.overdueOverride);
-          if ("overdueMonths" in body) debt.overdueMonths = optionalMonths(body.overdueMonths);
+          if ("overdueMonths" in body) {
+            debt.overdueMonths = optionalMonths(body.overdueMonths);
+            // PF-AUDIT-106: solo un pago desde «Pagar» trae la marca; una edición a mano la borra.
+            debt.overdueApplied = "overdueApplied" in body && debt.overdueMonths != null ? normalizeOverdueApplied(body.overdueApplied) : null;
+          }
           if ("accountId" in body) debt.accountId = parseDebtAccountLink(body.accountId, model, debt.id, fail);
         }));
       },

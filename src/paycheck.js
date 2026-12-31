@@ -15,6 +15,7 @@ import { monthlyDebtInterest } from "../server/financeSimulator.js";
 import { exactTransferCents, transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
 import { validDate } from "./financialMap.js";
 import { fechaCorta } from "./format.js";
+import { withoutAppliedPortion } from "./overdueApplied.js";
 import { eventosDelExtra } from "./pagoExtraPlan.js";
 
 const cents = (n) => Math.round(roundHalfAway(Number(n), 2) * 100);
@@ -437,7 +438,8 @@ export function paycheckCashSchedule(state, { replayIndependentIncome = false, p
   const credited=new Map();
   const assignments=state.debtPaymentAssignments;
   const matchesDebt = (txn, slot) => slot.kind !== "deuda" || !assignments || assignments[txn.id] === slot.ref?.id;
-  const paidMap = allocateNamedPayments(slots, splitEarly(txns.filter(t => validDate(t.date)), early), {
+  // PF-AUDIT-106: lo que ya bajó meses de atraso no se abona otra vez.
+  const paidMap = allocateNamedPayments(slots, withoutAppliedPortion(splitEarly(txns.filter(t => validDate(t.date)), early), state.debts?.rows), {
     liquidIds,
     poolFixedCycle: true,
     acceptPayment:(txn,slot)=>FLOW_OUT.has(txn.section)&&matchesDebt(txn,slot)&&(!slot.creditAfter||txn.date>slot.creditAfter),

@@ -249,6 +249,7 @@ const SUITES = [
   "server/verify-patrimony-identities.js",
   "server/verify-sync-generated.js",
   "server/verify-debt-payment-submission.js",
+  "server/verify-atraso-pago-marcado.js",
   "server/verify-presupuesto-coherente.js",
   "server/verify-categoria-detalle.js",
   "server/verify-reglas.js",

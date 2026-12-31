@@ -102,6 +102,8 @@ export default function PagarButton({ debt, state, save }) {
       const outcome = await submitDebtPayment(api,{
         txn:{monthId:target.id,week,section:"deuda",name:debt.name,amount:monto,date,accountId:accountId===""?null:Number(accountId)},
         debtId:debt.id,overdueMonths:quedan,
+        // PF-AUDIT-106: qué parte de este pago bajó meses, para no restarla dos veces.
+        before:state,debt,appliedAmount:quedan==null?null:(Number(debt.overdueMonths)-quedan)*minimum,
       });
       createdRef.current=true;
       overdueError=outcome.overdueError;
