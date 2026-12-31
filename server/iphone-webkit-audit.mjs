@@ -19,6 +19,7 @@
  *   node server/iphone-webkit-audit.mjs            (todo)
  *   IPHONE_ROUTES=/hoy,/plan node server/iphone-webkit-audit.mjs
  *   IPHONE_STRICT=1 …  falla si hay hallazgos.
+ *   IPHONE_STRICT=graves …  falla solo con lo grave (es lo que corre en cada PR).
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { webkit } from "playwright";
@@ -228,3 +229,19 @@ for (const f of findings) byKind[f.kind] = (byKind[f.kind] || 0) + 1;
 console.log(`\n--- ${findings.length} hallazgos WebKit iPhone ---`, byKind);
 for (const f of findings) console.log(`${f.pass.padEnd(10)} ${f.kind.padEnd(9)} ${f.route}  ${f.detail}`);
 if (process.env.IPHONE_STRICT === "1" && findings.length) process.exit(1);
+
+// IPHONE_STRICT=graves (la usa cada PR): falla solo con lo que en un iPhone se
+// ve roto. No cuentan el aviso «ResizeObserver loop» (registroErrores.js ya lo
+// trata como ruido), los botones de la hoja que se ven al desplazarla ni, a
+// 320 px, la barra de abajo (sus columnas llegan a 34 px pero no dejan hueco).
+const GRAVES = new Set(["NO ABRE", "DESBORDE", "FUERA", "SE SALE", "CORTADO", "ZOOM", "BARRA"]);
+const grave = (f) => GRAVES.has(f.kind)
+  || (f.kind === "ERROR" && !/ResizeObserver loop/.test(f.detail))
+  || (f.kind === "HOJA" && !/^botones fuera de la pantalla/.test(f.detail))
+  || (f.kind === "TOQUE<44" && !f.pass.startsWith("320") && SIMPLE.includes(f.route));
+if (process.env.IPHONE_STRICT === "graves") {
+  const graves = findings.filter(grave);
+  console.log(`\n--- ${graves.length} graves (fallan el PR) ---`);
+  for (const f of graves) console.log(`${f.pass.padEnd(10)} ${f.kind.padEnd(9)} ${f.route}  ${f.detail}`);
+  if (graves.length) process.exit(1);
+}

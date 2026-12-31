@@ -49,7 +49,7 @@ import { normalizeImportModel } from "./importModel.js";
 import { applySubscriptionAction } from "./subscriptionActions.js";
 import { subscriptionPlanId, previewSubscriptionPlan, applySubscriptionPlan } from "./subscriptionPlanBridge.js";
 import { createUndoHistory } from "./undoHistory.js";
-import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
+import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage, goalsOfDeletedAccountMessage } from "./validation.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
@@ -883,12 +883,14 @@ app.delete("/api/investment-accounts/:id", (req, res) => {
   const id = Number(req.params.id);
   const row = db.prepare("SELECT id FROM investment_account WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa cuenta de inversión", 404);
-  // Desligar inversiones y metas antes de borrar la cuenta: todo o nada.
+  // Una meta sin cuenta mide todo el portafolio: no la cambies en silencio.
+  const goalsUsing = db.prepare("SELECT name FROM investment_goal WHERE household_id = ? AND investment_account_id = ? ORDER BY sort_order, id")
+    .all(HOUSEHOLD_ID, id).map((goal) => String(goal.name ?? ""));
+  if (goalsUsing.length) fail(goalsOfDeletedAccountMessage(goalsUsing));
+  // Desligar las posiciones antes de borrar la cuenta: todo o nada.
   recordUndo("investmentAccount");
   tx(db, () => {
     db.prepare("UPDATE investment SET investment_account_id = NULL WHERE household_id = ? AND investment_account_id = ?")
-      .run(HOUSEHOLD_ID, id);
-    db.prepare("UPDATE investment_goal SET investment_account_id = NULL WHERE household_id = ? AND investment_account_id = ?")
       .run(HOUSEHOLD_ID, id);
     db.prepare("DELETE FROM investment_account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   });
