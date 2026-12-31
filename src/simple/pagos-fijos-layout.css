@@ -168,12 +168,6 @@
     grid-area:toggle; width:44px; height:44px; padding:0; margin:0;
     justify-content:center; border:0;
   }
-  .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card > .pf-card-detail-toggle > .pf-card-toggle-text {
-    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
-  }
-  .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card > .pf-card-detail-toggle > span:last-child {
-    font-size:1.1rem; margin:0;
-  }
   .simple .s-pagos-fijos > .s-stats > .s-stat.pf-pressable-card > .pf-card-detail {
     grid-area:expanded; width:0; min-width:100%;
   }
