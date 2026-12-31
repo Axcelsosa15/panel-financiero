@@ -4,7 +4,11 @@ import { leerReglas } from "../server/reglasSettings.js";
 import { leerRetos } from "../server/retosSettings.js";
 export const CATEGORY_GROUPS = ["fijo", "variable", "ahorro", "ingreso", "metodo"];
 
-const keyOf = (group, name) => `${group}|${String(name || "").trim().toLowerCase()}`;
+// El uso se cuenta por nombre exacto, como empareja Presupuesto (PF-AUDIT-100):
+// «comida» no suma a «Comida». Una variante de mayúsculas sale aparte, entre
+// los nombres usados fuera de la lista. Repetido sí ignora mayúsculas.
+const keyOf = (group, name) => `${group}|${String(name || "").trim()}`;
+const sameKey = (group, name) => `${group}|${String(name || "").trim().toLowerCase()}`;
 const emptyUse = () => ({ txns: 0, budget: 0, plans: 0, limits: 0, rules: 0, challenges: 0 });
 export const categoryUseCount = use => use.txns + use.budget + use.plans + use.limits + use.rules + use.challenges;
 
@@ -39,9 +43,11 @@ export function categoryUsage(state) {
   const challenges = /** @type {{tipo:string,seccion?:string,categoria?:string}[]} */ (leerRetos(state?.settings?.retos)?.retos || []);
   for (const challenge of challenges) if (challenge.tipo === "categoria") bump(challenge.seccion, challenge.categoria, "challenges");
   const listed = new Set((state?.categories || []).map((category) => keyOf(category.group, category.name)));
+  const parecida = new Map((state?.categories || []).map((category) => [sameKey(category.group, category.name), category.name]));
   const missing = [...seen.entries()]
     .filter(([key]) => !listed.has(key))
-    .map(([key, row]) => ({ ...row, ...counts.get(key) }))
+    // Solo cambia mayúsculas de una que sí está: no se puede agregar aparte.
+    .map(([key, row]) => ({ ...row, ...counts.get(key), ...(parecida.has(sameKey(row.group, row.name)) ? { variante: parecida.get(sameKey(row.group, row.name)) } : {}) }))
     .sort((a, b) => categoryUseCount(b) - categoryUseCount(a) || a.name.localeCompare(b.name));
   return {
     of: (group, name) => counts.get(keyOf(group, name)) || emptyUse(),
@@ -50,6 +56,6 @@ export function categoryUsage(state) {
 }
 
 export function isDuplicateName(categories, group, name, exceptId = null) {
-  const key = keyOf(group, name);
-  return (categories || []).some((category) => category.id !== exceptId && keyOf(category.group, category.name) === key);
+  const key = sameKey(group, name);
+  return (categories || []).some((category) => category.id !== exceptId && sameKey(category.group, category.name) === key);
 }

@@ -139,6 +139,27 @@ export function DateEdit({ value, onSave, label = "Fecha", className = "edit", m
   );
 }
 
+/**
+ * Hora con borrador (PF-AUDIT-041): se guarda una vez al salir del campo o con
+ * Enter, como DateEdit, no en cada tecla o giro de la rueda. Vaciarla guarda
+ * «sin hora».
+ */
+export function TimeEdit({ value, onSave, label = "Hora", className = "edit" }) {
+  const shown=value||"";
+  const issueId=useId();
+  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(shown,onSave,next=>({value:next||null}));
+  return (
+    <><input className={`${className}${failed?" is-unsaved":saved?" is-saved":""}`} aria-invalid={failed||undefined} data-inline-draft={saving?"saving":dirty?"dirty":undefined} aria-describedby={failed?issueId:undefined} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="time" step="1" aria-label={label} value={text} disabled={saving}
+      onChange={event=>change(event.target.value)} onBlur={commit}
+      onKeyDown={event=>{
+        if(event.key==="Escape"){event.preventDefault();revert();event.currentTarget.blur();return;}
+        if(event.key!=="Enter")return;
+        event.preventDefault();event.currentTarget.blur();
+      }}/>
+    {failed?<InlineEditFeedback id={issueId} error={saveError} onRetry={commit} onDiscard={revert}/>:null}</>
+  );
+}
+
 function measureChartNode(node) {
   const rect = Math.round(node.getBoundingClientRect().width);
   return rect > 0 ? Math.max(220, Math.min(1100, rect)) : null;

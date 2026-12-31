@@ -10,12 +10,14 @@ import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
 import { leerTopes, pruneTopesOfDeletedLine, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
+import { mismoNombre } from "../server/nombreCategoria.js";
 import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
 import { firmaAhorros } from "./ahorroAnotado.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
 import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
 import { forgetLedgerViewRefs } from "../server/ledgerViewsSettings.js";
+import { normalizeOverdueApplied } from "./overdueApplied.js";
 import { DELETED_DEBT_PAYMENTS_KEY, pendingPlansOfDebt, withDeletedDebtPayments } from "../server/deletedDebtPayments.js";
 import { accountsById, countsTowardDebtPaid, debtPaymentView } from "../server/ledgerRules.js";
 
@@ -127,7 +129,11 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           if ("settlementDeadline" in body) debt.settlementDeadline = optionalDate(body.settlementDeadline);
           if ("decision" in body) debt.decision = optionalText(body.decision);
           if ("overdueOverride" in body) debt.overdueOverride = optionalAmount(body.overdueOverride);
-          if ("overdueMonths" in body) debt.overdueMonths = optionalMonths(body.overdueMonths);
+          if ("overdueMonths" in body) {
+            debt.overdueMonths = optionalMonths(body.overdueMonths);
+            // PF-AUDIT-106: solo un pago desde «Pagar» trae la marca; una edición a mano la borra.
+            debt.overdueApplied = "overdueApplied" in body && debt.overdueMonths != null ? normalizeOverdueApplied(body.overdueApplied) : null;
+          }
           if ("accountId" in body) debt.accountId = parseDebtAccountLink(body.accountId, model, debt.id, fail);
         }));
       },
@@ -157,7 +163,8 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const name = String(body.name || "").trim();
           if (!GROUPS.has(group)) fail("Grupo de categoría no válido");
           if (!name) fail("Escribe el nombre");
-          if (model.categories.some((category) => category.group === group && category.name === name)) fail("Esa categoría ya existe");
+          // Sin importar mayúsculas, como el formulario (PF-AUDIT-100).
+          if (model.categories.some((category) => category.group === group && mismoNombre(category.name, name))) fail("Esa categoría ya existe");
           const sortOrder = Math.max(0, ...model.categories.filter((category) => category.group === group).map((category) => category.sortOrder || 0)) + 1;
           model.categories.push({ id: nextId(model.categories), group, name, sortOrder });
         }));
@@ -170,7 +177,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const name = String(body.name || "").trim();
           if (!name) fail("El nombre no puede quedar vacío");
           if (name !== category.name) {
-            if (model.categories.some((row) => row.group === category.group && row.name === name && row.id !== category.id)) {
+            if (model.categories.some((row) => row.group === category.group && mismoNombre(row.name, name) && row.id !== category.id)) {
               fail("Esa categoría ya existe");
             }
             if (category.group === "metodo") {

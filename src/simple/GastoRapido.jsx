@@ -11,7 +11,7 @@ import { reglaParaCaptura } from "../../server/reglasSettings.js";
 import { categoriasFrecuentes, expenseCategories, money, parseIso, plantillasFrecuentes } from "./simpleModel.js";
 import { repeatSuggestions } from "../../server/recurring.js";
 import { hrefOf } from "./routes.js";
-import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
+import { mensajeFechaLejana, mesCreable, mesDelLibro } from "../planMonths.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
 import { setRetainedDraft, useDraftGuard } from "../draftGuard.js";
 import { cuentaDeCategoria } from "./topes.js";
@@ -22,13 +22,8 @@ import { fechaCorta } from "../format.js";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
-/** El mes del plan que corresponde a una fecha (el gasto va al mes en que pasó). */
-export function monthForDate(state, iso) {
-  const date = parseIso(iso);
-  return (state?.months?.plan || []).find(
-    (month) => month.year === date.getFullYear() && month.month === date.getMonth() + 1,
-  ) || null;
-}
+/** El mes del libro que corresponde a una fecha (el gasto va al mes en que pasó). */
+export const monthForDate = mesDelLibro;
 
 /** Construye el movimiento que guarda el gasto rápido. Sin categoría va a Pendientes. */
 export function quickTxnBody(state, { amount, category, notes, date, time, method, account = blankAccount(), direction = "variable", mood = null }) {
@@ -394,8 +389,11 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
 
   const monto = leerMonto(amount).value;
   // «¿Puedo gastar esto?»: veredicto en vivo solo para gasto variable de hoy.
+  // Cuenta la sección con la que se guarda (la de la categoría): pagar un fijo
+  // como Vivienda ya está apartado y no sale del ritmo de gasto variable.
   const prefsControl = cargarPrefsControl();
-  const veredicto = !planned && direction === "variable" && date === state.today && monto > 0
+  const seccionGuardada = category?.group || direction;
+  const veredicto = !planned && direction === "variable" && seccionGuardada === "variable" && date === state.today && monto > 0
     ? veredictoGasto(state, monto, prefsControl)
     : null;
   const cashAccountId = veredicto && !account.newAccount ? account.accountId : null;

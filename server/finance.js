@@ -2,6 +2,7 @@ import { projectAssistedTransfers } from "./assistedMetadata.js";
 import { resolveExclusions, activeReviewIndex, pairKey } from "./reconciliationReviews.js";
 import { observedPaymentsIntact, hasBalanceAnchor, leerAncla, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla } from "../src/debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "../src/transferEvidence.js";
+import { appliedCentsIn } from "../src/overdueApplied.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { partsFor, applyCredit, planContractIssue } from "./installments.js";
 import { buildJournal, buildPlans, unlinkDeletedTxns } from "./plansJournal.js";
@@ -690,17 +691,21 @@ export function compute(model, todayInput) {
       .filter(txn => relevantDues.has(txn.cycle))
       .map(txn => ({ txnId: txn.id, monthId: txn.monthId, date: txn.date, due: relevantDues.get(txn.cycle), amount: txn.amount }));
     // Conserva la regla previa para el primer pago anticipado; se excluye lo no ejecutado.
+    const cycleTxns = debt.name && cycle ? confirmedTxns.filter(txn => cycleMonth && txn.monthId === cycleMonth.id) : [];
+    const cycleEarly = debt.name && cycle ? (actualEarlyByDebt.get(debt.id) || []).filter(txn => txn.cycle === isoDate(cycle).slice(0, 7)) : [];
     const paidInCycle = debt.name && cycle
-      ? (centsOf(sumCents(confirmedTxns.filter(txn => cycleMonth && txn.monthId === cycleMonth.id), txn => txn.amount))
-        + centsOf(sumCents((actualEarlyByDebt.get(debt.id) || []).filter(txn => txn.cycle === isoDate(cycle).slice(0, 7)), txn => txn.amount))) / 100
+      ? (centsOf(sumCents(cycleTxns, txn => txn.amount)) + centsOf(sumCents(cycleEarly, txn => txn.amount))) / 100
       : 0;
+    // PF-AUDIT-106: la parte de un pago que ya bajó los meses no vuelve a restarse.
+    const appliedCents = isBlank(debt.overdueMonths) ? 0 : appliedCentsIn(debt, [...cycleTxns, ...cycleEarly]);
+    const paidForArrears = Math.max(0, centsOf(paidInCycle) - appliedCents) / 100;
     const overdueInfo = debt.name
       ? debtOverdue({
           today,
           dueDay: debt.dueDay,
           balance: debt.currentBalance,
           minPayment: debt.minPayment,
-          paidInCycle,
+          paidInCycle: paidForArrears,
           overdueMonths: debt.overdueMonths,
         })
       : { overdue: false, daysOverdue: null, monthsOverdue: 0, overdueAmount: null, cycleDue: null };

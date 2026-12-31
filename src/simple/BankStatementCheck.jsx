@@ -1,4 +1,5 @@
 import {useId,useState} from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import {optionalUserAmount} from "../../server/fieldParsers.js";
 import {validDate} from "../financialMap.js";
 import {money,shortDate} from "./simpleModel.js";
@@ -16,6 +17,8 @@ export default function BankStatementCheck({account,today,draft,result,onDraft,o
   const fields=draft||{date:today,amount:result?.observedCents==null?"":String(result.observedCents/100)};
   const status=result?.status||"unobserved",compared=status!=="unobserved";
   const dirty=compared&&(fields.date!==result.date||parseAmount(fields.amount).cents!==result.observedCents);
+  // Lo escrito frena la recarga de la actualización automática (PF-AUDIT-109).
+  useDraftGuard(Boolean(open&&draft&&(!compared||dirty)));
   const change=patch=>{setError(null);onDraft({...fields,...patch});};
   const submit=event=>{
     event.preventDefault();

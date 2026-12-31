@@ -473,12 +473,12 @@ function mutate(fn, { destructive = false } = {}) {
  * usuario, así que «quitar 12 movimientos» se deshace de una.
  * @param {string} kind  tipo de baja, de UNDO_KINDS
  */
-function mutateDestructive(kind, fn) {
+function mutateDestructive(kind, fn, n = 1) {
   invalidateStaleUndo();
   // La foto se toma antes de mutar, así que hay que registrar antes de saber si
   // la baja es válida. Si `fn` rechaza (p. ej. un id que ya no existe) se
   // revierte el registro: la barra no debe decir «Se quitó» de algo que sigue.
-  const rollback = undoHistory.record(kind);
+  const rollback = undoHistory.record(kind, n);
   try {
     return mutate(fn, { destructive: true });
   } catch (error) {
@@ -605,6 +605,64 @@ function fotoSobre(llega) {
 }
 
 const entityApi = createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId });
+
+/** Cambia un movimiento dentro de una mutación (una o en lote). */
+function aplicarPatchTxn(model, id, body) {
+  const txn = model.txns.find((row) => row.id === Number(id));
+  if (!txn) fail("No encontré ese movimiento");
+  const month = model.months.find((row) => row.id === txn.monthId);
+  if (txn.transferGroupId != null) {
+    if (body.newAccount != null) fail("No puedes cambiar la cuenta de una transferencia por separado");
+    if (body.mood != null && body.mood !== "") fail("Una transferencia no lleva emoción");
+    const legs = model.txns.filter((row) => row.transferGroupId === txn.transferGroupId);
+    if ("amount" in body) {
+      const amount = positiveTransferAmount(body.amount, fail);
+      for (const leg of legs) leg.amount = amount;
+    }
+    if ("date" in body || "week" in body || "notes" in body || "time" in body) {
+      const { date, week } = editedTxnPlacement(body, txn, month, fail);
+      for (const leg of legs) {
+        leg.week = week;
+        if ("date" in body) leg.date = date;
+        if ("time" in body) leg.time = optionalTime(body.time, fail);
+        if ("notes" in body) leg.notes = optionalText(body.notes);
+      }
+    }
+    return;
+  }
+  const { date, week } = editedTxnPlacement(body, txn, month, fail);
+  const amount = editedTxnAmount(body, txn.amount, fail);
+  txn.week = week;
+  if ("name" in body) txn.name = optionalText(body.name);
+  if ("date" in body) txn.date = date;
+  if ("time" in body) txn.time = optionalTime(body.time, fail);
+  if ("mood" in body) txn.mood = optionalMood(body.mood, fail);
+  if ("amount" in body) txn.amount = amount;
+  if ("notes" in body) txn.notes = optionalText(body.notes);
+  if ("paid" in body) txn.paid = body.paid ? 1 : null;
+  if ("method" in body) txn.method = optionalText(body.method);
+  if ("accountId" in body || body.newAccount != null) txn.accountId = txnAccount(model, body);
+}
+
+/** Quita un movimiento dentro de una mutación (uno o en lote). */
+function aplicarDeleteTxn(model, id) {
+  const txn = model.txns.find((row) => row.id === Number(id));
+  if (!txn) fail("No encontré ese movimiento");
+  if (txn.transferGroupId != null) {
+    invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===txn.transferGroupId).map(t=>t.id));
+    model.txns = model.txns.filter((row) => row.transferGroupId !== txn.transferGroupId);
+  } else {
+    invalidateDeletedReviews(model, [Number(id)]);invalidateAssistedLinks(model,[Number(id)]);
+    model.txns = model.txns.filter((row) => row.id !== Number(id));
+    // La baja explícita no vuelve a proponer el mismo cargo ni deja ID reutilizable.
+    for (const draft of model.recurringDrafts || []) {
+      if (draft.txnId === Number(id)) { draft.txnId = null; draft.status = "skipped"; }
+    }
+  }
+  // El previsto pagado con este movimiento vuelve a pendiente y queda así:
+  // el siguiente movimiento puede recibir el mismo id y no debe «pagarlo».
+  model.plans = livePlans(model);
+}
 
 export const clientApi = {
   isClientStore: true,
@@ -1172,63 +1230,40 @@ export const clientApi = {
   },
 
   patchTxn(id, body = {}) {
+    return Promise.resolve(mutate((model) => aplicarPatchTxn(model, id, body)));
+  },
+
+  /**
+   * PF-AUDIT-104: el mismo cambio en varios movimientos, todo o nada. Si una
+   * fila falla (ya no existe, dato inválido), no se guarda ninguna.
+   */
+  patchTxns(ids = [], body = {}) {
     return Promise.resolve(mutate((model) => {
-      const txn = model.txns.find((row) => row.id === Number(id));
-      if (!txn) fail("No encontré ese movimiento");
-      const month = model.months.find((row) => row.id === txn.monthId);
-      if (txn.transferGroupId != null) {
-        if (body.newAccount != null) fail("No puedes cambiar la cuenta de una transferencia por separado");
-        if (body.mood != null && body.mood !== "") fail("Una transferencia no lleva emoción");
-        const legs = model.txns.filter((row) => row.transferGroupId === txn.transferGroupId);
-        if ("amount" in body) {
-          const amount = positiveTransferAmount(body.amount, fail);
-          for (const leg of legs) leg.amount = amount;
-        }
-        if ("date" in body || "week" in body || "notes" in body || "time" in body) {
-          const { date, week } = editedTxnPlacement(body, txn, month, fail);
-          for (const leg of legs) {
-            leg.week = week;
-            if ("date" in body) leg.date = date;
-            if ("time" in body) leg.time = optionalTime(body.time, fail);
-            if ("notes" in body) leg.notes = optionalText(body.notes);
-          }
-        }
-        return;
-      }
-      const { date, week } = editedTxnPlacement(body, txn, month, fail);
-      const amount = editedTxnAmount(body, txn.amount, fail);
-      txn.week = week;
-      if ("name" in body) txn.name = optionalText(body.name);
-      if ("date" in body) txn.date = date;
-      if ("time" in body) txn.time = optionalTime(body.time, fail);
-      if ("mood" in body) txn.mood = optionalMood(body.mood, fail);
-      if ("amount" in body) txn.amount = amount;
-      if ("notes" in body) txn.notes = optionalText(body.notes);
-      if ("paid" in body) txn.paid = body.paid ? 1 : null;
-      if ("method" in body) txn.method = optionalText(body.method);
-      if ("accountId" in body || body.newAccount != null) txn.accountId = txnAccount(model, body);
+      for (const id of new Set(ids.map(Number))) aplicarPatchTxn(model, id, body);
     }));
   },
 
   deleteTxn(id) {
+    return Promise.resolve(mutateDestructive("txn", (model) => aplicarDeleteTxn(model, id)));
+  },
+
+  /**
+   * PF-AUDIT-104: quitar varios movimientos de una vez, todo o nada, en un
+   * solo Deshacer. Si uno ya no existe, no se quita ninguno y el aviso lo dice.
+   * Las dos patas de una transferencia cuentan como una.
+   */
+  deleteTxns(ids = []) {
+    // La barra de Deshacer cuenta cada baja («Se quitaron 3 movimientos»); una
+    // transferencia entera cuenta como una, como al quitarla sola.
+    const actuales = loadModel().txns;
+    const bajas = new Set([...new Set(ids.map(Number))].map((id) => actuales.find((row) => row.id === id)).filter(Boolean)
+      .map((txn) => txn.transferGroupId != null ? `t${txn.transferGroupId}` : `m${txn.id}`)).size;
     return Promise.resolve(mutateDestructive("txn", (model) => {
-      const txn = model.txns.find((row) => row.id === Number(id));
-      if (!txn) fail("No encontré ese movimiento");
-      if (txn.transferGroupId != null) {
-        invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===txn.transferGroupId).map(t=>t.id));
-        model.txns = model.txns.filter((row) => row.transferGroupId !== txn.transferGroupId);
-      } else {
-        invalidateDeletedReviews(model, [Number(id)]);invalidateAssistedLinks(model,[Number(id)]);
-        model.txns = model.txns.filter((row) => row.id !== Number(id));
-        // La baja explícita no vuelve a proponer el mismo cargo ni deja ID reutilizable.
-        for (const draft of model.recurringDrafts || []) {
-          if (draft.txnId === Number(id)) { draft.txnId = null; draft.status = "skipped"; }
-        }
-      }
-      // El previsto pagado con este movimiento vuelve a pendiente y queda así:
-      // el siguiente movimiento puede recibir el mismo id y no debe «pagarlo».
-      model.plans = livePlans(model);
-    }));
+      const pedidos = [...new Set(ids.map(Number))];
+      const faltan = pedidos.filter((id) => !model.txns.some((row) => row.id === id));
+      if (faltan.length) fail(faltan.length === 1 ? "No encontré uno de los movimientos elegidos; no se quitó ninguno" : `No encontré ${faltan.length} de los movimientos elegidos; no se quitó ninguno`);
+      for (const id of pedidos) if (model.txns.some((row) => row.id === id)) aplicarDeleteTxn(model, id);
+    }, Math.max(1, bajas)));
   },
 
   createPayment(body = {}) {

@@ -8,11 +8,12 @@ import { PlanButton } from "../PaymentPlan";
 import PagarButton from "../PagoDeuda";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import { api } from "../api";
 import { aprInput, fecha, money, pct, statusIsOk, statusText, cuenta } from "../format";
 import EmptyState from "../EmptyState";
 import TableWorkspace from "../TableWorkspace";
-import { Edit, formatPayoff } from "../ui";
+import { DateEdit, Edit, formatPayoff } from "../ui";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
 import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
 import { anchorRecordId } from "../hashRoute.js";
@@ -153,7 +154,7 @@ function CreditorDetail({ debt, save, today, state }) {
             <Edit label={`Oferta de ${debt.name}`} kind="number" placeholder="Oferta $" value={debt.settlementOffer} onSave={(value) => save(() => api.patchDebt(debt.id, { settlementOffer: value }))} />
           </label>
           <label>Fecha límite
-            <input className="edit" type="date" aria-label={`Fecha límite de oferta de ${debt.name}`} value={debt.settlementDeadline || ""} onChange={({ target: { value } }) => save(() => api.patchDebt(debt.id, { settlementDeadline: value }))} />
+            <DateEdit required={false} label={`Fecha límite de oferta de ${debt.name}`} value={debt.settlementDeadline || ""} onSave={(value) => save(() => api.patchDebt(debt.id, { settlementDeadline: value }))} />
           </label>
           <label>Decisión
             <Edit label={`Decisión de ${debt.name}`} placeholder="Decisión" value={debt.decision} onSave={(value) => save(() => api.patchDebt(debt.id, { decision: value }))} />
@@ -209,6 +210,8 @@ export default function Deudas({ state, save }) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sort, setSort] = useState("original");
+  // Algo a medio escribir frena la recarga de la actualización automática (PF-AUDIT-109).
+  useDraftGuard(Boolean(adding && name.trim()) || busy);
   useEffect(() => {
     const openFromHash = () => {
       const id = anchorRecordId("deuda");
@@ -527,7 +530,7 @@ export default function Deudas({ state, save }) {
                     }}
                   />
                 </td>
-                <td data-col="date" data-label="Fecha"><input className="edit" type="date" aria-label="Fecha del pago suelto" value={payment.date || ""} onChange={({ target: { value } }) => save(() => api.patchPayment(payment.id, { date: value }))} /></td>
+                <td data-col="date" data-label="Fecha"><DateEdit required={false} label="Fecha del pago suelto" value={payment.date || ""} onSave={(value) => save(() => api.patchPayment(payment.id, { date: value }))} /></td>
                 <td data-col="amount" data-label="Monto"><Edit kind="number" label="Monto del pago suelto" value={payment.amount} onSave={(value) => save(() => api.patchPayment(payment.id, { amount: value }))} /></td>
                 <td data-col="notes" data-label="Notas"><Edit label="Notas del pago suelto" value={payment.notes} onSave={(value) => save(() => api.patchPayment(payment.id, { notes: value }))} /></td>
                 <td data-col="actions" data-label=""><button className="danger" type="button" aria-label={`Quitar pago suelto de ${payment.debtName || "deuda sin nombre"}`} onClick={() => { if (window.confirm(`¿Quitar el pago suelto de ${payment.debtName || "deuda sin nombre"}${payment.amount != null ? ` por ${money(payment.amount)}` : ""}${payment.date ? ` del ${fecha(payment.date)}` : ""}?`)) save(() => api.deletePayment(payment.id)); }}>Quitar</button></td>

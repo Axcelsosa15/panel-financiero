@@ -1,6 +1,7 @@
 import { normalizeSubscriptionBook, SUBSCRIPTION_BOOK_KEY, assertSubscriptionBookPreserved } from "./subscriptionBook.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { normalizeBalanceAnchor } from "../src/debtBalanceAnchor.js";
+import { normalizeOverdueApplied } from "../src/overdueApplied.js";
 import { normalizeDraft, normalizeRecurring } from "./recurring.js";
 import { normalizeInstallmentHistory } from "./installments.js";
 import { reconciliationSettings,reconciliationStorage } from "./reconciliationReviews.js";
@@ -313,6 +314,7 @@ function migrateSchema(db) {
   if (!debtCols.has("balance_confirmed_txn_keys")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_txn_keys TEXT");
   if (!debtCols.has("balance_confirmed_pay_keys")) db.exec("ALTER TABLE debt ADD COLUMN balance_confirmed_pay_keys TEXT");
   if (!debtCols.has("balance_anchor_evidence")) db.exec("ALTER TABLE debt ADD COLUMN balance_anchor_evidence TEXT");
+  if (!debtCols.has("overdue_applied")) db.exec("ALTER TABLE debt ADD COLUMN overdue_applied TEXT");
 }
 
 function seedIfEmpty(db) {
@@ -436,11 +438,12 @@ export function loadModel(db, householdId = 1) {
       balance_confirmed_at AS balanceConfirmedAt, balance_confirmed_txn_id AS balanceConfirmedTxnId,
       balance_confirmed_pay_id AS balanceConfirmedPayId,
       balance_confirmed_txn_keys AS balanceConfirmedTxnKeys, balance_confirmed_pay_keys AS balanceConfirmedPayKeys,
-      balance_anchor_evidence AS balanceAnchorEvidence
+      balance_anchor_evidence AS balanceAnchorEvidence, overdue_applied AS overdueApplied
       FROM debt WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({
       ...row,
       plan: JSON.parse(row.plan),
       ...normalizeBalanceAnchor(row),
+      overdueApplied: normalizeOverdueApplied(row.overdueApplied),
     })),
     budgetLines: db.prepare(`SELECT id, plan, grp AS grp, name, monthly_amount AS monthlyAmount, due_day AS dueDay, week, sort_order AS sortOrder
       FROM budget_line WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({
@@ -583,8 +586,8 @@ export function replaceModel(db, model, householdId = 1) {
       status, notes, in_collection, collector, collection_date, settlement_offer, settlement_deadline,
       decision, overdue_override, overdue_months, account_id, source_row, sort_order,
       balance_confirmed_at, balance_confirmed_txn_id, balance_confirmed_pay_id,
-      balance_confirmed_txn_keys, balance_confirmed_pay_keys, balance_anchor_evidence
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      balance_confirmed_txn_keys, balance_confirmed_pay_keys, balance_anchor_evidence, overdue_applied
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const debt of model.debts) {
       insertDebt.run(
         debt.id, hid, debt.name, debt.debtType, debt.originalBalance, debt.currentBalance, debt.apr, debt.minPayment,
@@ -595,6 +598,7 @@ export function replaceModel(db, model, householdId = 1) {
         debt.balanceConfirmedTxnKeys ? JSON.stringify(debt.balanceConfirmedTxnKeys) : null,
         debt.balanceConfirmedPayKeys ? JSON.stringify(debt.balanceConfirmedPayKeys) : null,
         debt.balanceAnchorEvidence ? JSON.stringify(debt.balanceAnchorEvidence) : null,
+        debt.overdueMonths != null && normalizeOverdueApplied(debt.overdueApplied) ? JSON.stringify(normalizeOverdueApplied(debt.overdueApplied)) : null,
       );
     }
 

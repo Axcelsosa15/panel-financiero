@@ -22,11 +22,16 @@ const state = {
 
 const usage = categoryUsage(state);
 assert.deepEqual(usage.of("fijo", "Renta"), { txns: 1, budget: 1, plans: 0, limits: 0, rules: 0, challenges: 0 });
-assert.deepEqual(usage.of("variable", "Comida"), { txns: 1, budget: 0, plans: 0, limits: 0, rules: 0, challenges: 0 });
+// PF-AUDIT-100: el uso va por nombre exacto (sin espacios), como Presupuesto:
+// «comida» no suma a «Comida» y sale aparte entre los nombres fuera de la lista.
+assert.deepEqual(usage.of("variable", "Comida"), { txns: 0, budget: 0, plans: 0, limits: 0, rules: 0, challenges: 0 });
+assert.deepEqual(usage.of("variable", "comida"), { txns: 1, budget: 0, plans: 0, limits: 0, rules: 0, challenges: 0 });
 assert.deepEqual(usage.of("metodo", "Débito"), { txns: 2, budget: 0, plans: 0, limits: 0, rules: 0, challenges: 0 });
 assert.deepEqual(usage.of("variable", "Ropa"), { txns: 0, budget: 0, plans: 0, limits: 0, rules: 0, challenges: 0 });
-assert.deepEqual(usage.missing.map((row) => `${row.group}:${row.name}`).sort(), ["fijo:Internet", "metodo:Efectivo", "variable:Gasolina"]);
+assert.deepEqual(usage.missing.map((row) => `${row.group}:${row.name}`).sort(), ["fijo:Internet", "metodo:Efectivo", "variable:Gasolina", "variable:comida"]);
 assert.ok(!usage.missing.some((row) => row.name === "Tarjeta"), "las deudas no son categorías");
+assert.equal(usage.missing.find((row) => row.name === "comida")?.variante, "Comida", "la variante de mayúsculas se marca, sin ofrecer agregarla aparte");
+assert.equal(usage.missing.find((row) => row.name === "Gasolina")?.variante, undefined);
 assert.equal(isDuplicateName(state.categories, "variable", " comida"), true);
 assert.equal(isDuplicateName(state.categories, "fijo", "Comida"), false);
 assert.equal(isDuplicateName(state.categories, "variable", "Comida", 2), false);

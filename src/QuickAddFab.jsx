@@ -43,12 +43,8 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const captureSession = useRef(null);
-  const month = state?.ledger?.find(
-    ({ month: m }) =>
-      m.kind === "plan" &&
-      m.year === Number(date.slice(0, 4)) &&
-      m.month === Number(date.slice(5, 7)),
-  )?.month;
+  // Plan primero; si el mes solo existe como «Hist …», va ahí (PF-AUDIT-105).
+  const month = date ? monthForDate(state, date) : null;
   const today = state?.today;
   const accounts = state?.accounts?.rows || [];
   const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[2];

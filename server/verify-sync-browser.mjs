@@ -625,7 +625,10 @@ async function verifyManualPaymentCollision(){
       const debt=section.getByLabel("Deuda del pago suelto",{exact:true});
       await debt.fill("Deuda QA");await debt.press("Enter");
       await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).manualPayments[0]?.debtName==="Deuda QA",key,"loose payment debt saved");
-      await section.getByLabel("Fecha del pago suelto").fill(today);
+      const date=section.getByLabel("Fecha del pago suelto");
+      await date.fill(today);
+      assert.notEqual(JSON.parse(await localModel(d.page)).manualPayments[0].date,today,"loose payment date stays a draft until Enter");
+      await date.press("Enter");
       await waitForPageState(d.page,({k,t})=>JSON.parse(localStorage.getItem(k)).manualPayments[0]?.date===t,{k:key,t:today},"loose payment date saved");
       const amount=section.getByLabel("Monto del pago suelto");
       await amount.fill("7.25");await amount.press("Enter");
