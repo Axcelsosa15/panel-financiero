@@ -59,4 +59,3 @@ Sin merge a main, sin deploy, sin migraciones, sin datos reales.
 - WebKit encontró dos fallos reales: el doble toque en Safari (arreglado en #771, `ae00c61`) y la pantalla que no cambiaba si la URL cambiaba justo al recargar (#811, prueba que falla sin el arreglo).
 - Con los dos arreglos, en WebKit pasan los puntos 1, 2, 3, 4, 5, 7 y 8; el 6 solo falla por la herramienta de prueba.
 - Volver a correr el job de #793 dio 403; #793 ya no hace falta.
-
