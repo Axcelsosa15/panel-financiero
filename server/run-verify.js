@@ -17,6 +17,7 @@ const SUITES = [
   "server/verify-pages-release-gate.js",
   "server/verify-weekly.js",
   "server/verify-deudas-saldadas.js",
+  "server/verify-bloque2-total-pasivos.js",
   "server/verify-sprint1-deudas.js",
   "server/verify-weekly-ui.js",
   "server/verify-fallos-recientes.js",
