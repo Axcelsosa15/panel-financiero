@@ -4,7 +4,7 @@
  */
 import { ACCOUNT_KINDS, ASSET_CLASSES, BUDGET_GROUPS, GROUPS, PROP_STATUSES, isEmpty, optionalText, parseAccountName, optionalNumber as parseOptionalNumber, optionalUserAmount as parseOptionalAmount, optionalDate as parseOptionalDate, optionalDay as parseOptionalDay, optionalMonths as parseOptionalMonths } from "../server/fieldParsers.js";
 import { isoDate, optionalBudgetWeek } from "../server/finance.js";
-import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
+import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage, goalsOfDeletedAccountMessage } from "../server/validation.js";
 import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
 import { leerTopes, pruneTopesOfDeletedLine, topesLinkedToAccount } from "../server/topesSettings.js";
@@ -404,11 +404,11 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const before = model.investmentAccounts.length;
           model.investmentAccounts = model.investmentAccounts.filter((row) => row.id !== accountId);
           if (model.investmentAccounts.length === before) fail("No encontré esa cuenta de inversión");
+          // Una meta sin cuenta mide todo el portafolio: no la cambies en silencio.
+          const goalsUsing = model.investmentGoals.filter((goal) => goal.investmentAccountId === accountId).map((goal) => goal.name);
+          if (goalsUsing.length) fail(goalsOfDeletedAccountMessage(goalsUsing));
           for (const row of model.investments) {
             if (row.investmentAccountId === accountId) row.investmentAccountId = null;
-          }
-          for (const goal of model.investmentGoals) {
-            if (goal.investmentAccountId === accountId) goal.investmentAccountId = null;
           }
         }));
       },

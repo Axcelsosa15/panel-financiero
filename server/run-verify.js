@@ -206,6 +206,7 @@ const SUITES = [
   "server/verify-assisted-metadata.js",
   "server/verify-partial-plan-links.js",
   "server/verify-goal-progress.js",
+  "server/verify-fase3-metas-cuenta-borrada.js",
   "server/verify-plan-salida-deudas.js",
   "server/verify-hoy-catalogo.js",
   "server/verify-hoy-habitos.js",

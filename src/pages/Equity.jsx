@@ -10,6 +10,7 @@ import { Edit } from "../ui";
 import { anchorRecordId } from "../hashRoute.js";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
+import { goalsOfDeletedAccountMessage } from "../../server/validation.js";
 import "./patrimonio.css";
 import "../simple/goal-progress.css";
 
@@ -347,6 +348,11 @@ export default function Equity({ state, save }) {
                       className="danger"
                       type="button"
                       onClick={() => {
+                        const goalNames = goals.filter((goal) => goal.investmentAccountId === account.id).map((goal) => goal.name);
+                        if (goalNames.length) {
+                          window.alert(`No puedo quitar ${account.name}. ${goalsOfDeletedAccountMessage(goalNames)}.`);
+                          return;
+                        }
                         const note = account.count === 1
                           ? "Su posición queda sin cuenta."
                           : account.count
