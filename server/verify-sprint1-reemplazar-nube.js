@@ -7,6 +7,7 @@
  * internet, no se reemplaza y no se cambia nada. Usa la librería real de
  * Supabase con un `fetch` falso.
  */
+import "./relojFijo.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 

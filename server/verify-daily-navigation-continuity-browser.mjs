@@ -33,6 +33,19 @@ try{for(const [width,height,motion] of [[320,568,"no-preference"],[390,844,"redu
  await p.evaluate(()=>{const native=window.scrollTo.bind(window);window.__retryProbe=[];let moved=false;window.scrollTo=function(options,...args){native(options,...args);if(location.hash==="#/plan/presupuesto"&&options?.top>400){window.__retryProbe.push({kind:"restore",top:options.top});if(!moved){moved=true;setTimeout(()=>{native({top:options.top-240,behavior:"instant"});window.__retryProbe.push({kind:"reader",top:scrollY});},30);}}};});
  await p.goBack();await p.waitForURL("**/#/plan/presupuesto");await p.waitForTimeout(350);const retry=await p.evaluate(()=>({y:scrollY,events:window.__retryProbe}));
  assert.deepEqual(retry.events.map(e=>e.kind),["restore","reader"]);assert.equal(retry.y,retry.events[1].top,"A reader's upward movement wins over a stale retry");
+ // Nor may it move the page under a finger that is already down: the click
+ // would land on whatever link slid beneath it. The first landing falls short,
+ // as when a page is still growing, and the press starts before the retry.
+ await p.goForward();await p.waitForURL("**/#/mas");await p.waitForTimeout(200);
+ await p.evaluate(()=>{const native=top=>document.scrollingElement.scrollTo({top,behavior:"instant"});window.__pressProbe=[];window.scrollTo=options=>{const first=options?.top>400&&window.__pressProbe.length===0;native(first?options.top-240:options.top);if(location.hash!=="#/plan/presupuesto"||!(options?.top>400))return;window.__pressProbe.push(scrollY);if(first)setTimeout(()=>document.querySelector("h1").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"touch"})),30);};});
+ await p.goBack();await p.waitForURL("**/#/plan/presupuesto");await p.waitForTimeout(350);const press=await p.evaluate(()=>({y:scrollY,landings:window.__pressProbe}));
+ assert.equal(press.landings.length,1,`A press cancels the pending scroll retry: ${JSON.stringify(press)}`);assert.equal(press.y,press.landings[0],"The page stays still under the finger");
+ // Same rule for the first landing, which waits one frame: a press that starts
+ // in between keeps the page where the finger found it.
+ await p.goForward();await p.waitForURL("**/#/mas");await p.waitForTimeout(200);
+ await p.evaluate(()=>{window.__pressProbe=[];window.scrollTo=options=>{document.scrollingElement.scrollTo(options);if(location.hash==="#/plan/presupuesto"&&options?.top>400)window.__pressProbe.push(scrollY);};const frame=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=run=>{const id=frame(run);if(location.hash==="#/plan/presupuesto")queueMicrotask(()=>document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"touch"})));return id;};});
+ await p.goBack();await p.waitForURL("**/#/plan/presupuesto");await p.waitForTimeout(350);
+ assert.deepEqual(await p.evaluate(()=>window.__pressProbe),[],"A press before the first landing cancels it");
  assert.deepEqual(await financial(),original);assert.deepEqual(prompts,[]);assert.deepEqual(errors,[]);
  console.log("PASS daily navigation continuity",width,motion,JSON.stringify({reading,back,tab,retry}));await cx.close();
 }
