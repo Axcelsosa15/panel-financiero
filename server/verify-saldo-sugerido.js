@@ -14,6 +14,7 @@ import { openDb, replaceModel, loadModel } from "./db.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { mock } from "node:test";
 
 const today = new Date(2026, 11, 28, 12);
 
@@ -156,6 +157,8 @@ function estado(model) {
     removeItem: (key) => store.delete(key),
   };
   const { clientApi } = await import("../src/clientStore.js");
+  // Sin saldo confirmado solo cuentan los pagos del mes en curso, y el pago es de diciembre.
+  mock.timers.enable({ apis: ["Date"], now: today });
   await clientApi.importModel(hogar(
     [deuda({ apr: 0, currentBalance: 1000 })],
     [pago(1, 80, "2026-12-08")],
@@ -173,6 +176,7 @@ function estado(model) {
   assert.equal(after.debts.rows[0].balanceConfirmedAt, after.today);
   const again = saldoSugerido(after.debts.rows[0], after);
   assert.equal(again.suggested, 920, "tras confirmar, no se vuelven a restar los mismos pagos");
+  mock.timers.reset();
   console.log("ok  el saldo guardado solo cambia al usar la sugerencia");
 }
 

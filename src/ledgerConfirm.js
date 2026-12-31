@@ -11,6 +11,7 @@ import {
 import {
   cardPurchaseConfirmMessage,
   debtPayoffAfterCardConfirmMessage,
+  DEBT_PAYMENT_SECTIONS,
 } from "../server/ledgerRules.js";
 
 /**
@@ -40,7 +41,9 @@ export async function confirmLedgerName({
     if (!confirm(debtPayoffAfterCardConfirmMessage(name))) return false;
     return true;
   }
-  if (nameHasManualPayment(manualPayments, name)) {
+  // Solo «Deuda» y «Fijo» pagan una deuda (AUD-032): un gasto variable con su
+  // nombre no puede contar dos veces con un pago suelto.
+  if (DEBT_PAYMENT_SECTIONS.has(section) && nameHasManualPayment(manualPayments, name)) {
     if (!confirm(mesDoubleCountConfirmMessage(name))) return false;
   }
   return true;

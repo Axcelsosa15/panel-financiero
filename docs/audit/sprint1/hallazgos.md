@@ -43,7 +43,7 @@
 | AUD-007 | PF-AUDIT-028 | P1 | Matemática | Atraso, pago sugerido y reserva de Cheque no se limitan al saldo: sugiere pagar $200 de una deuda de $30 y … | Corregido (#712, unido) |
 | AUD-008 | PF-AUDIT-023 | P1 | Matemática | Cheque/pronóstico reservan el mínimo de cada deuda 13 meses seguidos aunque la deuda se liquide antes | Corregido (#712, unido) |
 | AUD-014 | PF-AUDIT-008 | P1 | Matemática | Un ingreso (reembolso/abono) anotado en una cuenta tarjeta AUMENTA lo que se debe y cuenta como ingreso del… | Corregido (#724) |
-| AUD-032 | PF-AUDIT-010 | P1 | Lógica de negocio | Un gasto variable/fijo/ahorro con el mismo nombre que una deuda cuenta como pago de esa deuda | Abierto |
+| AUD-032 | PF-AUDIT-010 | P1 | Lógica de negocio | Un gasto variable/fijo/ahorro con el mismo nombre que una deuda cuenta como pago de esa deuda | Decidido, bloque 2 |
 | AUD-033 | PF-AUDIT-003 | P1 | Integridad de datos | Renombrar una deuda renombra categorías, renglones de presupuesto y gastos de OTRAS secciones con el mismo … | Corregido (#715, unido) |
 | AUD-034 | PF-AUDIT-009 | P1 | Integración | Renombrar un renglón de Presupuesto/Límites deja sus gastos huérfanos («sin línea») y el renglón en $0 | Corregido (#715, unido) |
 | AUD-035 | PF-AUDIT-001 | P1 | Integración | Pagar una deuda baja el Patrimonio neto: el efectivo baja pero «Deudas» no | Duplicado de AUD-001 |
@@ -58,7 +58,7 @@
 | AUD-002 | PF-AUDIT-024 | P2 | Matemática | «Mínimos» de deudas saldadas siguen contando en el ratio deuda/ingreso, la alerta del 36% y Detalle | Corregido (#712, unido) |
 | AUD-003 | PF-AUDIT-064 | P2 | Matemática | Alerta «Gasto del mes por encima del ingreso» se dispara con gasto == ingreso (suma en coma flotante) | Corregido (#712, unido) |
 | AUD-006 | PF-AUDIT-027 | P2 | Matemática | «Meses para liquidar» de Pasivos usa el pago de este mes como si se repitiera cada mes (abono puntual o pag… | Corregido (#713, unido) |
-| AUD-009 | PF-AUDIT-026 | P2 | Integración | Pronóstico 30/60/90 y Cheque no apartan el pago extra mensual que el Simulador da por hecho | Abierto |
+| AUD-009 | PF-AUDIT-026 | P2 | Integración | Pronóstico 30/60/90 y Cheque no apartan el pago extra mensual que el Simulador da por hecho | Decidido, bloque 2 |
 | AUD-015 | PF-AUDIT-018 | P2 | Lógica de negocio | «Disponible» (Hoy/Para gastar) resta «Gastos hasta cobrar» guardado y también cada gasto que ya anotas: lo … | Abierto |
 | AUD-017 | PF-AUDIT-051 | P2 | Lógica de negocio | Patrones: un gasto con emoción (p. ej. Feliz) en un día marcado «planeado» cuenta como impulso en categoría… | Abierto |
 | AUD-018 | PF-AUDIT-021 | P2 | Integración | Movimientos/Detalle «Promedio de N meses» y «N meses cerraron con flujo negativo» incluyen el mes en curso:… | Corregido (#739) |
@@ -67,7 +67,7 @@
 | AUD-022 |  | P2 | Matemática | «Presupuesto diario del plan» (Detalle) baja con cada gasto de hoy; Hoy usa otra fórmula y no | Corregido (#736) |
 | AUD-023 |  | P2 | Lógica de negocio | «¿Alcanza el saldo?» (Presupuesto por cuenta) da «sí» aunque un gasto ya anotado con fecha futura vaya a de… | Corregido (#733) |
 | AUD-024 |  | P2 | Matemática | Fondo de exactamente 13 semanas sale «13.0 / 13 semanas · pendiente» (coma flotante) y el objetivo del fond… | Corregido (#732) |
-| AUD-025 |  | P2 | Lógica de negocio | Etapas: el gasto semanal (y con él las semanas de fondo) se anula si alguna de las 4 semanas no tiene ingre… | Abierto |
+| AUD-025 |  | P2 | Lógica de negocio | Etapas: el gasto semanal (y con él las semanas de fondo) se anula si alguna de las 4 semanas no tiene ingre… | Decidido, bloque 2 |
 | AUD-026 |  | P2 | Lógica de negocio | «Meta principal» (widget, notificaciones y sobrante «a tu meta») elige metas pausadas o provisionales, y de… | Corregido (#730) |
 | AUD-036 | PF-AUDIT-004 | P2 | Integración | Transferir a la tarjeta ligada a una deuda no cuenta como pago: Próximos sigue cobrando y el patrimonio baja | Duplicado de AUD-004 |
 | AUD-038 | PF-AUDIT-019 | P2 | Integración | Los recurrentes («Repetir cada mes») no aparecen en Próximos, Pagos fijos, Calendario ni Liquidez | Abierto |
@@ -105,7 +105,7 @@
 | AUD-013 |  | P3 | Lógica de negocio | Día de cobro sugerido cae en feriado bancario (vie 1-ene-2027, vie 25-dic-2026) sin ajuste ni aviso | Abierto |
 | AUD-016 | PF-AUDIT-055 | P3 | Matemática | Futuro › Planificar: «Previsto», «Ya apartado» y «Falta apartar» no cuadran entre sí (distinto universo y s… | Abierto |
 | AUD-020 | PF-AUDIT-050 | P3 | Integridad de datos | Montos y APR guardados como texto (restaurar copia/nube sin normalizar) se leen distinto en cada módulo: in… | Abierto |
-| AUD-027 |  | P3 | Lógica de negocio | Mismo renglón, dos semáforos: Presupuesto avisa al 90 % (y también en fijos); Organizar/Topes avisa al 80 %… | Abierto |
+| AUD-027 |  | P3 | Lógica de negocio | Mismo renglón, dos semáforos: Presupuesto avisa al 90 % (y también en fijos); Organizar/Topes avisa al 80 %… | Decidido, bloque 2 |
 | AUD-028 |  | P3 | Lógica de negocio | Tope de día/semana y tope del mes cuentan distinto el mismo gasto cuando la sección no coincide | Abierto |
 | AUD-029 |  | P3 | Integridad de datos | Cambiar la cadencia o el monto de un recurrente deja los borradores pendientes de la regla vieja (5 «semana… | Corregido (#737) |
 | AUD-030 |  | P3 | Lógica de negocio | «Semana» significa cinco cosas distintas; solo Presupuesto/Movimientos usa la unidad base 1-7/8-14/15-21/22… | Abierto |
@@ -239,7 +239,7 @@
 - **Criterios de aceptación:** fixture pc1.mjs → total reservado para Tienda ≤ $61.18, horizonte 365 ≥ $900.
 
 ### AUD-009 · Pronóstico 30/60/90 y Cheque no apartan el pago extra mensual que el Simulador da por hecho
-- **Severidad:** P2 · **Área:** Integración · **Informe unido:** PF-AUDIT-026 · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P2 · **Área:** Integración · **Informe unido:** PF-AUDIT-026 · **Estado de verificación:** Confirmado · **Sprint:** Decidido por Axcel (Dec 30), bloque 2
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-math-debt.md`
 - **Archivo:** src/cashForecast.js:179-330 (buildCashForecast: solo `paycheckCashSchedule`, planes, ingresos; ninguna referencia a `settings.extraPayment`), src/paycheck.js:109-193 (obligations reserva solo el mínimo); frente a server/finance.js:907-912 y src/simple/deudasEncabezado.js:46-61 que proyectan la fecha de salida con mínimos + extra; únicamente src/simuladorEscenarios.js:131-136 (`salidasDelExtra`) lo trata como salida
 - **Evidencia:** `grep -rn extraPayment src` → solo aparece en Simulador, Pasivos (encabezado), DebtExitPlan, simuladorEscenarios y clientStore; nunca en cashForecast.js, liquidityTimeline.js ni paycheck.js. Con extraPayment = $200 y mínimos $545 (fixture de /tmp/audit-math-debt/scripts/sim2.mjs) el Simulador promete salir en 25 meses (vs 37) pagando $745/mes, mientras el pronóstico de liquidez descuenta $545/mes: sobrestima el efectivo libre en $200 cada mes. Reproducción directa /tmp/audit-math-debt/scripts/cf1.mjs (Visa $4200, 26.99%, mínimo $120, banco $3000): `extra 0 → sim months 70, forecast 90d closing 7840`; `extra 200 → sim months 16, forecast 90d closing 7840` (idéntico; con cheque neto $500 y gasto semanal $100 guardados. Solo descuenta 3 × $120 de mínimo; con el plan del Simulador saldrían $600 más en 90 días).
@@ -457,7 +457,7 @@
 - **Criterios de aceptación:** con 500.05/6500.65 el criterio queda «ok» y el progreso en 1. Una prueba recorre los k de 30000 a 100000 centavos sin fallos.
 
 ### AUD-025 · Etapas: el gasto semanal (y con él las semanas de fondo) se anula si alguna de las 4 semanas no tiene ingreso; quien cobra quincenal o mensual nunca tiene «Fondo equivalente a N semanas»
-- **Severidad:** P2 · **Área:** Lógica de negocio · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P2 · **Área:** Lógica de negocio · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Decidido por Axcel (Dec 30), bloque 2
 - **Origen:** `docs/audit/sprint1/fuentes/agent-a.md`
 - **Archivo:** src/etapas.js:69 (`weeklySpend` exige `recorded === 4`), 126-128, 143; src/simple/metasResumen.js:105-123 (hereda el null); la prueba server/verify-etapas.js:66 fija este acoplamiento como intencional
 - **Evidencia:** `node /tmp/aud-a/scripts/p12-quincenal.mjs`. Sueldo cada dos viernes, gasto de $400 todas las semanas, fondo de $5200:
@@ -490,7 +490,7 @@
 - **Criterios de aceptación:** los tres casos del script devuelven, en ese orden, «Fondo hijo», null (o la marca de provisional) y «Laptop». Una prueba en verify-control-diario o en la del snapshot lo fija.
 
 ### AUD-027 · Mismo renglón, dos semáforos: Presupuesto avisa al 90 % (y también en fijos); Organizar/Topes avisa al 80 % (y nunca en fijos)
-- **Severidad:** P3 · **Área:** Lógica de negocio · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P3 · **Área:** Lógica de negocio · **Informe unido:** no está · **Estado de verificación:** Confirmado · **Sprint:** Decidido por Axcel (Dec 30), bloque 2
 - **Origen:** `docs/audit/sprint1/fuentes/agent-a.md`
 - **Archivo:** server/finance.js:404-409 (budgetStatus, «Cuidado» ≥ 90 %); src/simple/topes.js:277-282 (nivelBarra, «apretado» ≥ 80 %, fijo solo «pasado»/«bien»)
 - **Evidencia:** `node /tmp/aud-a/scripts/p7-umbral.mjs`
@@ -569,7 +569,7 @@
 - **Criterios de aceptación:** s9.mjs tras el cambio deja `deuda:Carro:300` y la deuda sigue «Pagado ✓»; añadir caso a verify-recurring/verify de categorías.
 
 ### AUD-032 · Un gasto variable/fijo/ahorro con el mismo nombre que una deuda cuenta como pago de esa deuda
-- **Severidad:** P1 · **Área:** Lógica de negocio · **Informe unido:** PF-AUDIT-010 · **Estado de verificación:** Confirmado · **Sprint:** Abierto
+- **Severidad:** P1 · **Área:** Lógica de negocio · **Informe unido:** PF-AUDIT-010 · **Estado de verificación:** Confirmado · **Sprint:** Decidido por Axcel (Dec 30), bloque 2
 - **Origen:** `rama claude/auditoria-profunda-100 · docs/audit/_borrador/findings-integration.md`
 - **Archivo:** server/ledgerRules.js:50-54 (`countsTowardDebtPaid` acepta cualquier sección salvo ingreso/transferencia/compra con tarjeta); server/finance.js:499-503, 586-619 (totalPaid, balanceAfter); Pasivos / Deudas
 - **Evidencia:** mismo s9.mjs, estado «before»: deuda «Carro» con un pago real de $300 (sección deuda) y un gasto variable «Carro» de $40 (gasolina): `totalPaid: 340, balanceAfter: 4660` (5000-340).

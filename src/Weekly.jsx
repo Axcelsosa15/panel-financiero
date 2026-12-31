@@ -23,7 +23,7 @@ export function Purchase({plan,input,today,initiallyOpen=false,provisional=Boole
   return <details className="pay-box" open={initiallyOpen||undefined}><summary>Simular una compra · 365 días</summary>
     <p>Un pago antes del depósito. Saldo combinado, sin registrar movimientos.</p>
     {provisional?<p role="note">Simulación provisional: el resultado no es dinero confirmado para gastar.</p>:null}
-    <label>Precio USD <input className="edit" type="number" min=".01" step=".01" value={price} onChange={e=>setPrice(e.target.value)}/></label>
+    <label>Precio USD <input className="edit" type="number" inputMode="decimal" min=".01" step=".01" value={price} onChange={e=>setPrice(e.target.value)}/></label>
     <label>Fecha <input className="edit" type="date" min={today} value={date} onChange={e=>setDate(e.target.value)}/></label>
     {result?<div role="status"><p>Mínimo base {usd(result.base)} → con compra {usd(result.low)}</p>
       <p>Primer día bajo el mínimo protegido · {result.gap?.date||"ninguno"} {result.gap?.items.map(t=>t.name).join(", ")}</p>

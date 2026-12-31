@@ -23,12 +23,21 @@ try{
 for(const [page,match] of Object.entries({Resumen:"Pares similares",Detalle:"Editar #1",Proximos:"Solo esta cuota",Mes:"Vencimientos de",Semana:"Vencimientos de",Paycheck:"Plan semanal",Ajustes:"Vistas guardadas"})){
  const C=(await server.ssrLoadModule('/src/pages/'+page+'.jsx')).default;
  const html=renderToString(createElement(C,{state,route:'/mes/'+m.months[0].id+'/semana/3',anchor:"duplicados",uiPrefs:{},save:()=>{}}));
- assert.ok(html.replace(/<[^>]*>/g,"").includes(match),page);console.log(page,"OK");
+ assert.ok(html.replace(/<[^>]*>/g,"").includes(match),page);
+ if(page==="Paycheck"){
+   const numberInputs=html.match(/<input\b[^>]*type="number"[^>]*>/g)||[];
+   assert.equal(numberInputs.length,8,"all eight numeric plan fields are rendered");
+   for(const field of numberInputs)assert.match(field,/inputMode="decimal"/i,"numeric input requests decimal keyboard");
+   for(const field of html.match(/<input\b[^>]*type="date"[^>]*>/g)||[])assert.doesNotMatch(field,/inputMode="decimal"/i,"date picker remains native");
+ }
+ console.log(page,"OK");
 }
 const {Purchase,Weekly}=await server.ssrLoadModule("/src/Weekly.jsx");
 const {paycheckDefaults,planPaycheck}=await import("../src/paycheck.js");
 const input={...paycheckDefaults(state),net:"500",weekly:"100",essentials:"30"};
 const props={input,plan:planPaycheck(state,input),today:state.today};
-assert.match(renderToString(createElement(Purchase,props)),/Simular una compra/);
+const purchase=renderToString(createElement(Purchase,props));
+assert.match(purchase,/Simular una compra/);
+assert.match(purchase,/<input\b(?=[^>]*type="number")(?=[^>]*inputMode="decimal")(?=[^>]*step="\.01")[^>]*>/i,"purchase requests decimal keyboard while preserving cents");
 assert.match(renderToString(createElement(Weekly,props)),/Test Fijo/);
 }finally{await server.close()}

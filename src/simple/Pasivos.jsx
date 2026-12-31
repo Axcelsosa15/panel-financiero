@@ -239,6 +239,7 @@ function PagosSueltos({ state, save }) {
     [debts.doubleCountRisks, "aparece en Mes y como pago suelto. Quita uno de los dos.", "Posible doble conteo:", "/plan/mes", "Revisar Mes"],
     [debts.cardPurchasePayoffRisks, "Revisa que no cuentes el gasto dos veces.", "Compra con tarjeta y pago total de la misma tarjeta:", "/plan/mes", "Revisar Mes"],
     [debts.transferPayoffRisks, "Puede ser el mismo pago anotado dos veces.", "Transferencia a la tarjeta y además pago de deuda:", "/patrimonio/cuentas", "Revisar Cuentas"],
+    [debts.outsideSectionRisks, "No cuentan como pago: si lo fueron, pásalos a «Deuda» o «Fijo».", "Gastos variables o de ahorro con el nombre de una deuda:", "/plan/mes", "Revisar Mes"],
   ].filter(([rows]) => (rows || []).length);
   return (
     <section className="s-card" aria-labelledby="s-pas-sueltos">

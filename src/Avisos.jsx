@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSalida } from "./simple/useSalida.js";
 
 const GUARDADO_MS = 5000;
@@ -32,7 +32,33 @@ function Caja({ className, children }) {
   const ultimo = useRef(children);
   useEffect(() => { if (hay) ultimo.current = children; });
   const { saliendo } = useSalida(hay);
-  return <div className={`avisos ${className}${saliendo ? " is-saliendo" : ""}`} inert={saliendo ? "" : undefined}>{saliendo ? ultimo.current : children}</div>;
+  const caja = useRef(null);
+  useLayoutEffect(() => {
+    const box = caja.current;
+    if (!box || !className.startsWith("avisos-abajo") || (!hay && !saliendo)) return undefined;
+    const docks = [...document.querySelectorAll(".s-flows-bottom, .im-mobile-dock")];
+    const fit = () => {
+      const clearance = docks.reduce((max, dock) => {
+        const rect = dock.getBoundingClientRect();
+        return rect.height > 0 && rect.top < window.innerHeight && rect.bottom > 0
+          ? Math.max(max, window.innerHeight - rect.top + 8) : max;
+      }, 0);
+      const value = `${Math.ceil(clearance)}px`;
+      if (box.style.getPropertyValue("--notice-dock-clearance") !== value) box.style.setProperty("--notice-dock-clearance", value);
+    };
+    // Only the live notice box owns the offset, never the financial page.
+    // A resize of the real dock (including enlarged text) lifts the notice.
+    // Rebind after each React commit so a changed layout cannot leave an old dock observed.
+    fit();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+    docks.forEach(dock => observer?.observe(dock));
+    window.addEventListener("resize", fit);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  });
+  return <div ref={caja} className={`avisos ${className}${saliendo ? " is-saliendo" : ""}`} inert={saliendo ? "" : undefined}>{saliendo ? ultimo.current : children}</div>;
 }
 
 function MotionMark({ error = false }) {
@@ -99,14 +125,16 @@ export default function Avisos({ error, onCloseError, saved = "", onCloseSaved, 
         undo && !corto ? (
           <div className={`${caja} aviso`} role="status" key={claveUndo} {...pausaUndo}>
             <span className="undo-bar-text">{paso}.</span>
-            <button type="button" className={boton} onClick={deshacer}>Deshacer</button>
-            {/* El atajo va fuera del botón: dentro ensuciaría su nombre accesible. */}
-            {clasico ? (
-              <span className="undo-bar-hint" aria-hidden="true">
-                <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">Z</kbd>
-              </span>
-            ) : null}
-            <button type="button" className={discreto} onClick={onDismissUndo}>Descartar</button>
+            <div className="aviso-acciones">
+              <button type="button" className={boton} onClick={deshacer}>Deshacer</button>
+              {/* El atajo va fuera del botón: dentro ensuciaría su nombre accesible. */}
+              {clasico ? (
+                <span className="undo-bar-hint" aria-hidden="true">
+                  <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">Z</kbd>
+                </span>
+              ) : null}
+              <button type="button" className={discreto} onClick={onDismissUndo}>Descartar</button>
+            </div>
           </div>
         ) : null,
         undo && corto ? (

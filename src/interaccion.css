@@ -67,7 +67,7 @@ input.is-saved, .simple input.is-saved:not(.s-legacy *) { border-color: #2f6b3f 
   pointer-events: none;
 }
 .avisos-error { top: calc(10px + env(safe-area-inset-top, 0px)); z-index: 2100; }
-.avisos-abajo { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+.avisos-abajo { bottom: max(calc(20px + env(safe-area-inset-bottom, 0px)), var(--notice-dock-clearance, 0px)); }
 .avisos .aviso {
   pointer-events: auto;
   box-sizing: border-box;
@@ -82,12 +82,20 @@ input.is-saved, .simple input.is-saved:not(.s-legacy *) { border-color: #2f6b3f 
   border-radius: 14px;
   box-shadow: 0 14px 34px -12px rgba(23, 33, 29, 0.45);
 }
-.avisos .undo-bar { flex-wrap: nowrap; }
-.avisos .undo-bar-text { flex: 1 1 0; }
+.avisos .undo-bar { flex-wrap: wrap; }
+.avisos .undo-bar-text { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+/* El mensaje conserva ancho de lectura y los controles se desplazan juntos
+   a otra fila cuando no caben, sin cortar palabras en el espacio sobrante. */
+.avisos .aviso-acciones { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; margin-inline-start: auto; }
+.avisos .aviso button { min-height: 44px; min-width: 44px; }
+@media (max-width: 500px) {
+  .avisos-abajo .aviso-acciones { flex: 1 0 100%; }
+}
 .avisos .aviso-listo {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 10px 14px;
   border: 1px solid var(--border);
@@ -114,8 +122,8 @@ input.is-saved, .simple input.is-saved:not(.s-legacy *) { border-color: #2f6b3f 
 .avisos-error.is-saliendo .aviso { animation-name: aviso-sale-arriba; }
 @keyframes aviso-sale-arriba { to { opacity: 0; transform: translateY(-8px); } }
 @keyframes aviso-entra { from { opacity: 0; transform: translateY(8px); } }
-@media (max-width: 760px) { .avisos-abajo.is-diario { bottom: calc(98px + env(safe-area-inset-bottom, 0px)); } }
-@media (max-width: 700px) { .wrap.patrimonial .avisos-abajo { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 760px) { .avisos-abajo.is-diario { bottom: max(calc(98px + env(safe-area-inset-bottom, 0px)), var(--notice-dock-clearance, 0px)); } }
+@media (max-width: 700px) { .wrap.patrimonial .avisos-abajo { bottom: max(calc(88px + env(safe-area-inset-bottom, 0px)), var(--notice-dock-clearance, 0px)); } }
 
 @media (prefers-reduced-motion: reduce) {
   button:active:not(:disabled), a[href]:active, summary:active, .simple .s-bottom-add:active:not(:disabled) { scale: none; opacity: 0.7; }

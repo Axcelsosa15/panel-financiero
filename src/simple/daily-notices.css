@@ -203,7 +203,9 @@
 }
 @keyframes pf-tray-reveal{from{opacity:0;transform:translateY(-5px)}}
 
-.simple button.pf-island-preview{pointer-events:auto;min-height:44px;border:1px solid #517360;background:#173d31;color:white;line-height:1.35;padding:9px 16px;width:max-content;max-width:calc(100% - 16px);border-radius:18px;box-shadow:0 6px 18px #10251e30}
+/* Igual que la cápsula: esta superficie verde fija no debe heredar la tinta
+   oscura de los botones genéricos, tampoco al pasar el cursor. */
+.simple button.pf-island-preview{pointer-events:auto;min-height:44px;border:1px solid #517360;background:#173d31;color:white !important;line-height:1.35;padding:9px 16px;width:max-content;max-width:calc(100% - 16px);border-radius:18px;box-shadow:0 6px 18px #10251e30}
 .simple button.pf-island-preview:focus-visible{outline:3px solid #627e28;outline-offset:2px}
 .pf-daily-feedback{overflow-wrap:anywhere;line-height:1.4}
 .pf-daily-feedback>span{min-width:0;flex:1 1 10rem}

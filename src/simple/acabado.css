@@ -87,7 +87,9 @@ html:not([data-vidrio]) .simple:not(.s-v3-layout) .s-flows-top a[aria-current="p
 /* ---------- Botones de segundo plano ---------- */
 .simple:not(.s-v3-layout) .s-primary { font-weight: 600; }
 .simple:not(.s-v3-layout) .s-ghost:not(.cifra-traza):not(.s-legacy *) { font-weight: 500; }
-.simple:not(.s-v3-layout) .pf-pressable-card .pf-card-detail-toggle { margin-bottom: -10px; font-size: 0.875rem; font-weight: 600; color: var(--s-green-2); }
+/* El enlace de texto puede usar margen negativo; un control de icono
+   debe quedar íntegro dentro de la tarjeta y heredar su contraste. */
+.simple:not(.s-v3-layout) .pf-pressable-card .pf-card-detail-toggle:not(:has(> .pf-detail-chevron)) { margin-bottom: -10px; font-size: 0.875rem; font-weight: 600; color: var(--s-green-2); }
 /* Las tarjetas de una fila miden lo mismo; al abrir un detalle, solo crece esa. */
 .simple:not(.s-v3-layout) :is(.pat-summary, .s-stats):not(:has(> .pf-pressable-card > .pf-card-detail:not([hidden]))) { align-items: stretch; }
 .simple:not(.s-v3-layout) .pf-flow-order { justify-content: center; margin: 24px 0 0; }
