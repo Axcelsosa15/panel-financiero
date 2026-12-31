@@ -128,15 +128,20 @@ const model = loadModel(db);
 const today = new Date(2026, 11, 16);
 const state = compute(model, today);
 check("seed no double count", (state.debts.doubleCountRisks || []).length, 0);
-check("seed total paid", state.debts.totalPaid, 745);
+check("seed total paid", state.debts.totalPaid, 175);
 check("seed free", state.simulator.freeLabel, "Jul-2029");
 
+const looseCarro = { id: 9001, debtName: "Carro", date: "2026-09-01", amount: 25, notes: null, sortOrder: 1 };
+// AUD-032: the seed's Carro rows are «fijo», so they no longer pay the debt
+// and a loose payment of the same name is not a double count.
+const fijoOverlap = compute({ ...model, manualPayments: [...model.manualPayments, looseCarro] }, today);
+check("fijo rows plus loose payment: no double count", fijoOverlap.debts.rows.find((row) => row.name === "Carro").doubleCountRisk, false);
+check("fijo rows plus loose payment: only the loose payment", fijoOverlap.debts.rows.find((row) => row.name === "Carro").totalPaid, 25);
+// The same rows filed as «deuda» do pay it, and then the overlap is flagged.
 const overlapModel = {
   ...model,
-  manualPayments: [
-    ...model.manualPayments,
-    { id: 9001, debtName: "Carro", date: "2026-09-01", amount: 25, notes: null, sortOrder: 1 },
-  ],
+  txns: model.txns.map((txn) => (txn.name === "Carro" ? { ...txn, section: "deuda" } : txn)),
+  manualPayments: [...model.manualPayments, looseCarro],
 };
 const overlap = compute(overlapModel, today);
 check("overlap risk flagged", overlap.debts.rows.find((row) => row.name === "Carro").doubleCountRisk, true);
@@ -178,7 +183,7 @@ const carroId = afterDup.debts.rows.find((row) => row.name === "Carro").id;
 await clientApi.patchDebt(carroId, { apr: 0.189 });
 const restored = await clientApi.state();
 check("client apr ok", restored.debts.rows.find((row) => row.name === "Carro").apr, 0.189);
-check("client total paid", restored.debts.totalPaid, 745);
+check("client total paid", restored.debts.totalPaid, 175);
 check("client free", restored.simulator.freeLabel, "Jul-2029");
 
 await clientApi.patchDebt(carroId, { overdueOverride: 88 });
@@ -189,7 +194,7 @@ check("client overdue override flag", carroOver.overdue, true);
 await clientApi.patchDebt(carroId, { overdueOverride: null });
 const cleared = await clientApi.state();
 check("client clear overdue override", cleared.debts.rows.find((row) => row.name === "Carro").overdueOverride, null);
-check("client override clear keeps paid", cleared.debts.totalPaid, 745);
+check("client override clear keeps paid", cleared.debts.totalPaid, 175);
 
 try { db.close?.(); } catch { /* ignore */ }
 fs.rmSync(dbFile, { force: true });

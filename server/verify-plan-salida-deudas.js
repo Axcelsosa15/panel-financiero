@@ -1,7 +1,7 @@
 /**
  * Plan de salida de deudas: calendario mes a mes por acreedor, mismas
  * fechas que simulate(), deudas saldadas fuera y pagos menores al interés.
- * Goldens de la semilla: total pagado $745 y libre de deudas Jul-2029.
+ * Goldens de la semilla: total pagado $175 (AUD-032: los pagos del Carro en «fijo» ya no cuentan) y libre de deudas Jul-2029.
  */
 import assert from "node:assert/strict";
 import { compute, simulate } from "./finance.js";
@@ -15,7 +15,7 @@ const start = new Date(2027, 0, 1);
 const model = seedToModel(seed);
 const state = compute(model, today);
 
-assert.equal(state.debts.totalPaid, 745);
+assert.equal(state.debts.totalPaid, 175);
 assert.equal(state.simulator.freeLabel, "Jul-2029");
 
 const extra = Number(model.settings.extraPayment) || 0;

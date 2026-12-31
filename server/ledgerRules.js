@@ -45,10 +45,13 @@ export function isDebtPayoff(txn) {
 
 /**
  * Whether a txn should reduce debt totalPaid / paymentThisMonth.
+ * AUD-032 (decided by Axcel, Dec 30): only the «deuda» section pays a debt.
+ * A fixed or variable expense that shares the debt's name is spend; Pasivos
+ * lists those rows (`otherSectionPayments`) instead of ignoring them silently.
  * Card purchases are spend, not payoff — even if the name matches a debt.
  */
 export function countsTowardDebtPaid(txn, byId) {
-  if (!txn || isTransfer(txn) || txn.section === "ingreso") return false;
+  if (!txn || isTransfer(txn) || txn.section !== "deuda") return false;
   if (isCardPurchase(txn, byId)) return false;
   return true;
 }

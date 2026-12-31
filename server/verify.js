@@ -24,8 +24,12 @@ check("minimums", state.debts.totalMin, 862);
 check("minimums rounded", roundHalfAway(state.debts.totalMin, 0), 862);
 check("apr rounded", roundHalfAway(state.debts.weightedApr * 100, 1), 16.5);
 check("interest month rounded", roundHalfAway(state.debts.interestMonth, 0), 293);
-check("total paid", state.debts.totalPaid, 745);
-check("carro paid", state.debts.rows.find((d) => d.name === "Carro").totalPaid, 570);
+// AUD-032 (decided by Axcel, Dec 30): only the «deuda» section pays a debt.
+// The seed records Carro's $220 + $350 as «fijo», so they no longer count;
+// Pasivos points at them instead of hiding the difference.
+check("total paid", state.debts.totalPaid, 175);
+check("carro paid", state.debts.rows.find((d) => d.name === "Carro").totalPaid, 0);
+check("carro fijo rows flagged", JSON.stringify(state.debts.rows.find((d) => d.name === "Carro").otherSectionPayments), JSON.stringify({ count: 2, amount: 570 }));
 check("incomplete", state.debts.incomplete, 6);
 check("overdue count", state.debts.overdueCount, 6);
 check("overdue total", state.debts.overdueTotal, 682);
@@ -148,7 +152,7 @@ const carroOverride = overridden.debts.rows.find((d) => d.name === "Carro");
 check("carro overdue override amount", carroOverride.overdueAmount, 100);
 check("carro overdue override flag", carroOverride.overdue, true);
 check("overdue total with override", overridden.debts.overdueTotal, 682 - 455 + 100);
-check("override keeps total paid", overridden.debts.totalPaid, 745);
+check("override keeps total paid", overridden.debts.totalPaid, 175);
 const clearedOverride = compute({
   ...model,
   debts: model.debts.map((debt) => (debt.name === "Carro" ? { ...debt, overdueOverride: null } : debt)),
@@ -188,7 +192,7 @@ const transferModel = {
 const transferState = compute(transferModel, today);
 check("transfer keeps income", transferState.dashboard.income, state.dashboard.income);
 check("transfer keeps flow", transferState.dashboard.flow, state.dashboard.flow);
-check("transfer keeps total paid", transferState.debts.totalPaid, 745);
+check("transfer keeps total paid", transferState.debts.totalPaid, 175);
 check("transfer banco balance", transferState.accounts.rows.find((row) => row.name === "Banco").balance, 950);
 check("transfer cash balance", transferState.accounts.rows.find((row) => row.name === "Efectivo").balance, 150);
 check("transfer group count", transferState.transfers.length, 1);
@@ -207,7 +211,7 @@ check("prop quemadas", propState.propFirms.quemada, 1);
 check("prop passed", propState.propFirms.passed, 2);
 check("prop payouts", propState.propFirms.payouts, 1200);
 check("prop net", propState.propFirms.net, 450);
-check("prop keeps total paid", propState.debts.totalPaid, 745);
+check("prop keeps total paid", propState.debts.totalPaid, 175);
 check("prop empty default", state.propFirms.count, 0);
 
 const invModel = {
@@ -301,7 +305,7 @@ check("week ingreso status", nomina.status, "OK");
 check("week1 comida spent", comidaW1.spent, 80);
 check("week2 comida spent", comidaW2.spent, 40);
 check("week budget total still expenses only", weeklyBudget.budgetTotal, 1625 + 200 + 150);
-check("week keeps debt paid", weeklyBudget.debts.totalPaid, 745);
+check("week keeps debt paid", weeklyBudget.debts.totalPaid, 175);
 
 check("balance debts", state.balance.debts, state.debts.totalBalance);
 check("balance savings default", state.balance.savings, 0);

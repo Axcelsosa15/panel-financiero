@@ -1,7 +1,7 @@
 /**
  * Saldo sugerido e intereses: pagos parciales, meses de atraso y APR 0.
  * El saldo guardado no cambia al calcular; solo al aplicar la sugerencia.
- * Los goldens de la semilla ($745 / Jul-2029) no se tocan.
+ * Los goldens de la semilla ($175 (AUD-032: los pagos del Carro en «fijo» ya no cuentan) / Jul-2029) no se tocan.
  */
 import assert from "node:assert/strict";
 import { compute } from "./finance.js";
@@ -233,9 +233,9 @@ function estado(model) {
 }
 
 const golden = compute(seedToModel(seed), new Date(2026, 11, 16));
-assert.equal(golden.debts.totalPaid, 745);
+assert.equal(golden.debts.totalPaid, 175);
 assert.equal(golden.simulator.freeLabel, "Jul-2029");
-console.log("ok  la semilla sigue en $745 y Jul-2029");
+console.log("ok  la semilla sigue en $175 (AUD-032: los pagos del Carro en «fijo» ya no cuentan) y Jul-2029");
 console.log("PASS saldo-sugerido");
 
 // No calendar boundary can produce a month's interest in one day.

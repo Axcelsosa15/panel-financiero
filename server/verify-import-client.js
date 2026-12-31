@@ -1,6 +1,6 @@
 /**
  * Pages/client import path: normalize export-shaped JSON and recompute.
- * Golden: $745 / Jul-2029.
+ * Golden: $175 (AUD-032: los pagos del Carro en «fijo» ya no cuentan) / Jul-2029.
  */
 import { compute } from "./finance.js";
 import { normalizeImportModel } from "./importModel.js";
@@ -114,7 +114,7 @@ exported.txns[0].creationId = creationId;
 const imported = normalizeImportModel(exported);
 const state = compute(imported, today);
 
-check("client import total paid", state.debts.totalPaid, 745);
+check("client import total paid", state.debts.totalPaid, 175);
 check("client import free", state.simulator.freeLabel, "Jul-2029");
 check("client import debts", imported.debts.length, model.debts.length);
 check("client import name", imported.household.name, model.household.name);

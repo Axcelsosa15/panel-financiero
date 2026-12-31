@@ -55,3 +55,13 @@ export function canAdjustManualOverdue(debt, state, date) {
     && Boolean(debt?.name) && !payAmbiguous(debt)
     && (state?.debts?.rows || []).filter(row => row.name === debt.name).length === 1;
 }
+
+/** AUD-032: movimientos con el nombre de la deuda en otra sección. Ya no
+ * cuentan como pago; Pasivos lo dice en vez de ignorarlos en silencio. */
+export function otherSectionPaymentText(debt) {
+  const info = debt?.otherSectionPayments;
+  const count = Number(info?.count);
+  if (!debt?.name || !Number.isSafeInteger(count) || count < 1) return null;
+  const one = count === 1;
+  return `${one ? "1 movimiento" : `${count} movimientos`} con el nombre «${debt.name}» (${money(info.amount)}) ${one ? "está" : "están"} en otra sección y no ${one ? "cuenta" : "cuentan"} como pago. Si ${one ? "fue un pago" : "fueron pagos"} de esta deuda, ${one ? "cámbialo" : "cámbialos"} a la sección «Deuda» en Movimientos.`;
+}

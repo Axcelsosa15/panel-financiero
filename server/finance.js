@@ -19,6 +19,7 @@ import {
   accountsById as mapAccountsById,
   cardPurchasePayoffRisks,
   countsTowardDebtPaid,
+  isCardPurchase,
   isTransfer,
   ledgerMark,
   transferPayoffRisks,
@@ -274,7 +275,8 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
     const eligible = sameCycle.filter(bill => {
       const section = t.section || "";
       if (bill.kind === "deuda") {
-        if (section === "deuda") return true;
+        // AUD-032: only the «deuda» section pays a debt, even with an exact amount.
+        return section === "deuda";
       } else if (section === "fijo") {
         return true;
       } else if (section === "deuda") {
@@ -598,6 +600,16 @@ export function compute(model, todayInput) {
   const paidEarlyFor = (name, date) =>
     (earlyByName.get(name)?.get(isoDate(date).slice(0, 7)) || 0) / 100;
   const debtPaymentIdentities = reviewPrior||model.debts.some(hasBalanceAnchor)?transferEvidenceLookups([], txns):null;
+  // AUD-032: a fixed, variable or savings row with a debt's name no longer
+  // pays it. Count those rows per name so Pasivos can point at them.
+  const otherSectionByName = new Map();
+  for (const txn of txns) {
+    if (!txn?.name || !debtNames.has(txn.name) || isTransfer(txn) || !["fijo", "variable", "ahorro"].includes(txn.section)) continue;
+    if (isCardPurchase(txn, accountIndex) || !actualDate(txn.date)) continue;
+    const row = otherSectionByName.get(txn.name) || { count: 0, cents: 0 };
+    row.count += 1; row.cents += centsOf(num(txn.amount));
+    otherSectionByName.set(txn.name, row);
+  }
   const debtRows = model.debts.map((debt, index) => {
     const paymentAllocationAmbiguous = ambiguousActual.has(debt.name);
     const recordedAllocationAmbiguous = ambiguousRecorded.has(debt.name);
@@ -733,6 +745,8 @@ export function compute(model, todayInput) {
       paymentAllocationAmbiguous,
       recordedAllocationAmbiguous,
       doubleCountRisk,
+      otherSectionPayments: debt.name && otherSectionByName.has(debt.name)
+        ? { count: otherSectionByName.get(debt.name).count, amount: otherSectionByName.get(debt.name).cents / 100 } : null,
       actualPercentPaid: !isBlank(debt.originalBalance) && Number(debt.originalBalance) !== 0 && actualPaid != null ? actualPaid / Number(debt.originalBalance) : null,
       percentPaid: !isBlank(debt.originalBalance) && Number(debt.originalBalance) !== 0 && totalPaid != null ? totalPaid / Number(debt.originalBalance) : null,
       nextDue: due ? isoDate(due) : null,

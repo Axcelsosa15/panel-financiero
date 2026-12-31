@@ -20,7 +20,7 @@ const confirm = (message) => {
 assert.equal(
   await confirmLedgerName({
     next: "Carro",
-    section: "variable",
+    section: "deuda",
     accountId: 2,
     txns,
     accounts,
@@ -60,6 +60,24 @@ assert.equal(
   }),
   false,
   "manual payment double-count should confirm",
+);
+
+// AUD-032: a variable row with the debt's name no longer pays it, so there is
+// nothing to double-count and no prompt.
+assert.equal(
+  await confirmLedgerName({
+    next: "Carro",
+    section: "variable",
+    accountId: 1,
+    txns,
+    accounts,
+    manualPayments: [{ debtName: "Carro", amount: 5 }],
+    confirm: () => {
+      throw new Error("should not prompt");
+    },
+  }),
+  true,
+  "variable row with a manual-payment name does not prompt",
 );
 
 assert.equal(
