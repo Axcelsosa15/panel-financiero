@@ -6,6 +6,9 @@ import { compute } from "./finance.js";
 import { normalizeImportModel } from "./importModel.js";
 import seed from "./seed-data.json" with { type: "json" };
 import { makeCheck } from "./verify-check.js";
+import { initialData } from "./initial.js";
+import { clientApi, seedToModel as clientSeedToModel } from "../src/clientStore.js";
+import { readModel, writeModel } from "../src/storageSafety.js";
 
 const failures = [];
 const check = makeCheck(failures);
@@ -121,14 +124,49 @@ check("client import name", imported.household.name, model.household.name);
 check("client import preserves the operation identity", imported.txns[0].creationId, creationId);
 check("legacy transactions need no operation identity", "creationId" in imported.txns[1], false);
 
-let blocked = false;
+// Exercise the actual client import guard on an isolated synthetic household.
+// The candidate is a valid, different model: authorization, not malformed
+// data, must be what prevents replacement and automatic backup writes.
+const stored = new Map();
+let writes = 0;
+const previousStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+  getItem: key => stored.get(key) ?? null,
+  setItem: (key, value) => { writes++; stored.set(key, String(value)); },
+  removeItem: key => { writes++; stored.delete(key); },
+} });
 try {
-  // Mimic clientApi.importModel without replace
-  if (!false) throw new Error("Marca «Reemplazar todo» para restaurar el JSON");
-} catch (error) {
-  blocked = error.message.includes("Reemplazar");
+  const original = clientSeedToModel(initialData(today));
+  original.household.name = "Hogar sintético QA antes";
+  original.accounts = [{ id: 1, name: "Banco sintético QA", kind: "banco", openingBalance: 123.45, sortOrder: 1 }];
+  writeModel(original);
+  const replacement = structuredClone(original);
+  replacement.household.name = "Hogar sintético QA después";
+  replacement.accounts[0].openingBalance = 987.65;
+  normalizeImportModel(replacement); // candidate must be valid
+  const storageBefore = JSON.stringify([...stored]);
+  const writesBefore = writes;
+  for (const [label, options] of [["omitted", undefined], ["false", { replace: false }]]) {
+    let blocked = false;
+    try {
+      await clientApi.importModel(replacement, options);
+    } catch (error) {
+      blocked = error instanceof Error && error.message.includes("Marca «Reemplazar todo»");
+    }
+    check(`client requires replace (${label})`, blocked, true);
+    check(`client preserves raw storage (${label})`, JSON.stringify([...stored]) === storageBefore, true);
+    check(`client makes no backup or replacement writes (${label})`, writes === writesBefore, true);
+  }
+  // Positive control: the same valid payload is accepted only with consent.
+  await clientApi.importModel(replacement, { replace: true });
+  const accepted = readModel();
+  check("client accepts explicit replace", accepted.status, "ok");
+  check("client replaces authorized synthetic household", accepted.raw?.household.name, replacement.household.name);
+  check("client replaces authorized synthetic balance", accepted.raw?.accounts[0]?.openingBalance, replacement.accounts[0].openingBalance);
+} finally {
+  if (previousStorage) Object.defineProperty(globalThis, "localStorage", previousStorage);
+  else delete globalThis.localStorage;
 }
-check("client requires replace", blocked, true);
 
 if (failures.length) {
   console.error("\nFAILED");

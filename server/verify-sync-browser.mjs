@@ -14,7 +14,8 @@
 import "./browserFailureAnnotation.mjs";
 import { textoRespaldo } from "./leerRespaldoBrowser.mjs";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
+import { puenteSupabase, usaWebKit } from "./webkitQA.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import {installmentHeads,conflictingInstallmentHeads,partsFor} from "./installments.js";
@@ -153,11 +154,17 @@ async function fakeSupabase(route) {
   return json(route, 404, { message: `sin ruta ${method} ${url.pathname}` });
 }
 
-const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+// QA_ENGINE=webkit corre Hoy quieta con el motor de Safari (iphone-webkit.yml). Las demás
+// cortan la red con setOffline o rutas por página, que ese puente no obedece: pasarían sin probar nada.
+if (usaWebKit) assert.equal(process.env.QA_HOY_QUIETA_ONLY, "1", "Con QA_ENGINE=webkit esta suite solo admite QA_HOY_QUIETA_ONLY=1");
+const browser = usaWebKit
+  ? await playwright.webkit.launch({ headless: true })
+  : await playwright.chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 
 async function device(width, height, seed) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce" });
   await context.route(`${supabaseUrl}/**`, fakeSupabase);
+  if (usaWebKit) await puenteSupabase(context, supabaseUrl, fakeSupabase);
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
   const errors = [];

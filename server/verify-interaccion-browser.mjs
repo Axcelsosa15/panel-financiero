@@ -15,6 +15,7 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import { verifyUndoLayout } from "./undo-layout-checks.mjs";
 
 const base = "http://127.0.0.1:4173/panel-financiero/#";
 const key = "panel-financiero-model-v1";
@@ -250,6 +251,7 @@ try {
     await context.close();
   }
   console.log("ok  teléfono: casilla, filtros y pestañas fáciles de tocar");
+  await verifyUndoLayout(browser, base.slice(0,-1), key);
 } finally {
   await browser.close();
 }

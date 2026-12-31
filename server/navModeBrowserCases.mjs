@@ -80,7 +80,10 @@ export async function verifyModeNavigation(browser, root, key, model, today) {
       await go(link,destination.slice(1));await heading("Presupuesto").waitFor();
       await p.goBack();await p.waitForURL("**/#/herramientas/ajustes");
       await toggle.waitFor();assert.equal(await toggle.getAttribute("aria-expanded"),"true","Back remembers just that expanded entry");
-      await tap(toggle);assert.equal(await toggle.getAttribute("aria-expanded"),"false");
+      // El clic que genera un toque llega después de que tap() resuelve: se espera
+      // el cambio en vez de leerlo al instante (falló así una vez en CI, PR #772).
+      await tap(toggle);await p.waitForFunction(el=>el.getAttribute("aria-expanded")==="false",await toggle.elementHandle(),{timeout:5000}).catch(()=>{});
+      assert.equal(await toggle.getAttribute("aria-expanded"),"false");
       assert.equal(await region.locator(".conexiones-board a:visible").count(),0);
       assert.ok(await overflow());
       // A fresh visit defaults to compact, even if an older entry was open.

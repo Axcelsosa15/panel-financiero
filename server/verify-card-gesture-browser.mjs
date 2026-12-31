@@ -2,6 +2,7 @@ import "./browserFailureAnnotation.mjs";
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {syntheticCards,day} from "./stability-card-fixture.mjs";
+import { verifyDetailEscapeFocus, verifyDetailMotion } from "./detail-escape-focus-checks.mjs";
 const base=process.env.SEMANTIC_CARDS_URL||"http://127.0.0.1:4173/panel-financiero/",{m,id}=syntheticCards(),key="panel-financiero-model-v1";
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try {
@@ -51,4 +52,6 @@ try {
  await p.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});assert.equal(await toggle.getAttribute("aria-expanded"),"false");
  await p.mouse.move(1,1);assert.equal(await hero.getAttribute("data-card-hover"),null);
  await c.close();console.log("PASS desktop hover/press and nested trace");
+ await verifyDetailEscapeFocus(b,base,key);
+ await verifyDetailMotion(b,base,key);
 }finally{await b.close()}

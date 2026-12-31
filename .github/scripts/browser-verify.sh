@@ -63,6 +63,7 @@ suite node server/verify-topshell-browser.mjs
 suite node server/verify-overdue-browser.mjs
 suite node server/verify-pago-browser.mjs
 suite node server/verify-partial-debt-payment-browser.mjs
+suite node server/verify-caso-800-browser.mjs
 suite node server/verify-deudas-encabezado-browser.mjs
 suite node server/verify-simple-browser.mjs
 suite node server/verify-assisted-planning-browser.mjs
