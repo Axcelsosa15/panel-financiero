@@ -419,10 +419,17 @@ export function activeDebtSummary(rows) {
   };
 }
 
-export function budgetStatus(amount, spent) {
+/**
+ * Semáforo de un renglón, el mismo que Organizar/Topes (`nivelBarra`,
+ * src/simple/topes.js). AUD-027, decisión de Axcel del 30 de diciembre: un
+ * solo aviso desde el 80 % usado, y un gasto fijo solo avisa cuando se pasa
+ * (pagar la renta completa es lo esperado).
+ */
+export function budgetStatus(amount, spent, group) {
   if (isBlank(amount) || Number(amount) === 0) return "";
   if (centsOf(spent) > centsOf(amount)) return "⚠ Te pasaste";
-  if (centsOf(spent) >= Math.round(0.9 * centsOf(amount))) return "Cuidado";
+  if (group === "fijo") return "OK";
+  if (centsOf(spent) >= Math.round(0.8 * centsOf(amount))) return "Cuidado";
   return "OK";
 }
 
@@ -829,7 +836,7 @@ export function compute(model, todayInput) {
           spent,
           difference: isBlank(amount) ? null : (centsOf(amount)-centsOf(spent))/100,
           used: isBlank(amount) || Number(amount) === 0 ? null : spent / Number(amount),
-          status: group === "ingreso" ? incomeStatus(amount, spent) : budgetStatus(amount, spent),
+          status: group === "ingreso" ? incomeStatus(amount, spent) : budgetStatus(amount, spent, group),
           nextDue: due ? isoDate(due) : null,
           daysUntil: due ? daysBetween(today, due) : null,
           ...(group === "fijo" ? { paidEarly: paidEarlyFor(line.name, today) } : {}),

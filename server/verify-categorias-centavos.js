@@ -14,8 +14,8 @@ import { budgetStatus, incomeStatus } from "./finance.js";
 // --- centavos -------------------------------------------------------------------
 assert.equal(budgetStatus(0.3, 0.1 + 0.2), "Cuidado", "0.1 + 0.2 es 0.30, no se pasó");
 assert.equal(budgetStatus(0.3, 0.31), "⚠ Te pasaste");
-assert.equal(budgetStatus(100, 89.99), "OK");
-assert.equal(budgetStatus(100, 90), "Cuidado");
+assert.equal(budgetStatus(100, 79.99), "OK");
+assert.equal(budgetStatus(100, 80), "Cuidado");
 assert.equal(incomeStatus(0.3, 0.1 + 0.2), "OK", "cobró justo lo esperado");
 assert.equal(incomeStatus(100, 89.99), "Falta");
 console.log("ok  el presupuesto compara en centavos");
