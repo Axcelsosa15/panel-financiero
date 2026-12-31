@@ -1,0 +1,32 @@
+/* Capital: the same desktop editor becomes a compact mobile disclosure.
+   No duplicate editable DOM or sticky destructive controls in a folded row. */
+.equity-tower .investment-mobile-row { display: none; }
+@media (max-width: 760px) {
+  .equity-tower .table-wrap.table-cards .investment-account-row { gap: 6px; padding: 6px 0; }
+  .equity-tower .table-wrap.table-cards .investment-mobile-row { display: flex; }
+  .equity-tower .table-wrap.table-cards .investment-account-row[data-open="false"] > :not(.investment-mobile-row),
+  .equity-tower .table-wrap.table-cards .investment-allocation-row > :not(.investment-mobile-row) { display: none; }
+  .equity-tower .table-wrap.table-cards .investment-allocation-row {padding:8px 0;}
+  .equity-tower .investment-allocation-summary {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); align-items:start; gap:4px 8px; padding:4px;
+  }
+  .equity-tower .investment-assign {grid-column:1/-1; min-height:44px; display:inline-flex; align-items:center; justify-self:start;}
+
+  .equity-tower .investment-account-toggle {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,auto) 20px;
+    align-items: center; gap: 6px; min-height: 48px; text-align:left;
+    background: transparent; color: var(--ink);
+    border: 1px solid transparent; padding: 8px 4px;
+  }
+  .equity-tower .investment-account-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .equity-tower .investment-account-title, .equity-tower .investment-account-value {
+    min-width: 0; display: grid; gap: 2px; white-space: normal; overflow-wrap: anywhere;
+  }
+  .equity-tower .investment-account-title small {color:var(--muted);}
+  .equity-tower .investment-account-value {text-align:right;font-variant-numeric:tabular-nums;font-weight:700;}
+  .equity-tower .investment-account-toggle .pf-detail-chevron {transition:transform 160ms ease;}
+  .equity-tower .investment-account-toggle[aria-expanded="true"] .pf-detail-chevron {transform:rotate(180deg);}
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .equity-tower .investment-account-toggle .pf-detail-chevron { transition:none; }
+}

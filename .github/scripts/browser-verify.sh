@@ -79,6 +79,7 @@ suite node server/verify-categoria-detalle-browser.mjs
 suite node server/verify-reglas-browser.mjs
 suite node server/verify-flujo-dinero-browser.mjs
 suite node server/verify-patrimonio-preview-browser.mjs
+suite node server/verify-investment-allocation-browser.mjs
 # La fecha de hoy de verdad, sin reloj falso (también la corre uso-diario.yml cada mañana).
 suite node server/verify-hoy-real-browser.mjs
 suite node server/verify-importar-banco-browser.mjs
