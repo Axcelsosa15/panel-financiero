@@ -66,11 +66,12 @@ try {
   await page.goto(`${base}/deudas`);
   await page.locator("button.credit-toggle").first().click();
   const limite = page.getByLabel("Fecha límite de oferta de Deuda QA");
-  await limite.waitFor({ state: "attached" });
-  await limite.evaluate((el, v) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, v);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  }, day);
+  const plazo = (m) => m.debts.find((d) => d.name === "Deuda QA").settlementDeadline;
+  const plazoAnterior = plazo(await saved());
+  await limite.fill(day);
+  assert.equal(await limite.getAttribute("data-inline-draft"), "dirty", "la fecha queda en borrador");
+  assert.equal(plazo(await saved()), plazoAnterior, "escribir no cambia la fecha guardada");
+  await limite.blur();
   await queda((m) => m.debts.find((d) => d.name === "Deuda QA").settlementDeadline, day, "fecha límite de la oferta");
   await page.goto(`${base}/simulador`);
   const estrategia = page.getByLabel("Estrategia", { exact: true }).first();
