@@ -2,6 +2,7 @@ import { CardDetailRows, moneyRecorded } from "./CardDetails.jsx";
 import { ExpandableCard } from "./PressableCard.jsx";
 import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import { api } from "../api";
 import { aprInput, cuenta, pct, statusText, money as debtMoney } from "../format";
 import { Edit, formatPayoff } from "../ui";
@@ -303,6 +304,8 @@ export default function Pasivos({ state, save }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const pendingName = useRef(null);
+  // Algo a medio escribir frena la recarga de la actualización automática (PF-AUDIT-109).
+  useDraftGuard(Boolean(adding && name.trim()) || busy);
 
   // Un enlace con #deuda-N (buscador, Hoy) abre esa deuda y la trae a la vista.
   useEffect(() => {

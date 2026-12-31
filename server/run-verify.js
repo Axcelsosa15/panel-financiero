@@ -162,6 +162,7 @@ const SUITES = [
   "server/verify-sprint1-sync.js",
   "server/verify-prop-firms.js",
   "server/verify-app-update.js",
+  "server/verify-fase4-borradores.js",
   "server/verify-day-clock.js",
   "server/verify-transfer-groups.js",
   "server/verify-import-integridad.js",

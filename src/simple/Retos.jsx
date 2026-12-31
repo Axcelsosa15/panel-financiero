@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import { leerMonto } from "../../server/fieldParsers.js";
 import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
@@ -127,6 +128,9 @@ export default function Retos({ state, save, onQuickAdd }) {
   const [capProblem,setCapProblem]=useState(""),[wantProblem,setWantProblem]=useState("");
   const capProblemId=useId(),wantProblemId=useId(),capRef=useRef(null),wantRef=useRef(null);
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
+  // Algo a medio escribir frena la recarga de la actualización automática (PF-AUDIT-109).
+  const retoEscrito = JSON.stringify(form) !== JSON.stringify(editId == null ? emptyForm(state.today) : editOriginal.current);
+  useDraftGuard(retoEscrito || Boolean(want.nombre.trim() || String(want.monto).trim()) || busy);
 
   const guardar = async (build) => {
     if(busyRef.current)return false;

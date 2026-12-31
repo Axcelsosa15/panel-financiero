@@ -3,6 +3,7 @@ import KpiRows from "../simple/KpiRows.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useState, useRef, useId } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import { api } from "../api";
 import { aprInput, money, pct, cuenta } from "../format";
@@ -84,6 +85,8 @@ export default function Equity({ state, save }) {
   const [savingApr, setSavingApr] = useState("");
   const [savingAprProblem,setSavingAprProblem]=useState("");
   const savingAprRef=useRef(null),savingAprProblemId=useId();
+  // Algo a medio escribir frena la recarga de la actualización automática (PF-AUDIT-109).
+  useDraftGuard(Boolean(accountName.trim() || name.trim() || currentValue.trim() || costBasis.trim() || goalName.trim() || goalTarget.trim() || goalDate || savingName.trim() || savingBalance.trim() || savingApr.trim()));
 
   return (
     <main className="tower equity-tower">

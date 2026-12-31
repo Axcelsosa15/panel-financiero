@@ -8,6 +8,7 @@ import { PlanButton } from "../PaymentPlan";
 import PagarButton from "../PagoDeuda";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import { api } from "../api";
 import { aprInput, fecha, money, pct, statusIsOk, statusText, cuenta } from "../format";
 import EmptyState from "../EmptyState";
@@ -208,6 +209,8 @@ export default function Deudas({ state, save }) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sort, setSort] = useState("original");
+  // Algo a medio escribir frena la recarga de la actualización automática (PF-AUDIT-109).
+  useDraftGuard(Boolean(adding && name.trim()) || busy);
   useEffect(() => {
     const openFromHash = () => {
       const id = anchorRecordId("deuda");

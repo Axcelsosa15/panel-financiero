@@ -3,6 +3,7 @@ import KpiRows from "../simple/KpiRows.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import { api } from "../api";
 import { money, cuenta, fecha } from "../format";
 import { Edit } from "../ui";
@@ -43,6 +44,8 @@ export default function PropFirms({ state, save }) {
   const [creada, setCreada] = useState("");
   const createLock = useSubmitLock(), paidLock = useSubmitLock();
   const [pagadaId, setPagadaId] = useState(null);
+  // Algo a medio escribir frena la recarga de la actualización automática (PF-AUDIT-109).
+  useDraftGuard(Boolean(firmName.trim() || label.trim() || String(cost).trim()) || createLock.busy);
 
   const rows = props.rows || [];
   const rate = passRate(rows);
