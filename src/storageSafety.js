@@ -9,6 +9,7 @@
  *  3. Antes de una operación destructiva (importar con «Reemplazar todo», empezar de
  *     cero) se guarda un respaldo recuperable bajo BACKUP_KEY.
  */
+import { recordarNombres } from "./registroErrores.js";
 
 export const STORAGE_KEY = "panel-financiero-model-v1";
 export const QUARANTINE_KEY = `${STORAGE_KEY}.cuarentena`;
@@ -71,6 +72,7 @@ export function writeModel(model, { storage } = {}) {
   }
   try {
     store.setItem(STORAGE_KEY, text);
+    recordarNombres(model);
   } catch (error) {
     if (isQuotaError(error)) {
       throw new StorageError(
@@ -164,6 +166,7 @@ export function readModel({ storage } = {}) {
       error: quarantine(store, text, "El hogar guardado no tiene la forma esperada.", null),
     };
   }
+  recordarNombres(parsed);
   return { status: "ok", raw: parsed };
 }
 

@@ -74,7 +74,7 @@ export default function SinglePart({row,item,save,history}) {
     </div>
     {parts.map((part,i)=><div key={i} className="pf-part" style={{marginBlock:8,gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,120px),1fr))"}}>
       <label>Fecha prevista {i+1}<input className="edit" type="date" min={first} max={last} value={part.date} onChange={e=>change(i,{date:e.target.value})}/></label>
-      <label>Saldo asignado ($)<input className="edit" type="number" min="0.01" step="0.01" value={part.amount} onChange={e=>change(i,{amount:e.target.value})}/></label>
+      <label>Saldo asignado ($)<input className="edit" type="number" inputMode="decimal" min="0.01" step="0.01" value={part.amount} onChange={e=>change(i,{amount:e.target.value})}/></label>
       <label>Nota<input className="edit" maxLength={120} value={part.note} onChange={e=>change(i,{note:e.target.value})}/></label>
       {parts.length>1&&<button type="button" className="ghost" disabled={busy} onClick={()=>{setParts(distribute(parts.filter((_,j)=>j!==i)));setError("");}}>Quitar fecha</button>}
     </div>)}

@@ -5,6 +5,7 @@ import {chromium} from "playwright";
 import {mkdir} from "node:fs/promises";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
+import {verifyPreviewContrast} from "./notice-preview-contrast-checks.mjs";
 const root=process.env.BASE_URL||"http://127.0.0.1:4173/panel-financiero/",date=new Date("2026-12-24T12:00:00-05:00"),key="panel-financiero-model-v1",fixture=seedToModel(initialData(date));
 fixture.accounts=[{id:1,name:"Cuenta QA",kind:"banco",openingBalance:0,sortOrder:1}];
 fixture.debts=[{id:1,name:"Deuda atrasada QA",currentBalance:1000,minPayment:100,apr:.14,dueDay:5,sortOrder:1}];
@@ -147,4 +148,5 @@ try{for(const [daily,width,height,glass=false,wideClock=false,wideDesktop=false]
   }
   await island.click();await popup.waitFor();assert.ok(await popup.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+2;}));
   await cx.close();console.log("PASS daily tray, shared capsule and preferences",daily,width,suffix);
-}}finally{await b.close();}
+} await verifyPreviewContrast(b,root,key);
+}finally{await b.close();}

@@ -19,13 +19,23 @@ const IS_DEV = Boolean(import.meta.env?.DEV);
 /** Si la sincronización no termina en este tiempo, se actualiza igual: lo que falte por subir queda guardado en el aparato. */
 const SYNC_WAIT_MS = 8000;
 
+/**
+ * Solo lee. React puede descartar un dibujo y repetirlo (pasa en aparatos
+ * lentos): si leer también borrara, el segundo dibujo ya no sabría qué decir.
+ */
 function readExpected() {
   try {
-    const value = sessionStorage.getItem(UPDATE_EXPECTED_KEY);
-    sessionStorage.removeItem(UPDATE_EXPECTED_KEY);
-    return value;
+    return sessionStorage.getItem(UPDATE_EXPECTED_KEY);
   } catch {
     return null;
+  }
+}
+
+function forgetExpected() {
+  try {
+    sessionStorage.removeItem(UPDATE_EXPECTED_KEY);
+  } catch {
+    // Sin sessionStorage no había marca que borrar.
   }
 }
 
@@ -49,6 +59,9 @@ export default function UpdateCheck() {
   const expected = useRef("");
   const startedWithDraft = useRef(false);
   const [tick, setTick] = useState(0);
+
+  // La marca vale para una sola recarga: se borra cuando la tarjeta ya está en pantalla.
+  useEffect(forgetExpected, []);
 
   // Recarga en cuanto no haya una subida a medias.
   useEffect(() => {

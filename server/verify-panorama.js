@@ -124,6 +124,8 @@ paceModel.budgetLines=[{id:1,name:"Comida",group:"variable",monthlyAmount:100,so
 paceModel.txns=[{id:1,name:"Comida",section:"variable",amount:10.01,date:"2026-12-08",monthId:1,week:2,accountId:1,sortOrder:1}];
 const knownPace=budgetPace(compute(paceModel,today));
 check("known pace verified",knownPace.level,"ok");
+// «40% del plan» junto a «Quedan $X» se leía como si X fuera ese porcentaje: es lo usado.
+check("known pace says the share is what was used",knownPace.status,"Quedan $90 · 10% usado");
 for(const change of [
   m=>m.txns.push({id:2,name:"Comida",section:"variable",amount:"1e2",date:"2026-12-09",monthId:1,week:2,accountId:1,sortOrder:2}),
   m=>m.txns[0].date="2026-12-00",
@@ -183,7 +185,8 @@ check("empty debt inventory cannot imply paid off", avalancheProgress({...state,
 check("empty debt inventory is caution", avalancheProgress({...state,debts:{rows:[],totalOriginal:0,totalBalance:0}}).level,"caution");
 check("unknown balance cannot imply paid off", avalancheProgress({...state,debts:{rows:[{currentBalance:null}],totalOriginal:0,totalBalance:0}}).progress,null);
 check("explicit zero balance is 100%", avalancheProgress({...state,debts:{rows:[{currentBalance:0}],totalOriginal:0,totalBalance:0}}).progress,1);
-check("avalanche progress ~0.2", Math.round((avalanche.progress || 0) * 100), 20);
+// Original $1,000, saldo guardado $800 y pago de $80 ya anotado: se debe $720 (bloque 2, total tras el pago).
+check("avalanche progress ~0.28", Math.round((avalanche.progress || 0) * 100), 28);
 
 const buffer = bufferHealth(state);
 check("buffer id", buffer.id, "buffer");

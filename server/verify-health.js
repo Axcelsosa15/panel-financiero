@@ -93,6 +93,7 @@ try {
   assert.match(installment,/ya abonados/);
   assert.match(installment,/Dividir saldo/);
   assert.match(installment,/Guardar solo este ciclo/);
+  assert.match(installment,/<input\b(?=[^>]*type="number")(?=[^>]*inputMode="decimal")(?=[^>]*step="0\.01")[^>]*>/i,"partial payment requests decimal keyboard while preserving cents");
   const { Review } = await server.ssrLoadModule("/src/Review.jsx");
   // React SSR inserts HTML comments between adjacent dynamic text nodes.
   const review = renderToString(createElement(Review, { state: mixed, anchor: "duplicados", save: () => {} })).replaceAll("<!-- -->", "");

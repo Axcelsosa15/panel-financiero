@@ -18,16 +18,27 @@ export const reserveValue = state => moneyValue(rawReserve(state),{nonnegative:t
 export const reserveInvalid = state => rawReserve(state) != null && rawReserve(state) !== "" && reserveValue(state) == null;
 const cents = (n) => exactTransferCents(n);
 
-/** Four fully elapsed Friday–Thursday periods; independent of activeMonth and timezone. */
+/**
+ * Four fully elapsed Friday–Thursday periods; independent of activeMonth and timezone.
+ *
+ * Cobro quincenal (AUD-025, decisión de Axcel del 30 de diciembre): cada
+ * cheque se reparte en sus dos semanas. Si en las cinco semanas cerradas
+ * (las cuatro y la anterior) los ingresos caen en semanas alternas, sin dos
+ * seguidas con ingreso ni dos seguidas sin él, la mitad de cada cheque pasa a
+ * la semana siguiente y esa semana cuenta con ingreso (`cheque: "quincena"`).
+ * Quien cobra cada semana, o salta un cheque, no cambia.
+ */
 export function closedWeeks(state) {
   if (!validDate(state?.today)) return [];
   const today = Date.parse(state.today + "T00:00:00Z");
   const friday = today - ((new Date(today).getUTCDay() + 2) % 7) * DAY;
-  const weeks = Array.from({ length: 4 }, (_, i) => ({
-    start: dateKey(friday - (4 - i) * 7 * DAY),
-    end: dateKey(friday - ((3 - i) * 7 + 1) * DAY),
+  // Index 0 is the week before the four shown: its paycheck covers week 1.
+  const periods = Array.from({ length: 5 }, (_, i) => ({
+    start: dateKey(friday - (5 - i) * 7 * DAY),
+    end: dateKey(friday - ((4 - i) * 7 + 1) * DAY),
     income: 0, out: 0, spent: 0, hasIncome: false, count: 0, unverified: 0,
   }));
+  const weeks = periods;
   for (const month of state.ledger || []) {
     for (const txn of month.transactions || []) {
       if (!validDate(txn.date) || isTransfer(txn) || !FLOW_SECTIONS.has(txn.section)) continue;
@@ -52,8 +63,24 @@ export function closedWeeks(state) {
       week.count += 1;
     }
   }
-  return weeks.map(w => ({ ...w, income: w.income / 100, out: w.out / 100,
+  splitBiweekly(periods);
+  return periods.slice(1).map(w => ({ ...w, income: w.income / 100, out: w.out / 100,
     spent: w.spent / 100, flow: (w.income - w.out) / 100 }));
+}
+
+/** Mutates cents in place: half of each alternate-week paycheck covers the next week. */
+function splitBiweekly(periods) {
+  const paid = periods.map(w => w.hasIncome && w.unverified === 0);
+  if (periods.some(w => w.unverified > 0) || paid.filter(Boolean).length < 2) return;
+  for (let i = 1; i < paid.length; i += 1) if (paid[i] === paid[i - 1]) return;
+  for (let i = periods.length - 1; i >= 0; i -= 1) {
+    if (!paid[i]) continue;
+    const half = Math.floor(periods[i].income / 2);
+    periods[i].income -= half;
+    periods[i].cheque = "propio";
+    const next = periods[i + 1];
+    if (next) Object.assign(next, { income: next.income + half, hasIncome: true, cheque: "quincena" });
+  }
 }
 
 const criterion = (label, result, detail, href) => ({ label, result, detail, href });

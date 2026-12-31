@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {useNoticeCenter} from "../noticeCenter.js";
+import {amPm} from "../format.js";
 import "./centro-avisos.css";
 
 const LEVELS={critical:[0,"Crítico","danger"],error:[0,"Error","danger"],warn:[1,"Atención","warning"],warning:[1,"Atención","warning"],caution:[2,"Por revisar","warning"],info:[3,"Información","neutral"],neutral:[3,"Información","neutral"],ok:[4,"En orden","success"],success:[4,"En orden","success"]};
@@ -31,7 +32,7 @@ function untilLabel(notice){
   if(notice.hiddenMode==="session")return "Hasta cerrar esta sesión";
   const until=new Date(notice.hiddenUntil);
   if(!notice.hiddenUntil||!Number.isFinite(until.getTime()))return "Temporal";
-  return `Hasta ${new Intl.DateTimeFormat("es",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(until)}`;
+  return `Hasta ${amPm(new Intl.DateTimeFormat("es",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",hour12:true}).format(until))}`;
 }
 function StatusMark({level}) {
   return <span className={`nc-status-mark is-${level}`} aria-hidden="true">
