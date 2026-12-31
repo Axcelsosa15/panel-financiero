@@ -1085,8 +1085,9 @@ a.s-tag { min-height: 44px; }
 .simple .s-icon-btn {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  /* 44 px: el mínimo de Apple para tocar con el dedo (flechas de mes, semana y día). */
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   border: 1px solid var(--s-line-strong);
   background: #fff;
@@ -1809,7 +1810,7 @@ a.s-tag { min-height: 44px; }
 .s-senal-items li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .s-senal-links { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 0; font-size: .86rem; }
 /* Área de toque de 44 px en el teléfono sin ocupar más espacio en la línea. */
-.s-senal-links a { display: inline-flex; align-items: center; min-height: 44px; min-width: 32px; }
+.s-senal-links a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
 .s-list-main small { white-space: normal; }
 
 /* ---------- Deudas › Pagos fijos ---------- */
@@ -2127,7 +2128,7 @@ a.s-tag { min-height: 44px; }
 
 /* Panorama y Simulador: los botones de la cabecera y las explicaciones, más
    discretos para que las cifras se vean primero. */
-.simple .s-legacy .panorama-header-actions .workspace-button { padding: 6px 12px; font-size: 0.85rem; min-height: 36px; }
+.simple .s-legacy .panorama-header-actions .workspace-button { padding: 6px 12px; font-size: 0.85rem; min-height: 44px; }
 .simple .s-legacy .resumen-hub .month-row { font-size: 0.9rem; }
 .simple .s-legacy .herramientas-hint { font-size: 0.82rem; color: var(--s-muted); }
 
