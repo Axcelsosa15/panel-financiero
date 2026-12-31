@@ -97,6 +97,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
   const worstWeek = worst?.week ?? selectedWeek;
   const worstHref = worst ? `#${path}${worstWeek == null ? "" : "/" + worstWeek}#budget-line-${worst.id}` : null;
   const GROUP_TITLES = Object.fromEntries(GROUPS.map(([id, title]) => [id, title]));
+  const GROUP_SHORT = { fijo: "Fijos", variable: "Variables", ahorro: "Ahorro", deuda: "Deuda" };
 
   return (
     <main className="tower presupuesto-tower">
@@ -172,7 +173,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
           <div className="ops-value ops-value-sm">{worst ? worst.name : provisional ? "Por confirmar" : "Nada"}</div>
           <div className="ops-meta">
             {worst
-              ? <>{money(worst.over)} sobre el plan en <a href={worstHref}>{GROUP_TITLES[worst.group]}{selectedWeek == null && worstWeek != null ? ` · Semana ${worstWeek}` : ""}</a></>
+              ? <>{money(worst.over)} de exceso · <a href={worstHref} aria-label={`Abrir ${worst.name} en ${GROUP_TITLES[worst.group]}${worstWeek != null ? `, semana ${worstWeek}` : ""}`}>{GROUP_SHORT[worst.group]}{selectedWeek == null && worstWeek != null ? ` · Sem. ${worstWeek}` : ""}</a></>
               : provisional ? "Revisa los montos antes de confirmar el plan" : "Ninguna línea de gasto pasa su plan"}
           </div>
         </>} details={<p className="hint">{worst?<>{worst.name}: {money(worst.over)} sobre el plan. <a href={worstHref}>Revisar partida →</a></>:provisional?avisoProvisional:"Ninguna línea de gasto registrada supera su plan."}</p>}/>

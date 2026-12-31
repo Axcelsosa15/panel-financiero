@@ -40,6 +40,13 @@ try{
    await p.waitForURL(u=>u.hash==="#/presupuesto/2#budget-line-902");
    await p.locator("#budget-line-902").waitFor();
    await waitForPageState(p,()=>document.activeElement?.id==="budget-line-902");
+   const position=await p.evaluate(()=>{
+     const row=document.getElementById("budget-line-902").getBoundingClientRect();
+     const top=document.querySelector(".shell-top")?.getBoundingClientRect();
+     const nav=document.querySelector(".nav-toggle")?.getBoundingClientRect();
+     return {row:row.top,covered:Math.max(0,top?.bottom||0,nav?.height>0?nav.bottom:0)};
+   });
+   assert.ok(position.row>=position.covered-2,JSON.stringify(position)+" anchor must not be hidden by fixed navigation");
    assert.match(await card.innerText(),/\$70\.02/);
    await p.goto(base+"/presupuesto/1");
    await card.waitFor();
