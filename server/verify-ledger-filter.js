@@ -154,7 +154,7 @@ const { buildDataIndex } = await import("../src/simple/buscador.js");
 const { vistaCatalogo } = await import("../src/simple/hoyCatalogo.js");
 
 const golden = compute(seedToModel(seed), new Date(2026, 11, 16));
-check("seed total paid", golden.debts.totalPaid, 745);
+check("seed total paid", golden.debts.totalPaid, 175);
 check("seed debt-free", golden.simulator.freeLabel, "Jul-2029");
 
 await api.state();

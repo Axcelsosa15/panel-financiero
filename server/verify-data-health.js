@@ -1,7 +1,7 @@
 /**
  * Salud de los datos: un hogar con cada tipo de problema y otro limpio.
  * Cada problema sale una sola vez. Los casos comunes coinciden con
- * panel_data_issues. No toca los goldens $745 / Jul-2029.
+ * panel_data_issues. No toca los goldens $175 (AUD-032: los pagos del Carro en «fijo» ya no cuentan) / Jul-2029.
  */
 import assert from "node:assert/strict";
 import { compute } from "./finance.js";
@@ -176,7 +176,7 @@ assert.ok(group(dirty, "planes-rotos").items.some((item) => item.key === "broken
 assert.ok(healthText.includes("Farmacia") || group(dirty, "sin-cuenta").count >= 1);
 
 const golden = compute(seedToModel(seed), today);
-assert.equal(golden.debts.totalPaid, 745);
+assert.equal(golden.debts.totalPaid, 175);
 assert.equal(golden.simulator.freeLabel, "Jul-2029");
 
 // A compressed duplicate index is essential for a household with many small

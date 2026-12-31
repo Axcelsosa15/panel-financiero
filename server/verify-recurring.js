@@ -1,7 +1,7 @@
 /**
  * Recurrentes y plantillas: cambio de mes, día 31 en meses cortos,
  * cadencia quincenal, borrador sin confirmar y round-trip JSON.
- * Golden de la semilla: total pagado $745, libre de deudas Jul-2029.
+ * Golden de la semilla: total pagado $175 (AUD-032: los pagos del Carro en «fijo» ya no cuentan), libre de deudas Jul-2029.
  */
 import assert from "node:assert/strict";
 import { verifySubscriptionSchedule } from "./subscriptionScheduleCases.js";
@@ -39,9 +39,9 @@ fs.rmSync(dbFile, { force: true });
 const db = openDb(dbFile);
 const seed = loadModel(db);
 const golden = compute(seed, today);
-assert.equal(golden.debts.totalPaid, 745, "semilla: total pagado");
+assert.equal(golden.debts.totalPaid, 175, "semilla: total pagado");
 assert.equal(golden.simulator.freeLabel, "Jul-2029", "semilla: libre de deudas");
-console.log("ok  la semilla sigue en $745 y Jul-2029");
+console.log("ok  la semilla sigue en $175 (AUD-032: los pagos del Carro en «fijo» ya no cuentan) y Jul-2029");
 
 assert.deepEqual(normalizeImportModel(seed).recurring, [], "un respaldo viejo entra sin recurrentes");
 assert.deepEqual(normalizeImportModel(seed).recurringDrafts, [], "un respaldo viejo entra sin borradores");
@@ -169,7 +169,7 @@ function fixture() {
   const again = normalizeImportModel(roundTrip);
   assert.equal(again.recurring.length, 2);
   const after = compute(roundTrip, today);
-  assert.equal(after.debts.totalPaid, 745);
+  assert.equal(after.debts.totalPaid, 175);
   console.log("ok  exportar e importar JSON conserva las recurrencias");
 }
 
@@ -489,7 +489,7 @@ function fixture() {
 
 replaceModel(db, seed);
 const restored = compute(loadModel(db), today);
-assert.equal(restored.debts.totalPaid, 745);
+assert.equal(restored.debts.totalPaid, 175);
 assert.equal(restored.simulator.freeLabel, "Jul-2029");
 fs.rmSync(dbFile, { force: true });
 verifySubscriptionSchedule();

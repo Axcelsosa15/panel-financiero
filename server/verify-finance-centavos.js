@@ -63,8 +63,10 @@ console.log("PASS 256 exact-cent payment/account/ledger fixtures; no phantom arr
   const movimiento=(id,date,section,amount)=>({id,monthId:1,week:1,date,section,name:"Banco Z",amount,accountId:1,sortOrder:id});
   const leer=(model)=>compute(model,new Date(2026,11,10));
   const real=[movimiento(1,"2026-12-03","deuda",50.01),movimiento(2,"2026-12-04","variable",49.99)];
+  // AUD-032: only «deuda» rows pay; both halves filed there still add up to 100 in cents.
+  const realDeuda=real.map(row=>({...row,section:"deuda"}));
   const projected=[movimiento(3,"2026-12-09","ingreso",100),movimiento(4,"2026-12-20","deuda",100)];
-  const a=leer({...base,txns:[...real,...projected]});
+  const a=leer({...base,txns:[...realDeuda,...projected]});
   assert.equal(a.debts.rows[0].totalPaid,200); // registrado incluye futuro, no ingreso
   assert.equal(a.debts.rows[0].actualPaid,100);
   assert.equal(a.debts.rows[0].paymentThisMonth,200);
@@ -76,7 +78,7 @@ console.log("PASS 256 exact-cent payment/account/ledger fixtures; no phantom arr
   assert.equal(b.debts.rows[0].actualPaid,0);
   assert.equal(b.debts.rows[0].overdue,true);
   assert.equal(b.debts.rows[0].overdueAmount,100);
-  const c=leer({...base,debts:[...base.debts,{...base.debts[0],id:2,currentBalance:500,sortOrder:2}],txns:real});
+  const c=leer({...base,debts:[...base.debts,{...base.debts[0],id:2,currentBalance:500,sortOrder:2}],txns:realDeuda});
   assert.equal(c.debts.totalPaid,0,"no se asignan pagos sin ID de deuda");
   assert.equal(c.debts.unallocatedPaid,100,"cada centavo no vinculado cuenta una vez");
   for(const d of c.debts.rows){
@@ -103,7 +105,7 @@ console.log("PASS 256 exact-cent payment/account/ledger fixtures; no phantom arr
   const distinct=leer({...base,debts:[...base.debts,{...base.debts[0],id:2,dueDay:6,minPayment:100.01,sortOrder:2}],txns:[...real]});
   assert.equal(distinct.debts.rows[0].actualPaid,50.01,"el pago expresamente deuda se aproxima al vencimiento");
   assert.equal(distinct.debts.rows[1].actualPaid,0);
-  assert.equal(distinct.debts.unallocatedPaid,49.99,"gasto genérico no es asociación inequívoca");
+  assert.equal(distinct.debts.unallocatedPaid,0,"AUD-032: un gasto «variable» con el nombre ya no paga ninguna deuda");
   const byAmount=leer({...base,debts:[...base.debts,{...base.debts[0],id:2,minPayment:100.01,sortOrder:2}],txns:[movimiento(1,"2026-12-03","deuda",100.01)]});
   assert.equal(byAmount.debts.rows[0].actualPaid,0);
   assert.equal(byAmount.debts.rows[1].actualPaid,100.01);

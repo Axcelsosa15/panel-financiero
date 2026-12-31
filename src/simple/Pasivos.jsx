@@ -16,7 +16,7 @@ import DeudasEncabezado from "./DeudasEncabezado";
 import { estrategiaElegida } from "./deudasEncabezado.js";
 import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
-import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText, otherSectionPaymentText } from "../debtPaymentDisplay.js";
 import { DeudaSaldoSugerido } from "../DeudaSaldoSugerido.jsx";
 import "./deudas.css";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -152,6 +152,7 @@ function Detalle({ debt, state, save }) {
 
       {payAmbiguous(debt) ? <p className="s-problem" role="status">Hay pagos de este nombre sin acreedor inequívoco. Los importes efectivos solo incluyen pagos asignados; verifica los movimientos antes de repetir un pago.</p> : null}
       {recordedGap(debt) > 0 ? <p className="s-muted">Registrado sin confirmar: {debtMoney(recordedGap(debt))}. No suma a lo pagado.</p> : null}
+      {otherSectionPaymentText(debt) ? <p className="s-problem" role="status">{otherSectionPaymentText(debt)}</p> : null}
       {Number(debt.scheduledPaidInDueMonth) > 0 ? <p className="s-muted">Programado para el vencimiento: {debtMoney(debt.scheduledPaidInDueMonth)} · aún no pagado.</p> : null}
       {(debt.earlyPaymentEvidence || []).map(item => (
         <p key={item.txnId} className="s-hint">

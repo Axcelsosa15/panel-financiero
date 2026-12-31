@@ -69,9 +69,10 @@ try {
     ok("con categorías de una sola sección: selector donde hay, enlace donde falta");
   }
   {
-    // A previously unnamed bank expense can become a debt payment merely
-    // by assigning its category. Declining the shared guard must happen before
-    // the row animation or mutation; the user's selected category is retained.
+    // AUD-032: an unnamed bank expense no longer becomes a debt payment just
+    // by getting a category with the debt's name, so assigning it has nothing to
+    // double-count and does not prompt. The shared guard still runs before the
+    // row animation or mutation (it covers card purchases and «deuda» rows).
     const today = new Date(2026, 11, 24);
     const model = seedToModel(initialData(today));
     model.accounts = [{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
@@ -86,8 +87,8 @@ try {
     let prompts=0;
     assert.equal(await confirmLedgerName({next:name,section:txn.section,accountId:txn.accountId,
       accounts:state.accounts.rows,txns:[txn],manualPayments:model.manualPayments,
-      confirm:message=>{prompts++;assert.match(message,/pago suelto/);return false;}}),false);
-    assert.equal(prompts,1);assert.equal(model.txns[0].name,null);
+      confirm:()=>{prompts++;return false;}}),true);
+    assert.equal(prompts,0);assert.equal(model.txns[0].name,null);
     const source = readFileSync(new URL("../src/simple/Organizar.jsx",import.meta.url),"utf8");
     const assign = source.slice(source.indexOf("const assign = async (txn, boton)"),source.indexOf("const remove = async (txn, boton)"));
     assert.match(assign,/if \(!\(await confirmLedgerName\([\s\S]*?\)\)\) return;/);
@@ -95,9 +96,10 @@ try {
     assert.ok(assign.indexOf("suavizarBaja(") < assign.indexOf("api.patchTxn("));
     assert.doesNotMatch(assign,/setChoice\(/,"declining must preserve selected category");
     model.txns[0].name=name;const after=compute(model,today);
-    assert.equal(after.debts.rows[0].totalPaid,40);
-    assert.equal(after.debts.rows[0].doubleCountRisk,true);
-    ok("Pendientes avisa del pago suelto antes de asignar y conserva la selección al cancelar");
+    assert.equal(after.debts.rows[0].totalPaid,20,"only the loose payment pays");
+    assert.equal(after.debts.rows[0].doubleCountRisk,false);
+    assert.deepEqual(after.debts.rows[0].otherSectionPayments,{count:1,amount:20},"Pasivos points at the variable row");
+    ok("Pendientes: asignar una categoría con nombre de deuda ya no la paga ni pide confirmar; el aviso sigue antes de mover la fila");
   }
 
 } finally {

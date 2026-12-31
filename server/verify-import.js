@@ -1,6 +1,6 @@
 /**
  * Round-trip JSON import (export shape) for SQLite + shared normalize.
- * Preserves seed golden checks: total paid $745, free label Jul-2029.
+ * Preserves seed golden checks: total paid $175 (AUD-032: los pagos del Carro en «fijo» ya no cuentan), free label Jul-2029.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -20,7 +20,7 @@ const today = new Date(2026, 11, 16);
 const db = openDb(dbFile);
 const exported = loadModel(db);
 const before = compute(exported, today);
-check("seed total paid", before.debts.totalPaid, 745);
+check("seed total paid", before.debts.totalPaid, 175);
 check("seed free", before.simulator.freeLabel, "Jul-2029");
 
 const normalized = normalizeImportModel(exported);
@@ -41,7 +41,7 @@ const restored = normalizeImportModel(exported);
 replaceModel(db, restored);
 const afterModel = loadModel(db);
 const after = compute(afterModel, today);
-check("restore total paid", after.debts.totalPaid, 745);
+check("restore total paid", after.debts.totalPaid, 175);
 check("restore free", after.simulator.freeLabel, "Jul-2029");
 check("restore debt count", afterModel.debts.length, exported.debts.length);
 check("restore txn count", afterModel.txns.length, exported.txns.length);

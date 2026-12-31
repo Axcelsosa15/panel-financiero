@@ -1,6 +1,6 @@
 /**
  * Panorama hub KPIs + behavioral signals (UI compose only).
- * Does not touch seed goldens $745 / Jul-2029.
+ * Does not touch seed goldens $175 (AUD-032: los pagos del Carro en «fijo» ya no cuentan) / Jul-2029.
  */
 import { compute } from "./finance.js";
 import seed from "./seed-data.json" with { type: "json" };
@@ -250,7 +250,7 @@ const bareState = compute(bareFund, today);
 check("buffer caution without fund", bufferHealth(bareState).level, "caution");
 
 const golden = compute(seedToModel(seed), today);
-check("seed total paid unchanged", golden.debts.totalPaid, 745);
+check("seed total paid unchanged", golden.debts.totalPaid, 175);
 check("seed free unchanged", golden.simulator.freeLabel, "Jul-2029");
 
 if (failures.length) {

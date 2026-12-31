@@ -40,7 +40,9 @@ export async function confirmLedgerName({
     if (!confirm(debtPayoffAfterCardConfirmMessage(name))) return false;
     return true;
   }
-  if (nameHasManualPayment(manualPayments, name)) {
+  // AUD-032: only a «deuda» row pays the debt, so only it can double-count
+  // with a manual payment of the same name.
+  if (section === "deuda" && nameHasManualPayment(manualPayments, name)) {
     if (!confirm(mesDoubleCountConfirmMessage(name))) return false;
   }
   return true;

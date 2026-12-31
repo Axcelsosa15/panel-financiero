@@ -148,8 +148,8 @@ const share = monthReportShareText(report);
 assert.match(share, new RegExp(month.label));
 assert.match(share, /Ingreso/);
 
-assert.equal(state.debts.totalPaid, 745);
+assert.equal(state.debts.totalPaid, 175);
 assert.equal(state.simulator.freeLabel, "Jul-2029");
-console.log("ok  goldens $745 y Jul-2029");
+console.log("ok  goldens $175 (AUD-032: los pagos del Carro en «fijo» ya no cuentan) y Jul-2029");
 
 console.log("PASS month-report");

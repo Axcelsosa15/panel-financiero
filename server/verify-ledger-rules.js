@@ -178,7 +178,16 @@ const cashPay = compute({
     transferLeg: null,
   }],
 }, "2026-12-16");
-check("cash same-name still pays debt", cashPay.debts.rows[0].totalPaid, 30);
+// AUD-032 (decided by Axcel, Dec 30): a cash expense named like the debt is
+// spend, not a payment; Pasivos points at it instead.
+check("cash same-name variable no longer pays debt", cashPay.debts.rows[0].totalPaid, 0);
+check("cash same-name variable is flagged", JSON.stringify(cashPay.debts.rows[0].otherSectionPayments), JSON.stringify({ count: 1, amount: 30 }));
+const cashDebtPay = compute({
+  ...model,
+  txns: [{ id: 10, monthId: 1, week: 1, section: "deuda", name: "Visa", date: "2026-12-10", amount: 30, accountId: 1, transferGroupId: null, transferLeg: null }],
+}, "2026-12-16");
+check("cash «deuda» row pays debt", cashDebtPay.debts.rows[0].totalPaid, 30);
+check("cash «deuda» row is not flagged", cashDebtPay.debts.rows[0].otherSectionPayments, null);
 
 // Card purchase must not flip paymentStatus to Pagado (allocate uses debtPaidOpts).
 const cardOnly = compute({

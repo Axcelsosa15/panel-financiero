@@ -28,10 +28,10 @@ function stateOf(extra) {
 
 const goldenModel = seedToModel(seed);
 const golden = { ...compute(goldenModel, new Date(2026, 11, 16)), settings: goldenModel.settings };
-assert.equal(golden.debts.totalPaid, 745);
+assert.equal(golden.debts.totalPaid, 175);
 assert.equal(golden.simulator.freeLabel, "Jul-2029");
 const goldenForecast = buildCashForecast(golden, { days: 90 });
-assert.equal(golden.debts.totalPaid, 745);
+assert.equal(golden.debts.totalPaid, 175);
 assert.equal(golden.simulator.freeLabel, "Jul-2029");
 assert.equal(goldenForecast.horizons.map((row) => row.days).join(","), "30,60,90");
 assert.ok(goldenForecast.readOnly);

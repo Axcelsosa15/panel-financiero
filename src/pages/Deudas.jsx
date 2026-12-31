@@ -16,7 +16,7 @@ import { Edit, formatPayoff } from "../ui";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
 import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
 import { anchorRecordId } from "../hashRoute.js";
-import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText, otherSectionPaymentText } from "../debtPaymentDisplay.js";
 import { DeudaSaldoSugerido, TarjetaIntereses } from "../DeudaSaldoSugerido.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
 
@@ -116,6 +116,7 @@ function CreditorDetail({ debt, save, today, state }) {
       </dl>
       {payAmbiguous(debt) ? <p className="credit-alert" role="status">Hay pagos de este nombre sin acreedor inequívoco. Los importes efectivos solo incluyen pagos asignados; revisa los movimientos antes de repetir un pago.</p> : null}
       {recordedGap(debt) > 0 ? <p className="hint">{money(recordedGap(debt))} registrado sin confirmar · no suma a lo pagado.</p> : null}
+      {otherSectionPaymentText(debt) ? <p className="credit-alert" role="status">{otherSectionPaymentText(debt)}</p> : null}
       {Number(debt.scheduledPaidInDueMonth) > 0 ? <p className="hint">Programado para el vencimiento: {money(debt.scheduledPaidInDueMonth)} · aún no pagado.</p> : null}
       {debt.overdue && (
         <p className="credit-alert">
