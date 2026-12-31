@@ -151,6 +151,7 @@ const SUITES = [
   "server/verify-account-widget-prefs.js",
   "server/verify-account-activity-details.js",
   "server/verify-pagos-fijos.js",
+  "server/verify-fase4-mes-hist.js",
   "server/verify-conducta.js",
   "server/verify-sprint1-diario-detalle.js",
   "server/verify-txn-mood.js",
