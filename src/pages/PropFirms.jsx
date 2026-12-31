@@ -10,7 +10,7 @@ import { DateEdit, Edit } from "../ui";
 import EmptyState from "../EmptyState";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
-import { byFirm, daysSince, passRate, propAmountCents, propCashEvidence, propDateState, propEvidenceReason, sumMoney, unpaidPayouts } from "../propFirmsStats";
+import { byFirm, cobroAntesDeQuemarse, daysSince, passRate, propAmountCents, propCashEvidence, propDateState, propEvidenceReason, sumMoney, unpaidPayouts } from "../propFirmsStats";
 import "./patrimonio.css";
 
 const STATUSES = [
@@ -48,11 +48,12 @@ export default function PropFirms({ state, save }) {
   useDraftGuard(Boolean(firmName.trim() || label.trim() || String(cost).trim()) || createLock.busy);
 
   const rows = props.rows || [];
-  const rate = passRate(rows);
+  const rate = passRate(rows,state.today);
   const cash = propCashEvidence(rows,state.today);
-  const finished = props.passed + props.quemada;
+  // Una quemada que cobró antes ya está en «passed»: no se cuenta dos veces.
+  const finished = props.passed + props.quemada - (props.quemadaCobrada || 0);
   const firms = byFirm(rows,state.today);
-  const pending = unpaidPayouts(rows);
+  const pending = unpaidPayouts(rows,state.today);
   const pendingTotal = sumMoney(pending, (row) => row.payoutAmount);
   const shown = (filter === "todas" ? rows : rows.filter((row) => row.status === filter)).slice().sort(porTurno);
   // Al filtrar por Quemadas ya las pediste: ahí no se esconden.
@@ -161,7 +162,7 @@ export default function PropFirms({ state, save }) {
           <div className="ops-label">Pagos recibidos</div>
           <div className="ops-value">{money(cash.payoutsKnown ? cash.payouts : null)}</div>
           <div className="ops-meta">{cash.provisional ? cash.netKnown ? `Neto parcial ${money(cash.net)} · ${propEvidenceReason(cash)}` : "Neto por confirmar" : cash.net >= 0 ? `Ganancia neta ${money(cash.net)}` : `Pérdida neta ${money(-cash.net)}`}</div>
-        </>} details={<KpiRows rows={rows.filter(r=>r.status==="pagada").map(r=>{const e=propCashEvidence([r],state.today);return [r.firmName+(r.label?" · "+r.label:""),e.payoutsKnown?money(e.payouts):"Pago o fecha por confirmar"];})} note="Solo pagos marcados Pagada. Una fecha futura o inválida queda por confirmar; un pago legado sin fecha es un importe registrado, no un pago recibido hoy."/>} />
+        </>} details={<KpiRows rows={rows.filter(r=>r.status==="pagada"||cobroAntesDeQuemarse(r,state.today)).map(r=>{const e=propCashEvidence([r],state.today);return [r.firmName+(r.label?" · "+r.label:""),e.payoutsKnown?money(e.payouts):"Pago o fecha por confirmar"];})} note="Pagos marcados Pagada, y los de una cuenta que cobró antes de quemarse. Una fecha futura o inválida queda por confirmar; un pago legado sin fecha es un importe registrado, no un pago recibido hoy."/>} />
       </section>
 
       <section className="traffic-board pf-filter" role="group" aria-label="Filtrar evaluaciones por estado">
@@ -260,7 +261,7 @@ export default function PropFirms({ state, save }) {
                 <td data-label="Gastado">{money(firm.spentKnown ? firm.spent : null)}{firm.missingCosts + firm.costDates > 0 && <span className="hint"> · Por confirmar</span>}</td>
                 <td data-label="Pagos">{money(firm.payoutsKnown ? firm.payouts : null)}{firm.missingPayouts + firm.payoutDates > 0 && <span className="hint"> · Por confirmar</span>}</td>
                 <td data-label="Neto" className={firm.provisional ? "" : firm.net >= 0 ? "pf-pos" : "pf-neg"}>{firm.provisional ? firm.netKnown ? `${money(firm.net)} · parcial` : "Por confirmar" : firm.net >= 0 ? money(firm.net) : `−${money(-firm.net)}`}</td>
-                <td data-label="Apruebas">{firm.rate === null ? "—" : `${pct(firm.rate)} de ${firm.passed + firm.quemada}`}</td>
+                <td data-label="Apruebas">{firm.rate === null ? "—" : `${pct(firm.rate)} de ${firm.passed + firm.quemada - firm.quemadaCobrada}`}</td>
               </tr>
             ))}
           </tbody>

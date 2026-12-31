@@ -1,7 +1,7 @@
 /** Account, transfer and patrimonial projections (read-only). */
 import { isTransfer, isCardAccount } from "./ledgerRules.js";
 import { centsOf, num, isBlank, sumCents } from "./financePrimitives.js";
-import { propCashEvidence } from "../src/propFirmsStats.js";
+import { cobroAntesDeQuemarse, propCashEvidence } from "../src/propFirmsStats.js";
 import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair, duplicateCreationIdentity } from "../src/transferEvidence.js";
 import { validDate } from "../src/financialMap.js";
 import { AMOUNT_MAX } from "./fieldParsers.js";
@@ -270,11 +270,13 @@ export function buildPropFirms(model,today=null) {
   let aprobada = 0;
   let pagada = 0;
   let quemada = 0;
+  // Quemadas que cobraron antes: cuentan como aprobadas y su pago suma (PF-AUDIT-007).
+  let quemadaCobrada = 0;
   for (const row of rows) {
     if (row.status === "activa") activa += 1;
     else if (row.status === "aprobada") aprobada += 1;
     else if (row.status === "pagada") pagada += 1;
-    else if (row.status === "quemada") quemada += 1;
+    else if (row.status === "quemada") { quemada += 1; if (cobroAntesDeQuemarse(row, today)) quemadaCobrada += 1; }
   }
   return {
     rows,
@@ -283,7 +285,8 @@ export function buildPropFirms(model,today=null) {
     aprobada,
     pagada,
     quemada,
-    passed: aprobada + pagada,
+    quemadaCobrada,
+    passed: aprobada + pagada + quemadaCobrada,
     count: rows.length,
   };
 }

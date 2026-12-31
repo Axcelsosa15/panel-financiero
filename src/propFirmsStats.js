@@ -2,7 +2,7 @@
  * Números de Fondeo que no da el servidor: por firma, tasa de aprobación de
  * las evaluaciones que ya terminaron y pagos anotados que todavía no cuentan.
  * Igual que buildPropFirms (server/finance.js): un pago solo cuenta cuando la
- * evaluación está «Pagada».
+ * evaluación está «Pagada», o «Quemada» después de cobrar con fecha ya pasada.
  */
 /** An omitted amount is not a confirmed zero. Accept legacy decimal strings
  * only if they represent a nonnegative exact number of cents. */
@@ -35,6 +35,21 @@ export function propDateState(iso,today) {
   return a>b ? "future" : a===b ? "today" : "past";
 }
 
+/**
+ * Una cuenta fondeada que cobró y después se quemó: está «Quemada», pero su
+ * pago tiene importe y una fecha que ya pasó (hoy o antes). Ese pago ya lo
+ * recibiste y la evaluación sí se aprobó (PF-AUDIT-007). Sin `today` no se
+ * puede saber si la fecha ya pasó, así que no cuenta.
+ */
+export function cobroAntesDeQuemarse(row, today) {
+  if (row?.status !== "quemada" || !((propAmountCents(row.payoutAmount) ?? 0) > 0)) return false;
+  const timing = propDateState(row.payoutDate, today);
+  return timing === "past" || timing === "today";
+}
+
+/** Aprobada: «Aprobada», «Pagada» o quemada después de cobrar. */
+export const fueAprobada = (row, today) => row?.status === "aprobada" || row?.status === "pagada" || cobroAntesDeQuemarse(row, today);
+
 export function propCashEvidence(rows,today=null) {
   let spent = 0, payouts = 0, missingCosts = 0, missingPayouts = 0, knownCosts = 0, knownPayouts = 0, costDates = 0, payoutDates = 0;
   const unresolved = date => today != null && ["future","invalid","unknown"].includes(propDateState(date,today));
@@ -43,7 +58,7 @@ export function propCashEvidence(rows,today=null) {
     if (unresolved(row.purchaseDate)) costDates++;
     else if (cost == null) missingCosts++;
     else { spent += cost; knownCosts++; }
-    if (row.status === "pagada") {
+    if (row.status === "pagada" || cobroAntesDeQuemarse(row, today)) {
       const payout = propAmountCents(row.payoutAmount);
       if (unresolved(row.payoutDate)) payoutDates++;
       else if (payout == null) missingPayouts++;
@@ -63,20 +78,22 @@ export function propEvidenceReason(evidence) {
   return amounts && dates ? "importes y fechas por confirmar" : dates ? "fechas por confirmar" : "importes por confirmar";
 }
 
-/** Aprobadas ÷ terminadas (aprobada, pagada o quemada). null si ninguna terminó. */
-export function passRate(rows) {
+/** Aprobadas ÷ terminadas (aprobada, pagada o quemada). null si ninguna terminó.
+ * Una quemada que cobró antes cuenta como aprobada. */
+export function passRate(rows, today = null) {
   let passed = 0;
   let done = 0;
   for (const row of rows || []) {
-    if (row.status === "aprobada" || row.status === "pagada") { passed += 1; done += 1; }
+    if (fueAprobada(row, today)) { passed += 1; done += 1; }
     else if (row.status === "quemada") done += 1;
   }
   return done ? passed / done : null;
 }
 
-/** Evaluaciones con pago anotado que no cuenta porque no están marcadas «Pagada». */
-export function unpaidPayouts(rows) {
-  return (rows || []).filter((row) => row.status !== "pagada" && (propAmountCents(row.payoutAmount) ?? 0) > 0);
+/** Evaluaciones con pago anotado que no cuenta porque no están marcadas «Pagada»
+ * (una quemada que ya cobró sí cuenta, así que no sale aquí). */
+export function unpaidPayouts(rows, today = null) {
+  return (rows || []).filter((row) => row.status !== "pagada" && !cobroAntesDeQuemarse(row, today) && (propAmountCents(row.payoutAmount) ?? 0) > 0);
 }
 
 /** Resumen por firma, de más gastada a menos. */
@@ -85,16 +102,17 @@ export function byFirm(rows,today=null) {
   for (const row of rows || []) {
     const name = String(row.firmName || "").trim() || "Sin nombre";
     const key = name.toLowerCase();
-    const item = map.get(key) || { name, count: 0, activa: 0, passed: 0, quemada: 0, rows: [] };
+    const item = map.get(key) || { name, count: 0, activa: 0, passed: 0, quemada: 0, quemadaCobrada: 0, rows: [] };
     item.count += 1;
     if (row.status === "activa") item.activa += 1;
-    if (row.status === "aprobada" || row.status === "pagada") item.passed += 1;
+    if (fueAprobada(row, today)) item.passed += 1;
     if (row.status === "quemada") item.quemada += 1;
+    if (cobroAntesDeQuemarse(row, today)) item.quemadaCobrada += 1;
     item.rows.push(row);
     map.set(key, item);
   }
   return [...map.values()]
-    .map(({ rows: firmRows, ...item }) => ({ ...item, ...propCashEvidence(firmRows,today), rate: passRate(firmRows) }))
+    .map(({ rows: firmRows, ...item }) => ({ ...item, ...propCashEvidence(firmRows,today), rate: passRate(firmRows,today) }))
     .sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
 }
 
