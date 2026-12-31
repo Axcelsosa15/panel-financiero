@@ -75,6 +75,7 @@ suite node server/verify-presentation-scope-browser.mjs
 suite node server/verify-patrimonial-palette-browser.mjs
 suite node server/verify-tus-datos-browser.mjs
 suite node server/verify-budget-links-browser.mjs
+suite node server/verify-budget-overrun-browser.mjs
 suite node server/verify-categoria-detalle-browser.mjs
 suite node server/verify-reglas-browser.mjs
 suite node server/verify-flujo-dinero-browser.mjs
