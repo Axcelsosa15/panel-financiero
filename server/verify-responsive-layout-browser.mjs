@@ -17,7 +17,7 @@ const p=await cx.newPage();await p.clock.setFixedTime(today);await p.addInitScri
 const errors=[];p.on("pageerror",e=>errors.push(e.message));
 for(const route of ["/plan/pagos-fijos","/metas/etapas"]){
 if(route.includes("etapas")) { await p.evaluate(({m,key})=>localStorage.setItem(key,JSON.stringify({...m,debts:[],accounts:[],budgetLines:[],txns:[]})),{m,key}); await p.reload(); }
-await p.goto(root+"#"+route);await p.locator(route.includes("pagos-fijos")?".s-pagos-fijos .s-stats":".etapas-focus").waitFor();await p.evaluate(()=>document.fonts.ready);
+await p.goto(root+"#"+route);const mark=route.includes("pagos-fijos")?".s-pagos-fijos .s-stats":".etapas-focus";await p.locator(mark).waitFor().catch(async(error)=>{const seen=await p.evaluate(()=>({url:location.href,body:document.body.innerText.slice(0,600)})).catch(()=>null);throw new Error(`${width}px ${route}: no apareció ${mark}; página=${JSON.stringify(seen)}`,{cause:error});});await p.evaluate(()=>document.fonts.ready);
 const data=await p.evaluate(()=>{
 const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),bottom:Math.round(r.bottom)}};
 const info=e=>({text:e.textContent.trim(),rect:rect(e),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth});
