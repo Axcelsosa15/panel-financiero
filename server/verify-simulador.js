@@ -42,6 +42,9 @@ const flags=simulationDataQuality({debts:{rows:[
  {name:"APR desconocido QA",currentBalance:200,apr:null,minPayment:20}
 ]}});
 assert.deepEqual(flags.closed,["Cero QA"]);
+const afterPaymentQuality=simulationDataQuality({debts:{rows:[{name:"Pagada hoy",currentBalance:100,owedAfterPayments:0,apr:null,minPayment:null},{name:"Sin saldo",currentBalance:null,owedAfterPayments:0}]}});
+assert.deepEqual(afterPaymentQuality.closed,["Pagada hoy"]);
+assert.deepEqual(afterPaymentQuality.unknownBalance,["Sin saldo"]);
 assert.deepEqual(flags.unknownBalance,["Desconocida QA"]);
 assert.deepEqual(flags.noApr,["APR desconocido QA"]);
 assert.deepEqual(flags.noMinimum,["Activa QA"]);
@@ -61,6 +64,41 @@ for(const strategy of ["Avalancha","Bola de nieve","Híbrida"])for(const extraPa
   const preview=previewSimulation(real,{strategy,extraPayment});
   const committed=compute({...model,settings:{...model.settings,strategy,extraPayment}},date);
   assert.deepEqual(preview,committed.simulator,"preview equals saved simulation calculation");
+}
+// AUD-001: same-book confirmed payment must produce the same projection as
+// compute(). A saved $1,000 balance remains evidence, not a projection input
+// after $900 have already been recorded.
+{
+ const paidModel=structuredClone(model);
+ const active=paidModel.months.find(m=>m.year===2026&&m.month===12);
+ paidModel.settings={...paidModel.settings,monthChoice:active.label,strategy:"Avalancha",extraPayment:0};
+ paidModel.debts=[{id:1,name:"Visa QA",currentBalance:1000,apr:.2,minPayment:50,dueDay:20,sortOrder:1}];
+ paidModel.txns=[{id:1,monthId:active.id,week:3,section:"deuda",name:"Visa QA",amount:900,date:"2026-12-20",accountId:null,sortOrder:1}];
+ const before=JSON.stringify(paidModel);
+ const paid={...compute(paidModel,date),settings:paidModel.settings};
+ assert.equal(paid.debts.rows[0].currentBalance,1000);
+ assert.equal(paid.debts.rows[0].owedAfterPayments,100);
+ assert.equal(paid.balance.debts,100);
+ assert.equal(paid.simulator.months,3);
+ for(const strategy of ["Avalancha","Bola de nieve","Híbrida"])for(const extraPayment of [0,25,50]){
+  const preview=previewSimulation(paid,{strategy,extraPayment});
+  const saved=compute({...paidModel,settings:{...paidModel.settings,strategy,extraPayment}},date);
+  assert.deepEqual(preview,saved.simulator,`same-book post-payment projection ${strategy}/${extraPayment}`);
+ }
+ const {encabezadoDeudas}=await import("../src/simple/deudasEncabezado.js");
+ const {compareDebts,payoffCalendar}=await import("../src/debtScenarios.js");
+ const {mesesDelExtra}=await import("../src/pagoExtraPlan.js");
+ assert.equal(encabezadoDeudas(paid).meses,3);
+ assert.equal(compareDebts(paid.debts.rows,paid.today,100.01).limit,100);
+ assert.equal(compareDebts(paid.debts.rows,paid.today,100).options[0].months,0);
+ assert.equal(mesesDelExtra(paid,0),3);
+ const expected=extraScenarios({...paid,debts:{rows:[{...paid.debts.rows[0],currentBalance:100}]}});
+ assert.deepEqual(extraScenarios(paid),expected);
+ const a=payoffCalendar(paid.debts.rows,{today:paid.today,strategy:"Avalancha"});
+ const b=payoffCalendar([{...paid.debts.rows[0],currentBalance:100}],{today:paid.today,strategy:"Avalancha"});
+ assert.deepEqual(a,b);
+ assert.equal(JSON.stringify(paidModel),before,"projection never rewrites recorded debt");
+ console.log("PASS same-book debt balance: $1000 stored, $900 paid, $100 effective, 3 months in every projection");
 }
 assert.deepEqual(parseDraftExtra("$1,250.05"),{value:1250.05,error:""});
 assert.deepEqual(parseDraftExtra(""),{value:null,error:""});

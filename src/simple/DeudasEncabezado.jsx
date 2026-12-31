@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { Edit } from "../ui";
 import { activeDebtSummary, asDate, simulate } from "../../server/finance.js";
+import { projectionDebtRows } from "../simuladorScenarios.js";
 import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
 import { encabezadoDeudas, ESTRATEGIAS } from "./deudasEncabezado.js";
@@ -52,7 +53,7 @@ export function impactoExtra(state, h) {
     const start = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
     const elegida = h.opciones.find((o) => o.elegida);
     const prueba = h.extra > 0 ? 0 : EXTRA_DE_PRUEBA;
-    const otra = simulate({ debts, strategy: h.estrategia, extra: prueba, start });
+    const otra = simulate({ debts: projectionDebtRows(debts), strategy: h.estrategia, extra: prueba, start });
     if (!otra.months || !Number.isFinite(otra.interest) || elegida?.interes == null) return null;
     if (h.extra > 0) {
       const adelanto = otra.months - h.meses;

@@ -18,7 +18,7 @@
  * Solo lee. Nunca lanza: con basura da cifras en 0 y la fecha en null.
  */
 import { activeDebtSummary, asDate, simulate } from "../../server/finance.js";
-import {simulationDataQuality} from "../simuladorScenarios.js";
+import {projectionDebtRows,simulationDataQuality} from "../simuladorScenarios.js";
 
 import { DEBT_STRATEGIES, normalizeDebtStrategy } from "../../server/debtStrategy.js";
 export const ESTRATEGIAS = DEBT_STRATEGIES;
@@ -58,7 +58,7 @@ export function encabezadoDeudas(state) {
     const start = inicio(state?.today);
     if (!start) return base;
     const opciones = ESTRATEGIAS.map((strategy) => {
-      const sim = simulate({ debts: activas, strategy, extra, start });
+      const sim = simulate({ debts: projectionDebtRows(activas), strategy, extra, start });
       return {
         strategy,
         elegida: strategy === estrategia,

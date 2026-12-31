@@ -12,7 +12,7 @@
 import { asDate, isoDate, simulate } from "../server/finance.js";
 import { planPaycheck } from "./paycheck.js";
 import { extraDelPlan, inicioDelExtra, salidasDelExtra } from "./pagoExtraPlan.js";
-import { parseExtra, simulationDataQuality } from "./simuladorScenarios.js";
+import { parseExtra, projectionDebtRows, simulationDataQuality } from "./simuladorScenarios.js";
 import { centsOf, cerrar, conDiferencia, fila, parte, saldo, salidas } from "./trazabilidad.js";
 
 export const ESCENARIOS_KEY = "panel-financiero-simulador-escenarios-v2";
@@ -157,7 +157,7 @@ function calcular(state, cheque, cambios) {
   const pago = cambios.find((cambio) => cambio.tipo === "deuda");
   const extra = pago ? montoDe(pago.monto) / 100 : extraDelPlan(state);
   const estrategia = pago ? pago.estrategia : estrategiaDelPlan(state);
-  const debts = state?.debts?.rows || [];
+  const debts = projectionDebtRows(state?.debts?.rows);
   const run = debts.some((debt) => Number(debt.currentBalance) > 0) ? simulate({ debts, strategy: estrategia, extra, start: inicioDeuda(state) }) : null;
   const deuda = run && { meses: run.months, libre: run.freeLabel, interes: run.months == null ? null : run.interest, centPrecisionLimited: run.centPrecisionLimited, calidad: simulationDataQuality(state), extra, estrategia };
 

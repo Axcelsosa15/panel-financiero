@@ -10,6 +10,7 @@
  * extra del plan hasta su importe, para no restarlo dos veces.
  */
 import { asDate, isoDate, simulate } from "../server/finance.js";
+import { projectionDebtRows } from "./simuladorScenarios.js";
 import { normalizeDebtStrategy } from "../server/debtStrategy.js";
 
 export const PAGO_EXTRA = "Pago extra a deudas";
@@ -41,8 +42,7 @@ export function salidasDelExtra(state, extra, meses) {
 /** Meses que dura el plan con ese extra: 0 sin deuda, null si no termina. */
 export function mesesDelExtra(state, extra, estrategia = normalizeDebtStrategy(state?.settings?.strategy)) {
   // Como el Simulador: arranca del saldo tras los pagos ya anotados.
-  const debts = (state?.debts?.rows || []).map((debt) => (debt.owedAfterPayments != null && String(debt.currentBalance ?? "").trim() !== ""
-    ? { ...debt, currentBalance: debt.owedAfterPayments } : debt));
+  const debts = projectionDebtRows(state?.debts?.rows);
   if (!debts.some((debt) => Number(debt.currentBalance) > 0)) return 0;
   return simulate({ debts, strategy: estrategia, extra, start: inicioDelExtra(state) }).months;
 }

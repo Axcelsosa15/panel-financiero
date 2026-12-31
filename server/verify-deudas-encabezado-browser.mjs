@@ -301,4 +301,31 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
  } finally { await cx.close(); }
  console.log("PASS saldo sugerido explícito y al centavo",daily,width);
 }
+// AUD-001: the native header and a hypothetical extra payment use the
+// already-computed effective balance, not the statement's stored balance.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+ const date=new Date("2026-12-22T12:00:00-05:00"),fixture=seedToModel(initialData(date));
+ const m=fixture.months.find(row=>row.year===2026&&row.month===12);
+ fixture.settings={...fixture.settings,monthChoice:m.label,strategy:"Avalancha",extraPayment:0};
+ fixture.debts=[{id:1,name:"Visa QA",currentBalance:1000,apr:.2,minPayment:50,dueDay:20,sortOrder:1}];
+ fixture.txns=[{id:1,monthId:m.id,week:3,section:"deuda",name:"Visa QA",amount:900,date:"2026-12-20",accountId:null,sortOrder:1}];
+ const key="panel-financiero-model-v1";
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try {
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(date);p.setDefaultTimeout(10000);
+  await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{key,fixture,daily});
+  await p.goto(base+"/plan/pasivos");const hero=p.locator(".s-deudas-hero");await hero.waitFor();
+  assert.match(await hero.locator(".s-deudas-sub").filter({hasText:/meses/}).innerText(),/3 meses/);
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await p.goto(base+"/simulador");const plazo=p.locator('[data-sim-metric="plazo"] .ops-value');await plazo.waitFor();
+  assert.equal(await plazo.innerText(),"3 meses");
+  await p.getByLabel("Pago extra mensual",{exact:true}).fill("25");
+  await plazo.filter({hasText:"2 meses"}).waitFor();
+  assert.equal(await plazo.innerText(),"2 meses","draft extra starts at $100, not the stored $1000");
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"draft projection never rewrites debt");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  console.log("PASS actual header and draft projection after recorded debt payment",width,daily);
+ }finally{await cx.close();}
+}
 }finally{await browser.close();}
