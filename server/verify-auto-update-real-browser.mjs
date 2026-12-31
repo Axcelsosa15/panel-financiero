@@ -151,7 +151,7 @@ try{
  // Prove that B's new hashed assets really work from the upgraded worker cache,
  // not merely in one online navigation after its installation.
  // Recargar a mitad de esa precarga la corta, y el corte contaría como un archivo roto.
- if(process.env.TEMP_SIN_ESPERA!=="1"){let quieta=Date.now();await until(async()=>{if(enCamino.size)quieta=Date.now();return Date.now()-quieta>=500;},"tab preload never settled");}
+ let quieta=Date.now();await until(async()=>{if(enCamino.size)quieta=Date.now();return Date.now()-quieta>=500;},"tab preload never settled");
  await sinInternet(cx,true);await p.reload();
  try{await p.getByRole("button",{name:/Gasto rápido/}).first().waitFor();}catch(e){
  console.log("QA offline B state",{width,url:p.url(),errors,assetFailures,body:(await p.locator("body").innerText()).slice(0,2000),worker:await p.evaluate(async()=>({controller:navigator.serviceWorker.controller?.state,caches:await caches.keys(),secure:isSecureContext,online:navigator.onLine,auth:!!localStorage.getItem("panel-financiero-auth"),meta:JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync")||"{}")?.dirty}))});throw e;
