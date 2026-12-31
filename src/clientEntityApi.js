@@ -5,7 +5,7 @@
 import { ACCOUNT_KINDS, ASSET_CLASSES, BUDGET_GROUPS, GROUPS, PROP_STATUSES, isEmpty, optionalText, parseAccountName, optionalNumber as parseOptionalNumber, optionalUserAmount as parseOptionalAmount, optionalDate as parseOptionalDate, optionalDay as parseOptionalDay, optionalMonths as parseOptionalMonths } from "../server/fieldParsers.js";
 import { isoDate, optionalBudgetWeek } from "../server/finance.js";
 import { renameLedgerViewMethod } from "../server/ledgerViewsSettings.js";
-import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
+import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage, goalsOfDeletedAccountMessage } from "../server/validation.js";
 import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
 import { leerTopes, pruneTopesOfDeletedLine, topesLinkedToAccount } from "../server/topesSettings.js";
@@ -16,6 +16,8 @@ import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
 import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
 import { forgetLedgerViewRefs } from "../server/ledgerViewsSettings.js";
+import { DELETED_DEBT_PAYMENTS_KEY, pendingPlansOfDebt, withDeletedDebtPayments } from "../server/deletedDebtPayments.js";
+import { accountsById, countsTowardDebtPaid, debtPaymentView } from "../server/ledgerRules.js";
 
 /**
  * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
@@ -134,8 +136,18 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
         return Promise.resolve(mutateDestructive("debt", (model) => {
           // Un id que ya no existe falla, como en el servidor (AUD-047): si no, se
           // guardaba otra foto como «deshacer» y se perdía el del borrado real.
-          if (!model.debts.some((debt) => debt.id === Number(id))) fail("No encontré esa deuda");
-          model.debts = model.debts.filter((debt) => debt.id !== Number(id));
+          const debt = model.debts.find((row) => row.id === Number(id));
+          if (!debt) fail("No encontré esa deuda");
+          // PF-AUDIT-020: con otra deuda del mismo nombre, previstos y pagos siguen siendo de ella.
+          if (debt.name && !model.debts.some((row) => row.id !== debt.id && row.name === debt.name)) {
+            const gone = new Set(pendingPlansOfDebt(model.plans, debt.name));
+            if (gone.size) model.plans = model.plans.filter((plan) => !gone.has(plan));
+            const accountIndex = accountsById(model.accounts);
+            const paid = debtPaymentView(model.txns, { debts: model.debts, accounts: model.accounts }).filter((txn) => countsTowardDebtPaid(txn, accountIndex));
+            const saved = withDeletedDebtPayments(model.settings?.[DELETED_DEBT_PAYMENTS_KEY], debt.name, { txns: paid, manualPayments: model.manualPayments });
+            if (saved) model.settings = { ...model.settings, [DELETED_DEBT_PAYMENTS_KEY]: saved };
+          }
+          model.debts = model.debts.filter((row) => row.id !== Number(id));
         }));
       },
 
@@ -407,11 +419,11 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const before = model.investmentAccounts.length;
           model.investmentAccounts = model.investmentAccounts.filter((row) => row.id !== accountId);
           if (model.investmentAccounts.length === before) fail("No encontré esa cuenta de inversión");
+          // Una meta sin cuenta mide todo el portafolio: no la cambies en silencio.
+          const goalsUsing = model.investmentGoals.filter((goal) => goal.investmentAccountId === accountId).map((goal) => goal.name);
+          if (goalsUsing.length) fail(goalsOfDeletedAccountMessage(goalsUsing));
           for (const row of model.investments) {
             if (row.investmentAccountId === accountId) row.investmentAccountId = null;
-          }
-          for (const goal of model.investmentGoals) {
-            if (goal.investmentAccountId === accountId) goal.investmentAccountId = null;
           }
         }));
       },

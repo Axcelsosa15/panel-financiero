@@ -26,6 +26,7 @@ import {
 } from "./ledgerRules.js";
 
 import { earlyPayments, splitEarly } from "./earlyPayments.js";
+import { DELETED_DEBT_PAYMENTS_KEY, deletedDebtPaymentLookup, leerPagosDeudasBorradas } from "./deletedDebtPayments.js";
 
 import { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, isBlank, num, weekRange, weekOf, centsOf, sumCents } from "./financePrimitives.js";
 import { accountEffect, buildAccounts, buildInvestments, buildSavings, buildEquity, buildPropFirms, buildTransfers } from "./financeBalances.js";
@@ -528,9 +529,12 @@ export function compute(model, todayInput) {
     return scored[0].debt.id;
   };
   // PF-AUDIT-004: pagar la tarjeta con «Transferir» también es pagar su deuda.
-  const debtTxns = debtPaymentView(txns, { debts: model.debts, accounts: model.accounts });
-  const recordedDebtTxns = debtTxns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex));
-  const recordedManual = model.manualPayments.filter(payment => debtNames.has(payment.debtName));
+  // PF-AUDIT-020: los pagos de una deuda ya borrada no cuentan para otra con su nombre.
+  const deletedDebtPayment = deletedDebtPaymentLookup(model.settings);
+  // Se quedan en la lista: un fijo con el mismo nombre sigue cobrando su pago. Solo dejan de ser pago de deuda.
+  const debtTxns = debtPaymentView(txns, { debts: model.debts, accounts: model.accounts, ignore: txn => deletedDebtPayment(txn, "txn") });
+  const recordedDebtTxns = debtTxns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex) && !deletedDebtPayment(txn, "txn"));
+  const recordedManual = model.manualPayments.filter(payment => debtNames.has(payment.debtName) && !deletedDebtPayment(payment, "pay"));
   const actualDebtTxns = recordedDebtTxns.filter(txn => actualDate(txn.date));
   const actualManual = recordedManual.filter(payment => actualDate(payment.date));
   const assignment = new Map(recordedDebtTxns.map(txn => [txn.id, resolveDebt(txn, txn.name)]));
@@ -559,7 +563,7 @@ export function compute(model, todayInput) {
     ...model.debts.map((debt) => ({
       name: debt.name, dueDay: debt.dueDay, amount: debt.minPayment,
       skip: Boolean(debt.plan) || num(debt.overdueMonths) > 0,
-      accepts: (txn) => countsTowardDebtPaid(txn, accountIndex),
+      accepts: (txn) => countsTowardDebtPaid(txn, accountIndex) && !deletedDebtPayment(txn, "txn"),
     })),
     ...model.budgetLines.filter((line) => line.group === "fijo" && !debtNames.has(line.name)).map((line) => ({
       name: line.name, dueDay: line.dueDay, amount: line.monthlyAmount,
@@ -1302,6 +1306,8 @@ export function compute(model, todayInput) {
     earlyPayments: early,
     // Reutilizado por Cheque: null denota un homónimo no resoluble.
     debtPaymentAssignments: Object.fromEntries(assignment),
+    // PF-AUDIT-020: los pagos de deudas borradas, para que las pantallas tampoco los cuenten.
+    deletedDebtPayments: leerPagosDeudasBorradas(model.settings?.[DELETED_DEBT_PAYMENTS_KEY]),
     budgetIncome,
     budgetIncomeActual,
     budgetWeeks,

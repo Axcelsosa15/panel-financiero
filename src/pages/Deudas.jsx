@@ -19,6 +19,7 @@ import { anchorRecordId } from "../hashRoute.js";
 import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
 import { DeudaSaldoSugerido, TarjetaIntereses } from "../DeudaSaldoSugerido.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
+import { deleteDebtConfirmMessage, pendingPlansOfDebt } from "../../server/deletedDebtPayments.js";
 
 const COL_CREDITORS = [
   { id: 'name', label: 'Acreedor', width: 188, required: true, pin: 'start' },
@@ -162,7 +163,7 @@ function CreditorDetail({ debt, save, today, state }) {
           </label>
       </div>
       <button className="danger" type="button" onClick={() => {
-        if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id));
+        if (window.confirm(deleteDebtConfirmMessage(debt.name, pendingPlansOfDebt(state?.plans?.rows, debt.name).length))) save(() => api.deleteDebt(debt.id));
       }}>Quitar acreedor</button>
     </div>
   );

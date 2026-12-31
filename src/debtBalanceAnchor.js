@@ -7,6 +7,7 @@ import { asDate, isoDate } from "../server/financePrimitives.js";
 import { exactTransferCents } from "./transferEvidence.js";
 import { accountsById, countsTowardDebtPaid, debtPaymentView } from "../server/ledgerRules.js";
 import { resolveExclusions } from "../server/reconciliationReviews.js";
+import { deletedDebtPaymentLookup } from "../server/deletedDebtPayments.js";
 
 const fechaOk = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && isoDate(asDate(value)) === value;
 
@@ -237,12 +238,15 @@ export function stampBalanceAnchor(debt, model, today = hoyIso(), interestStart 
   const estimated = interestStart !== undefined;
   const accountIndex = accountsById(model.accounts);
   // PF-AUDIT-004: la misma vista de pagos que el motor; un pago con «Transferir» ya visto no se vuelve a restar.
-  const eligible = debtPaymentView(resolveExclusions(model).effectiveTxns, { debts: model.debts, accounts: model.accounts }).filter(row=>countsTowardDebtPaid(row,accountIndex));
+  // PF-AUDIT-020: los pagos de una deuda ya borrada no son evidencia del saldo de la nueva.
+  const deleted = deletedDebtPaymentLookup(model.settings);
+  const eligible = debtPaymentView(resolveExclusions(model).effectiveTxns, { debts: model.debts, accounts: model.accounts, ignore: row=>deleted(row,"txn") })
+    .filter(row=>countsTowardDebtPaid(row,accountIndex) && !deleted(row,"txn"));
   debt.balanceConfirmedAt = today;
   debt.balanceConfirmedTxnId = maxId(model?.txns);
   debt.balanceConfirmedPayId = maxId(model?.manualPayments);
   debt.balanceConfirmedTxnKeys = anchorKeys(eligible, debt.name, "txn", today, estimated);
-  debt.balanceConfirmedPayKeys = anchorKeys(model?.manualPayments, debt.name, "pay", today, estimated);
+  debt.balanceConfirmedPayKeys = anchorKeys((model?.manualPayments || []).filter(row=>!deleted(row,"pay")), debt.name, "pay", today, estimated);
   debt.balanceAnchorEvidence = { balanceCents: exactTransferCents(debt.currentBalance), interestStart:interestStart ?? today, ...(estimated ? {estimated:true} : {}) };
   Object.assign(debt, normalizeBalanceAnchor(debt));
   return debt;
