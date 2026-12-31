@@ -19,6 +19,19 @@ export function budgetDuplicateMessage() {
   return BUDGET_DUP_MESSAGE;
 }
 
+/**
+ * Una meta de inversión sin cuenta mide todo el portafolio (PF-AUDIT-016), así
+ * que la cuenta que mide una meta no se quita sin cambiar antes la meta.
+ * @param {string[]} names
+ */
+export function goalsOfDeletedAccountMessage(names) {
+  const quoted = names.map((name) => `«${String(name || "Sin nombre")}»`);
+  const list = quoted.length > 1 ? `${quoted.slice(0, -1).join(", ")} y ${quoted.at(-1)}` : quoted[0];
+  return quoted.length === 1
+    ? `La meta ${list} mide esta cuenta. Cámbiale la cuenta en Metas antes de quitarla`
+    : `Las metas ${list} miden esta cuenta. Cámbiales la cuenta en Metas antes de quitarla`;
+}
+
 export function sameBudgetWeek(a, b) {
   const weekA = a == null || a === "" ? null : Number(a);
   const weekB = b == null || b === "" ? null : Number(b);
