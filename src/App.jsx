@@ -294,6 +294,31 @@ function useRoute() {
   return { route, anchor, historyScroll, historyBack };
 }
 
+// Take the reader back to where they left the page. Some pages grow after their
+// first render, so a clamped landing is retried once, unless the reader scrolled
+// meanwhile. A press cancels whatever is pending: moving the page under a finger
+// makes the click land on another link. Returns how to cancel.
+function restoreReadingScroll(top) {
+  const land = () => window.scrollTo({ top, left: 0, behavior: "instant" });
+  let timer = 0;
+  const frame = window.requestAnimationFrame(() => {
+    land();
+    const landed = window.scrollY;
+    if (landed >= top - 4) { cancel(); return; }
+    timer = window.setTimeout(() => {
+      cancel();
+      if (Math.abs(window.scrollY - landed) <= 1) land();
+    }, 120);
+  });
+  function cancel() {
+    window.cancelAnimationFrame(frame);
+    window.clearTimeout(timer);
+    window.removeEventListener("pointerdown", cancel, true);
+  }
+  window.addEventListener("pointerdown", cancel, true);
+  return cancel;
+}
+
 // Resume a history entry at the visible reading surface, not its offscreen
 // title. Sampling the viewport avoids forcing layout on thousands of rows.
 function readingFocusTarget(root, preferred) {
@@ -526,20 +551,7 @@ export default function App() {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
       return undefined;
     }
-    let timer = 0;
-    const frame = window.requestAnimationFrame(() => {
-      window.scrollTo({ top: saved, left: 0, behavior: "instant" });
-      // Some pages grow after their first render. Only retry a clamped
-      // landing, and never undo a reader's intervening scroll.
-      const landed = window.scrollY;
-      if (landed < saved - 4) timer = window.setTimeout(() => {
-        if (Math.abs(window.scrollY - landed) <= 1) window.scrollTo({ top: saved, left: 0, behavior: "instant" });
-      }, 120);
-    });
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-    };
+    return restoreReadingScroll(saved);
     // state solo importa en la primera carga; después no debe re-disparar el scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, anchor, pageReady, historyScroll]);
@@ -548,25 +560,11 @@ export default function App() {
   // A data refresh must not pull the reader back to an earlier section.
   useEffect(() => {
     if (!pageReady || !anchor) return undefined;
-    const saved = historyScroll;
-    let timer = 0;
+    if (historyScroll !== null) return restoreReadingScroll(historyScroll);
     const frame = window.requestAnimationFrame(() => {
-      if (saved === null) {
-        document.getElementById(anchor)?.scrollIntoView({ behavior: "instant", block: "start" });
-        return;
-      }
-      window.scrollTo({ top: saved, left: 0, behavior: "instant" });
-      const landed = window.scrollY;
-      // A late-rendered section may grow; retry only if the reader has not
-      // moved since the clamped first attempt.
-      if (landed < saved - 4) timer = window.setTimeout(() => {
-        if (Math.abs(window.scrollY - landed) <= 1) window.scrollTo({ top: saved, left: 0, behavior: "instant" });
-      }, 120);
+      document.getElementById(anchor)?.scrollIntoView({ behavior: "instant", block: "start" });
     });
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-    };
+    return () => window.cancelAnimationFrame(frame);
   }, [pageReady, route, anchor, historyScroll]);
 
   // Move keyboard/SR focus to the page heading (or main) on hash route changes.
