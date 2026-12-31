@@ -4,7 +4,7 @@ import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { aprInput, cuenta, pct, statusText, money as debtMoney } from "../format";
-import { Edit, formatPayoff } from "../ui";
+import { DateEdit, Edit, formatPayoff } from "../ui";
 import PagarButton from "../PagoDeuda";
 import { PlanButton } from "../PaymentPlan";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
@@ -209,7 +209,7 @@ function Detalle({ debt, state, save }) {
           </Campo>
           <Campo label="Agencia"><Edit label={`Agencia de ${debt.name}`} placeholder="Agencia" value={debt.collector} onSave={(value) => patch({ collector: value })} /></Campo>
           <Campo label="Oferta ($)"><Edit label={`Oferta de ${debt.name}`} kind="number" placeholder="Oferta $" value={debt.settlementOffer} onSave={(value) => patch({ settlementOffer: value })} /></Campo>
-          <Campo label="Fecha límite"><input type="date" aria-label={`Fecha límite de oferta de ${debt.name}`} value={debt.settlementDeadline || ""} onChange={({ target: { value } }) => patch({ settlementDeadline: value })} /></Campo>
+          <Campo label="Fecha límite"><DateEdit className="" required={false} label={`Fecha límite de oferta de ${debt.name}`} value={debt.settlementDeadline || ""} onSave={(value) => patch({ settlementDeadline: value })} /></Campo>
           <Campo label="Decisión"><Edit label={`Decisión de ${debt.name}`} placeholder="Decisión" value={debt.decision} onSave={(value) => patch({ decision: value })} /></Campo>
           <Campo label="Notas" wide><Edit label={`Notas de ${debt.name}`} placeholder="Añadir nota" value={debt.notes} onSave={(value) => patch({ notes: value })} /></Campo>
         </div>
@@ -266,7 +266,7 @@ function PagosSueltos({ state, save }) {
                     await save(() => api.patchPayment(payment.id, { debtName: value }));
                   }} />
                 </Campo>
-                <Campo label="Fecha"><input type="date" aria-label="Fecha del pago suelto" value={payment.date || ""} onChange={({ target: { value } }) => save(() => api.patchPayment(payment.id, { date: value }))} /></Campo>
+                <Campo label="Fecha"><DateEdit className="" required={false} label="Fecha del pago suelto" value={payment.date || ""} onSave={(value) => save(() => api.patchPayment(payment.id, { date: value }))} /></Campo>
                 <Campo label="Monto"><Edit kind="number" label="Monto del pago suelto" value={payment.amount} onSave={(value) => save(() => api.patchPayment(payment.id, { amount: value }))} /></Campo>
                 <Campo label="Notas" wide><Edit label="Notas del pago suelto" value={payment.notes} onSave={(value) => save(() => api.patchPayment(payment.id, { notes: value }))} /></Campo>
               </div>

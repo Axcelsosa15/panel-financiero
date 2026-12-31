@@ -6,7 +6,7 @@ import { useEffect, useState, useRef, useId } from "react";
 import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import { api } from "../api";
 import { aprInput, money, pct, cuenta } from "../format";
-import { Edit } from "../ui";
+import { DateEdit, Edit } from "../ui";
 import { anchorRecordId } from "../hashRoute.js";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -643,12 +643,11 @@ export default function Equity({ state, save }) {
                     {goal.remaining == null ? "—" : goal.remaining <= 0 ? "¡Listo!" : money(goal.remaining)}
                   </td>
                   <td data-label="Fecha">
-                    <input
-                      className="edit"
-                      type="date"
-                      aria-label={`Fecha de ${goal.name}`}
+                    <DateEdit
+                      required={false}
+                      label={`Fecha de ${goal.name}`}
                       value={goal.targetDate || ""}
-                      onChange={({ target: { value } }) => save(() => api.patchInvestmentGoal(goal.id, {
+                      onSave={(value) => save(() => api.patchInvestmentGoal(goal.id, {
                         targetDate: value || null,
                       }))}
                     />

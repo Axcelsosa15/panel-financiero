@@ -176,6 +176,7 @@ const SUITES = [
   "server/verify-cloud-versions.js",
   "server/verify-buscador.js",
   "server/verify-guia-respaldo.js",
+  "server/verify-fase4-fechas-al-salir.js",
   "server/verify-ayuda.js",
   "server/verify-data-health.js",
   "server/verify-ensayo-restauracion.js",

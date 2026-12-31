@@ -6,7 +6,7 @@ import TxnAccountField from "../TxnAccountField";
 import { accountBody, localTime } from "../txnCapture.js";
 import { ensurePlanMonths } from "./GastoRapido";
 import { api } from "../api";
-import { Edit } from "../ui";
+import { DateEdit, Edit, TimeEdit } from "../ui";
 import BotonAccion from "../BotonAccion.jsx";
 import { hrefOf } from "./routes.js";
 import { ExpandableCard } from "./PressableCard.jsx";
@@ -215,9 +215,9 @@ function PlanEdit({ plan, state, save, undated = false, onClose }) {
           </label> : null}
           <label>
             <span>Fecha</span>
-            <input type="date" aria-label="Fecha" value={plan.dueDate || ""} onChange={(event) => patch({ dueDate: event.target.value || null })} />
+            <DateEdit className="" label="Fecha" required={false} value={plan.dueDate || ""} onSave={(value) => patch({ dueDate: value || null })} />
           </label>
-          <label><span>Hora prevista</span><input type="time" step="1" aria-label="Hora prevista" value={plan.dueTime || ""} onChange={(e) => patch({ dueTime: e.target.value || null }).catch(() => {})} /></label>
+          <label><span>Hora prevista</span><TimeEdit className="" label="Hora prevista" value={plan.dueTime || ""} onSave={(value) => patch({ dueTime: value || null })} /></label>
           <div className="is-wide"><TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={(choice) => { setAccount(choice); setAccountChanged(true); }} disabled={busy} />
             {accountChanged ? <BotonAccion className="s-primary s-small" ocupado={busy} disabled={Boolean(account.newAccount && !account.newAccount.name.trim())} onClick={async () => { setBusy(true); try { const result = await patch(accountBody(account)); const updated = result?.plans?.rows?.find((p) => p.id === plan.id); setAccount({ accountId: String(updated?.accountId ?? ""), newAccount: null }); setAccountChanged(false); } catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { setBusy(false); } }}>Guardar cuenta</BotonAccion> : null}
           </div>

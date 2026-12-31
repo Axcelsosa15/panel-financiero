@@ -10,7 +10,7 @@ import { fecha, money, cuenta } from "../format";
 import { asDate, weekOf, isTransfer, ledgerFlowTotals } from "../../server/finance.js";
 import { validDate } from "../financialMap.js";
 import { importesPendientesHoy, importesProvisionalesHoy } from "../simple/hoyResumen.js";
-import { Edit } from "../ui";
+import { Edit, TimeEdit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { ledgerDayHref, shiftedLedgerDayHref } from "../ledgerDayRoute.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
@@ -304,7 +304,7 @@ export default function Dia({ state, save, route }) {
                   await save(() => api.patchTxn(txn.id, { name: value }));
                 }}
               />
-              <label>Hora <input className="edit" aria-label="Hora" type="time" step="1" value={txn.time || ""} onChange={({ target: { value } }) => save(() => api.patchTxn(txn.id, { time: value || null })).catch(() => {})} /></label>
+              <label>Hora <TimeEdit label="Hora" value={txn.time || ""} onSave={(value) => save(() => api.patchTxn(txn.id, { time: value || null }))} /></label>
               <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
               {txn.section === "fijo" ? (
                 <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={({ target: { checked } }) => save(() => api.patchTxn(txn.id, { paid: checked }))} /> Pagado</label>

@@ -5,7 +5,7 @@ import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
 import { money, cuenta, fecha } from "../format";
-import { Edit } from "../ui";
+import { DateEdit, Edit } from "../ui";
 import EmptyState from "../EmptyState";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -82,13 +82,7 @@ export default function PropFirms({ state, save }) {
           <Edit kind="number" label={`Costo de ${row.firmName}`} value={row.cost} onSave={(value) => save(() => api.patchPropEval(row.id, { cost: value }))} />
         </td>
         <td data-label="Compra">
-          <input
-            className="edit"
-            type="date"
-            aria-label={`Fecha de compra de ${row.firmName}`}
-            value={row.purchaseDate || ""}
-            onChange={({ target: { value } }) => cambiar(row, { purchaseDate: value || null })}
-          />
+          <DateEdit required={false} label={`Fecha de compra de ${row.firmName}`} value={row.purchaseDate || ""} onSave={(value) => save(() => api.patchPropEval(row.id, { purchaseDate: value || null }))} />
           {days !== null && <span className="hint pf-age">{days === 0 ? "Comprada hoy" : `Activa hace ${cuenta(days, "día", "días")}`}</span>}
           {["future","invalid"].includes(purchaseTiming) && <span className="hint pf-age">{purchaseTiming==="future"?"Compra futura · no cuenta hoy":"Fecha de compra por confirmar"}</span>}
         </td>
@@ -107,13 +101,7 @@ export default function PropFirms({ state, save }) {
           {notCounted && <span className="hint pf-age">No cuenta hasta marcarla «Pagada»</span>}
         </td>
         <td data-label="Fecha pago">
-          <input
-            className="edit"
-            type="date"
-            aria-label={`Fecha de pago de ${row.firmName}`}
-            value={row.payoutDate || ""}
-            onChange={({ target: { value } }) => cambiar(row, { payoutDate: value || null })}
-          />
+          <DateEdit required={false} label={`Fecha de pago de ${row.firmName}`} value={row.payoutDate || ""} onSave={(value) => save(() => api.patchPropEval(row.id, { payoutDate: value || null }))} />
           {row.status==="pagada" && ["future","invalid"].includes(paymentTiming) && <span className="hint pf-age">{paymentTiming==="future"?"Pago futuro · no recibido hoy":"Fecha de pago por confirmar"}</span>}
         </td>
         <td data-label="Notas">
