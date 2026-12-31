@@ -14,6 +14,7 @@ import path from "node:path";
 
 const SUITES = [
   "server/verify-suites-registradas.js",
+  "server/verify-browser-boot-trace.js",
   "server/verify-pages-release-gate.js",
   "server/verify-weekly.js",
   "server/verify-deudas-saldadas.js",
