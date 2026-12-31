@@ -3,6 +3,7 @@ import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, inv
 import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "./partialPlanLinks.js";
 import { applyAssistedBatch, linkAssistedExisting, plannerId } from "./assistedPlanning.js";
 import { DEBT_STRATEGIES } from "./debtStrategy.js";
+import { renameLedgerViewMethod } from "./ledgerViewsSettings.js";
 import { applyGoalContribution, normalizeGoalPaused } from "./goalProgress.js";
 import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "./txnWriteRules.js";
 import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
@@ -55,7 +56,7 @@ import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
 import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount, pruneTopesOfDeletedLine } from "./topesSettings.js";
 import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
-import { forgetLedgerViewRefs, normalizeLedgerViewUpdate, renameLedgerViewMethod } from "./ledgerViewsSettings.js";
+import { forgetLedgerViewRefs, normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,

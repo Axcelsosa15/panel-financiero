@@ -4,6 +4,7 @@
  */
 import { ACCOUNT_KINDS, ASSET_CLASSES, BUDGET_GROUPS, GROUPS, PROP_STATUSES, isEmpty, optionalText, parseAccountName, optionalNumber as parseOptionalNumber, optionalUserAmount as parseOptionalAmount, optionalDate as parseOptionalDate, optionalDay as parseOptionalDay, optionalMonths as parseOptionalMonths } from "../server/fieldParsers.js";
 import { isoDate, optionalBudgetWeek } from "../server/finance.js";
+import { renameLedgerViewMethod } from "../server/ledgerViewsSettings.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
@@ -14,7 +15,7 @@ import { firmaAhorros } from "./ahorroAnotado.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
 import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
-import { forgetLedgerViewRefs, renameLedgerViewMethod } from "../server/ledgerViewsSettings.js";
+import { forgetLedgerViewRefs } from "../server/ledgerViewsSettings.js";
 
 /**
  * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
