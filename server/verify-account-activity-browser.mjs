@@ -6,13 +6,13 @@ import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 import {presentationKey} from "../src/master/presentationStorage.js";
 import {ACCOUNT_WIDGET_PREFS_KEY} from "../src/accountWidgetPrefs.js";
-const root="http://127.0.0.1:4173/panel-financiero/",key="panel-financiero-model-v1";
+const root=process.env.ACCOUNT_ACTIVITY_ROOT||"http://127.0.0.1:4173/panel-financiero/",key="panel-financiero-model-v1";
 const today=new Date("2027-01-03T12:00:00-05:00");
 const m=seedToModel(initialData(today));
 m.months=[{id:1,year:2026,month:12,label:"Dic 2026",kind:"history",sortOrder:1},{id:2,year:2027,month:1,label:"Ene 2027",kind:"plan",sortOrder:2}];
 m.accounts=[{id:1,name:"Banco QA con nombre suficientemente largo",kind:"banco",openingBalance:100,sortOrder:1},{id:2,name:"Efectivo QA",kind:"efectivo",openingBalance:20,sortOrder:2},{id:3,name:"Tarjeta QA",kind:"tarjeta",openingBalance:0,sortOrder:3}];
 const t=(id,section,name,amount,date,accountId,extra={})=>({id,monthId:date?.startsWith("2026-")?1:2,week:1,section,name,amount,date,accountId,sortOrder:id,...extra});
-m.txns=[t(1,"ingreso","Inicio exacto",100.01,"2026-12-28",1),t(2,"variable","Comida hoy",10.02,"2027-01-03",2),t(3,"variable","Gas repetido",3.03,"2027-01-02",1),t(4,"variable","Gas repetido",3.03,"2027-01-02",1),t(5,"variable","Compra tarjeta",7.04,"2027-01-02",3),t(6,"ingreso","Sin cuenta",1.05,"2027-01-02",null),t(7,"variable","Sin monto",null,"2027-01-01",1),t(8,"transferencia","Traslado",5.06,"2027-01-01",1,{transferGroupId:1,transferLeg:"out"}),t(9,"transferencia","Traslado",5.06,"2027-01-01",2,{transferGroupId:1,transferLeg:"in"}),t(10,"variable","Internet",25.01,"2027-01-04",1),t(11,"ingreso","Fin horizonte",50.02,"2027-01-17",1),t(12,"ingreso","Fuera futuro",999,"2027-01-18",1),t(13,"variable","Compra futura tarjeta",7.07,"2027-01-05",3),t(14,"variable","Sin fecha",2.03,null,1)];
+m.txns=[t(1,"ingreso","Inicio exacto",100.01,"2026-12-28",1,{time:"00:00"}),t(2,"variable","Comida hoy",10.02,"2027-01-03",2,{time:"14:30"}),t(3,"variable","Gas repetido",3.03,"2027-01-02",1),t(4,"variable","Gas repetido",3.03,"2027-01-02",1),t(5,"variable","Compra tarjeta",7.04,"2027-01-02",3,{time:"12:00"}),t(6,"ingreso","Sin cuenta",1.05,"2027-01-02",null),t(7,"variable","Sin monto",null,"2027-01-01",1,{time:"25:00"}),t(8,"transferencia","Traslado",5.06,"2027-01-01",1,{transferGroupId:1,transferLeg:"out"}),t(9,"transferencia","Traslado",5.06,"2027-01-01",2,{transferGroupId:1,transferLeg:"in"}),t(10,"variable","Internet",25.01,"2027-01-04",1),t(11,"ingreso","Fin horizonte",50.02,"2027-01-17",1),t(12,"ingreso","Fuera futuro",999,"2027-01-18",1),t(13,"variable","Compra futura tarjeta",7.07,"2027-01-05",3),t(14,"variable","Sin fecha",2.03,null,1)];
 m.plans=[{id:101,name:"Internet",section:"variable",amount:25.01,dueDate:"2027-01-04",accountId:null,saved:0,sortOrder:1},{id:102,name:"Futuro banco",section:"ingreso",amount:33.33,dueDate:"2027-01-17",accountId:1,saved:0,sortOrder:2},{id:103,name:"Tarjeta sin monto",section:"variable",amount:null,dueDate:"2027-01-05",accountId:3,saved:0,sortOrder:3}];
 const cases=[{width:320,height:568,daily:"v3",full:"patrimonial",route:"/patrimonio/cuentas"},{width:390,height:844,daily:"actual",full:"actual",route:"/patrimonio/cuentas"},{width:430,height:932,daily:"v3",full:"patrimonial",route:"/patrimonio/cuentas"},{width:1280,height:900,daily:"v3",full:"patrimonial",route:"/cuentas"}];
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
@@ -36,6 +36,8 @@ try {
   assert.match(await detail.innerText(),/Mostrando 8 de 8 registros/);
   assert.equal(await list.getByRole("listitem").count(),8);
   await detail.getByText("Inicio exacto",{exact:true}).waitFor();
+  for(const [name,expected] of [["Inicio exacto","12:00 AM"],["Comida hoy","2:30 PM"],["Compra tarjeta","12:00 PM"]]){const row=list.getByRole("listitem").filter({hasText:name});assert.equal(await row.locator(".aw-detail-date small").innerText(),expected,"AM/PM consistent without changing the date");}
+  assert.equal(await list.getByRole("listitem").filter({hasText:"Sin monto"}).locator(".aw-detail-date small").count(),0,"invalid hour stays unreported");
   await detail.getByRole("button",{name:"Mostrar menos",exact:true}).press("Enter");
   assert.match(await detail.innerText(),/Mostrando 3 de 8 registros/);
   assert.equal(await list.getByRole("listitem").count(),3);
