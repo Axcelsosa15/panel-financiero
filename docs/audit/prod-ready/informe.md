@@ -1,11 +1,11 @@
 # Informe · Dejar P. Finance listo para producción
 
-**Veredicto: NO-GO.** El candidato integrado compila y pasa todos los controles, el caso de $800 da $500 libres en cada paso y PF-AUDIT-106 (el atraso que se borraba al pagar desde «Pagar») ya está corregido en #787 e integrado. Sigue abierto un fallo grave (P1) que no es de esta tarea: AUD-032, un gasto con el nombre de una deuda cuenta como pago; Axcel ya lo decidió y lo implementa el bloque 2 del sprint. GO es una recomendación, no autoriza desplegar; NO-GO tampoco cambia nada en producción.
+**Veredicto: GO condicionado a la prueba en el iPhone.** El candidato integrado #778 (`7094935`) junta los 7 arreglos y pasa toda la CI. El caso de $800 da $500 libres en cada paso, y los dos fallos graves (P1) que quedaban ya están corregidos: el atraso que bajaba dos veces (#787) y el gasto con nombre de deuda que contaba como pago (#793). No queda ningún fallo crítico ni grave abierto. Falta la revisión en un iPhone de verdad, que es tuya (lista abajo). GO es una recomendación sobre el candidato: no autoriza unir ni desplegar.
 
 - **Tarea:** 30 dic 2026. Inicio 20:46 UTC, hora límite 01:46 UTC. Sin merge a main, sin deploy, sin migraciones, sin datos reales, sin gastos.
-- **Tiempo realmente trabajado:** 2 h aprox. (20:46–22:01 UTC y 22:02–22:47 UTC, tras la decisión de Axcel sobre PF-AUDIT-106). Terminé antes de la hora límite; lo que queda depende de trabajo de otras sesiones (abajo).
+- **Tiempo realmente trabajado:** 2 h 40 min aprox. (30 dic 20:46–22:01 y 22:02–22:47 UTC; 31 dic 09:42–10:20 UTC, tras tu «continúa»).
 - **Base:** `main` `65d7510` al empezar; `9e44ded` al integrar (entraron #768, #769 y #770 de otras sesiones).
-- **Candidato integrado:** rama `claude/prod-candidato-integrado`, PR #778 en borrador (**no unir**). Primer SHA `21ef717`: CI `verify` SUCCESS (lógica, 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS. SHA `dcf0ccc` (añade la prueba ampliada del caso de $800): CI `verify` SUCCESS (lógica y 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS. SHA final `d2fc41a` (integra #787): CI `verify` SUCCESS (lógica y 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS.
+- **Candidato integrado:** rama `claude/prod-candidato-integrado`, PR #778 en borrador (**no unir**). Primer SHA `21ef717`: CI `verify` SUCCESS (lógica, 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS. SHA `dcf0ccc` (añade la prueba ampliada del caso de $800): CI `verify` SUCCESS (lógica y 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS. SHA final `d2fc41a` (integra #787): CI `verify` SUCCESS (lógica y 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS. SHA final `7094935` (main `7e8b649` + #771–#775 + #787 + #793): CI `verify` SUCCESS (lógica y 4 shards de navegador), `backend` SUCCESS, `migration-guard` SUCCESS.
 - **Preview:** no hay preview desplegada: la tarea prohíbe desplegar y el check «Supabase Preview» sale omitido. Todo se probó sobre `npm run build:pages` servido con `vite preview` en local y en la CI.
 
 ## PR abiertos (todos en borrador)
@@ -18,6 +18,7 @@
 | #774 | Gasto rápido: pagar $120 de un fijo ya apartado (Vivienda) decía «Hoy no cabe sin pasarte · faltan $120 hoy · Mes 140 %». | `verify-gasto-rapido-fijo-browser.mjs`; **falla sin el cambio**. Capturas `774-*`. | Verde. |
 | #775 | Fallo intermitente de CI: `navModeBrowserCases.mjs:83` leía `aria-expanded` antes de que llegara el clic del toque. | Visto en la CI de #772; pasa 3/3 en local. | Verde. |
 | #787 | PF-AUDIT-106: pagar desde «Pagar» bajaba los meses y además restaba el mismo pago; con 4 × $150 y un pago de $300 el atraso decía $0 y Cheque no apartaba nada. Ahora la deuda guarda qué pago bajó los meses; Pasivos dice $300 atrasados y Cheque aparta $300. | `verify-atraso-pago-marcado.js` (navegador, Cheque y SQLite real); **falla sin el cambio** (0 ≠ 300, 250 ≠ 400, Cheque [] ≠ [300]). Check nuevo en `verify-pago-browser.mjs` a 320/390/430 px. | Verde (`verify`, `backend`, `migration-guard`). |
+| #793 | AUD-032: un gasto «fijo», «variable» o «ahorro» con el nombre de una deuda contaba como pago. Ahora solo cuenta la sección «Deuda», y Pasivos y Deudas avisan de esos movimientos para que los cambies de sección. | `verify-pago-otra-seccion-browser.mjs` (Pasivos v3 y Deudas a 390/1280 px); 15 pruebas que fijaban la regla vieja, actualizadas a la decisión. La semilla pasa de $745 a $175 pagados ($570 del Carro en «fijo»). | Rojo solo por `verify-update-browser.mjs` (intermitente, ver abajo); verde dentro del candidato `7094935`. |
 | #778 | Candidato integrado (no unir). | Toda la CI. | Verde en `21ef717` y en `dcf0ccc`; verde en `d2fc41a`. |
 
 Cada PR se revierte con `git revert` de su commit; ninguno trae migraciones de Supabase ni toca datos. #787 añade un campo opcional a la deuda (`overdueApplied`): en la nube no hace falta migración porque el hogar es un JSON y `validate_model` conserva campos que no conoce; en SQLite local se añade la columna `overdue_applied` con `ALTER TABLE` al abrir la base. El candidato se descarta cerrando #778 y borrando su rama.
@@ -68,8 +69,9 @@ No encontré la lista de 19 ni cuáles 4 eran parciales. Lo más cercano es el P
 
 ## Pruebas
 
-- **Aprobadas en el candidato `d2fc41a`:** `npm test` 251/251 suites; `npm run test:client`; `npm run build:pages` y `npm run build`; `npm run calidad` (ESLint 84 y TypeScript 145, iguales a main); `verify-migration-guard`; en local, en navegador: caso de $800, «Para gastar», Cheque con planes pendientes, pago de deuda, Gasto rápido, Gasto rápido de un fijo, pago parcial de deuda, meses de atraso, Pasivos, modo simple y varias pestañas. CI completa en `21ef717`, `dcf0ccc` y verde en `d2fc41a`. La auditoría móvil y los 12 recorridos críticos de antes se hicieron sobre `dcf0ccc`.
+- **Aprobadas en el candidato `7094935`:** `npm test` 251/251 suites; `npm run test:client`; `npm run build:pages` y `npm run build`; `npm run calidad` (ESLint 84 y TypeScript 145, iguales a main); `verify-migration-guard`, `verify-suites-registradas` y el plan de shards; en local, en el navegador: caso de $800, aviso de pago en otra sección, pago de deuda, Pasivos, atraso, pago parcial, «Para gastar», Cheque con planes pendientes, Gasto rápido, Gasto rápido de un fijo, modo simple, varias pestañas y cierre del día. CI completa en verde en `21ef717`, `dcf0ccc`, `d2fc41a` y `7094935`. La auditoría móvil estricta y el barrido de 20 pantallas se hicieron sobre `dcf0ccc`.
 - **Intermitentes (se reportan aunque un reintento pase):**
+  - `verify-update-browser.mjs:59` («Sin internet», tamaño iPhone): falló en la CI de #793 (31 dic). El diff no toca la búsqueda de actualizaciones ni el service worker; pasó en la CI del candidato `7094935` con el mismo código. No pude volver a correr el job (403); lo dejé dicho una vez en #793.
   - `verify-daily-navigation-continuity-browser.mjs`: falló una vez en la CI de #772 (`'true' !== 'false'`); arreglado en #775.
   - `verify-dayclock-browser.mjs` (línea 215): falló una vez en la CI del candidato `d9ffece`: al recuperar un cierre omitido, la nota del 18 dic se guardó con `mood: null` en vez de `'planeado'`. El diff no toca el diario ni el cierre del día; pasó en la CI de `d2fc41a` (mismo código más el arreglo de Cheque) y 3 de 3 en local. Sin causa confirmada.
   - `verify-update-browser.mjs`: falló una vez en la CI de #771 («Listo: ya estás en la versión nueva» no apareció). Pasó en la CI del candidato, que incluye #771. En local falla en `main` (2 de 3) y en el candidato con «assets precargados sin red»: lo atribuyo a este entorno (Chrome headless shell), sin confirmar.
@@ -81,12 +83,28 @@ No encontré la lista de 19 ni cuáles 4 eran parciales. Lo más cercano es el P
    - Si se borra el pago que bajó los meses, los meses siguen bajos (igual que antes del cambio).
    - Las deudas cuyos meses bajó un pago anterior a #787 no tienen marca: su atraso sigue bajo hasta corregir los meses a mano o cambiar de ciclo.
    - Si el pago nuevo no se puede señalar sin dudas, los meses no se tocan y el atraso sale bien igual, pero la hoja había dicho «El atraso baja de 4 a 2 meses».
-2. **AUD-032 / PF-AUDIT-010 (P1).** Un gasto con el nombre de una deuda cuenta como pago. Axcel decidió el 30 dic que solo la sección «deuda» cuenta; la implementación es del bloque 2 del sprint.
-3. **AUD-038 / PF-AUDIT-019 (P2).** Los recurrentes («Repetir cada mes») sin renglón fijo no se descuentan en «Para gastar», Próximos ni Calendario.
-4. **AUD-001 (parcial).** El total de Pasivos sigue usando el saldo guardado (decisión de Axcel registrada para el bloque 2).
-5. Sin iPhone físico ni Supabase de ensayo (arriba).
+2. **AUD-032 / PF-AUDIT-010 (P1): corregido en #793 con la decisión de Axcel del 30 dic.** Nadie lo había construido (el sprint I solo lo anotó en #767). **Ojo con tus datos reales:** al unir #793, todo pago de deuda que tengas anotado en «fijo», «variable» o «ahorro» deja de contar, y lo pagado y el atraso de esa deuda pueden subir. Cada deuda afectada lo dice en Pasivos; mueve esos movimientos a «Deuda». No toqué datos.
+3. **AUD-004 (P1):** `hallazgos.md` lo marca «Abierto», pero ya está corregido en main (`92c90a6`, «Pagar la tarjeta con «Transferir» cuenta como pago de su deuda»). Lo comprobé en el candidato con su caso: atraso no, pagado $150, saldo tras pago $50.
+4. **AUD-038 / PF-AUDIT-019 (P2, no bloquea).** Los recurrentes («Repetir cada mes») sin renglón fijo no se descuentan en «Para gastar», Próximos ni Calendario.
+5. **Total de Pasivos (decidido, no hecho; no bloquea).** El encabezado de Pasivos suma el saldo guardado y el patrimonio usa el saldo tras los pagos. Decidiste usar una sola cifra (#767, punto 0e); queda para el bloque 2.
+6. Sin Supabase de ensayo: crear una rama cuesta dinero. El job `backend` de la CI prueba las migraciones en un PostgreSQL desechable.
 
-**Para cambiar a GO hace falta:** unir la corrección de AUD-032 (bloque 2 del sprint, otra sesión); volver a pasar la CI del candidato con ella; y la prueba en el iPhone.
+**Para unir a main (tu decisión):** primero la prueba del iPhone. Después, revisar y unir en este orden: #775, #773, #774, #771, #772, #787 y #793. Tras #793, abrir Pasivos y mover a «Deuda» lo que avise. #778 y #783 no se unen.
+
+## Prueba en el iPhone (tu paso)
+
+Hazla en Safari, con la app en la pantalla de inicio y datos de prueba, no los reales. Cada punto es sí o no:
+
+1. **Gasto rápido:** toca + y anota $12 en Alimentos. Toca dos veces seguidas «Guardar gasto»: debe quedar un solo gasto de $12, y la hoja no se vuelve a abrir vacía.
+2. **Pagar un fijo:** en Gasto rápido elige un gasto fijo ya apartado (por ejemplo, Vivienda). No debe salir el aviso rojo «Hoy no cabe sin pasarte».
+3. **Esta semana:** en Hoy, «Esta semana» y su desglose «De dónde sale» se leen enteros, sin cortes ni scroll de lado, con el teléfono en vertical.
+4. **Pagar una deuda atrasada:** en Pasivos, abre una deuda con meses atrasados, toca «Registrar un pago» y paga dos mínimos. Debe decir que el atraso baja dos meses, y después mostrar como atrasado solo lo que queda.
+5. **Aviso de otra sección:** anota un gasto variable con el nombre exacto de una deuda. En Pasivos, esa deuda debe decir que hay 1 movimiento en otra sección que no cuenta como pago.
+6. **Horas:** los avisos y el diario muestran AM/PM.
+7. **Sin red:** activa el modo avión, abre la app desde la pantalla de inicio, anota un gasto y quita el modo avión. El gasto debe subir una sola vez.
+8. **Actualizar:** en Ajustes, «Buscar actualizaciones» con red dice que ya tienes la versión más reciente; en modo avión dice «Sin internet».
+
+Si todo da sí, el veredicto queda en GO. Si alguno falla, mándame qué punto y una captura.
 
 ## Reversión
 
@@ -96,11 +114,11 @@ No encontré la lista de 19 ni cuáles 4 eran parciales. Lo más cercano es el P
 
 ## Siguiente acción
 
-Revisar #787 (PF-AUDIT-106) y los demás PR en borrador. #772, #773, #774 y #775 tienen la CI en verde; #771 está en rojo solo por `verify-update-browser.mjs`, que pasó con el mismo código dentro del candidato. Cuando entre AUD-032, volver a integrar el candidato.
+La prueba en el iPhone (lista arriba). Si sale bien, revisar y unir los PR en el orden indicado y mover en Pasivos lo que avise tras #793.
 
 ## Prompt de reanudación
 
-> Retoma la tarea «Dejar P. Finance listo para producción» en Axcelsosa15/panel-financiero. Lee `docs/audit/prod-ready/informe.md` y `checkpoints.md` en la rama `claude/prod-ready-informe`. PR en borrador: #771–#775, #787 (PF-AUDIT-106) y el candidato #778 (no unir). Pendiente: cuando se una la corrección de AUD-032 del sprint, integrarla en `claude/prod-candidato-integrado`, correr `npm test`, `npm run test:client`, `npm run build:pages`, `npm run calidad`, las pruebas de navegador del caso de $800 y de deudas, y la CI, y emitir veredicto. Sin merge, deploy ni migraciones.
+> Retoma la tarea «Dejar P. Finance listo para producción» en Axcelsosa15/panel-financiero. Lee `docs/audit/prod-ready/informe.md` y `checkpoints.md` en la rama `claude/prod-ready-informe`. PR en borrador: #771–#775, #787, #793 y el candidato #778 (no unir). Veredicto: GO condicionado a la prueba en iPhone. Si Axcel informa un fallo del iPhone, reprodúcelo en el candidato, arréglalo en un PR en borrador con su prueba, vuelve a integrar y repite `npm test`, `npm run test:client`, `npm run build:pages`, `npm run calidad`, las pruebas de navegador y la CI. Sin merge, deploy ni migraciones.
 
 ## Capturas (390 px, emulación)
 

@@ -44,3 +44,11 @@ Sin merge a main, sin deploy, sin migraciones, sin datos reales.
 - **Hecho:** PR #787. La deuda guarda `overdueApplied` (qué pago y cuánto bajó meses); el motor y Cheque no restan esa parte otra vez. Con 4 × $150 y un pago de $300 desde «Pagar»: $300 atrasados y Cheque aparta $300 (antes $0 y nada). Sin migración en la nube; en SQLite local, columna nueva `overdue_applied`.
 - **Pruebas:** suite nueva `verify-atraso-pago-marcado.js` (falla sin el cambio), check nuevo en `verify-pago-browser.mjs`; `npm test` 251/251, cliente, builds, calidad y 11 recorridos de navegador en el candidato `d2fc41a`.
 - **Veredicto:** sigue NO-GO solo por AUD-032 (P1, decidido, lo implementa el bloque 2 del sprint en otra sesión) y la prueba en iPhone.
+
+## Checkpoint 5 · 31 dic, 10:20 UTC (≈2 h 40 min trabajadas) · AUD-032 y veredicto
+
+- **Revisión de la noche:** main solo trajo #785 (CSS de iPhone). Mis PR (#771–#775, #787) aplican limpio sobre main. Nadie construyó AUD-032 (el sprint I solo lo anotó en #767).
+- **Hecho:** PR #793 (AUD-032). Solo la sección «Deuda» cuenta como pago; Pasivos y Deudas avisan de los movimientos de otra sección con el nombre de la deuda. La semilla pasa de $745 a $175 pagados.
+- **Candidato:** `7094935` = main `7e8b649` + 7 PR. CI completa en verde; 251/251 y 13 recorridos de navegador en local.
+- **Intermitente:** `verify-update-browser.mjs` falló en la CI de #793 (paso «Sin internet»); pasó en el candidato con el mismo código. Dicho una vez en #793.
+- **Veredicto:** GO condicionado a la prueba en iPhone (lista en `informe.md`). AUD-004, que `hallazgos.md` marca abierto, ya está corregido en main.
