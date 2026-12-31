@@ -125,6 +125,7 @@ const SUITES = [
   "server/verify-liquidez.js",
   "server/verify-mapa.js",
   "server/verify-sync-merge.js",
+  "server/verify-sync-setting-keys.js",
   "server/verify-fase3-renombre-entre-aparatos.js",
   "server/verify-datos-perdidos.js",
   "server/verify-fase4-copias-vencidas.js",
