@@ -4,7 +4,7 @@ import { useDraftGuard } from "./draftGuard.js";
 import { makeAssignmentPreview, verifyAssignmentPreview, verifyAssignmentUndo } from "./reconciliationBatch.js";
 import AssignmentReview from "./AssignmentReview.jsx";
 import { pairKey, exclusionBlocker } from "../server/reconciliationReviews.js";
-import { reconciliationFindings, reconciliationIndex } from "./reconciliation.js";
+import { reconciliationFindings, reconciliationIndex, textoSinCuenta } from "./reconciliation.js";
 import { money, fecha, hora12 } from "./format";
 import { api } from "./api";
 import { monthRange } from "./movimientosStats.js";
@@ -295,7 +295,7 @@ export function Review({state, anchor, save, showClear = false}) {
         className={"rev-tab"+(active?.[0]===id?" rev-tab-on":"")+(count?"":" rev-tab-empty")}>{label} <b>{count}</b></a>)}
     </nav>
     {!active && <p className="hint">Toca un filtro para ver y arreglar esos movimientos.</p>}
-    {!!withoutAccount.length && <p role="status" className="rev-note">El disponible es provisional hasta que asignes cuenta a {withoutAccount.length === 1 ? "1 movimiento" : withoutAccount.length+" movimientos"} ({money(withoutAccount.reduce((s,t)=>s+(Number(t.amount)||0),0))}).</p>}
+    {!!withoutAccount.length && <p role="status" className="rev-note">El disponible es provisional hasta que asignes cuenta a {withoutAccount.length === 1 ? "1 movimiento" : withoutAccount.length+" movimientos"}{textoSinCuenta(withoutAccount) ? ` (${textoSinCuenta(withoutAccount)})` : ""}.</p>}
     {!active && !!duplicateCount && <p>Revisa las coincidencias antes de asignar cuentas o corregir registros.</p>}
     {active && <>
       <h3 ref={reviewHeading} tabIndex={-1}>{active[1]}</h3>
