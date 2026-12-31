@@ -55,7 +55,7 @@ import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
 import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount, pruneTopesOfDeletedLine } from "./topesSettings.js";
 import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
-import { forgetLedgerViewRefs, normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
+import { forgetLedgerViewRefs, normalizeLedgerViewUpdate, renameLedgerViewMethod } from "./ledgerViewsSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -535,6 +535,8 @@ app.patch("/api/categories/:id", (req, res) => {
     if (name !== category.name) {
       if (category.grp === "metodo") {
         db.prepare("UPDATE txn SET method = ? WHERE household_id = ? AND method = ?").run(name, HOUSEHOLD_ID, category.name);
+        const vistas = renameLedgerViewMethod(loadModel(db).settings.ledgerViews, String(category.name), name);
+        if (vistas.changed) db.prepare("UPDATE settings SET ledger_views_json = ? WHERE household_id = ?").run(JSON.stringify(vistas.views), HOUSEHOLD_ID);
       } else {
         renameUses(category.name, name, { section: category.grp });
         // Movimientos de otra sección anotados con esta categoría, salvo que

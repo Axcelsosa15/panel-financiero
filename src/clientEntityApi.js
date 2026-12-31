@@ -14,7 +14,7 @@ import { firmaAhorros } from "./ahorroAnotado.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
 import { applyGoalContribution, normalizeGoalPaused } from "../server/goalProgress.js";
 import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
-import { forgetLedgerViewRefs } from "../server/ledgerViewsSettings.js";
+import { forgetLedgerViewRefs, renameLedgerViewMethod } from "../server/ledgerViewsSettings.js";
 
 /**
  * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
@@ -164,6 +164,8 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
               for (const txn of model.txns) {
                 if (txn.method === category.name) txn.method = name;
               }
+              const vistas = renameLedgerViewMethod(model.settings.ledgerViews, category.name, name);
+              if (vistas.changed) model.settings.ledgerViews = vistas.views;
             } else {
               const oldName = category.name;
               renameUses(model, oldName, name, { section: category.group });

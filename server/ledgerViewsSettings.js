@@ -341,6 +341,32 @@ export function forgetLedgerViewRefs(views, { accountId = null, monthId = null }
   return { views: changed ? next : views, changed };
 }
 
+/**
+ * Al renombrar un método de pago (PF-AUDIT-103): las vistas guardadas que
+ * filtraban por el nombre viejo pasan al nuevo, como los movimientos. Un nombre
+ * que se escribe igual que «all» o «none» va como texto literal.
+ * @param {unknown} views
+ * @param {string} from
+ * @param {string} to
+ */
+export function renameLedgerViewMethod(views, from, to) {
+  const list = leerLedgerViews(views);
+  if (!list || from === to) return { views, changed: false };
+  const literal = (name) => name === "all" || name === "none";
+  let changed = false;
+  const next = list.map((view) => {
+    const filter = /** @type {any} */ ({ ...view.filter });
+    const usa = filter.methodLiteral ? filter.method === from : !literal(filter.method) && filter.method === from;
+    if (!usa) return view;
+    changed = true;
+    filter.method = to;
+    if (literal(to)) filter.methodLiteral = true;
+    else delete filter.methodLiteral;
+    return { ...view, filter };
+  });
+  return { views: changed ? next : views, changed };
+}
+
 /** Keep both alternatives of an existing notice aligned to rekeyed references. */
 export function remapLedgerViewConflicts(notices,moves={}) {
   if (!Array.isArray(notices)) return notices;
