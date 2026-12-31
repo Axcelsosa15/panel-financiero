@@ -93,9 +93,10 @@ export function createUndoHistory(snapshot) {
      * falla, para no ofrecer «Deshacer» de algo que no llegó a pasar.
      *
      * @param {string} kind
+     * @param {number} [n] cuántas bajas cuenta (un lote cuenta las suyas)
      * @returns {() => void} revierte este registro
      */
-    record(kind) {
+    record(kind, n = 1) {
       const group = currentGroup || `suelta-${Date.now()}-${Math.random()}`;
       const previousEntry = entry;
       const previousGroup = snapshotGroup;
@@ -104,7 +105,7 @@ export function createUndoHistory(snapshot) {
         entry = { group, model: snapshot(), counts: {}, savedAt: new Date().toISOString() };
         snapshotGroup = group;
       }
-      entry.counts[kind] = (entry.counts[kind] || 0) + 1;
+      entry.counts[kind] = (entry.counts[kind] || 0) + n;
       return () => {
         if (entry === previousEntry && entry) {
           if (previousCount === undefined) delete entry.counts[kind];

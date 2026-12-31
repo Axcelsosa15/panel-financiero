@@ -473,12 +473,12 @@ function mutate(fn, { destructive = false } = {}) {
  * usuario, así que «quitar 12 movimientos» se deshace de una.
  * @param {string} kind  tipo de baja, de UNDO_KINDS
  */
-function mutateDestructive(kind, fn) {
+function mutateDestructive(kind, fn, n = 1) {
   invalidateStaleUndo();
   // La foto se toma antes de mutar, así que hay que registrar antes de saber si
   // la baja es válida. Si `fn` rechaza (p. ej. un id que ya no existe) se
   // revierte el registro: la barra no debe decir «Se quitó» de algo que sigue.
-  const rollback = undoHistory.record(kind);
+  const rollback = undoHistory.record(kind, n);
   try {
     return mutate(fn, { destructive: true });
   } catch (error) {
@@ -1253,12 +1253,17 @@ export const clientApi = {
    * Las dos patas de una transferencia cuentan como una.
    */
   deleteTxns(ids = []) {
+    // La barra de Deshacer cuenta cada baja («Se quitaron 3 movimientos»); una
+    // transferencia entera cuenta como una, como al quitarla sola.
+    const actuales = loadModel().txns;
+    const bajas = new Set([...new Set(ids.map(Number))].map((id) => actuales.find((row) => row.id === id)).filter(Boolean)
+      .map((txn) => txn.transferGroupId != null ? `t${txn.transferGroupId}` : `m${txn.id}`)).size;
     return Promise.resolve(mutateDestructive("txn", (model) => {
       const pedidos = [...new Set(ids.map(Number))];
       const faltan = pedidos.filter((id) => !model.txns.some((row) => row.id === id));
       if (faltan.length) fail(faltan.length === 1 ? "No encontré uno de los movimientos elegidos; no se quitó ninguno" : `No encontré ${faltan.length} de los movimientos elegidos; no se quitó ninguno`);
       for (const id of pedidos) if (model.txns.some((row) => row.id === id)) aplicarDeleteTxn(model, id);
-    }));
+    }, Math.max(1, bajas)));
   },
 
   createPayment(body = {}) {

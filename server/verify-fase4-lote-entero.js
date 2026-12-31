@@ -34,8 +34,9 @@ async function hogar() {
   await assert.rejects(async () => api.deleteTxns([a, b, c]), /no se quitó ninguno/, "el aviso dice que no se quitó nada");
   assert.ok(id("QA A") && id("QA C"), "A y C siguen: todo o nada");
   // El reintento con lo que sí existe funciona, y un Deshacer lo repone todo.
-  await api.deleteTxns([a, c]);
+  const tras = await api.deleteTxns([a, c]);
   assert.ok(!id("QA A") && !id("QA C"), "el lote válido se quita");
+  assert.deepEqual([tras.undo?.count, tras.undo?.label], [2, "2 movimientos"], "la barra dice «Se quitaron 2 movimientos»");
   await api.undo();
   assert.ok(id("QA A") && id("QA C"), "un solo Deshacer repone el lote");
   n++;
