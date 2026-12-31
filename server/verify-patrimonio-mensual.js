@@ -242,8 +242,15 @@ const unir = (base, aqui, nube) => {
   // Con las deudas completas nada más lo haría provisional.
   const completa = structuredClone(finDeDiciembre);
   Object.assign(completa.debts[0], { apr: 0.2, minPayment: 25, dueDay: 5, originalBalance: 500 });
-  const exacto = unir(completa, en(completa, 2027, 1, 2), conDeuda(completa, 300)).meses["2026-12"];
-  assert.deepEqual([exacto.deudas, exacto.provisional], [300, false], "sin cambios aquí, es exacto");
+  // A legitimate statement edit binds the new amount to its own dated
+  // evidence. A raw change with the old anchor cannot certify a close.
+  const {stampBalanceAnchor}=await import("../src/debtBalanceAnchor.js");
+  const nuevoEstado=conDeuda(completa,300);
+  stampBalanceAnchor(nuevoEstado.debts[0],nuevoEstado,"2026-12-31");
+  const exacto = unir(completa, en(completa, 2027, 1, 2), nuevoEstado).meses["2026-12"];
+  assert.deepEqual([exacto.deudas, exacto.provisional], [300, false], "sin cambios aquí y estado fechado, es exacto");
+  const dudoso = unir(completa, en(completa, 2027, 1, 2), conDeuda(completa, 300)).meses["2026-12"];
+  assert.deepEqual([dudoso.deudas,dudoso.provisional],[300,true],"el saldo sin evidencia correspondiente no certifica el cierre");
   assert.equal(soloAbrir.mes, "2027-01");
   aqui.txns.push({ ...aqui.txns[0], id: 50, creationId:"00000000000000000000000000000032", amount: 7, date: "2027-01-02" });
   assert.equal(unir(finDeDiciembre, aqui, nube).meses["2026-12"].provisional, true, "con cambios de los dos, no se puede asegurar");

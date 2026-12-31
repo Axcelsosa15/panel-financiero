@@ -474,6 +474,7 @@ export function compute(model, todayInput) {
   const months = [...model.months].sort((a, b) => a.year - b.year || a.month - b.month || a.id - b.id);
   const plan = months.filter((month) => month.kind === "plan");
   const history = months.filter((month) => month.kind === "history");
+  const currentPlanMonth = plan.find(month => month.year === today.getFullYear() && month.month === today.getMonth() + 1) || null;
   const choice = (model.settings.monthChoice || "AUTO").trim();
   let active = null;
   if (choice && choice.toUpperCase() !== "AUTO") {
@@ -481,7 +482,7 @@ export function compute(model, todayInput) {
   }
   // Un mes elegido que ya no existe (borrado) cae en AUTO: nunca «sin mes activo».
   if (!active) {
-    active = plan.find((month) => month.year === today.getFullYear() && month.month === today.getMonth() + 1) || null;
+    active = currentPlanMonth;
   }
   const monthById = new Map(months.map((month) => [month.id, month]));
   const reconciliation = resolveExclusions(model);
@@ -640,13 +641,22 @@ export function compute(model, todayInput) {
     const confirmedMonthRows = active ? confirmedTxns.filter(txn => txn.monthId === active.id) : [];
     const actualPaymentThisMonth = debt.name && active ? sumCents(confirmedMonthRows, txn => txn.amount) : debt.name ? 0 : null;
     const anchor = leerAncla(debt);
-    let balanceAfter = isBlank(debt.currentBalance) ? null : (centsOf(debt.currentBalance) - centsOf(num(actualPaymentThisMonth))) / 100;
+    // A current household balance must not change when the user selects a
+    // historical/future ledger. Legacy balances keep the current-cycle rule,
+    // but only a dated statement can safely carry older payments forward.
+    const currentCycle = todayIso.slice(0,7);
+    const currentBalanceRows = currentPlanMonth ? confirmedTxns.filter(row =>
+      row.monthId === currentPlanMonth.id && row.date.slice(0,7) === currentCycle) : [];
+    const unanchoredCurrentPaid = sumCents(currentBalanceRows,row=>row.amount);
+    const unanchoredOutsideCycle = confirmedTxns.some(row=>row.monthId !== currentPlanMonth?.id || row.date.slice(0,7) !== currentCycle)
+      || (manualByDebt.get(debt.id) || []).some(row=>row.date?.slice(0,7)!==currentCycle);
+    let balanceAfter = isBlank(debt.currentBalance) ? null : (centsOf(debt.currentBalance) - centsOf(unanchoredCurrentPaid)) / 100;
     if (anchor.uncertain || anchor.date > todayIso) balanceAfter = null;
     else if (anchor.date) {
       // The stored statement or applied estimate already includes observed
-      // payments. Only confirmed current-book rows after its snapshot may
-      // reduce the "saldo tras pago"; never subtract the same payment twice.
-      const pending = confirmedMonthRows.filter(row => pagoPosteriorAncla(anchor,row,"txn"));
+      // payments. The dated statement proves which confirmed rows after it
+      // may reduce the balance, even across civil months and selected books.
+      const pending = confirmedTxns.filter(row => pagoPosteriorAncla(anchor,row,"txn"));
       const pendingCents = pending.reduce((sum,row)=>sum+(exactTransferCents(row.amount) ?? NaN),0);
       if (paymentAllocationAmbiguous || !Number.isSafeInteger(pendingCents)
         || !observedPaymentsIntact(anchor,confirmedTxns,"txn")
@@ -737,6 +747,7 @@ export function compute(model, todayInput) {
       actualPaidViaManual,
       earlyPaymentEvidence,
       balanceAfter,
+      balanceProvisional: !isBlank(debt.currentBalance) && (balanceAfter == null || paymentAllocationAmbiguous || (!anchor.date && (unanchoredOutsideCycle || doubleCountRisk))),
       monthlyInterest,
       monthsToPayoff,
       owedAfterPayments: owedNow,

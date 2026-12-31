@@ -26,6 +26,7 @@ export function patrimonialSummary(state = {}){
  const cardBalances=tarjetasPorConciliar(state).length;
  const warnings=[
   [missing,"deudas incompletas","/deudas"],
+  [debts.filter(row=>row.balanceProvisional===true).length,"saldos de deuda por confirmar","/deudas"],
   [unassigned,"movimientos sin cuenta","/detalle"],
   [missingOpening,"cuentas sin saldo inicial","/cuentas"],
   [precisionInvalid,"cuentas con importes de precisión no válida","/cuentas"],

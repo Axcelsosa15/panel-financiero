@@ -267,8 +267,8 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
   assert.equal((await raw()).debts[1].currentBalance,1000);
   await apply.tap();await apply.waitFor({state:"detached"});
   assert.equal((await raw()).debts[1].currentBalance,850);
-  const saldoTrasPago=p.getByRole("group",{name:"Detalle de Con ancla QA"}).locator("dl > div").filter({hasText:"Saldo tras el pago del mes"});
-  assert.match(await saldoTrasPago.innerText(),/Saldo tras el pago del mes[\s\S]*\$850/);
+  const saldoTrasPago=p.getByRole("group",{name:"Detalle de Con ancla QA"}).locator("dl > div").filter({hasText:"Saldo tras pagos"});
+  assert.match(await saldoTrasPago.innerText(),/Saldo tras pagos[\s\S]*\$850/);
   assert.doesNotMatch(await saldoTrasPago.innerText(),/\$700/);
   assert.equal((await raw()).debts[0].currentBalance,1000);
   assert.equal((await raw()).txns.length,6);
@@ -279,8 +279,8 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
   assert.equal(await retro.getByRole("button",{name:"Usar este saldo"}).count(),0);
   const reconfirm=retro.getByRole("button",{name:"El saldo guardado coincide con mi estado de cuenta"});
   assert.ok((await reconfirm.boundingBox()).height>=43.5);
-  const retroSaldo=retro.locator("dl > div").filter({hasText:"Saldo tras el pago del mes"});
-  assert.match(await retroSaldo.innerText(),/Saldo tras el pago del mes[\s\S]*—/);
+  const retroSaldo=retro.locator("dl > div").filter({hasText:"Saldo tras pagos"});
+  assert.match(await retroSaldo.innerText(),/Saldo tras pagos[\s\S]*—/);
   assert.equal((await raw()).debts.find(d=>d.id===3).currentBalance,900);
   assert.equal((await raw()).txns[3].amount,50);
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeRetro,"visitar el caso retroactivo no modifica datos");
@@ -288,7 +288,7 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
   const edited=p.getByRole("group",{name:"Detalle de Editada QA"});
   await edited.getByText(/No se puede confirmar el cálculo/).waitFor();
   assert.equal(await edited.getByRole("button",{name:"Usar este saldo"}).count(),0);
-  assert.match(await edited.locator("dl > div").filter({hasText:"Saldo tras el pago del mes"}).innerText(),/Saldo tras el pago del mes[\s\S]*—/);
+  assert.match(await edited.locator("dl > div").filter({hasText:"Saldo tras pagos"}).innerText(),/Saldo tras pagos[\s\S]*—/);
   assert.equal((await raw()).debts.find(d=>d.id===4).currentBalance,900);
   assert.equal((await raw()).txns.find(t=>t.id===5).amount,150);
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),beforeRetro);
@@ -328,4 +328,44 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
   console.log("PASS actual header and draft projection after recorded debt payment",width,daily);
  }finally{await cx.close();}
 }
+// The same dated statement remains $100 after midnight on a new month even
+// when another ledger is selected. A legacy balance is explicitly provisional.
+{
+ const {stampBalanceAnchor}=await import("../src/debtBalanceAnchor.js");
+ for(const [width,daily,selected] of [[320,"v3","dec"],[390,"actual","jan"],[430,"v3","auto"]])for(const anchored of [true,false]){
+  const date=new Date("2027-01-05T12:00:00-05:00"),fixture=seedToModel(initialData(new Date("2026-12-01T12:00:00-05:00")));
+  const [dec,jan]=fixture.months;
+  fixture.settings={...fixture.settings,monthChoice:selected==="dec"?dec.label:selected==="jan"?jan.label:"AUTO",strategy:"Avalancha",extraPayment:0};
+  fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:2000,sortOrder:1}];
+  fixture.debts=[{id:1,name:"Visa QA",currentBalance:1000,apr:.2,minPayment:50,dueDay:20,sortOrder:1}];
+  if(anchored)stampBalanceAnchor(fixture.debts[0],fixture,"2026-12-01");
+  fixture.txns=[{id:1,creationId:"a".repeat(32),monthId:dec.id,week:3,section:"deuda",name:"Visa QA",amount:900,date:"2026-12-20",accountId:1,sortOrder:1}];
+  if(!anchored)fixture.txns.push({id:2,creationId:"b".repeat(32),monthId:jan.id,week:1,section:"deuda",name:"Visa QA",amount:50,date:"2027-01-05",accountId:1,sortOrder:2});
+  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+   const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(date);p.setDefaultTimeout(10000);
+   await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{key,fixture,daily});
+   await p.goto(base+"/plan/pasivos");const hero=p.locator(".s-deudas-hero");await hero.waitFor();await waitForHouseholdOpen(p,key);
+   const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   assert.match(await hero.locator(".is-total").innerText(),anchored?/\$100(?:\.00)?\b/:/\$950(?:\.00)?\b/);
+   assert.equal(await hero.getByText(anchored?"Plazo estimado":"Plazo provisional",{exact:true}).count(),1);
+   await p.getByRole("button",{name:"Detalle de Visa QA"}).tap();
+   const detail=p.getByRole("group",{name:"Detalle de Visa QA"}).locator("dl > div").filter({hasText:"Saldo tras pagos"});
+   assert.match(await detail.innerText(),anchored?/\$100\b/:/\$950\b[\s\S]*Por confirmar/);
+   await p.goto(base+"/simulador");const plazo=p.locator('[data-sim-metric="plazo"]');await plazo.waitFor();
+   if(anchored)assert.equal(await plazo.locator(".ops-value").innerText(),"3 meses");
+   else assert.match(await plazo.innerText(),/Provisional/);
+   await p.goto(base+"/balance");
+   const debt=p.locator(".balance-tower .ops-cell").filter({has:p.locator(".ops-label",{hasText:"Pasivos"})});await debt.waitFor();
+   assert.equal(await debt.locator(".ops-value").innerText(),anchored?"$100":"$950");
+   if(!anchored)assert.match(await p.locator(".balance-data-quality").innerText(),/saldos de deuda por confirmar/);
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+   if(width===390&&anchored&&process.env.P0_CROSS_SCREENSHOT)await debt.screenshot({path:process.env.P0_CROSS_SCREENSHOT});
+   console.log("PASS cross-month debt evidence",width,selected,anchored?"statement":"legacy provisional");
+  }finally{await cx.close();}
+ }
+}
+
 }finally{await browser.close();}

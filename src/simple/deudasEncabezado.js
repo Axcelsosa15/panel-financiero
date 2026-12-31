@@ -45,7 +45,7 @@ export function encabezadoDeudas(state) {
   const estrategia = estrategiaElegida(state?.settings);
   const extra = Math.max(0, num(state?.settings?.extraPayment));
   const dataQuality=simulationDataQuality(state);
-  const base = { saldosDesconocidos:dataQuality.unknownBalance, provisional:dataQuality.provisional, vacio: !activas.length, total, minimo, estrategia, extra, count: activas.length, libre: null, meses: null, faltan: [], opciones: [] };
+  const base = { saldosDesconocidos:dataQuality.unknownBalance, saldoProvisional:dataQuality.unconfirmedBalance.length>0, provisional:dataQuality.provisional, vacio: !activas.length, total, minimo, estrategia, extra, count: activas.length, libre: null, meses: null, faltan: [], opciones: [] };
   if (!activas.length) return base;
 
   const faltan = activas
