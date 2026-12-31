@@ -77,8 +77,9 @@ try {
     model.accounts = [{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
     model.debts = [{id:1,name:"Acreedor QA",currentBalance:800,minPayment:40,apr:.12,dueDay:25,sortOrder:1}];
     model.manualPayments = [{id:1,debtName:"Acreedor QA",amount:20,date:"2026-12-24",sortOrder:1}];
-    model.categories.push({id:500,name:"Acreedor QA",group:"variable",sortOrder:500});
-    model.txns = [{id:1,monthId:1,week:4,section:"variable",name:null,amount:20,date:"2026-12-24",accountId:1,sortOrder:1}];
+    // Un gasto fijo con el nombre de la deuda es un pago (AUD-032: «Deuda» y «Fijo» cuentan).
+    model.categories.push({id:500,name:"Acreedor QA",group:"fijo",sortOrder:500});
+    model.txns = [{id:1,monthId:1,week:4,section:"fijo",name:null,amount:20,date:"2026-12-24",accountId:1,sortOrder:1}];
     const state = compute(model,today), txn = pendingTxns(state)[0];
     const name = expenseCategories(state).find(c=>c.name==="Acreedor QA").name;
     assert.equal(state.debts.rows[0].totalPaid,20);
