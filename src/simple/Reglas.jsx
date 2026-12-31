@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import { api } from "../api";
 import { money, shortDate } from "./simpleModel.js";
 import { agregarRegla, destinosRegla, etiquetaSeccion, porOrdenar, reglasGuardadas } from "./reglas.js";
@@ -19,6 +20,8 @@ export default function Reglas({ state, save }) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const textoRef = useRef(null);
+  // Algo a medio escribir frena la recarga de la actualización automática (PF-AUDIT-109).
+  useDraftGuard(Boolean(texto.trim()) || busy);
 
   async function correr(trabajo) {
     if (busyRef.current) return null;

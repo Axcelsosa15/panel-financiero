@@ -540,6 +540,16 @@ function pesoLocal() {
   try { return new TextEncoder().encode(JSON.stringify(clientApi.exportModel())).length; } catch { return 0; }
 }
 
+/**
+ * El servidor dice que el token venció aunque el aparato lo cree vigente (reloj
+ * atrasado o sesión cortada en el servidor). PF-AUDIT-087: se renueva una vez
+ * antes de pedir que salga y vuelva a entrar.
+ */
+export function jwtVencido(error) {
+  const code = String(error?.code || "");
+  return code === "PGRST301" || code === "PGRST303" || /jwt expired/i.test(String(error?.message || ""));
+}
+
 export function syncErrorMessage(error) {
   const code = String(error?.code || "");
   const text = String(error?.message || "");
@@ -766,9 +776,20 @@ export async function syncNow() {
   running = true;
   setStatus({ state: "syncing", message: "" });
   try {
-    let result = "retry";
+    let result = "retry", renovada = false;
     for (let attempt = 0; attempt < 4 && result === "retry"; attempt += 1) {
-      result = await runOnce(supabase, owner);
+      try {
+        result = await runOnce(supabase, owner);
+      } catch (error) {
+        if (renovada || !jwtVencido(error)) throw error;
+        // Una sola renovación; si falla, sale el error original.
+        renovada = true;
+        const renovacion = await supabase.auth.refreshSession().catch((fallo) => ({ error: fallo }));
+        if (renovacion?.error || !renovacion?.data?.session) throw error;
+        if (userId !== owner || project !== projectScope()) return;
+        attempt -= 1;
+        result = "retry";
+      }
     }
     if (userId !== owner || project !== projectScope()) return;
     if (result === "ok") {

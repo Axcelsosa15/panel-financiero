@@ -9,6 +9,20 @@ import { optionalDate } from "../server/fieldParsers.js";
 
 export const VENTANA_MESES = 12;
 
+/**
+ * El mes del libro al que va una fecha: el del plan; si no hay, el de
+ * Historial (PF-AUDIT-105). Captura rápida, Gasto rápido y Pagar deuda usan
+ * esta misma regla, así un mes que ya existe como «Hist …» no se parte en dos.
+ * @param {{ months?: { plan?: any[], history?: any[] } }} state
+ * @param {string} iso
+ */
+export function mesDelLibro(state, iso) {
+  const [year, month] = String(iso || "").slice(0, 7).split("-").map(Number);
+  if (!Number.isInteger(year) || !Number.isInteger(month)) return null;
+  const mismo = (row) => row.year === year && row.month === month;
+  return (state?.months?.plan || []).find(mismo) || (state?.months?.history || []).find(mismo) || null;
+}
+
 function partes(iso) {
   if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
   try { optionalDate(iso, message => { throw new Error(message); }); }

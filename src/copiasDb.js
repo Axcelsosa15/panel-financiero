@@ -13,6 +13,7 @@ import { BACKUP_KEY, STORAGE_KEY, getStorage, writeBackupInfo } from "./storageS
 
 const DB_NAME = "panel-financiero-copias";
 const LIMITE_MS = 10_000;
+const VENCIDA = "IndexedDB no contestó a tiempo; no se escribió nada";
 /** Marca de «falta borrar el historial»: si la app se cierra a medias, se termina al abrir. */
 export const BORRAR_KEY = `${STORAGE_KEY}.historial-por-borrar`;
 /** Un respaldo suelto tan nuevo puede ser de otra pestaña que aún no escribió su ficha. */
@@ -39,15 +40,19 @@ function abrir() {
  * Una conexión por operación: iOS corta las que quedan abiertas al pasar la app
  * al fondo. Resuelve cuando la transacción termina, no cuando se pide.
  */
-async function transaccion(tiendas, modo, hacer) {
+async function transaccion(tiendas, modo, hacer, turno = null) {
   const db = await abrir();
   try {
     return await new Promise((resolve, reject) => {
+      if (turno?.vencida) { reject(new Error(VENCIDA)); return; }
       const tx = db.transaction(tiendas, modo);
+      // Si la operación vence a mitad, la escritura se cancela: no aterriza tarde.
+      const cancelar = () => { try { tx.abort(); } catch { /* ya terminó */ } };
+      turno?.alVencer.add(cancelar);
       let pedido = null;
-      tx.oncomplete = () => resolve(pedido?.result);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error("IndexedDB canceló la escritura"));
+      tx.oncomplete = () => { turno?.alVencer.delete(cancelar); resolve(pedido?.result); };
+      tx.onerror = () => { turno?.alVencer.delete(cancelar); reject(tx.error); };
+      tx.onabort = () => { turno?.alVencer.delete(cancelar); reject(tx.error || new Error("IndexedDB canceló la escritura")); };
       pedido = hacer(tx);
     });
   } finally {
@@ -56,22 +61,23 @@ async function transaccion(tiendas, modo, hacer) {
 }
 
 const real = {
-  poner: (ficha, texto) => transaccion(["indice", "textos"], "readwrite", (tx) => {
+  poner: (ficha, texto, turno) => transaccion(["indice", "textos"], "readwrite", (tx) => {
     tx.objectStore("indice").put(ficha);
     tx.objectStore("textos").put(texto, ficha.clave);
-  }),
+  }, turno),
   texto: (clave) => transaccion(["textos"], "readonly", (tx) => tx.objectStore("textos").get(clave)),
   fichas: () => transaccion(["indice"], "readonly", (tx) => tx.objectStore("indice").getAll()),
-  quitar: (claves) => transaccion(["indice", "textos"], "readwrite", (tx) => {
+  quitar: (claves, turno) => transaccion(["indice", "textos"], "readwrite", (tx) => {
     for (const clave of claves) {
       tx.objectStore("indice").delete(clave);
       tx.objectStore("textos").delete(clave);
     }
-  }),
+  }, turno),
 };
 
 let almacen = null;
 let cola = Promise.resolve();
+let limiteMs = LIMITE_MS;
 
 function actual() {
   if (almacen) return almacen;
@@ -83,35 +89,55 @@ function actual() {
 }
 
 /** Solo para pruebas en Node, donde no hay IndexedDB. */
-export function usarAlmacenDeCopias(otro) {
+export function usarAlmacenDeCopias(otro, { limite = LIMITE_MS } = {}) {
   almacen = otro;
   cola = Promise.resolve();
+  limiteMs = limite;
 }
 
 export function hayCopiasDb() {
   return Boolean(actual());
 }
 
-function conLimite(promesa) {
-  let reloj;
-  const tope = new Promise((_, reject) => {
-    reloj = setTimeout(() => reject(new Error("IndexedDB no contestó")), LIMITE_MS);
-  });
-  return Promise.race([promesa, tope]).finally(() => clearTimeout(reloj));
-}
+const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Las operaciones van en fila; si falta un borrado, ese va primero. */
+/**
+ * Las operaciones van en fila; si falta un borrado, ese va primero.
+ *
+ * PF-AUDIT-086: a los 10 s la operación se da por fallida, pero antes seguía
+ * corriendo y podía escribir después (tras el borrado al salir de la cuenta, o
+ * encima de una copia más nueva del mismo día). Ahora, al vencer, sus
+ * escrituras pendientes se cancelan y las siguientes se niegan; y la fila no
+ * se suelta hasta que esa operación termina de verdad (con un tope igual, para
+ * que una IndexedDB colgada no bloquee para siempre).
+ */
 function enFila(hacer) {
-  const turno = cola.then(async () => {
-    const db = actual();
-    if (!db) throw new Error("Sin IndexedDB");
-    return conLimite((async () => {
+  const turno = { vencida: false, alVencer: new Set() };
+  let interna = Promise.resolve();
+  const resultado = cola.then(() => {
+    const base = actual();
+    if (!base) throw new Error("Sin IndexedDB");
+    const vigilar = (fn) => (...args) => {
+      if (turno.vencida) return Promise.reject(new Error(VENCIDA));
+      return fn(...args, turno);
+    };
+    const db = { ...base, poner: vigilar(base.poner), quitar: vigilar(base.quitar) };
+    interna = (async () => {
       await terminarBorrado(db);
       return hacer(db);
-    })());
+    })();
+    let reloj;
+    const tope = new Promise((_, reject) => {
+      reloj = setTimeout(() => {
+        turno.vencida = true;
+        for (const cancelar of turno.alVencer) cancelar();
+        reject(new Error("IndexedDB no contestó"));
+      }, limiteMs);
+    });
+    return Promise.race([interna, tope]).finally(() => clearTimeout(reloj));
   });
-  cola = turno.catch(() => {});
-  return turno;
+  cola = resultado.then(() => {}, () => Promise.race([interna.then(() => {}, () => {}), esperar(limiteMs)]));
+  return resultado;
 }
 
 function local(clave) {

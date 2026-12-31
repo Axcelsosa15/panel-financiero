@@ -18,6 +18,7 @@
 import { asDate, isoDate } from "../server/finance.js";
 import { AMOUNT_MAX, leerMonto } from "../server/fieldParsers.js";
 import { isTransfer } from "../server/ledgerRules.js";
+import { mesDelLibro } from "./planMonths.js";
 import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
 
 /**
@@ -43,9 +44,7 @@ export function mesesTrasPago(debt, amount) {
 /** El mes del libro que corresponde a una fecha ISO, o null si no existe. */
 export function mesDeFecha(state, iso) {
   if (!fechaValida(iso)) return null;
-  const date = asDate(iso);
-  const months = [...(state?.months?.plan || []), ...(state?.months?.history || [])];
-  return months.find((month) => month.year === date.getFullYear() && month.month === date.getMonth() + 1) || null;
+  return mesDelLibro(state, iso);
 }
 
 /** Propone lo pendiente del ciclo, no el mínimo otra vez tras un pago.

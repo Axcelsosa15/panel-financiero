@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
 import { leerMonto } from "../../server/fieldParsers.js";
@@ -22,6 +23,8 @@ export default function FondeoRapido({ state, save, amountInicial = "", onCancel
   const [problema, setProblema] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  // Algo a medio escribir frena la recarga de la actualización automática (PF-AUDIT-109).
+  useDraftGuard(Boolean(String(amount).trim() || firma.trim() || etiqueta.trim()) || busy);
   const firmas = [...new Set(evaluaciones.map((row) => String(row.firmName || "").trim()).filter(Boolean))];
   const { value: monto, error: errorMonto } = leerMonto(amount);
 

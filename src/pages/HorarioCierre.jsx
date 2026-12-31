@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import { api } from "../api.js";
 import { markInlineError } from "../inlineError.js";
 import { normalizarHorarioCierre } from "../../supabase/functions/ritmo-push/horarioCierre.js";
@@ -19,6 +20,8 @@ export default function HorarioCierre({ state, save }) {
   const cambioExterno = edicion && edicion.clave !== clave;
   const horario = cambioExterno ? base : edicion?.horario || base;
   const cambio = horario.some((hora, i) => hora !== base[i]);
+  // Algo a medio escribir frena la recarga de la actualización automática (PF-AUDIT-109).
+  useDraftGuard((cambio && !cambioExterno) || pendiente);
 
   function editar(indice, hora) {
     setAviso(null);

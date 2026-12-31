@@ -10,7 +10,7 @@ import { fechaCorta, cuenta, hora12 } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import { LEDGER_MARK_LABEL, SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
-import { DateEdit, Edit } from "../ui";
+import { DateEdit, Edit, TimeEdit } from "../ui";
 import { asDate, assignToBudget, isTransfer, monthLabel, sumCents, weekOf } from "../../server/finance.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { useBajarAMovimiento, useFilasPorPartes } from "../porPartes.js";
@@ -202,7 +202,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
               ))}
             </select>
           </label>
-          <label><span>Hora</span><input type="time" step="1" aria-label="Hora" value={txn.time || ""} onChange={({ target: { value } }) => save(() => api.patchTxn(txn.id, { time: value || null })).catch(() => {})} /></label>
+          <label><span>Hora</span><TimeEdit className="" label="Hora" value={txn.time || ""} onSave={(value) => save(() => api.patchTxn(txn.id, { time: value || null }))} /></label>
           <label>
             <span>Método</span>
             <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
@@ -405,7 +405,7 @@ export default function MesPlan({ state, save, route }) {
     try {
       const ids = deletableIds(selectedVisible, visible);
       suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
-      await save(async () => { for (const id of ids) await api.deleteTxn(id); });
+      await save(() => api.deleteTxns(ids));
     } catch {
       return; // save() ya enseña el error; la selección queda para reintentar
     }
@@ -416,7 +416,7 @@ export default function MesPlan({ state, save, route }) {
   async function bulkMarkPaid() {
     const ids = selectedVisible.filter((id) => allTxns.some(row => row.id === id && row.section === "fijo" && !isTransfer(row)));
     if (!ids.length) return;
-    await save(async () => { for (const id of ids) await api.patchTxn(id, { paid: true }); });
+    await save(() => api.patchTxns(ids, { paid: true }));
     setSelected(clearSelection());
   }
 

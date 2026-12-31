@@ -95,7 +95,8 @@ export default function Categorias({ state, save }) {
             {missing.slice(0, 12).map((row) => (
               <li key={`${row.group}|${row.name}`}>
                 <span><strong>{row.name}</strong> · {TITLE[row.group]} · {usageText(row)}</span>
-                <button type="button" onClick={() => save(() => api.createCategory({ group: row.group, name: row.name }))}>Agregar</button>
+                {row.variante ? <span className="hint">Solo cambia mayúsculas de «{row.variante}»: no baja su línea del presupuesto.</span>
+                  : <button type="button" onClick={() => save(() => api.createCategory({ group: row.group, name: row.name }))}>Agregar</button>}
               </li>
             ))}
           </ul>

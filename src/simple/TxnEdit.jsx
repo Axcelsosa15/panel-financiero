@@ -4,7 +4,7 @@ import TxnAccountField from "../TxnAccountField";
 import { accountBody } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
-import { DateEdit, Edit } from "../ui";
+import { DateEdit, Edit, TimeEdit } from "../ui";
 import BotonAccion from "../BotonAccion.jsx";
 import { anchorRecordId, parseHashRoute } from "../hashRoute.js";
 import { canonicalClassicRoute } from "../routeAliases.js";
@@ -212,7 +212,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                   <span>Fecha</span>
                   <DateEdit className="" label="Fecha" min={range.min} max={range.max} value={txn.date} onSave={(value) => patch({ date: value })} />
                 </label>
-                <label><span>Hora</span><input type="time" step="1" aria-label="Hora" value={txn.time || ""} onChange={(e) => patch({ time: e.target.value || null }).catch(() => {})} /></label>
+                <label><span>Hora</span><TimeEdit className="" label="Hora" value={txn.time || ""} onSave={(value) => patch({ time: value || null })} /></label>
                 <label>
                   <span>Categoría</span>
                   {pickable ? (

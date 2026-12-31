@@ -15,6 +15,7 @@ import { applyBatchMethod } from "../src/batchMethod.js";
 import { budgetRenameCascades } from "../src/clientEntityApi.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
+import { mismoNombre } from "./nombreCategoria.js";
 import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage, resolveExclusions } from "./reconciliationReviews.js";
 import express from "express";
 import fs from "node:fs";
@@ -535,7 +536,7 @@ app.post("/api/categories", (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!GROUPS.has(group)) fail("Grupo de categoría no válido");
   if (!name) fail("Escribe el nombre");
-  const exists = db.prepare("SELECT id FROM category WHERE household_id = ? AND grp = ? AND name = ?").get(HOUSEHOLD_ID, group, name);
+  const exists = db.prepare("SELECT name FROM category WHERE household_id = ? AND grp = ?").all(HOUSEHOLD_ID, group).some((row) => mismoNombre(row.name, name));
   if (exists) fail("Esa categoría ya existe");
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM category WHERE household_id = ? AND grp = ?").get(HOUSEHOLD_ID, group).n;
   db.prepare("INSERT INTO category (household_id, grp, name, sort_order) VALUES (?, ?, ?, ?)").run(HOUSEHOLD_ID, group, name, sort);
@@ -549,7 +550,7 @@ app.patch("/api/categories/:id", (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!name) fail("El nombre no puede quedar vacío");
   if (name !== category.name) {
-    const exists = db.prepare("SELECT id FROM category WHERE household_id = ? AND grp = ? AND name = ? AND id != ?").get(HOUSEHOLD_ID, category.grp, name, id);
+    const exists = db.prepare("SELECT name FROM category WHERE household_id = ? AND grp = ? AND id != ?").all(HOUSEHOLD_ID, category.grp, id).some((row) => mismoNombre(row.name, name));
     if (exists) fail("Esa categoría ya existe");
   }
   // Renombrar arrastra movimientos y presupuesto: una sola unidad.

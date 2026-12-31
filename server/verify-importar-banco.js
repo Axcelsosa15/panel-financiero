@@ -277,7 +277,10 @@ await check("cada fila cae en su grupo", () => {
 await check("no se enlaza por sentido, cuenta o fecha equivocados", () => {
   const uno = (linea) => revisar(`Date,Description,Amount\n${linea}\n`, cheques, state)[0].grupo;
   assert.equal(uno("12/20/2026,ABONO,42.10"), "nuevo", "entra dinero, lo anotado sale");
-  assert.equal(uno("12/22/2026,SUPER,-42.10"), "nuevo", "cuatro días");
+  // PF-AUDIT-085: con fin de semana por medio el banco asienta 4 o 5 días
+  // después; ese caso se pregunta (antes salía «nuevo» y quedaba duplicado).
+  assert.equal(uno("12/22/2026,SUPER,-42.10"), "revisar", "cuatro días, decisión explícita");
+  assert.equal(uno("12/10/2026,SUPER,-42.10"), "nuevo", "ocho días antes");
   assert.equal(uno("12/21/2026,SUPER,-42.10"), "revisar", "tres días, decisión explícita");
 });
 
