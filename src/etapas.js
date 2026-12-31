@@ -1,5 +1,6 @@
 /** Read-only financial roadmap. Rules are illustrative, not a financial health certification. */
 import { validDate } from "./financialMap.js";
+import { EMERGENCY_FUND_HREF } from "./emergencyFundRoute.js";
 import { FLOW_SECTIONS, isTransfer } from "../server/ledgerRules.js";
 import { AMOUNT_MAX } from "../server/fieldParsers.js";
 import { exactTransferCents } from "./transferEvidence.js";
@@ -157,7 +158,7 @@ export function financialStages(state, cash = null) {
       criteria: [
         criterion("4 semanas completas con ingreso registrado", check(weeks.length === 4 && (recorded === 4 || unverified === 0), recorded === 4), recorded + " / 4" + (unverified && recorded < 4 ? " · " + amountNote : ""), "#/mes"),
         criterion("4 semanas sin déficit registrado", check(recorded === 4 && unverified === 0, positive === 4), positive + " / 4" + (unverified ? " · " + amountNote : ""), "#/mes"),
-        criterion("Fondo equivalente a 1 semana de gasto", check(reserveWeeks != null, covers(1)), unverified ? amountNote : reserveInvalid(state) ? "Importe del fondo por confirmar" : number(weeksShown) + (reserveWeeks == null ? "" : " / 1 semanas"), unverified ? "#/mes" : "#/detalle"),
+        criterion("Fondo equivalente a 1 semana de gasto", check(reserveWeeks != null, covers(1)), unverified ? amountNote : reserveInvalid(state) ? "Importe del fondo por confirmar" : number(weeksShown) + (reserveWeeks == null ? "" : " / 1 semanas"), unverified ? "#/mes" : EMERGENCY_FUND_HREF),
       ],
     },
     {
@@ -170,9 +171,9 @@ export function financialStages(state, cash = null) {
     },
     {
       name: "Protección", description: "Construir una reserva antes de depender del capital de riesgo.",
-      action: "Separar y verificar el fondo de emergencia.", href: "#/equity#ahorros",
+      action: "Separar y verificar el fondo de emergencia.", href: EMERGENCY_FUND_HREF,
       criteria: [
-        criterion("Fondo equivalente a 13 semanas de gasto", check(reserveWeeks != null, covers(13)), reserveInvalid(state) ? "Importe del fondo por confirmar" : number(weeksShown) + (reserveWeeks == null ? "" : " / 13 semanas"), "#/detalle"),
+        criterion("Fondo equivalente a 13 semanas de gasto", check(reserveWeeks != null, covers(13)), reserveInvalid(state) ? "Importe del fondo por confirmar" : number(weeksShown) + (reserveWeeks == null ? "" : " / 13 semanas"), EMERGENCY_FUND_HREF),
       ],
     },
     {

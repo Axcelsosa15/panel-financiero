@@ -1,4 +1,5 @@
 import { reconciliationIndex } from "./reconciliation.js";
+import { EMERGENCY_FUND_HREF } from "./emergencyFundRoute.js";
 import { roundHalfAway } from "../server/finance.js";
 
 const cents = amount => Math.round(roundHalfAway(Number(amount),2)*100);
@@ -60,7 +61,7 @@ export function auditPanel(state) {
   const over = ["fijo","variable"].flatMap(k=>state.budget[k].lines)
     .filter(l=>l.monthlyAmount!=null && cents(l.spent)>cents(l.monthlyAmount));
   issue(over.length,"Partidas sobre presupuesto · "+(state.activeMonth?.label || "mes activo"),"#/presupuesto",over.map(l=>l.name).join(" · "));
-  issue(state.kpis.emergencyFund==null ? 1:0,"Fondo sin registrar","#/detalle","Registra el saldo disponible del fondo.");
+  issue(state.kpis.emergencyFund==null ? 1:0,"Fondo sin registrar",EMERGENCY_FUND_HREF,"Registra el saldo disponible del fondo.");
   return entries;
 }
 

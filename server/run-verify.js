@@ -71,6 +71,7 @@ const SUITES = [
   "server/verify-panorama.js",
   "server/verify-fase2-foco-estrategia.js",
   "server/verify-etapas.js",
+  "server/verify-fund-route.js",
   "server/verify-bloque2-cobro-quincenal.js",
   "server/verify-sprint1-fondo-centavos.js",
   "server/verify-dashboard-layout.js",
