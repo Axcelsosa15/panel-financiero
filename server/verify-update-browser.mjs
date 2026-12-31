@@ -26,6 +26,10 @@ await mkdir("qa-screenshots", { recursive: true });
 async function open(options) {
   const context = await browser.newContext({ deviceScaleFactor: 1, reducedMotion: "reduce", ...options });
   const page = await context.newPage();
+  // Esta ruta no coincide con nada: solo enciende la intercepción antes de cargar y la
+  // deja encendida. Si la primera ruta llega con la página ya cargando, Chromium a veces
+  // no la aplica nunca a esa página y lo simulado («sin internet») sale a la red.
+  await page.route("**/solo-enciende-la-intercepcion", (route) => route.fallback());
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.addInitScript(({ key, model }) => {
