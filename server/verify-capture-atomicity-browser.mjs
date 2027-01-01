@@ -25,6 +25,33 @@ for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",39
  await wait(p,async()=> (await model()).txns.length>=3);await p.waitForTimeout(300);
  const legs=(await model()).txns.filter(t=>t.transferGroupId!=null);assert.equal(legs.length,2);assert.equal(new Set(legs.map(t=>t.transferGroupId)).size,1);
  await go("/plan");const batch=p.getByRole("form",{name:"Registrar varios gastos"});await batch.waitFor();
+ // Every row owns real cells (not display:contents or a role on the input).
+ // Compact cards hide visual headers but preserve the same AX table structure.
+ const table=batch.getByRole("table",{name:"Gastos por registrar"});
+ await p.evaluate(()=>{document.documentElement.style.fontSize="200%";});
+ const ax=await p.accessibility.snapshot({root:await table.elementHandle(),interestingOnly:false});
+ const flatten=node=>[node,...(node.children||[]).flatMap(flatten)];
+ const nodes=flatten(ax);
+ assert.deepEqual(nodes.filter(n=>n.role==="columnheader").map(n=>n.name.toLowerCase()),["concepto","monto","categoría","fecha","cuenta","quitar"]);
+ assert.equal(nodes.filter(n=>n.role==="cell").length,18);
+ assert.equal(await table.getByRole("row").count(),4);
+ for(const i of [1,2,3])for(const [j,name] of ["Concepto","Monto","Categoría","Fecha","Cuenta","Quitar"].entries()){
+  const label=j===5?`Quitar fila ${i}`:`${name}, fila ${i}`;
+  const control=table.getByRole("row").nth(i).getByRole("cell").nth(j).getByLabel(label,{exact:true});
+  assert.equal(await control.count(),1,label);
+  assert.ok((await control.boundingBox()).height>=44,label+": target at 200% text");
+ }
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"batch table remains responsive at 200% text");
+ await table.getByLabel("Concepto, fila 1",{exact:true}).focus();
+ const tabOrder=[];
+ for(let i=0;i<40;i++){
+  const label=await p.evaluate(()=>document.activeElement?.getAttribute("aria-label"));
+  if(label&&label!==tabOrder.at(-1))tabOrder.push(label);
+  if(label==="Concepto, fila 2")break;
+  await p.keyboard.press("Tab");
+ }
+ assert.deepEqual(tabOrder,["Concepto, fila 1","Monto, fila 1","Categoría, fila 1","Fecha, fila 1","Cuenta, fila 1","Quitar fila 1","Concepto, fila 2"]);
+ await p.evaluate(()=>{document.documentElement.style.fontSize="";});
  await batch.getByLabel("Concepto, fila 1").fill("QA lote uno");await batch.getByLabel("Monto, fila 1").fill("11.20");
  await batch.getByLabel("Concepto, fila 2").fill("QA lote dos");await batch.getByLabel("Monto, fila 2").fill("12.35");
  await batch.getByLabel("Cuenta, fila 1").selectOption("1");
