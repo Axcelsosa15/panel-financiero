@@ -191,6 +191,29 @@ await check("la marca solo cuenta pagos del ciclo actual y nunca más que el pag
   assert.equal(overdueKey({ id: 7, date: "2026-12-30", creationId: "c".repeat(32) }), "c:" + "c".repeat(32));
 });
 
+await check("AUD-106: las marcas cubren los 600 meses aceptados sin perder pagos desde el 51", () => {
+  // 51 abonos completos de $1 sobre 100 meses: quedan 49, no 48.
+  const model = seedToModel(initialData(new Date(2026, 11, 1)));
+  const month = model.months.find(m => m.year === 2026 && m.month === 12);
+  assert.ok(month);
+  const txns = Array.from({ length: 51 }, (_, i) => ({
+    id: i + 1, creationId: (i + 1).toString(16).padStart(32, "0"),
+    monthId: month.id, date: DATE, week: 5, section: "deuda", name: NAME,
+    amount: 1, sortOrder: i + 1, accountId: null,
+  }));
+  const marks = txns.map(row => ({ key: overdueKey(row), amount: 1 }));
+  const debt = { id: 1, name: NAME, minPayment: 1, currentBalance: 4800, apr: 0.2, dueDay: 20,
+    overdueMonths: 49, overdueApplied: marks, sortOrder: 1 };
+  const state = compute({ ...model, txns, debts: [debt] }, new Date(2026, 11, 30));
+  assert.equal(findDebt(state).overdueAmount, 49);
+  assert.equal(appliedCentsIn(debt, txns), 5100);
+  assert.equal(normalizeOverdueApplied(marks).length, 51);
+  assert.deepEqual(chequeArrears(state), [49]);
+  const exhaustive = Array.from({ length: 601 }, (_, i) => ({ key: "i:" + (i + 1) + "|" + DATE, amount: 1 }));
+  assert.equal(normalizeOverdueApplied(exhaustive.slice(0, 600)).length, 600);
+  assert.deepEqual(normalizeOverdueApplied(exhaustive), exhaustive.slice(1));
+});
+
 await check("dos pagos iguales nuevos a la vez no se pueden distinguir: sin marca", () => {
   const txn = { monthId: 1, section: "deuda", name: NAME, date: DATE, amount: 300, accountId: null };
   const before = { ledger: [{ transactions: [] }] };
