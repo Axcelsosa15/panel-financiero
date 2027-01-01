@@ -80,10 +80,14 @@ const resumenMonto = (valor, unknown = 0) => unknown > 0 ? (valor > 0 ? `Al meno
 const textoImportes = (count) => `${count} ${count === 1 ? "importe por confirmar" : "importes por confirmar"}`;
 
 function PlannedStatsDetail({plans,field}) {
-  const dated=field==="saved"?[...(plans.dated || []),...(plans.undated || [])]:plans.dated || [];
+  const dated=plans.dated || [];
+  // PF-AUDIT-055: «Ya apartado» cuenta hasta el monto de cada previsto con fecha.
+  const shown=plan=>field==="saved"&&plan.saved!=null&&plan.amount!=null?Math.min(plan.saved,plan.amount):plan[field];
   return <div className="pf-inline-trace">
-    {dated.length ? <dl>{dated.slice(0,12).map(plan=><div key={plan.id}><dt>{plan.name} · {plan.dueDate?shortDate(plan.dueDate):"Sin fecha"}</dt><dd>{plan[field]==null?"Sin confirmar":money(plan[field])}</dd></div>)}</dl> : <p className="s-muted">No hay gastos previstos {field==="saved"?"sin pagar":"con fecha"}.</p>}
+    {dated.length ? <dl>{dated.slice(0,12).map(plan=><div key={plan.id}><dt>{plan.name} · {shortDate(plan.dueDate)}</dt><dd>{shown(plan)==null?"Sin confirmar":money(shown(plan))}</dd></div>)}</dl> : <p className="s-muted">No hay gastos previstos con fecha.</p>}
     {dated.length>12?<p className="s-muted">Mostrando 12 de {dated.length}; el total incluye todos. Consulta el listado por mes abajo.</p>:null}
+    {field==="saved"&&plans.savedExtra>0?<p className="s-muted">Apartado de más, por encima del monto previsto: {money(plans.savedExtra)}.</p>:null}
+    {field==="saved"&&(plans.savedUndated>0||plans.unknownSavedUndated>0)?<p className="s-muted">Apartado para previstos sin fecha: {resumenMonto(plans.savedUndated||0,plans.unknownSavedUndated||0)}.</p>:null}
     {field==="saved"?<p className="s-muted">Lo apartado no se registra como gasto pagado.</p>:null}
   </div>;
 }
