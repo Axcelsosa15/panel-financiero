@@ -1,6 +1,7 @@
 /* Plan de salida: toques ≥44px, letra ≥0.8rem, sin desborde. */
 .debt-exit {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
 }
@@ -47,6 +48,7 @@
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .debt-exit-timeline li {
@@ -77,7 +79,8 @@
   background: var(--s-card, var(--surface, #fff));
 }
 
-/* Un saldo proyectado puede exceder los centavos seguros de Number. */
+/* Conserva nombres largos y saldos proyectados aunque deban ocupar varias líneas. */
+.debt-exit td.name,
 .debt-exit td.num {
   overflow-wrap: anywhere;
   white-space: normal;
