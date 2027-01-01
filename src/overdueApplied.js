@@ -16,7 +16,8 @@
  * escribe la persona ya es el atraso real.
  */
 const CREATION = /^[a-f0-9]{32}$/;
-const MAX_ENTRIES = 50;
+// Cada marca puede representar un mes completo; optionalMonths acepta 0–600.
+const MAX_ENTRIES = 600;
 
 export function overdueKey(row) {
   if (typeof row?.creationId === "string" && CREATION.test(row.creationId)) return `c:${row.creationId}`;
