@@ -26,13 +26,15 @@ const model = seedToModel(raw);
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open(width, height, daily, fixture = model, reducedMotion = "reduce") {
+async function open(width, height, daily, fixture = model, reducedMotion = "reduce", controlledClock = false) {
   const movil = width < 700;
   const context = await browser.newContext({ viewport: { width, height }, isMobile: movil, hasTouch: movil, reducedMotion });
   const page = await context.newPage();
   const errores = [];
   page.on("pageerror", (error) => errores.push(String(error)));
-  await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+  const testDate = new Date(`${today}T12:00:00`);
+  if (controlledClock) await page.clock.install({ time: testDate });
+  else await page.clock.setFixedTime(testDate);
   await page.addInitScript(({ key, model, daily }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
     localStorage.setItem("panel-financiero-layout-version", daily);
@@ -645,7 +647,7 @@ try {
   // (el segundo toque caía en el + de abajo y abría otra hoja vacía).
   for (const daily of ["actual", "v3"]) for (const [width, height] of [[320, 900], [390, 844], [1280, 900]]) {
     const label = `${daily} ${width}px doble toque`;
-    const { context, page, hoja, monto, errores } = await open(width, height, daily);
+    const { context, page, hoja, monto, errores } = await open(width, height, daily, model, "reduce", width < 700);
     const antes = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).txns.length, key);
     await monto.fill("7");
     await hoja.locator("form > .s-primary").dblclick();
@@ -658,17 +660,52 @@ try {
     await page.locator(width < 700 ? ".s-bottom-add" : ".s-quick-btn").click();
     await page.getByRole("dialog", { name: "Gasto rápido" }).waitFor();
     if (width < 700) {
-      // Con el dedo: el toque que llega justo después de guardar es del mismo gesto.
+      // A locator.tap() después de detach todavía espera frames y actionability:
+      // bajo contención el clic llegaba >400 ms después de cerrar, fuera de
+      // la guarda. Controlamos el reloj del motor, NO los eventos táctiles.
       await monto.fill("8");
-      await hoja.locator("form > .s-primary").tap();
-      await hoja.waitFor({ state: "detached" });
-      await page.locator(".s-bottom-add").tap();
+      const saveBox = await hoja.locator("form > .s-primary").boundingBox();
+      const addBox = await page.locator(".s-bottom-add").boundingBox();
+      assert.ok(saveBox && addBox, `${label}: ambos controles tienen coordenadas reales`);
+      await page.evaluate(({ key, expected }) => {
+        const evidence = { persisted: null, clicks: [] };
+        window.__quickTapEvidence = evidence;
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, value) {
+          const result = setItem.call(this, k, value);
+          if (k === key && JSON.parse(value).txns.length === expected) evidence.persisted = performance.now();
+          return result;
+        };
+        document.addEventListener("click", (event) => {
+          if (event.target.closest?.(".s-bottom-add"))
+            evidence.clicks.push({ at: performance.now(), trusted: event.isTrusted, detail: event.detail, kind: event.pointerType });
+        }, true);
+      }, { key, expected: antes + 2 });
+      // La pausa se fija en el futuro del reloj de la app; el guardado real y
+      // su retirada de la vista transcurren sin avanzar ese reloj.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
+      const savedTick = await page.evaluate(() => performance.now());
+      await page.touchscreen.tap(saveBox.x + saveBox.width / 2, saveBox.y + saveBox.height / 2);
+      await waitForPageState(page, () => !document.querySelector(".s-sheet-quick"));
+      assert.equal(await page.evaluate(() => window.__quickTapEvidence.persisted), savedTick, `${label}: guardado real durante la pausa`);
+      // Separar los eventos en tiempo de pared evita detail=2 (que enmascara
+      // la rama de 400 ms); para la app el toque sigue llegando a los 399 ms.
+      await page.waitForTimeout(700);
+      await page.clock.runFor(399);
+      await page.touchscreen.tap(addBox.x + addBox.width / 2, addBox.y + addBox.height / 2);
+      const evidence = await page.evaluate(() => window.__quickTapEvidence);
+      assert.deepEqual(evidence.clicks, [{ at: savedTick + 399, trusted: true, detail: 1, kind: "touch" }], `${label}: toque real, simple, justo dentro de la guarda`);
+      await page.clock.runFor(250);
       await page.waitForTimeout(250);
       assert.equal(await page.getByRole("dialog", { name: "Gasto rápido" }).count(), 0, `${label}: el toque pegado al guardado no abre otra hoja`);
       assert.equal(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).txns.length, key), antes + 2, `${label}: dos filas en total`);
+      await page.clock.resume();
       await page.waitForTimeout(450);
       await page.locator(".s-bottom-add").tap();
       await page.getByRole("dialog", { name: "Gasto rápido" }).waitFor();
+      const intentional = await page.evaluate(() => window.__quickTapEvidence.clicks.at(-1));
+      assert.ok(intentional.trusted && intentional.kind === "touch" && intentional.at - savedTick >= 400, `${label}: toque posterior fuera de la guarda`);
+      console.log("PASS ventana táctil real (reloj controlado)", label, "399ms /", intentional.at - savedTick, "ms");
     }
     assert.deepEqual(errores, [], `${label}: sin errores`);
     await context.close();
