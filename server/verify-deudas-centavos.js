@@ -109,6 +109,19 @@ for (let i = 1; i <= 150; i++) {
 }
 console.log("PASS Pasivos: 150 mezclas exactas, mínimo del encabezado y base coherentes");
 
+// El formateador de uso intensivo conserva la representación exacta de USD
+// al reutilizar sus formatos comunes: signos, centavos, redondeo y vacíos.
+assert.equal(money(Infinity), "—");
+assert.equal(money(-Infinity), "—");
+for (const digits of [undefined,0,1,2,3]) for(let i=-1000;i<=1000;i++){
+  const value=i/137,places=digits??(Math.abs(value-Math.round(value))>0.001?2:0);
+  const factor=10**places,rounded=(value<0?-1:1)*Math.floor(Math.abs(value)*factor+0.5+1e-8)/factor||0;
+  const expected=rounded.toLocaleString("en-US",{style:"currency",currency:"USD",minimumFractionDigits:places,maximumFractionDigits:places});
+  assert.equal(money(value,{digits}),expected);
+  assert.equal(money(value,{digits,dashZero:true}),rounded===0?"—":expected);
+}
+console.log("PASS 20,010 representaciones del formateador USD sin cambios de centavos ni signo");
+
 assert.equal(money(-4e-17), "$0");
 assert.equal(money(-0.001), "$0");
 assert.equal(moneyWhole(-0.4), "$0");
