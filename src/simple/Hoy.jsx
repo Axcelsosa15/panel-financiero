@@ -500,7 +500,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     if (block.type === "grid") return <div key={`grid-${blocks.slice(0, index).filter((otro) => otro.type === "grid").length}`} className="s-v3-extra-grid">{block.blocks.map(renderBlock)}</div>;
     if (block.type === "dash") return dashboard(block);
     if (block.type === "duo") return duoCards(block.ids);
-    if (block.type === "tope") return <Fragment key={`tope-${block.periodo}`}>{arreglo(`tope-${block.periodo}`, <TopesWidget periodo={block.periodo} rows={topes} today={state.today} sinCategoria={sinCategoria[block.periodo]} />)}</Fragment>;
+    if (block.type === "tope") return <Fragment key={`tope-${block.periodo}`}>{arreglo(`tope-${block.periodo}`, <TopesWidget periodo={block.periodo} rows={topes} today={state.today} activeMonth={state.activeMonth} sinCategoria={sinCategoria[block.periodo]} />)}</Fragment>;
     if (block.type === "topes-vacios") {
       // La invitación junta los topes sin datos: Quitar los quita todos; no se mueve sola.
       return <Fragment key="topes-vacios">{arreglo(`tope-${topesPartidos.vacios[0]}`, topesVacios, { ids: topesPartidos.vacios.map((periodo) => `tope-${periodo}`), label: "Topes sin datos", mover: false })}</Fragment>;

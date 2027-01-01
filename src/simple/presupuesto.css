@@ -204,3 +204,8 @@
 .simple.s-v3-layout .s-budget-full .s-hero .s-hero-foot .s-link {
   color: var(--s-lime) !important;
 }
+
+/* Enlace contextual desde Topes de Hoy. El encabezado y los controles siguen visibles. */
+#limites-categoria { scroll-margin-top: max(88px, calc(var(--shell-offset, 72px) + 12px)); }
+#limites-categoria:focus-visible { outline: 2px solid var(--s-green-2); outline-offset: 3px; }
+.s-topes-periodo { margin: 0; font-variant-numeric: tabular-nums; }

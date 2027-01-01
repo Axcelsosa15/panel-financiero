@@ -10,7 +10,7 @@
  *   categoría, en los meses del plan, sin transferencias. Nada se guarda.
  */
 import { leerTopes, pruneTopesAccounts } from "../../server/topesSettings.js";
-import { categoryBars } from "./simpleModel.js";
+import { categoryBars, monthName } from "./simpleModel.js";
 
 import { validDate } from "../financialMap.js";
 import { calidadSaldos } from "../trazaCuentas.js";
@@ -49,6 +49,32 @@ export function semanaDe(iso) {
   if (!validDate(desde)) return null;
   const hasta = plusDays(desde, 6);
   return validDate(hasta) ? { desde, hasta } : null;
+}
+
+/** Exact scope of each existing cap; never substitute today's month for the
+ * selected budget book or switch from civil dates to paycheck dates. */
+export function rangoTope(periodo,today,activeMonth) {
+  if(periodo==="dia")return validDate(today)?{desde:today,hasta:today}:null;
+  if(periodo==="semana")return semanaDe(today);
+  const year=activeMonth?.year,month=activeMonth?.month;
+  if(periodo!=="mes"||!Number.isInteger(year)||year<0||year>9999||!Number.isInteger(month)||month<1||month>12)return null;
+  const prefix=`${String(year).padStart(4,"0")}-${String(month).padStart(2,"0")}`;
+  for(let d=31;d>=28;d--){
+    const hasta=`${prefix}-${d}`;
+    if(validDate(hasta))return {desde:`${prefix}-01`,hasta};
+  }
+  return null;
+}
+
+export function textoRangoTope(rango) {
+  if(!rango||!validDate(rango.desde)||!validDate(rango.hasta)||rango.desde>rango.hasta)return "Periodo por confirmar";
+  const date=iso=>({year:iso.slice(0,4),month:monthName(Number(iso.slice(5,7))).slice(0,3).toLowerCase(),day:Number(iso.slice(8))});
+  const a=date(rango.desde),b=date(rango.hasta);
+  const label=d=>`${d.day} ${d.month} ${d.year}`;
+  if(rango.desde===rango.hasta)return label(a);
+  if(a.year===b.year && a.month===b.month)return `${a.day}–${b.day} ${b.month} ${b.year}`;
+  if(a.year===b.year)return `${a.day} ${a.month} – ${b.day} ${b.month} ${b.year}`;
+  return `${label(a)} – ${label(b)}`;
 }
 
 /** Topes guardados, ya revisados. Nunca lanza: algo roto cuenta como vacío. */
@@ -339,6 +365,7 @@ export function presupuestoPorCuenta(state) {
     aFuturo.set(k, (aFuturo.get(k) || 0) + c);
   }
   const groups = new Map();
+  const futureCounted = new Set();
   for (const bar of bars) {
     const cuentaId = cuentaPara(bar);
     const account = cuentaId != null ? byId.get(cuentaId) : null;
@@ -355,9 +382,14 @@ export function presupuestoPorCuenta(state) {
       gastado: 0,
       categorias: [],
     };
-    const futuro = cuentaId != null ? aFuturo.get(`${cuentaId}|${bar.group}:${key(bar.name)}`) || 0 : 0;
-    // Solo aparece cuando hay algo anotado a futuro.
-    if (futuro > 0) row.comprometido = cents((row.comprometido || 0) + futuro / 100);
+    const claveFuturo = cuentaId != null ? `${cuentaId}|${bar.group}:${key(bar.name)}` : null;
+    const futuro = claveFuturo != null && !futureCounted.has(claveFuturo) ? aFuturo.get(claveFuturo) || 0 : 0;
+    // Una categoría puede tener cuatro barras semanales; sus movimientos
+    // anotados a futuro pertenecen a la cuenta/sección/categoría una sola vez.
+    if (futuro > 0) {
+      row.comprometido = cents((row.comprometido || 0) + futuro / 100);
+      futureCounted.add(claveFuturo);
+    }
     row.limite = cents(row.limite + bar.limit);
     row.gastado = cents(row.gastado + bar.spent);
     if (bar.limitProvisional) row.limitProvisional = true;
