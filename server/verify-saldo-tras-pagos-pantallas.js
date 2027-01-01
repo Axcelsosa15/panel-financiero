@@ -97,5 +97,31 @@ check("123 filas, total y «Ya pagado» con la misma cifra", () => {
   assert.equal(avance.paid, 5000 - debts.totalBalance, "«Ya pagado» cuadra con el total");
 });
 
+// AUD-118: the balance owed after the recorded payment is the upper bound of
+// calculated arrears. A payment already credited to months cannot be counted
+// twice, either by subtracting it twice or asking for more than remains.
+for(const marked of [false,true]){
+  check(`118 pago ${marked?"marcado":"manual"}: $400 - $300, solo $100 atrasados`,()=>{
+    const m=modelo([{name:"Tarjeta QA",currentBalance:400,originalBalance:400,apr:.18,minPayment:150,
+      overdueMonths:marked?2:4,...(marked?{overdueApplied:[{key:"i:1|2026-12-05",amount:300}]}:{})}], [["Tarjeta QA",300,"2026-12-05"]]);
+    const row=compute(m,today).debts.rows[0];
+    assert.equal(row.owedAfterPayments,100);
+    assert.equal(row.overdueAmount,100);
+  });
+}
+check("118 conserva atraso explícito sin inventarlo cuando el saldo se desconoce",()=>{
+  const m=modelo([{name:"Tarjeta QA",currentBalance:null,apr:.18,minPayment:150,overdueMonths:2}],[]);
+  const row=compute(m,today).debts.rows[0];assert.equal(row.overdueAmount,300);
+});
+check("118 saldo efectivo cero elimina atraso automático",()=>{
+  const m=modelo([{name:"Tarjeta QA",currentBalance:300,originalBalance:300,apr:.18,minPayment:150,overdueMonths:2,
+    overdueApplied:[{key:"i:1|2026-12-05",amount:300}]}],[["Tarjeta QA",300,"2026-12-05"]]);
+  const row=compute(m,today).debts.rows[0];assert.equal(row.owedAfterPayments,0);assert.equal(row.overdue,false);assert.equal(row.overdueAmount,null);
+});
+check("118 monto manual confirmado conserva su precedencia",()=>{
+  const m=modelo([{name:"Tarjeta QA",currentBalance:400,originalBalance:400,apr:.18,minPayment:150,overdueMonths:2,
+    overdueOverride:175,overdueApplied:[{key:"i:1|2026-12-05",amount:300}]}],[["Tarjeta QA",300,"2026-12-05"]]);
+  const row=compute(m,today).debts.rows[0];assert.equal(row.owedAfterPayments,100);assert.equal(row.overdueAmount,175);
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log("PASS una sola cifra de lo que se debe en rangos, Próximos, cobranza, Etapas y Pasivos (PF-AUDIT-116, 121, 122, 123)");
