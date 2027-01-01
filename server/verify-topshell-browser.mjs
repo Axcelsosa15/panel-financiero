@@ -209,6 +209,23 @@ async function checkDrawer(full, width, reducedMotion) {
     await page.keyboard.press("Escape"); await settingsMenu.waitFor({state:"detached"});
     assert.ok(await settings.evaluate(n=>n===document.activeElement));
     await page.evaluate(()=>{document.documentElement.style.fontSize="200%";});
+    if(full==="patrimonial"){
+      const add = page.getByRole("button",{name:"Agregar movimiento",exact:true});
+      const search = page.getByRole("button",{name:"Salto rápido",exact:true});
+      for(const control of [add,search]){
+        const geometry=await control.evaluate(n=>{
+          const r=n.getBoundingClientRect();
+          const points=[[.5,.5],[.22,.5],[.78,.5],[.5,.22],[.5,.78]];
+          return {width:r.width,height:r.height,left:r.left,right:r.right,screen:innerWidth,
+            hits:points.map(([x,y])=>n.contains(document.elementFromPoint(r.left+x*r.width,r.top+y*r.height)))};
+        });
+        assert.ok(geometry.width>=44&&geometry.height>=44&&geometry.left>=0&&geometry.right<=geometry.screen+1&&geometry.hits.every(Boolean),`${full} ${width} 200%: Nuevo y Buscar alcanzables ${JSON.stringify(geometry)}`);
+      }
+      await add.tap();await page.getByRole("dialog",{name:"Captura rápida",exact:true}).waitFor();
+      await page.keyboard.press("Escape");await page.getByRole("dialog",{name:"Captura rápida",exact:true}).waitFor({state:"detached"});
+      assert.ok(await add.evaluate(el=>el===document.activeElement),"Nuevo recupera foco, no activa Buscar");
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),original);
+    }
     await settings.tap(); await settingsMenu.waitFor();
     const bounds=await settingsMenu.evaluate(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,viewport:innerWidth,items:[...n.querySelectorAll("button")].map(b=>({scroll:b.scrollWidth,client:b.clientWidth}))};});
     assert.ok(bounds.left>=0&&bounds.right<=bounds.viewport+1&&bounds.items.every(b=>b.scroll<=b.client+1),`${full} ${width}: 200% text menu visible ${JSON.stringify(bounds)}`);
@@ -246,7 +263,7 @@ async function checkDrawer(full, width, reducedMotion) {
 try {
   await check({ width: 390, height: 844 }, "móvil 390px", 170);
   await check({ width: 1440, height: 900 }, "escritorio", 180);
-  for (const [full,width,motion] of [["actual",320,"reduce"],["patrimonial",390,"no-preference"],["actual",430,"no-preference"],["patrimonial",430,"reduce"]]) await checkDrawer(full,width,motion);
+  for (const [full,width,motion] of [["actual",320,"reduce"],["patrimonial",320,"reduce"],["patrimonial",390,"no-preference"],["actual",430,"no-preference"],["patrimonial",430,"reduce"]]) await checkDrawer(full,width,motion);
   console.log("PASS cabecera: presupuesto de alto y de controles, menú de ajustes");
 } finally {
   await browser.close();

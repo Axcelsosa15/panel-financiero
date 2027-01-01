@@ -254,10 +254,17 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
      a todo el ancho que había aquí se hizo para los cuatro botones de antes
      (Buscar, Densidad, Colapsar, Editar); con tres controles obligaba a una
      segunda fila de 44px medio vacía. */
-  .topbar { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; }
-  .brand-row { flex: 0 1 auto; flex-wrap: nowrap; gap: 8px; min-width: 0; }
-  .brand-row .quick-add-header { min-height: 44px; white-space: nowrap; }
-  .topbar-actions { display: flex; flex-wrap: nowrap; width: auto; margin-left: auto; gap: 6px; }
+  .topbar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; container: panel-topbar / inline-size; }
+  .brand-row { flex: 0 0 auto; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .brand-row .quick-add-header { min-height: 44px; min-width: 44px; white-space: nowrap; flex: 0 0 auto; }
+  .topbar-actions { display: flex; flex-wrap: wrap; width: auto; margin-left: auto; gap: 6px; max-width: 100%; flex: 0 0 auto; }
+  .topbar-actions > button { flex: 0 0 auto; }
+  /* Con texto ampliado y ancho útil insuficiente, el + conserva el nombre
+     accesible completo. Sin reducir el texto ni superponer Buscar y Nuevo.
+     La fila se adapta al contenido si hay controles adicionales. */
+  @container panel-topbar (max-width: 12rem) {
+    .topbar .quick-add-header .quick-add-label { display: none; }
+  }
   .topbar-actions .ghost, .topbar-actions .edit-toggle { min-height: 44px; justify-content: center; padding-inline: 10px; font-size: .8rem; white-space: nowrap; }
   /* En el móvil la cifra es lo que importa; el pie («Saldo», «0 pago(s)») es
      caption que costaba una tercera línea por baldosa. Etiqueta y valor en una

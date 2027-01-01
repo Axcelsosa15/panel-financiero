@@ -113,7 +113,7 @@ export default function TopShell({
               aria-expanded={quickAddOpen}
               aria-controls={quickAddOpen ? "quick-add-sheet" : undefined}
               onClick={onToggleQuickAdd}>
-              + Nuevo
+              +<span className="quick-add-label">&nbsp;Nuevo</span>
             </button>
           )}
         </div>
