@@ -20,6 +20,10 @@ const planMonth = raw.months[0];
 const today = `${planMonth.year}-${String(planMonth.month).padStart(2, "0")}-15`;
 const model = seedToModel(raw);
 
+// Playwright 1.52 only emulates worker network when worker network events
+// are enabled. The direct worker probe below fails closed if the browser
+// version does not actually enforce offline on the worker itself.
+process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
@@ -133,11 +137,46 @@ async function offlineShell() {
   await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  page.on("requestfailed", (request) => {
-    if (request.url().startsWith(`${root}assets/`)) {
-      failedAssets.push(`${request.resourceType()} ${request.url()} ${request.failure()?.errorText}`);
+  // Navigation cancels in-flight background module preloads from the
+  // outgoing document. The CDP loader IDs distinguish those cancellations
+  // from a failed asset of the active document, including offline reloads.
+  // Never ignore a failure just because its message says ERR_ABORTED.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Page.enable");
+  let sequence = 0;
+  const assets = new Map(), documentStarts = new Map(), documentCommits = new Set();
+  cdp.on("Network.requestWillBeSent", (event) => {
+    const order = ++sequence;
+    if (event.type === "Document" && event.request.url.startsWith(root)) {
+      documentStarts.set(event.loaderId, { order, frame: event.frameId });
+    }
+    if (event.request.url.startsWith(`${root}assets/`)) {
+      assets.set(event.requestId, { url: event.request.url, loader: event.loaderId, frame: event.frameId });
     }
   });
+  cdp.on("Page.frameNavigated", ({ frame }) => {
+    if (!frame.parentId) documentCommits.add(frame.loaderId);
+  });
+  cdp.on("Network.loadingFailed", (event) => {
+    const asset = assets.get(event.requestId);
+    if (asset) failedAssets.push({ ...asset, type: event.type, error: event.errorText, canceled: event.canceled === true, order: ++sequence });
+    assets.delete(event.requestId);
+  });
+  cdp.on("Network.loadingFinished", ({ requestId }) => assets.delete(requestId));
+  function assertNoAssetFailures(message) {
+    const failed = failedAssets.filter((failure) => {
+      const original = documentStarts.get(failure.loader);
+      if (!failure.canceled || failure.error !== "net::ERR_ABORTED" || !original || !documentCommits.has(failure.loader)) return true;
+      // Suppress ONLY a request from a committed document replaced by a
+      // later committed navigation of the same frame, already begun before
+      // the cancellation. The current document's errors remain failures.
+      return ![...documentStarts].some(([loader, next]) => loader !== failure.loader
+        && next.frame === original.frame && next.frame === failure.frame
+        && next.order > original.order && next.order <= failure.order && documentCommits.has(loader));
+    });
+    assert.deepEqual(failed, [], message);
+  }
   page.on("request", (request) => {
     if (/fonts\.(googleapis|gstatic)\.com/.test(request.url())) google.push(request.url());
   });
@@ -195,6 +234,7 @@ async function offlineShell() {
       show: script.includes("showNotification"),
       versioned: /panel-precache-[0-9a-f]{8,}/.test(script),
       placeholder: script.includes("__PANEL_PRECACHE__"),
+      manifest: JSON.parse(script.match(/const PRECACHE = (\[[^\n]+\]);/)?.[1] || "[]"),
     };
   });
   assert.equal(push.push, true, "push sigue registrado");
@@ -202,6 +242,8 @@ async function offlineShell() {
   assert.match(push.scope, /\/panel-financiero\/$/);
   assert.equal(push.versioned, true, "la caché lleva la versión del build");
   assert.equal(push.placeholder, false, "el build reemplazó la lista de precarga");
+  const requiredAssets = push.manifest.filter(file => file.startsWith("./assets/")).map(file => new URL(file, root).href);
+  assert.ok(requiredAssets.length > 3 && requiredAssets.length === new Set(requiredAssets).size, "la lista del build contiene todos los assets");
 
   const fonts = await page.evaluate(async () => {
     await document.fonts.load('16px "Source Sans 3"');
@@ -240,11 +282,52 @@ async function offlineShell() {
   page.on("response", (response) => {
     if (response.url() === previousAsset && response.fromServiceWorker() && response.ok()) previousAssetHit = true;
   });
+  const networkProbe = new URL("./manifest.webmanifest?qa-worker-network-probe", root).href;
+  assert.equal(await worker.evaluate(async url => {
+    try { return (await fetch(url, { cache: "no-store" })).ok; } catch { return false; }
+  }, networkProbe), true, "el worker puede consultar la red antes de desconectar");
   await context.setOffline(true);
+  assert.equal(await worker.evaluate(async url => {
+    try { return (await fetch(url, { cache: "no-store" })).ok; } catch { return false; }
+  }, networkProbe), false, "el worker también está realmente sin red");
   await page.reload();
-  assert.deepEqual(failedAssets, [], "Todos los assets precargados del shell cargan sin red");
+  assertNoAssetFailures("Sin fallos activos del shell durante la recarga sin red");
   assert.equal(previousAssetHit, true, "El módulo de la versión anterior carga desde el worker sin red");
   await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor({ timeout: 15000 });
+  // Directly prove every declared asset is retrievable while offline. A
+  // missing lazy chunk must fail even when its old preload was canceled.
+  // Do not accept an HTTP/browser-memory cache hit as precache evidence:
+  // the versioned CacheStorage must itself contain each declared asset.
+  // The one moved entry is intentionally supplied by the previous build.
+  const missingFromPrecache = await page.evaluate(async urls => {
+    const meta = await caches.open("panel-shell-meta");
+    const currentName = await (await meta.match("current")).text();
+    const previousName = await (await meta.match("previous"))?.text();
+    const current = await caches.open(currentName), previous = previousName ? await caches.open(previousName) : null;
+    const missing = await Promise.all(urls.map(async url => {
+      const hit = await current.match(url) || await previous?.match(url);
+      return hit?.ok && hit.url === url && (await hit.arrayBuffer()).byteLength > 0 ? null : url;
+    }));
+    return missing.filter(Boolean);
+  }, requiredAssets);
+  assert.deepEqual(missingFromPrecache, [], "La lista completa existe en CacheStorage versionado");
+  const offlineHits = new Set();
+  const recordOfflineHit = response => {
+    if (response.request().resourceType() === "fetch" && response.ok() && response.fromServiceWorker()) offlineHits.add(response.url());
+  };
+  page.on("response", recordOfflineHit);
+  const unavailable = await page.evaluate(async urls => {
+    const checked = await Promise.all(urls.map(async url => {
+      try { const response = await fetch(url, { cache: "reload" }); return response.ok && (await response.arrayBuffer()).byteLength > 0 ? null : url; }
+      catch { return url; }
+    }));
+    return checked.filter(Boolean);
+  }, requiredAssets);
+  page.off("response", recordOfflineHit);
+  assert.deepEqual(unavailable, [], "Todos los assets declarados del build cargan sin red");
+  assert.deepEqual(requiredAssets.filter(url => !offlineHits.has(url)), [], "Cada asset fue servido por el worker sin red");
+  assertNoAssetFailures("Ningún fallo activo al comprobar todos los assets sin red");
+  console.log(`PASS offline: ${requiredAssets.length} assets desde el worker, incluidas páginas diferidas`);
   const offlineFonts = await page.evaluate(async () => {
     await document.fonts.load('16px "Source Sans 3"');
     await document.fonts.load('600 20px "Instrument Sans"');
@@ -305,7 +388,7 @@ async function offlineShell() {
   assert.equal(stillPush, true, "las notificaciones push siguen registradas tras la actualización");
   assert.deepEqual(errors, []);
   assert.deepEqual(google, []);
-  assert.deepEqual(failedAssets, [], "Sin fallos de assets durante recargas offline y actualización");
+  assertNoAssetFailures("Sin fallos de assets activos durante recargas offline y actualización");
   await page.screenshot({ path: "qa-screenshots/65-offline-update-iphone.png" });
   await context.close();
 }
