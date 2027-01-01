@@ -2,6 +2,7 @@
  * Synthetic reconciliation, category rename, future payments, portfolio & funding.
  */
 import "./browserFailureAnnotation.mjs";
+import {waitForPageState} from "./browserWait.mjs";
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {initialData} from "./initial.js";
@@ -33,7 +34,7 @@ const results=[];
 try{
 for(const mode of modes)for(const width of [390,1440]){
  const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce"});await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
- const p=await cx.newPage();p.setDefaultTimeout(15000);p.on("dialog",async d=>{if(d.type()==="confirm")await d.accept();else await d.dismiss()});const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);
+ const p=await cx.newPage();p.setDefaultTimeout(15000);const dialogs=[];p.on("dialog",async d=>{dialogs.push({type:d.type(),message:d.message()});if(d.type()==="confirm")await d.accept();else await d.dismiss()});const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);
  if(width===390){const cdp=await cx.newCDPSession(p);await cdp.send("Emulation.setCPUThrottlingRate",{rate:3});}
  await p.addInitScript(({model,mode,key})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:mode.daily,full:mode.full}));}},{model:initial,mode,key});
  const model=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),go=async route=>{await p.goto(base+route);await p.locator("h1").first().waitFor();},paths=mode.simple?{detail:"/plan/movimientos",cat:"/herramientas/categorias",equity:"/patrimonio/capital",fund:"/patrimonio/fondeo"}:{detail:"/detalle",cat:"/categorias",equity:"/equity",fund:"/prop-firms"};
@@ -72,8 +73,24 @@ for(const mode of modes)for(const width of [390,1440]){
  }
  await go(paths.equity);const prior=await model(),valueBefore=compute(prior,today).balance.netWorth;
  const accountRow=p.locator("tr").filter({has:p.getByLabel("Nombre de Cuenta inv QA",{exact:true})});
- await accountRow.getByRole("button",{name:"Quitar",exact:true}).click();
- await p.waitForFunction(key=>!JSON.parse(localStorage.getItem(key)).investmentAccounts.some(a=>a.id===401),key);
+ // On mobile the account is a compact disclosure; open it before editing.
+ const toggle=p.getByRole("button",{name:"Cuenta de inversión Cuenta inv QA",exact:true});
+ await accountRow.waitFor({state:"attached"});
+ if(await toggle.isVisible() && await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+ const deleteAccount=accountRow.getByRole("button",{name:"Quitar",exact:true});
+ // PF-AUDIT-016: an attached goal cannot silently become portfolio-wide.
+ const beforeBlocked=await model(),dialogCount=dialogs.length;
+ await deleteAccount.click();
+ assert.equal(dialogs.length,dialogCount+1);
+ assert.equal(dialogs.at(-1).type,"alert");
+ assert.match(dialogs.at(-1).message,/La meta «Meta inv QA» mide esta cuenta/);
+ assert.deepEqual(await model(),beforeBlocked,"blocked removal cannot change the record");
+ await p.getByLabel("Alcance de Meta inv QA",{exact:true}).selectOption("");
+ await waitForPageState(p,key=>JSON.parse(localStorage.getItem(key)).investmentGoals.find(g=>g.id===403)?.investmentAccountId===null,key,15000);
+ assert.ok((await model()).investmentAccounts.some(a=>a.id===401));
+ if(await toggle.isVisible() && await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+ await deleteAccount.click();
+ await waitForPageState(p,key=>!JSON.parse(localStorage.getItem(key)).investmentAccounts.some(a=>a.id===401),key,15000);
  const unlinked=await model();assert.equal(unlinked.investments.find(x=>x.id===402).investmentAccountId,null);assert.equal(unlinked.investmentGoals.find(x=>x.id===403).investmentAccountId,null);assert.equal(compute(unlinked,today).balance.netWorth,valueBefore,"unlink doesn't lose wealth");
  await go(paths.fund);const fundBefore=await model(),fundValBefore=compute(fundBefore,today).balance.netWorth;
  await p.getByRole("button",{name:"Marcar pagada"}).click();await p.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).propEvals.some(x=>x.id===404&&x.status==="pagada"),key);
