@@ -68,15 +68,3 @@
     align-items: stretch;
   }
 }
-
-/* El detalle de una reserva deja de ser una cifra compacta mientras se abre.
-   La evidencia debe caber en la fila, sin alterar las tarjetas cerradas. */
-@media (max-width: 430px) {
-  .simple .s-proximos .s-stats-main .s-stat:not(.is-main):has(> .pf-card-detail:not([hidden])) {
-    flex: 0 0 100%; grid-column: 1 / -1; min-width: 0; max-width: 100%;
-    grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere;
-  }
-  .simple .s-proximos .s-stats-main .s-stat:not(.is-main):has(> .pf-card-detail:not([hidden])) > strong {
-    white-space: normal; overflow-wrap: anywhere;
-  }
-}
