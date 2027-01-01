@@ -31,7 +31,7 @@ try{
  const period=p.getByRole("group",{name:"Periodo",exact:true});
  let periodPrompt="";
  p.once("dialog",async d=>{periodPrompt=d.message();await d.dismiss();});
- await period.getByRole("button",{name:"Esta semana",exact:true}).click();
+ await period.getByRole("button",{name:"Últimos 7 días",exact:true}).click();
  assert.match(periodPrompt,/cambiar de periodo/);
  assert.equal(await period.getByRole("button",{name:"Todo el mes",exact:true}).getAttribute("aria-pressed"),"true");
  assert.ok(await panel.getByRole("heading",{name:"Confirmar 2 cambios"}).isVisible());
@@ -46,8 +46,8 @@ try{
  await panel.getByText("Método actualizado en 2 movimientos.").waitFor();
  assert.deepEqual((await get()).map(x=>[x.id,x.method??null]),[[1,"ACH"],[2,"ACH"],[3,null]]);
  assert.equal(await writes(),w0+1);
- await period.getByRole("button",{name:"Esta semana",exact:true}).click();
- assert.equal(await period.getByRole("button",{name:"Esta semana",exact:true}).getAttribute("aria-pressed"),"true");
+ await period.getByRole("button",{name:"Últimos 7 días",exact:true}).click();
+ assert.equal(await period.getByRole("button",{name:"Últimos 7 días",exact:true}).getAttribute("aria-pressed"),"true");
  await panel.getByRole("button",{name:"Deshacer métodos (2)"}).click();
  await panel.getByText("Métodos restaurados.").waitFor();
  assert.deepEqual((await get()).map(x=>[x.id,x.method??null]),[[1,"Efectivo"],[2,null],[3,null]]);
