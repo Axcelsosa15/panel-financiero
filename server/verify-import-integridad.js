@@ -32,6 +32,30 @@ rejects("mes que no existe", withTxns(txn({ monthId: 77777 })), /mes no está/);
 rejects("cuenta que no existe", withTxns(txn({ accountId: 424242 })), /cuenta no está/);
 rejects("saldo de cuenta en texto", { ...withTxns(), accounts: [{ id: 1, name: "B", openingBalance: "abc" }] }, /monto no válido/);
 
+// Imported account identity must not silently become "[object Object]" or
+// a comma-joined list. Numeric labels are valid evidence, including zero.
+{
+  const original=withTxns(txn({amount:12.34}));
+  original.investmentAccounts=[{id:1,name:"Broker QA",sortOrder:1}];
+  for(const collection of ["accounts","investmentAccounts"]){
+    for(const invalid of [{label:"Cuenta QA"},["Cuenta QA","Otra"],[]]){
+      const malformed=structuredClone(original);
+      malformed[collection][0].name=invalid;
+      rejects(collection+" nombre estructurado",malformed,/Cuenta.*1.*nombre.*no es texto/i);
+    }
+    for(const value of [0,123,"  Cuenta QA  ",true,false,null,"", "   "]){
+      const legacy=structuredClone(original);legacy[collection][0].name=value;
+      const normalized=normalizeImportModel(legacy);
+      assert.equal(normalized[collection][0].name,String(value??"").trim());
+      assert.equal(normalized[collection][0].id,1);
+      assert.equal(normalized.accounts[0].openingBalance,100);
+      assert.equal(normalized.txns[0].accountId,1);
+      assert.equal(normalized.txns[0].amount,12.34);
+    }
+  }
+  console.log("ok  identidad de cuenta: escalares y centavos, sin nombres inventados");
+}
+
 // Version 1 has always exported the full model: even lists without
 // foreign-key dependents must be explicitly present, not implied empty.
 {
