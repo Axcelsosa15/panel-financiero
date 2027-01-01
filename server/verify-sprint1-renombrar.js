@@ -4,6 +4,7 @@
  * pagos sueltos), AUD-034 (renglón arrastra sus gastos y su categoría).
  * La misma historia corre contra el almacén del navegador y el servidor Node.
  */
+import "./test-seed-clock.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -71,7 +72,7 @@ await historia({
 const PORT = Number(process.env.VERIFY_PORT || 8811), BASE = `http://127.0.0.1:${PORT}`;
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "panel-renombrar-"));
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
-const server = spawn(process.execPath, [path.join(root, "server", "index.js")], { env: { ...process.env, DB_PATH: path.join(workDir, "panel.db"), PORT: String(PORT) }, stdio: ["ignore", "pipe", "pipe"] });
+const server = spawn(process.execPath, ["--import", path.join(root, "server", "test-seed-clock.js"), path.join(root, "server", "index.js")], { env: { ...process.env, DB_PATH: path.join(workDir, "panel.db"), PORT: String(PORT) }, stdio: ["ignore", "pipe", "pipe"] });
 const call = async (method, route, body) => {
   const r = await fetch(`${BASE}${route}`, { method, headers: { "Content-Type": "application/json" }, body: body == null ? undefined : JSON.stringify(body) });
   const data = await r.json().catch(() => null);

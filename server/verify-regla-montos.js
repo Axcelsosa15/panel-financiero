@@ -3,6 +3,7 @@
  * inicial de una cuenta y mover lo apartado), máximo 2 decimales y un tope.
  * Antes cada formulario decidía y el almacén aceptaba -50, 1e9 y 12.345.
  */
+import "./test-seed-clock.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -113,7 +114,7 @@ const PORT = Number(process.env.VERIFY_PORT || 8798);
 const BASE = `http://127.0.0.1:${PORT}`;
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "panel-regla-montos-"));
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
-const server = spawn(process.execPath, [path.join(root, "server", "index.js")], {
+const server = spawn(process.execPath, ["--import", path.join(root, "server", "test-seed-clock.js"), path.join(root, "server", "index.js")], {
   env: { ...process.env, DB_PATH: path.join(workDir, "panel.db"), PORT: String(PORT) },
   stdio: ["ignore", "pipe", "pipe"],
 });

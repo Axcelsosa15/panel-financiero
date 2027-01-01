@@ -4,6 +4,7 @@
  * su propia sección nombra igual. Y el estado del presupuesto compara en
  * centavos: 0.10 + 0.20 no debe salir "Te pasaste" contra un tope de 0.30.
  */
+import "./test-seed-clock.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -56,7 +57,7 @@ const PORT = Number(process.env.VERIFY_PORT || 8799);
 const BASE = `http://127.0.0.1:${PORT}`;
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "panel-categorias-"));
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
-const server = spawn(process.execPath, [path.join(root, "server", "index.js")], {
+const server = spawn(process.execPath, ["--import", path.join(root, "server", "test-seed-clock.js"), path.join(root, "server", "index.js")], {
   env: { ...process.env, DB_PATH: path.join(workDir, "panel.db"), PORT: String(PORT) },
   stdio: ["ignore", "pipe", "pipe"],
 });
