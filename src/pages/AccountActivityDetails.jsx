@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { accountActivityDetails } from "../accountActivityDetails.js";
 import { transferEvidenceLookups } from "../transferEvidence.js";
-import { money, cuenta } from "../format";
+import { money, cuenta, hora12 } from "../format";
 import "./account-activity-details.css";
 
 const fmt = n => n == null ? "—" : money(n,{digits:2});
@@ -28,7 +28,7 @@ function ActivityRow({ row }) {
   const type=row.source==="transfer"?(row.complete?"Entre cuentas":"Transferencia incompleta"):row.section==="ingreso"?"Entrada":row.section==="deuda"?"Pago de deuda":row.section==="ahorro"?"Ahorro":"Salida";
   const content=(
     <>
-      <span className="aw-detail-date">{dateLabel(row.date)}{row.time?<small>{row.time.slice(0,5)}</small>:null}</span>
+      <span className="aw-detail-date">{dateLabel(row.date)}{row.time?<small>{hora12(row.time)}</small>:null}</span>
       <span className="aw-detail-name"><strong>{row.name||"Sin nombre"}</strong><small>{row.accountName||"Sin cuenta válida"} · {tag} · {type}</small>{row.possibleOverlap||row.possibleDuplicate?<small className="aw-detail-overlap">Posible coincidencia · revisar</small>:null}</span>
       <span className="aw-detail-amount">{row.amount == null?(row.source==="transfer"||row.possibleDuplicate?"Por confirmar":"Importe por confirmar"):fmt(row.amount)}{row.href?<span className="aw-detail-chevron" aria-hidden="true">›</span>:null}</span>
     </>

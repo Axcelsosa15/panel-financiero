@@ -13,6 +13,7 @@ import { senalesMetas } from "./senales.js";
 import { financialStages } from "../etapas.js";
 import { toSimpleHref } from "./links.js";
 import "./resumen-metas-criteria.css";
+import "./resumen-fondo.css";
 import "./habits-preview19.css";
 
 /**
@@ -26,6 +27,40 @@ function enlacesDeCriterios(state) {
   } catch {
     return new Map();
   }
+}
+
+/** Una reserva manual no es un bloqueo bancario. Su importe es la entrada
+ * de edición: el formulario aparece en el mismo panel, sin duplicar el dato. */
+function ReserveHero({fondo,value,save}) {
+  const status=fondo.reserve == null ? fondo.reserveInvalid ? "uncertain" : "unknown" : fondo.reserve > 0 ? "recorded" : "empty";
+  const contents=<>
+    <span className="s-reserve-value">
+      {fondo.reserve > 0 ? <svg className="s-reserve-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>
+      </svg> : null}
+      <span className="s-reserve-amount">
+        <span>{fondo.reserve == null ? "Estado" : fondo.reserve > 0 ? "Reserva registrada" : "Fondo registrado"}</span>
+        <strong>{fondo.reserve == null ? fondo.reserveInvalid ? "Por confirmar" : "Sin registrar" : money(fondo.reserve,{cents:true})}</strong>
+      </span>
+    </span>
+    {fondo.reserve != null ? <small>Registro manual · sin bloqueo bancario</small> : null}
+  </>;
+  if(!save)return <div className="s-reserve-hero" data-reserve-state={status}>{contents}</div>;
+  return <details className="s-reserve-editor">
+    <summary className="s-reserve-hero" data-reserve-state={status}>
+      <span className="s-reserve-content">{contents}</span>
+      <svg className="s-reserve-edit-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m15 5 4 4M4 20l5-1 11-11-4-4L5 15l-1 5ZM15 20h5"/>
+      </svg>
+      <span className="sr-only">Editar importe del fondo</span>
+    </summary>
+    <label className="s-field s-rm-fondo-edit">
+      <span>Actualizar importe</span>
+      <Edit kind="number" label="Fondo de emergencia" placeholder="Vacío" value={value}
+        onSave={(next) => save(() => api.patchSettings({emergencyFund:next}))}/>
+      <small className="s-muted">Mismo importe en Cheque y Etapas.</small>
+    </label>
+  </details>;
 }
 
 /**
@@ -182,44 +217,31 @@ export default function ResumenMetas({ state, save }) {
         <a className="s-link" href={hrefOf(links.etapas)}>Ver Etapas →</a>
       </section>
 
-      <section className="s-card" aria-labelledby="s-rm-fondo">
+      <section className="s-card s-reserve-card" aria-labelledby="s-rm-fondo">
         <header className="s-card-head">
           <h2 id="s-rm-fondo">Fondo de emergencia</h2>
-          {fondo.reserve != null ? <strong>{money(fondo.reserve)}</strong> : null}
         </header>
+        <ReserveHero fondo={fondo} value={state?.settings?.emergencyFund} save={save} />
         {fondo.reserve == null ? (
-          <p className="s-empty">{fondo.reserveInvalid ? "Revisa el importe del fondo antes de estimar su cobertura." : "Todavía no anotas cuánto tienes de fondo."}</p>
+          <p className="s-hint">{fondo.reserveInvalid ? "Revisa el importe del fondo antes de estimar su cobertura." : "Anota cuánto tienes para estimar tu cobertura."}</p>
         ) : fondo.target == null ? (
-          <p className="s-muted">{fondo.unverified > 0 ? "Revisa " + (fondo.unverified === 1 ? "1 movimiento" : fondo.unverified + " movimientos") + " con importe sin confirmar antes de estimar la cobertura." : "Para medirlo hacen falta 4 semanas completas con ingreso y gastos anotados."}</p>
+          <p className="s-muted">{fondo.unverified > 0 ? "Revisa " + (fondo.unverified === 1 ? "1 movimiento" : fondo.unverified + " movimientos") + " con importe sin confirmar antes de estimar la cobertura." : "Cobertura pendiente · 4 semanas completas con ingreso y gastos."}</p>
         ) : (
-          <>
-            {fondo.days != null ? <p>Hoy cubre {fondo.days} {fondo.days === 1 ? "día" : "días"} de gasto.</p> : null}
-            <p>
-              La meta de {FONDO_SEMANAS.completa} semanas de gasto es {money(fondo.target)}.
-              {" "}{fondo.missing > 0 ? `Faltan ${money(fondo.missing)}.` : "Ya la tienes."}
-            </p>
+          <div className="s-reserve-progress">
+            <dl>
+              {fondo.days != null ? <div><dt>Cobertura estimada</dt><dd>{fondo.days} {fondo.days === 1 ? "día" : "días"}</dd></div> : null}
+              <div><dt>Meta · {FONDO_SEMANAS.completa} sem.</dt><dd>{money(fondo.target,{cents:true})}</dd></div>
+              <div><dt>{fondo.missing > 0 ? "Faltan" : "Meta cubierta"}</dt><dd>{money(fondo.missing,{cents:true})}</dd></div>
+            </dl>
             <div className="s-bar" role="img" aria-label={`Fondo de emergencia: ${pct(fondo.progress)} de la meta`}>
               <span style={{ "--llena": pct(fondo.progress) }} />
             </div>
-          </>
+          </div>
         )}
-        {save ? (
-          <label className="s-field s-rm-fondo-edit">
-            <span>Cuánto tienes hoy en el fondo</span>
-            <Edit
-              kind="number"
-              label="Fondo de emergencia"
-              placeholder="Vacío"
-              value={state?.settings?.emergencyFund}
-              onSave={(value) => save(() => api.patchSettings({ emergencyFund: value }))}
-            />
-            <small className="s-muted">Es el mismo número de Presupuesto › Movimientos › Ratios: cambiarlo aquí lo cambia también en Cheque y en Etapas.</small>
-          </label>
-        ) : null}
-        <p className="s-rm-links">
-          <a className="s-link" href={hrefOf(links.cheque)}>Ver en Cheque →</a>
-          <a className="s-link" href={hrefOf(links.etapas)}>Ver en Etapas →</a>
-        </p>
+        <footer className="s-rm-links s-reserve-links">
+          <a className="s-link" aria-label="Revisar fondo en Cheque" href={hrefOf(links.cheque)}>Cheque →</a>
+          <a className="s-link" aria-label="Revisar fondo en Etapas" href={hrefOf(links.etapas)}>Etapas →</a>
+        </footer>
       </section>
 
 

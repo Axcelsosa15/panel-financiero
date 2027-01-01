@@ -26,10 +26,14 @@ export default function AvisoChoques({ state, save }) {
           const descartado = valorChoque(choque, choque.descartado, state);
           // Un nombre o una nota larga no cabe en un botón; ya se lee al lado.
           const usar = descartado.length <= 16 ? `Usar ${descartado}` : "Usar lo descartado";
+          // A card boundary needs its explicit current-link confirmation in
+          // Cuentas, not the generic conflict resolver's raw field change.
+          const reviewKind=choque.lista==="accounts"&&choque.ruta[0]==="kind"&&
+            (choque.queda==="tarjeta")!==(choque.descartado==="tarjeta")&&Number.isSafeInteger(choque.fila)&&choque.fila>0;
           return (
             <li key={choque.id}>
               <span><strong>{titulo}</strong><br />Quedó {queda}. Se descartó {descartado}.</span>
-              <button type="button" aria-label={`${usar} en ${titulo}`} onClick={() => decidir(choque, true)}>{usar}</button>
+              {reviewKind?<a className="s-link" href={`#/cuentas#cuenta-${choque.fila}`}>Revisar cuenta →</a>:<button type="button" aria-label={`${usar} en ${titulo}`} onClick={() => decidir(choque, true)}>{usar}</button>}
               <button type="button" aria-label={`Dejar como está ${titulo}`} onClick={() => decidir(choque, false)}>Dejar como está</button>
             </li>
           );

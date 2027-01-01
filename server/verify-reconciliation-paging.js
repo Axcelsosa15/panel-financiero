@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {performance} from "node:perf_hooks";
 import {reconciliationIndex,reconciliationFindings} from "../src/reconciliation.js";
-import {activeReviewIndex,eligible,baseKey,hasKnownAccount,pairKey,bankDistinct} from "./reconciliationReviews.js";
+import {activeReviewIndex,eligible,baseKey,hasKnownAccount,pairKey,bankDistinct,bankManualPairs} from "./reconciliationReviews.js";
 
 const month={id:1,label:"Diciembre QA",year:2026,month:12};
 const rows=n=>Array.from({length:n},(_,i)=>({id:i+1,monthId:1,week:4,section:"variable",name:"Duplicado QA",date:"2026-12-24",amount:25,accountId:1,sortOrder:i+1}));
@@ -24,6 +24,10 @@ function oracle(state) {
     for(const [acc,v] of g)if(acc!=null)for(const a of v)for(const b of g.get(null)||[])add(a,b);
   }
   for(const event of state.planConfirmationConflicts||[]){const [a,b]=event.ids.map(id=>byId.get(id));if(a&&b)add(a,b);}
+  // PF-AUDIT-085: banco contra anotado a mano (mismo importe, pocos días, el
+  // más cercano de cada lado), al final. Lo ya listado no se repite.
+  const near=bankManualPairs([...byId.values()],accounts);
+  for(const [a,b] of near)add(a,b);
   return {duplicate,reviewed};
 }
 for(let seed=1;seed<=80;seed++){

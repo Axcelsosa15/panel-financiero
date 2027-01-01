@@ -108,8 +108,10 @@ export function optionalAmount(value, fail, { allowNegative = false } = {}) {
 }
 
 /** Human-entered decimal notation. Stored/imported numeric data is not
- * reinterpreted; ambiguous strings are rejected at write time only. */
-const ambiguousDot = value => typeof value === "string" && /^[+-]?\d{1,3}(\.\d{3})+$/.test(value.trim().replace(/\s/g, ""));
+ * reinterpreted; ambiguous strings are rejected at write time only.
+ * With a whole part of 0 («0.005») the dot can only be decimal: nobody writes
+ * thousands as 0.xxx, and «sin punto de miles» would suggest 0005 = $5.00. */
+const ambiguousDot = value => typeof value === "string" && /^[+-]?(?!0\.)\d{1,3}(\.\d{3})+$/.test(value.trim().replace(/\s/g, ""));
 
 export function decimalInputProblem(value) {
   if (typeof value !== "string" || !value.trim()) return "";

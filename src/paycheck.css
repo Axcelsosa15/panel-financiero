@@ -171,3 +171,7 @@
 /* Keep both states readable even when the tower's generic button rule loads later. */
 .tower.paycheck .pay-terms button:not([aria-pressed="true"]) {color:var(--text-primary,#24312a);}
 .tower.paycheck .pay-terms button[aria-pressed="true"] {color:var(--primary);}
+
+/* Target the existing protected floor, not the top of a long cheque form. */
+#saldo-protegido { scroll-margin-top: max(88px, calc(var(--shell-offset, 72px) + 12px)); }
+#saldo-protegido:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }

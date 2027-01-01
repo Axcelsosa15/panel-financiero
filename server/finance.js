@@ -34,6 +34,12 @@ import { accountEffect, buildAccounts, buildInvestments, buildSavings, buildEqui
 import { orderDebts, simulate, monthlyDebtInterest, payoffWithPayment } from "./financeSimulator.js";
 import { normalizeDebtStrategy } from "./debtStrategy.js";
 
+/** The user-recorded emergency reserve needs exact nonnegative cents. */
+export function confirmedEmergencyFund(raw) {
+  const cents=exactTransferCents(raw);
+  return cents==null||cents<0||cents>AMOUNT_MAX*100?null:cents/100;
+}
+
 // Keep the existing public entry point stable for both runtimes and callers.
 export { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, weekRange, weekOf, sumCents };
 export { accountEffect, orderDebts, simulate };
@@ -385,6 +391,12 @@ function owedBalance(debt) {
   return Math.max(0, Number(debt.currentBalance));
 }
 
+/** Lo que se debe tras los pagos ya anotados; sin ese dato, el saldo guardado. */
+function owedNowOf(debt) {
+  if (debt?.owedAfterPayments != null && Number.isFinite(Number(debt.owedAfterPayments))) return Math.max(0, Number(debt.owedAfterPayments));
+  return owedBalance(debt);
+}
+
 /** Totales de un día o conjunto de movimientos, con la misma regla que Mes. */
 export function ledgerFlowTotals(items) {
   const cents = { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0 };
@@ -691,7 +703,11 @@ export function compute(model, todayInput) {
     const monthsToPayoff = payoff && typeof payoff === "object" ? payoff.months : payoff;
     // Interés del mismo calendario de pagos que el Simulador, en centavos.
     const projectedInterest = payoff && typeof payoff === "object" ? (num(debt.apr) === 0 ? 0 : payoff.interest) : null;
-    const incomplete = paymentAllocationAmbiguous || (Boolean(debt.name) && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank));
+    // PF-AUDIT-107: una deuda con saldo anotado en 0 o a favor ya está saldada;
+    // no le faltan datos por no tener APR, mínimo o día (misma regla que
+    // «Por completar», obligacionesIncompletas.js). La ambigüedad sí cuenta.
+    const settled = !isBlank(debt.currentBalance) && Number.isFinite(Number(debt.currentBalance)) && Number(debt.currentBalance) <= 0;
+    const incomplete = paymentAllocationAmbiguous || (Boolean(debt.name) && !settled && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank));
     const cycle = debt.name ? cycleDue(today, debt.dueDay) : null;
     const cycleMonth = cycle ? months.find(month => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1) : null;
     // Evidencia de la atribución que ya calcula el motor: solo pagos efectivos,
@@ -709,11 +725,20 @@ export function compute(model, todayInput) {
     // PF-AUDIT-106: la parte de un pago que ya bajó los meses no vuelve a restarse.
     const appliedCents = isBlank(debt.overdueMonths) ? 0 : appliedCentsIn(debt, [...cycleTxns, ...cycleEarly]);
     const paidForArrears = Math.max(0, centsOf(paidInCycle) - appliedCents) / 100;
+    // AUD-118: the remaining confirmed balance is a final cap, not an input
+    // to the formula that already subtracts payments. Doing the latter would
+    // subtract an unmarked payment twice. Don't cap against an uncertain
+    // balance (historical payments without a dated statement or ambiguity).
+    const civilMonth = months.find(row=>row.year===today.getFullYear()&&row.month===today.getMonth()+1);
+    const civilCycle = todayIso.slice(0,7);
+    const arrearsBalanceKnown = balanceAfter != null && Number.isFinite(balanceAfter) && !paymentAllocationAmbiguous
+      && (Boolean(anchor.date) || (!doubleCountRisk && confirmedTxns.every(row=>row.monthId===civilMonth?.id&&row.date.slice(0,7)===civilCycle)
+        && (manualByDebt.get(debt.id)||[]).every(row=>row.date?.slice(0,7)===civilCycle)));
     const overdueInfo = debt.name
       ? debtOverdue({
           today,
           dueDay: debt.dueDay,
-          balance: debt.currentBalance,
+          balance: arrearsBalanceKnown && balanceAfter<=0 ? 0 : debt.currentBalance,
           minPayment: debt.minPayment,
           paidInCycle: paidForArrears,
           overdueMonths: debt.overdueMonths,
@@ -736,6 +761,8 @@ export function compute(model, todayInput) {
       overdueAmount = Math.max(0, Number(debt.overdueOverride));
     } else if (overdueInfo.overdue && paymentAllocationAmbiguous) {
       overdueAmount = null;
+    } else if (overdueAmount != null && arrearsBalanceKnown) {
+      overdueAmount = Math.min(centsOf(overdueAmount), centsOf(Math.max(0,balanceAfter))) / 100;
     }
     return {
       ...debt,
@@ -780,6 +807,13 @@ export function compute(model, todayInput) {
       previousCycleUnconfirmed,
     };
   });
+  // Turnos con lo que se debe tras los pagos ya anotados, la misma cifra que
+  // el total, el patrimonio y el Simulador (PF-AUDIT-116): una deuda saldada
+  // este mes ya no es «Mayor APR» ni «Menor saldo».
+  const owesNow = (debt) => { const owed = owedNowOf(debt); return owed != null && owed > 0; };
+  const avalancheNow = ranks(debtRows, (debt) => (owesNow(debt) ? num(debt.apr) : null), true);
+  const snowballNow = ranks(debtRows, (debt) => (owesNow(debt) ? owedNowOf(debt) : null), false);
+  debtRows.forEach((debt, index) => { debt.avalancheRank = avalancheNow[index]; debt.snowballRank = snowballNow[index]; });
 
   // Exclusive allocation: one payment cannot fully cover two same-named debts.
   {
@@ -829,10 +863,10 @@ export function compute(model, todayInput) {
   // Empate de APR: mismo desempate que el simulador (menor saldo, luego fila),
   // para que «Mayor APR» y el destino del extra sean la misma deuda.
   const highest = debtRows.filter((debt) => debt.avalancheRank === 1 && !isBlank(debt.apr))
-    .sort((a, b) => num(owedBalance(a)) - num(owedBalance(b)) || (a.sourceRow || a.id || 0) - (b.sourceRow || b.id || 0))[0] || null;
+    .sort((a, b) => num(owedNowOf(a)) - num(owedNowOf(b)) || (a.sourceRow || a.id || 0) - (b.sourceRow || b.id || 0))[0] || null;
   const smallest = debtRows.find((debt) => debt.snowballRank === 1) || null;
   const inCollection = debtRows.filter((debt) => debt.inCollection === "Sí" || debt.inCollection === "Si");
-  const collectionBalance = sumCents(inCollection, (debt) => owedBalance(debt));
+  const collectionBalance = sumCents(inCollection, (debt) => owedNowOf(debt));
   const collectionOffers = sumCents(inCollection, (debt) => debt.settlementOffer);
   const overdueRows = debtRows.filter((debt) => debt.overdue);
   const overdueCount = overdueRows.length;
@@ -931,8 +965,10 @@ export function compute(model, todayInput) {
         });
       }
     }
+    // Una deuda que ya no se debe tras los pagos anotados no pide su mínimo
+    // (PF-AUDIT-121), igual que el total y el Simulador.
     debtRows.forEach((d,i) => {
-      if (isBlank(d.currentBalance) || Number(d.currentBalance)>0) schedule(d,"deuda",i,d.minPayment);
+      if (isBlank(d.currentBalance) || num(owedNowOf(d))>0) schedule(d,"deuda",i,d.minPayment);
     });
     budget.fijo.lines.forEach((line,i) => {
       if (!debtNames.has(line.name)) schedule(line,"fijo",1000+i,line.monthlyAmount);
@@ -1161,7 +1197,8 @@ export function compute(model, todayInput) {
     },
   ];
 
-  const emergency = model.settings.emergencyFund;
+  const rawEmergency = model.settings.emergencyFund;
+  const emergency = confirmedEmergencyFund(rawEmergency);
   const avgSpend = average("spent");
   const observedActive=active?observed.find(row=>row.month.id===active.id):null;
   const dailySpendProvisional=Boolean(observedActive?.expensePending);
@@ -1173,12 +1210,13 @@ export function compute(model, todayInput) {
     minVsAverageIncome: !averageProvisional&&average("ingreso") ? owedMin / average("ingreso") : null,
     debtVsAnnualIncome: !averageProvisional&&average("ingreso") ? totalBalance / (average("ingreso") * 12) : null,
     averageProvisional,
-    emergencyFund: isBlank(emergency) ? null : Number(emergency),
+    emergencyFund: emergency,
+    ...(!isBlank(rawEmergency)&&emergency==null?{emergencyFundProvisional:true}:{}),
     averageSpend: baseRows.length ? avgSpend : 0,
     // Sin un mes cerrado, el gasto medio sale de los días que van del mes en
     // curso: dividir el fondo entre ese gasto parcial lo infla (PF-AUDIT-030).
     averageFromCurrentMonth: !hasClosedEvidence && baseRows.length > 0,
-    emergencyMonths: isBlank(emergency)||averageProvisional||!hasClosedEvidence ? null : avgSpend ? Number(emergency) / avgSpend : null,
+    emergencyMonths: emergency==null||averageProvisional||!hasClosedEvidence ? null : avgSpend ? emergency / avgSpend : null,
     elapsed,
     remaining,
     daysInMonth,
@@ -1289,7 +1327,7 @@ export function compute(model, todayInput) {
       previousCycleUnconfirmedCount: debtRows.filter(debt=>debt.previousCycleUnconfirmed).length,
       paymentThisMonth: sumCents(debtRows, (debt) => debt.paymentThisMonth),
       highest: highest ? { name: highest.name, apr: highest.apr, months: highest.monthsToPayoff } : null,
-      smallest: smallest ? { name: smallest.name, balance: smallest.currentBalance } : null,
+      smallest: smallest ? { name: smallest.name, balance: owedNowOf(smallest) } : null,
       // Primer objetivo del plan con la estrategia guardada: el mismo que da
       // dashboard.freeLabel, para que foco y fecha salgan del mismo plan.
       focus: focusDebt ? { name: focusDebt.name, apr: focusDebt.apr, months: focusDebt.monthsToPayoff, strategy: normalizeDebtStrategy(model.settings.strategy) } : null,

@@ -19,7 +19,7 @@ import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
 import { HoyNoticeTray } from "./DailyNoticeTray.jsx";
 import { senalesHoy } from "./senales.js";
-import { CORTE_HORA, cierreDefault, cierreOpciones, tarjetaCierre, recuperarCierreAyer, fechaCierreEnlace } from "./cierreDia.js";
+import { CORTE_HORA, cierreDefault, cierreDiaPropuesto, cierreOpciones, tarjetaCierre, recuperarCierreAyer, fechaCierreEnlace } from "./cierreDia.js";
 import "./cierre.css";
 import CierreEvidencia from "./CierreEvidencia.jsx";
 import { evidenciaCierre } from "./cierreEvidencia.js";
@@ -49,7 +49,7 @@ import {
   ritmoDisponible,
   textoRitmoPorConfirmar,
 } from "./hoyResumen.js";
-import { cargarPrefsControl, guardarPrefsControl, sobranteHoy } from "./controlDiario.js";
+import { cargarPrefsControl, guardarPrefsControl, semanaRitmo, sobranteHoy } from "./controlDiario.js";
 import {
   TODOS_HOY_WIDGETS,
   bloquesHoy,
@@ -153,6 +153,9 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const [prefsControl, setPrefsControl] = useState(() => cargarPrefsControl());
   const cambiarPrefsControl = (cambio) => setPrefsControl(guardarPrefsControl({ ...prefsControl, ...cambio }));
   const sobrante = sobranteHoy(state, prefsControl);
+  // PF-AUDIT-031: la cifra de la semana sigue el ajuste «Semana» de abajo,
+  // la misma que usa Gasto rápido.
+  const semana = ritmo ? semanaRitmo(state, prefsControl) : null;
   const destino = destinoProximo(nextItem);
   // Sin eco: con el héroe a la vista, «Ritmo del presupuesto» repetía su
   // cifra en «Necesita atención» y empujaba Movimientos fuera de la primera
@@ -299,8 +302,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
                 <strong>{money(ritmo.porDia)}</strong>
               </p>
               <p className="s-hero-ritmo-cifra">
-                <span>Presupuesto por semana</span>
-                <strong>{money(ritmo.porSemana)}</strong>
+                <span>{semana?.etiqueta ?? "Presupuesto por semana"}</span>
+                <strong>{semana?.incompleta ? "Por confirmar" : money(semana?.presupuesto ?? ritmo.porSemana)}</strong>
               </p>
               <p className="s-hero-ritmo-nota">
                 {ritmo.exceso > 0
@@ -967,13 +970,21 @@ export function WeekStrip({ week, onSelect, selected }) {
 function Cierre({ state, save, initialDay = null }) {
   const journal = state.journal || { week: [], streak: 0, last30: {} };
   const options = cierreOpciones(journal.week, state.today);
-  const [day, setDay] = useState(() => initialDay || cierreDefault(state.today));
+  // PF-AUDIT-062: sin día escogido a mano, la propuesta sigue al reloj y
+  // cambia sola al pasar el corte de las 5:00 AM.
+  const [elegido, setElegido] = useState(null);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const day = cierreDiaPropuesto({ elegido, initialDay, today: state.today, now });
   const picked = options.find((option) => option.date === day) || options[0] || { date: state.today, closed: false };
   const dayEvidence = evidenciaCierre(state,picked.date);
   const changeDay = next => {
     if (next === picked.date) return;
     if (hasNavigationDrafts() && !window.confirm("Hay cambios sin guardar. ¿Cambiar de día y descartarlos?")) return;
-    setDay(next);
+    setElegido(next);
   };
 
   return (
@@ -991,7 +1002,7 @@ function Cierre({ state, save, initialDay = null }) {
             ))}
           </select>
         </label>
-        {picked.date !== state.today && cierreDefault(state.today) === picked.date ? (
+        {picked.date !== state.today && cierreDefault(state.today, now) === picked.date ? (
           <p className="s-muted">Antes de las {CORTE_HORA}:00 AM se propone el día anterior, por si cierras tu día después de medianoche.</p>
         ) : null}
         <CierreEvidencia key={picked.date} state={state} date={picked.date} />

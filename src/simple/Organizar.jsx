@@ -1,3 +1,5 @@
+import { movimientosPeriodo } from "./hoyResumen.js";
+import { isTransfer } from "../../server/ledgerRules.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, isClientStore } from "../api";
 import { accountKindLabels } from "../txnCapture.js";
@@ -23,15 +25,15 @@ import BatchMethod from "./BatchMethod";
 import CategoriaDetalle from "./CategoriaDetalle";
 import ImportarBanco from "./ImportarBanco";
 import { anchorRecordId } from "../hashRoute.js";
+import { useRecordArrival } from "../useRecordArrival.js";
 import "./presupuesto.css";
 import {
   activeLedger,
   categoryBars,
   expenseCategories,
-  isoOf,
   money,
-  parseIso,
   pendingTxns,
+  todayTxns,
   shortDate,
   simpleSummary,
 } from "./simpleModel.js";
@@ -297,7 +299,7 @@ function VariosAMano({ state, save, onBanco }) {
 
 const RANGES = [
   { id: "hoy", label: "Hoy" },
-  { id: "semana", label: "Esta semana" },
+  { id: "semana", label: "Últimos 7 días", compact: "7 días" },
   { id: "mes", label: "Todo el mes" },
 ];
 
@@ -310,24 +312,23 @@ function Movimientos({ state, save }) {
   const [page, setPage] = useState(0);
   const [range, setRange] = useState(() => (focusId != null || location.hash.endsWith("#metodos-grupo") ? "mes" : "semana"));
   const ledger = activeLedger(state);
-  useEffect(() => {
-    const id = anchorRecordId("mov");
-    if (id == null) return;
-    const inMonth = (ledger?.transactions || []).some((txn) => txn.id === id);
-    if (inMonth) setRange("mes");
-  }, [ledger]);
+  useRecordArrival("mov", id => {
+    const inMonth = (ledger?.transactions || []).some(txn => txn.id === id);
+    if (!inMonth) return false;
+    setRange("mes");
+    setPage(0);
+    return true;
+  });
   const rows = useMemo(() => {
-    const all = (ledger?.transactions || []).filter((txn) => txn.transferGroupId == null && txn.amount != null);
-    const today = parseIso(state.today);
-    const weekStart = isoOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6));
-    return all
-      .filter((txn) => {
-        if (range === "hoy") return txn.date === state.today;
-        if (range === "semana") return txn.date && txn.date >= weekStart && txn.date <= state.today;
-        return true;
-      })
-      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || b.id - a.id);
-  }, [ledger, range, state.today]);
+    // Recent civil-day windows span every plan book, just like Hoy. The
+    // selected monthly report remains a different, explicitly chosen scope.
+    const scoped = range === "hoy" ? todayTxns(state)
+      : range === "semana" ? movimientosPeriodo(state,"semana")
+      : (ledger?.transactions || []);
+    return scoped
+      .filter(txn=>!isTransfer(txn) && txn.transferLeg==null && txn.transfer_leg==null && txn.amount!=null)
+      .sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))||String(b.time||"").localeCompare(String(a.time||""))||b.id-a.id);
+  }, [state, ledger, range]);
   const pageSize = 40; // Batch API allows at most 41 (one anchored row + page).
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount - 1);
@@ -371,12 +372,13 @@ function Movimientos({ state, save }) {
               type="button"
               key={option.id}
               className={range === option.id ? "is-on" : ""}
+              aria-label={option.label}
               aria-pressed={range === option.id}
               onClick={() => {
                 if (range !== option.id && prepareScopeChange()) { setRange(option.id); setPage(0); }
               }}
             >
-              {option.label}
+              {option.compact || option.label}
             </button>
           ))}
         </div>

@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {buildTransfers} from "./financeBalances.js";
+import {dayTransferRows} from "../src/dayTransferRows.js";
+const accounts=[{id:1,name:"Banco QA",kind:"banco"},{id:2,name:"Efectivo QA",kind:"efectivo"}];
+const leg=(id,group,side,account,amount,date="2026-12-24",monthId=1)=>({id,monthId,section:"transferencia",name:id===11?"Origen QA":"Destino QA",date,amount,accountId:account,transferGroupId:group,transferLeg:side});
+const rows=[leg(11,1,"out",1,20.03),leg(12,1,"in",2,20.03),leg(21,2,"out",1,9.01),leg(22,2,"in",2,9.01),leg(23,2,"out",1,1.01,"2026-12-25"),leg(31,3,"out",1,5.01),leg(32,3,"in",2,5.01,"2026-12-24",2)];
+const transfers=buildTransfers(rows,accounts);const day=rows.filter(t=>t.date==="2026-12-24"&&t.monthId===1);
+const a=dayTransferRows(day,transfers,"","all");assert.deepEqual(a.confirmed.map(t=>[t.groupId,t.amount]),[[1,20.03]]);assert.equal(a.uncertain,3);
+assert.equal(dayTransferRows(day,transfers,"Origen QA","transferencia").confirmed.length,1);
+assert.equal(dayTransferRows(day,transfers,"20.03","transferencia").confirmed.length,1);
+assert.deepEqual(dayTransferRows(day,transfers,"no match","transferencia"),{confirmed:[],uncertain:0});
+assert.deepEqual(dayTransferRows(day,transfers,"","variable"),{confirmed:[],uncertain:0});
+const duplicate=[...day,{...day[0]}];const b=dayTransferRows(duplicate,transfers,"","all");assert.equal(b.confirmed.length,0);assert.equal(b.uncertain,6);
+assert.deepEqual(dayTransferRows([],transfers,"","all"),{confirmed:[],uncertain:0});
+console.log("PASS actual transfer evidence, one pair, raw uncertain rows, same-month identity, query, no mutations");

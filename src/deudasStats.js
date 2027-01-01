@@ -23,10 +23,13 @@ export const sameName = (a, b) => String(a || "").trim().toLocaleLowerCase("es")
 export const isDuplicateDebt = (rows, name) => !!String(name || "").trim() && (rows || []).some(d => sameName(d.name, name));
 
 // How much of the original balances is already gone, only for debts with both numbers.
+// «Lo que se debe» es el saldo tras los pagos ya anotados cuando el motor lo da,
+// la misma cifra que el total de Pasivos (PF-AUDIT-123).
+export const owedNow = d => d?.owedAfterPayments != null && Number.isFinite(Number(d.owedAfterPayments)) ? Number(d.owedAfterPayments) : d?.currentBalance;
 export function debtProgress(rows) {
   const counted = (rows || []).filter(d => num(d.originalBalance) > 0 && d.currentBalance != null);
   const original = round(counted.reduce((s, d) => s + num(d.originalBalance), 0));
-  const current = round(counted.reduce((s, d) => s + Math.max(0, num(d.currentBalance)), 0));
+  const current = round(counted.reduce((s, d) => s + Math.max(0, num(owedNow(d))), 0));
   return { counted: counted.length, original, current, paid: round(Math.max(0, original - current)), share: original ? Math.min(1, Math.max(0, (original - current) / original)) : null };
 }
 

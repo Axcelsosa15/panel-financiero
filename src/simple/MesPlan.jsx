@@ -147,7 +147,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
             value={txn.name}
             onSave={async (value) => {
               const next = String(value || "").trim();
-              if (!(await guard(next, section.id, txn.accountId))) throw new Error("cancelado");
+              if (!(await guard(next, section.id, txn.accountId))) return false;
               await save(() => api.patchTxn(txn.id, { name: value }));
             }}
           />

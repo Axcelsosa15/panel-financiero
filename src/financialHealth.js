@@ -1,8 +1,23 @@
 import { reconciliationIndex } from "./reconciliation.js";
+import { EMERGENCY_FUND_HREF } from "./emergencyFundRoute.js";
 import { roundHalfAway } from "../server/finance.js";
+import { reserveValue, reserveInvalid } from "./etapas.js";
+import { paycheckAmount } from "../server/paycheckSettings.js";
 
 const cents = amount => Math.round(roundHalfAway(Number(amount),2)*100);
 const dayIndex = iso => Date.parse(iso)/86400000;
+
+/** The recorded reserve already has a canonical exact-cent reader in Etapas.
+ * Compare without inferring whether the fund is inside liquid accounts. */
+export function reserveProtection(state, appliedFloor) {
+  const fund=state?.kpis?.emergencyFundProvisional===true||reserveInvalid(state)?null:reserveValue(state);
+  if(fund==null||fund<=0)return null;
+  let floor;
+  try { floor=paycheckAmount(appliedFloor,message=>{throw new Error(message);}); }
+  catch { return null; }
+  if(floor==null)return null;
+  return {fund,floor,review:cents(fund)>cents(floor)};
+}
 
 // Reuse the calendar, but remove every deposit, including overtime.
 // The reserve is assessed separately because it may already be in checking.
@@ -10,7 +25,8 @@ export function emergencyPlan(state, input, plan, weeks) {
   if (plan.error || ![4,8,13,26].includes(weeks)) return null;
   const start = dayIndex(state.today);
   const cash = cents(input.cash) - cents(input.extra);
-  const reserve = state.kpis.emergencyFund == null ? null : cents(state.kpis.emergencyFund);
+  const verifiedReserve=reserveValue(state);
+  const reserve = reserveInvalid(state)||verifiedReserve==null ? null : cents(verifiedReserve);
   let spent = cents(input.essentials);
   let target = spent;
   let gap = spent > cash ? state.today : null;
@@ -60,7 +76,8 @@ export function auditPanel(state) {
   const over = ["fijo","variable"].flatMap(k=>state.budget[k].lines)
     .filter(l=>l.monthlyAmount!=null && cents(l.spent)>cents(l.monthlyAmount));
   issue(over.length,"Partidas sobre presupuesto · "+(state.activeMonth?.label || "mes activo"),"#/presupuesto",over.map(l=>l.name).join(" · "));
-  issue(state.kpis.emergencyFund==null ? 1:0,"Fondo sin registrar","#/detalle","Registra el saldo disponible del fondo.");
+  if(reserveInvalid(state))issue(1,"Fondo por confirmar",EMERGENCY_FUND_HREF,"Revisa el importe registrado del fondo antes de estimar su cobertura.");
+  else issue(reserveValue(state)==null ? 1:0,"Fondo sin registrar",EMERGENCY_FUND_HREF,"Registra el saldo disponible del fondo.");
   return entries;
 }
 
