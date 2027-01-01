@@ -94,7 +94,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
           </svg>
         </button>
       )}
-      <p className="disp-nota">Banco y efectivo estimados, menos reservas. No es tu presupuesto ni saldo bancario confirmado.</p>
+      <p className="disp-nota">Estima banco y efectivo menos reservas. No es tu presupuesto ni confirma el saldo disponible del banco.</p>
     </header>
   );
   const props = { className: `disp ${diario ? "s-card" : "pay-box"}`, "aria-labelledby": "disp-title" };

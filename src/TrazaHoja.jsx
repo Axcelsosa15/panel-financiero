@@ -6,7 +6,7 @@
  * atrapa el foco y la cierra con Esc. Al cerrar, el foco vuelve a la cifra.
  * Aquí no se suma nada: lo que se ve es lo que devolvió trazar().
  */
-import { Component, useEffect, useId, useRef, useState } from "react";
+import { Component, useCallback, useEffect, useId, useRef, useState } from "react";
 import { fechaCorta } from "./format.js";
 import { anotarError } from "./registroErrores.js";
 import { useArrastreHoja } from "./simple/useArrastreHoja.js";
@@ -51,34 +51,59 @@ export default function TrazaHoja(props) {
 
 /** Lo que tarda en salir la hoja; si la animación no avisa, se cierra igual. */
 const SALIDA_MAX_MS = 400;
+const esSalida = nombre => nombre === "disp-traza-baja" || nombre === "disp-traza-encoge";
 
 function Hoja({ traza, val, conSigno, onClose, oculto = false, origenRef = null }) {
   const ref = useRef(null);
   const tituloId = useId();
+  const estadoId = useId();
   // Al cerrar con la X, Esc, el fondo o el dedo, la hoja sale (baja en el
   // teléfono, se encoge en pantalla grande) como Gasto rápido, y después se
   // desmonta. Con «reducir movimiento» se cierra al instante.
   const [saliendo, setSaliendo] = useState(false);
   const cerrado = useRef(false);
+  const relojSalida = useRef(null);
+  const oportunidadSalida = useRef(false);
   const alCerrar = useRef(onClose);
   useEffect(() => { alCerrar.current = onClose; });
-  const terminar = () => {
+  const terminar = useCallback(() => {
     if (cerrado.current) return;
     cerrado.current = true;
     alCerrar.current();
-  };
+  }, []);
   const salir = () => {
     if (saliendo || cerrado.current) return;
     const quieto = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (quieto || typeof ref.current?.getAnimations !== "function") terminar();
     else setSaliendo(true);
   };
+  // El navegador puede tardar en pintar el primer cuadro; el CSS dura 170ms
+  // pero el reloj de JS no espera ese cuadro. Da una sola oportunidad real
+  // a la animación de salida (no a la entrada, el fondo ni otro componente).
+  const darOportunidad = useCallback(() => {
+    if (oportunidadSalida.current || cerrado.current) return false;
+    oportunidadSalida.current = true;
+    clearTimeout(relojSalida.current);
+    relojSalida.current = setTimeout(terminar, SALIDA_MAX_MS);
+    return true;
+  }, [terminar]);
   useEffect(() => {
     if (!saliendo) return undefined;
-    const reloj = setTimeout(terminar, SALIDA_MAX_MS);
-    return () => clearTimeout(reloj);
-    // terminar lee refs; solo importa cuándo empieza la salida.
-  }, [saliendo]);
+    // If animationstart already arrived before the effect, its own timer is
+    // authoritative. Without a rendered exit, 400ms remains the safety limit.
+    if (!oportunidadSalida.current) {
+      relojSalida.current = setTimeout(() => {
+        const salidaReal = ref.current?.getAnimations?.().some(a =>
+          esSalida(a.animationName) && (a.pending || a.playState === "running" || a.playState === "finished"));
+        if (!salidaReal || !darOportunidad()) terminar();
+      }, SALIDA_MAX_MS);
+    }
+    return () => {
+      clearTimeout(relojSalida.current);
+      relojSalida.current = null;
+    };
+    // terminar y darOportunidad leen refs; solo importa cuándo empieza la salida.
+  }, [saliendo, terminar, darOportunidad]);
   // En el teléfono, la hoja se baja con el dedo desde su cabecera, como Gasto rápido.
   useArrastreHoja(ref, salir, !saliendo);
   useEffect(() => {
@@ -104,16 +129,21 @@ function Hoja({ traza, val, conSigno, onClose, oculto = false, origenRef = null 
       ref={ref}
       className={`disp-traza${saliendo ? " is-saliendo" : ""}`}
       aria-labelledby={tituloId}
+      aria-describedby={estadoId}
       data-traza={traza.periodo}
       inert={saliendo ? "" : undefined}
       onCancel={(event) => { event.preventDefault(); salir(); }}
       // Tocar fuera de la hoja (el fondo) también la cierra.
       onClick={(event) => { if (event.target === event.currentTarget) salir(); }}
+      onAnimationStart={(event) => {
+        if (saliendo && event.target === event.currentTarget && event.nativeEvent.isTrusted
+            && !event.nativeEvent.pseudoElement && esSalida(event.animationName)) darOportunidad();
+      }}
       onAnimationEnd={(event) => {
         // El fin de la entrada o del fondo puede llegar tarde. Solo la
         // animación de salida de la propia hoja completa su cierre.
         if (saliendo && event.target === event.currentTarget && !event.nativeEvent.pseudoElement
-            && (event.animationName === "disp-traza-baja" || event.animationName === "disp-traza-encoge")) terminar();
+            && esSalida(event.animationName)) terminar();
       }}
     >
       <div className="disp-traza-cuerpo">
@@ -126,11 +156,7 @@ function Hoja({ traza, val, conSigno, onClose, oculto = false, origenRef = null 
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </header>
-        {sinDatos ? null : traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} alIr={onClose} oculto={oculto} /> : <Filas filas={traza.filas || []} val={val} conSigno={conSigno} alIr={onClose} oculto={oculto} />}
-        {traza.manana != null && ok ? (
-          <p className="disp-nota disp-traza-manana" data-traza-manana="">{`Mañana, si hoy no gastas más y nada cambia: ${val(traza.manana)} para el día.`}</p>
-        ) : null}
-        <p className={sinDatos || registroProvisional ? "disp-nota" : `disp-traza-cuadra${ok ? "" : " is-falla"}`} data-traza-cuadra={ok ? "si" : "no"} data-traza-registro={registroProvisional ? "provisional" : undefined} role={ok ? undefined : "status"}>
+        <p id={estadoId} className={sinDatos || registroProvisional ? "disp-nota" : `disp-traza-cuadra${ok ? "" : " is-falla"}`} data-traza-cuadra={ok ? "si" : "no"} data-traza-registro={registroProvisional ? "provisional" : undefined} role={ok ? undefined : "status"}>
           {sinDatos ? "Faltan datos para confirmar esta cifra. No se muestra un saldo de cero." : ok
             ? "✓ Cuadra al centavo"
             : registroProvisional ? "La suma del registro coincide, pero faltan datos por confirmar."
@@ -143,6 +169,10 @@ function Hoja({ traza, val, conSigno, onClose, oculto = false, origenRef = null 
             <p>{sinDatos ? "Datos pendientes:" : registroProvisional ? "Saldo registrado provisional:" : ok ? "Cuadra con lo que hay, pero la cifra es provisional:" : "Además, la cifra es provisional:"}</p>
             <ul>{traza.provisional.map((motivo) => <li key={motivo}>{textoSinImportes(motivo, oculto)}</li>)}</ul>
           </div>
+        ) : null}
+        {sinDatos ? null : traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} alIr={onClose} oculto={oculto} /> : <Filas filas={traza.filas || []} val={val} conSigno={conSigno} alIr={onClose} oculto={oculto} />}
+        {traza.manana != null && ok ? (
+          <p className="disp-nota disp-traza-manana" data-traza-manana="">{`Mañana, si hoy no gastas más y nada cambia: ${val(traza.manana)} para el día.`}</p>
         ) : null}
         {sinDatos ? null : <p className="disp-nota">Las flechas abren la cuenta, deuda, gasto fijo o movimiento de donde sale cada parte.</p>}
       </div>
