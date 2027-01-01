@@ -1,3 +1,4 @@
+import { readSettingRows, settingListKey } from "./sync/settingsListsMerge.js";
 import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "../server/assistedMetadata.js";
 import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "../server/partialPlanLinks.js";
 import { DEBT_STRATEGIES } from "../server/debtStrategy.js";
@@ -500,6 +501,20 @@ async function usarDescartado({ lista, fila, ruta, queda, descartado, viewCreati
     const current = loadModel().settings.bankDirectory;
     if (bankDirectorySignature(current) !== bankDirectorySignature(queda)) fail("El mapa bancario cambió desde este aviso. Revisa las asignaciones actuales antes de resolverlo.");
     return clientApi.saveBankDirectory({expected:bankDirectorySignature(current),directory:descartado});
+  }
+  if (lista === "settings.reglas" || lista === "settings.topes") {
+    const kind=lista.slice("settings.".length),key=ruta.length===1?ruta[0]:null;
+    if(!key)fail("La identidad del ajuste no está confirmada.");
+    const rows=readSettingRows(kind,loadModel().settings[kind]);
+    const index=rows.findIndex(row=>settingListKey(kind,row)===key);
+    const current=rows[index]??null;
+    if(!sameValue(current,queda??null))fail("Ese ajuste cambió desde este aviso. Revísalo antes de resolverlo.");
+    const alternate=descartado==null?null:readSettingRows(kind,[descartado])[0];
+    if(alternate&&settingListKey(kind,alternate)!==key)fail("La identidad del ajuste cambió.");
+    const next=rows.slice();
+    if(index>=0){if(alternate)next[index]=alternate;else next.splice(index,1);}
+    else if(alternate)next.push(alternate);
+    return clientApi.patchSettings({[kind]:next.length?next:null});
   }
   if (lista === "settings.ledgerViews") {
     const views = normalizeLedgerViews(loadModel().settings.ledgerViews, fail) || [];

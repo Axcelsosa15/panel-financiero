@@ -1,3 +1,4 @@
+import {guardarChoques,leerChoques} from "../src/sync/choques.js";
 /** A remote account's numeric ID can change when two devices create accounts
  * offline. The category's debit account must follow that account, never a
  * coincident ID. Preserve an account when another device links a category. */
@@ -43,8 +44,13 @@ try{
   const conflicts=[];const m=mergeModels(base,local,remote,conflicts);
   const localName=local.accounts[0].name,remoteName=remote.accounts[0].name;
   await verify(m,localName);
-  const conflict=conflicts.find(c=>JSON.stringify(c.ruta)===JSON.stringify(["settings","topes"]));
-  assert.ok(conflict);assert.equal(target(m,conflict.queda[0]),localName);assert.equal(target(m,conflict.descartado[0]),remoteName);
+  const conflict=conflicts.find(c=>c.lista==="settings.topes"&&c.ruta[0]==="variable:comida");
+  assert.ok(conflict);assert.equal(target(m,conflict.queda),localName);assert.equal(target(m,conflict.descartado),remoteName);
+  const withNotice=guardarChoques(m,conflicts);
+  clientApi.applySyncedModel(withNotice);
+  const notice=leerChoques(clientApi.exportModel().settings).find(c=>c.lista==="settings.topes");
+  await clientApi.resolveSyncConflict(notice.id,{usar:true});
+  await verify(clientApi.exportModel(),remoteName);
  }
  console.log("PASS concurrent category assignments: chosen and discarded alternatives retain correct links");
  const existing=await create(base,"Cuenta existente QA","40.05");

@@ -1078,6 +1078,58 @@ async function verifyPlanConfirmationConflict(sameAmount=false){
 }
 /** Full and compact sync-metadata writes can fail while the financial model
  * succeeds. A false clean bit must never suppress upload or adopt remote over it. */
+/** PF-AUDIT-032: independent offline rule/cap edits arrive on both devices.
+ * Same-key conflicts show actual values and resolve one row, not a whole list. */
+async function verifySettingsKeyMerge(){
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const fixture=structuredClone(model);
+  fixture.txns=[];fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
+  fixture.categories=["Comida QA","Ropa QA","Transporte QA"].map((name,i)=>({id:i+1,name,group:"variable",sortOrder:i+1}));
+  fixture.settings.reglas=[{texto:"uber",seccion:"variable",categoria:"Transporte QA"}];
+  fixture.settings.topes=[{categoria:"Comida QA",seccion:"variable",dia:10,semana:50,cuentaId:1}];
+  const a=await device(1280,900,fixture),b=await device(390,844,null);
+  const card=p=>p.locator(".s-sync"),sync=p=>card(p).getByRole("button",{name:"Sincronizar ahora"});
+  const remote=()=>rows.get(userId).model;
+  const wait=async(predicate,message)=>{for(let i=0;i<150;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,100));}throw new Error(message);};
+  const edit=(page,which)=>page.evaluate(({key,which})=>{
+    const m=JSON.parse(localStorage.getItem(key));
+    const rule=(texto,categoria)=>({texto,seccion:"variable",categoria});
+    m.settings.reglas.push(...(which==="a"?[rule("walmart","Comida QA"),rule("super","Comida QA")]:[rule("shell","Transporte QA"),rule("Súper 123","Ropa QA")]));
+    if(which==="a"){m.settings.topes[0].dia=12.34;m.settings.topes.push({categoria:"Ropa QA",seccion:"variable",dia:0,semana:null,cuentaId:null});}
+    else{m.settings.topes[0].dia=15.67;m.settings.topes[0].semana=80.01;m.settings.topes.push({categoria:"Transporte QA",seccion:"variable",dia:null,semana:90,cuentaId:null});}
+    localStorage.setItem(key,JSON.stringify(m));const meta=JSON.parse(localStorage.getItem(key+".sync"));localStorage.setItem(key+".sync",JSON.stringify({...meta,dirty:true}));
+  },{key,which});
+  try{
+    await signIn(a.page);await card(a.page).getByText("Sincronizado",{exact:true}).first().waitFor();
+    await signIn(b.page);await card(b.page).getByText("Sincronizado",{exact:true}).first().waitFor();
+    const before=structuredClone(remote());
+    await a.context.setOffline(true);await b.context.setOffline(true);
+    await edit(a.page,"a");await edit(b.page,"b");
+    await a.context.setOffline(false);await sync(a.page).click();
+    await wait(()=>remote().settings.reglas.some(row=>row.texto==="walmart"),"A uploaded settings");
+    await b.context.setOffline(false);await sync(b.page).click();
+    await wait(()=>remote().settings.reglas.some(row=>row.texto==="shell")&&remote().settings.syncConflicts?.length>=2,"B merged settings and conflict evidence");
+    await card(b.page).getByText("Sincronizado",{exact:true}).first().waitFor();
+    const merged=remote();
+    assert.deepEqual(merged.settings.reglas.map(row=>row.texto).sort(),["Súper 123","shell","uber","walmart"].sort());
+    assert.equal(merged.settings.topes.length,3);assert.equal(merged.settings.topes.find(r=>r.categoria==="Ropa QA").dia,0);
+    assert.deepEqual(merged.settings.topes.find(r=>r.categoria==="Comida QA"),{categoria:"Comida QA",seccion:"variable",dia:15.67,semana:80.01,cuentaId:1});
+    const notice=b.page.getByRole("region",{name:"Cambios que chocaron"});
+    const rules=notice.locator("li").filter({hasText:"Regla «Súper 123»"}),caps=notice.locator("li").filter({hasText:"Tope de Comida QA"});
+    await rules.waitFor();assert.match(await rules.innerText(),/Ropa QA[\s\S]*Comida QA/);
+    assert.match(await caps.innerText(),/15\.67[\s\S]*80\.01[\s\S]*12\.34[\s\S]*80\.01/);
+    await rules.getByRole("button",{name:/Usar lo descartado/}).click();
+    await wait(()=>remote().settings.reglas.some(r=>r.texto==="super"&&r.categoria==="Comida QA"),"selected rule resolution propagated");
+    assert.ok(remote().settings.reglas.some(r=>r.texto==="shell")&&remote().settings.reglas.some(r=>r.texto==="walmart"),"unrelated rules remain");
+    await caps.getByRole("button",{name:/Usar lo descartado/}).click();
+    await wait(()=>remote().settings.topes.find(r=>r.categoria==="Comida QA")?.dia===12.34,"selected cap resolution propagated");
+    assert.equal(remote().settings.topes.find(r=>r.categoria==="Comida QA").semana,80.01);assert.equal(remote().settings.topes.length,3);
+    assert.deepEqual(remote().txns,before.txns);assert.deepEqual(remote().accounts,before.accounts);
+    assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+    console.log("PASS offline bank rules and category caps: both independent changes, clear row conflicts and targeted resolutions");
+  }finally{await a.context.close();await b.context.close();}
+}
+
 async function verifyMetadataQuotaLoss() {
   rows.clear(); versiones.clear();
   const a=await device(390,844,model);
@@ -1268,6 +1320,8 @@ if(process.env.QA_SYNC_SUBSCRIPTIONS_ONLY==="1"){
   try{for (const width of [320, 390, 430]) await verifyDailyExpense(width);}finally{await browser.close();}
 }else if(process.env.QA_HOY_QUIETA_ONLY==="1"){
   try{await verifyHoyQuieta(null);await verifyHoyQuieta(10);}finally{await browser.close();}
+}else if(process.env.QA_SYNC_SETTINGS_KEYS_ONLY==="1"){
+  try{await verifySettingsKeyMerge();}finally{await browser.close();}
 }else if(process.env.QA_BANK_REVIEW_ONLY==="1"){
   try{await verifyBankCollisionReview();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_LOSS_ONLY==="1"){
@@ -1293,6 +1347,7 @@ try {
   await verifySubscriptionSyncGuard();
   await verifyPlanConfirmationConflict();
   await verifyPlanConfirmationConflict(true);
+  await verifySettingsKeyMerge();
   await verifyBankCollisionReview();
   await verifyMetadataQuotaLoss();
   for(const mode of ["normal","compact","advanced","all","missing-history","rejected"])await verifyPendingProof(mode);
