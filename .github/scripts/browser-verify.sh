@@ -140,6 +140,7 @@ suite node server/verify-mobile-experience-browser.mjs
 suite node server/verify-anchor-continuity-browser.mjs
 suite node server/verify-responsive-layout-browser.mjs
 suite node server/verify-goal-confidence-browser.mjs
+suite node server/verify-fund-route-browser.mjs
 suite node server/verify-habits19-preview-browser.mjs
 suite node server/verify-goal-progress-browser.mjs
 
