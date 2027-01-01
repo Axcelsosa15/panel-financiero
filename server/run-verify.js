@@ -174,6 +174,7 @@ const SUITES = [
   "server/verify-fase4-borradores.js",
   "server/verify-day-clock.js",
   "server/verify-transfer-groups.js",
+  "server/verify-day-transfer-rows.js",
   "server/verify-import-integridad.js",
   "server/verify-sprint1-import-textos.js",
   "server/verify-undo-despues.js",

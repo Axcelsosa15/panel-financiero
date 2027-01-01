@@ -91,6 +91,7 @@ suite node server/verify-retained-owner-browser.mjs
 suite node server/verify-retained-cross-tab-browser.mjs
 suite node server/verify-update-browser.mjs
 suite node server/verify-dayclock-browser.mjs
+suite node server/verify-day-transfer-browser.mjs
 suite node server/verify-vidrio-browser.mjs
 suite node server/verify-relieve-browser.mjs
 suite node server/verify-interaccion-browser.mjs
