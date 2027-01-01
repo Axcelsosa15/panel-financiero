@@ -10,7 +10,7 @@ import PagarButton from "../PagoDeuda";
 import { PlanButton } from "../PaymentPlan";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
 import { orderDebts } from "../../server/finance.js";
-import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
+import { isDuplicateDebt, debtProgress, owedNow, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { hrefDe } from "../trazabilidad.js";
 import DeudasEncabezado from "./DeudasEncabezado";
@@ -530,7 +530,7 @@ export default function Pasivos({ state, save }) {
                       <small>{debt.incomplete && faltantes(debt) ? `Falta ${faltantes(debt)}` : `${apr} · ${minimo}`}</small>
                     </span>
                     <span className="s-pas-fila-fin">
-                      <span className="s-amount-out">{debt.currentBalance == null ? "—" : money(debt.currentBalance)}</span>
+                      <span className="s-amount-out">{debt.currentBalance == null ? "—" : money(owedNow(debt))}</span>
                       <span className={`s-pill ${e.tone}`}>{e.text}</span>
                     </span>
                   </button>
