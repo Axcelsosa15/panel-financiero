@@ -230,7 +230,9 @@ try {
    f.txns=[{id:91,monthId,week:3,section:"variable",name:"Gasolina QA",date:"2026-12-15",amount:10.01,accountId:1,sortOrder:1}];
    f.plans=[
     {id:91,name:"Compra QA",section:"variable",amount:50.15,saved:20.01,dueDate:"2026-12-18",sortOrder:1},
-    {id:92,name:"Idea QA",section:"variable",amount:12.31,saved:5.02,dueDate:null,sortOrder:2}
+    {id:92,name:"Idea QA",section:"variable",amount:12.31,saved:5.02,dueDate:null,sortOrder:2},
+    {id:93,name:"Por cotizar QA",section:"variable",amount:null,saved:31.07,dueDate:"2026-12-19",sortOrder:3},
+    {id:94,name:"Exceso QA",section:"variable",amount:10.01,saved:13.05,dueDate:"2026-12-20",sortOrder:4}
    ];
    await p.evaluate(({k,m})=>localStorage.setItem(k,JSON.stringify(m)),{k:key,m:f});await p.reload();
    await p.locator(".s-v3-paycheck").waitFor();
@@ -242,7 +244,16 @@ try {
     const bounds=await control.boundingBox();assert.ok(bounds.height>=43.5);
     if(width<600)await card.locator(".ops-label,.s-eyebrow,span").first().tap();else await control.click();
     assert.equal(await card.getByRole("button",{name:/Ocultar detalle/}).getAttribute("aria-expanded"),"true");
-    assert.match(await card.locator(".pf-card-detail").innerText(),detailsPattern,path);
+    const detail=await card.locator(".pf-card-detail").innerText();
+    assert.match(detail,detailsPattern,path);
+    if(path==="/metas"){
+      assert.match(await card.locator("strong").first().innerText(),/Al menos.*30\.02/,"solo cobertura confirmada");
+      assert.equal(await card.locator("small").first().innerText(),"1 por confirmar","aviso compacto");
+      assert.match(detail,/Sin fecha[\s\S]*Idea QA[\s\S]*5\.02/);
+      assert.match(detail,/Monto objetivo por confirmar[\s\S]*Por cotizar QA[\s\S]*31\.07/);
+      assert.match(detail,/Apartado de más[\s\S]*Exceso QA[\s\S]*3\.04/);
+      assert.ok(await card.evaluate(node=>{const box=node.getBoundingClientRect();const detail=node.querySelector(".pf-card-detail").getBoundingClientRect();return box.left>=0&&box.right<=innerWidth+1&&detail.left>=box.left-1&&detail.right<=box.right+1;}),"Planificar: panel expandido dentro de la pantalla");
+    }
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),path+" overflow");
     if(take){await card.scrollIntoViewIfNeeded();await p.screenshot({path:`${take}/after-summary-${path.replaceAll("/","-")}-${width}.png`});}
     await card.getByRole("button",{name:/Ocultar detalle/}).click();
