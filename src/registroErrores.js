@@ -46,37 +46,89 @@ export function limpiar(texto) {
  * aprende `storageSafety` cada vez que lee o guarda el hogar; el registro
  * nunca guarda el hogar, solo esta lista en memoria.
  */
-const LISTAS_CON_NOMBRE = ["accounts", "debts", "categories", "budgetLines", "savings", "investments", "investmentAccounts", "investmentGoals", "propFirms", "manualPayments"];
+const LISTAS_CON_NOMBRE = ["accounts", "debts", "categories", "budgetLines", "savings", "investments", "investmentAccounts", "investmentGoals", "propFirms", "manualPayments", "plans", "recurring"];
 let nombresDelHogar = [];
+let patronesDelHogar = null;
 const escapar = (texto) => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function recordarNombres(model) {
   try {
     const vistos = new Set();
+    const anotar = (valor) => {
+      const nombre = typeof valor === "string" ? valor.trim() : "";
+      if (nombre.length >= 3 && !/^\d+$/.test(nombre)) vistos.add(nombre);
+    };
     for (const lista of LISTAS_CON_NOMBRE) {
       for (const fila of Array.isArray(model?.[lista]) ? model[lista] : []) {
-        for (const campo of ["name", "debtName"]) {
-          const nombre = typeof fila?.[campo] === "string" ? fila[campo].trim() : "";
-          if (nombre.length >= 3 && nombre.length <= 80 && !/^\d+$/.test(nombre)) vistos.add(nombre);
-        }
+        anotar(fila?.name);anotar(fila?.debtName);
       }
     }
-    nombresDelHogar = [...vistos].sort((a, b) => b.length - a.length).slice(0, 400)
-      .map((nombre) => new RegExp(`(?<![\\p{L}\\p{N}])${escapar(nombre)}(?![\\p{L}\\p{N}])`, "giu"));
+    for (const fila of Array.isArray(model?.propEvals) ? model.propEvals : []) {
+      anotar(fila?.firmName);anotar(fila?.label);
+    }
+    anotar(model?.household?.name);anotar(model?.settings?.householdName);
+    for (const fila of Array.isArray(model?.txns) ? model.txns : []) {
+      anotar(fila?.name);
+      if (fila?.bank) anotar(fila?.notes);
+    }
+    // A household can contain thousands of descriptions. Keep only the
+    // deduplicated strings; defer compiling the matchers until an error is
+    // actually recorded, rather than recompiling them on every read/write.
+    const siguientes = [...vistos];
+    if (siguientes.length !== nombresDelHogar.length || siguientes.some((nombre,i)=>nombre!==nombresDelHogar[i])) {
+      nombresDelHogar = siguientes;
+      patronesDelHogar = null;
+    }
   } catch {
     // aprender los nombres nunca rompe una lectura ni un guardado
   }
 }
 export function taparNombres(texto) {
-  let limpio = String(texto ?? "");
-  for (const patron of nombresDelHogar) limpio = limpio.replace(patron, "[nombre]");
-  return limpio;
+  try {
+    if (!patronesDelHogar) {
+      const variantes = new Set(nombresDelHogar);
+      // The older queue first cleaned amounts and long numbers. Learn that
+      // representation too so a still-known name can be redacted on retry.
+      for (const nombre of nombresDelHogar) {
+        const limpio = limpiar(nombre);
+        for (const variante of [limpio, limpio.replace(/\d{3,}/g, "[n]")]) {
+          if (variante.length >= 3 && !/^\[(?:nombre|monto|clave|correo|n)\]$/.test(variante)) variantes.add(variante);
+        }
+      }
+      const ordenados = [...variantes].sort((a, b) => b.length - a.length);
+      patronesDelHogar = [];
+      for (let i=0;i<ordenados.length;i+=128) {
+        const opciones = ordenados.slice(i,i+128).map(escapar).join("|");
+        patronesDelHogar.push(new RegExp(`(?<![\\p{L}\\p{N}])(?:${opciones})(?![\\p{L}\\p{N}])|\\[(?:nombre|monto|clave|correo|n|detalle privado omitido)\\]`, "giu"));
+      }
+    }
+    let limpio = String(texto ?? "");
+    const esMarca = /^\[(?:nombre|monto|clave|correo|n|detalle privado omitido)\]$/i;
+    for (const patron of patronesDelHogar) limpio = limpio.replace(patron, coincidencia=>esMarca.test(coincidencia)?coincidencia:"[nombre]");
+    return limpio;
+  } catch {
+    // One oversized or malformed pattern must never disclose the raw text.
+    patronesDelHogar = null;
+    return "[detalle privado omitido]";
+  }
+}
+
+function redactarPendiente(fallo) {
+  const limpio = conOrigenValido(fallo);
+  return {...limpio, mensaje:taparNombres(limpio.mensaje),
+    pila:typeof limpio.pila==="string"?taparNombres(limpio.pila):limpio.pila,
+    ruta:typeof limpio.ruta==="string"?taparNombres(limpio.ruta):limpio.ruta};
 }
 
 function leer() {
   try {
     const guardado = JSON.parse(localStorage.getItem(ERRORES_KEY) || "null");
     if (Array.isArray(guardado?.cola) && guardado.vistos && typeof guardado.vistos === "object") {
-      return { ...guardado, cola: guardado.cola.filter((fallo) => typeof fallo?.mensaje === "string").map(conOrigenValido) };
+      const vistos = Object.create(null);
+      for (const [key,day] of Object.entries(guardado.vistos)) {
+        const limpia = taparNombres(key);
+        if (vistos[limpia] == null || String(day) > String(vistos[limpia])) vistos[limpia] = day;
+      }
+      return { ...guardado, vistos, cola: guardado.cola.filter((fallo) => typeof fallo?.mensaje === "string").map(redactarPendiente) };
     }
   } catch {
     // ilegible: se empieza de nuevo
@@ -121,14 +173,14 @@ function seguirRastro() {
   if (rastro.length > 5) rastro.shift();
 }
 
-function apuntar({ origen, mensaje, pila }) {
+function apuntar({ origen, mensaje, pila, limpio = false }) {
   const camino = rastro.length > 1 ? `Camino: ${rastro.join(" > ")}` : "";
   const fallo = conOrigenValido({
     ocurrio_at: new Date().toISOString(),
     origen,
-    mensaje: mensaje.slice(0, 300) || "Error sin mensaje",
-    pila: [limpiar(pila).slice(0, 1150), camino].filter(Boolean).join("\n") || null,
-    ruta: rutaActual().slice(0, 120) || null,
+    mensaje: (limpio ? mensaje : limpiar(taparNombres(mensaje))).slice(0, 300) || "Error sin mensaje",
+    pila: [limpiar(taparNombres(pila)).slice(0, 1150), taparNombres(camino)].filter(Boolean).join("\n") || null,
+    ruta: taparNombres(rutaActual()).slice(0, 120) || null,
     version: versionActual(),
     aparato: window.matchMedia("(max-width: 760px)").matches ? "móvil" : "computadora",
     veces: 1,
@@ -179,8 +231,11 @@ export function anotarError(error, origen) {
     if (TROZO.test(crudo)) { anotarTrozo(crudo, error?.stack); return; }
     if (RUIDO.test(crudo) || error?.name === "AbortError" || isNetworkFailure(error)) return;
     // En el mensaje sobran los números largos; en la pila son líneas de código.
-    const mensaje = taparNombres(limpiar(crudo)).replace(/\d{3,}/g, "[n]");
-    apuntar({ origen, mensaje, pila: pilaSinMensaje(error, mensaje) });
+    // Redact names before generic number/token cleaning and truncation, so
+    // amounts embedded in a bank description cannot prevent the match.
+    const original = error && typeof error === "object" ? error.message : error;
+    const mensaje = errorSummary(limpiar(taparNombres(original))).replace(/\d{3,}/g, "[n]");
+    apuntar({ origen, mensaje, pila: pilaSinMensaje(error, mensaje), limpio: true });
   } catch {
     // anotar un fallo nunca provoca otro
   }
