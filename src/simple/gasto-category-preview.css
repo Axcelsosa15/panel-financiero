@@ -1,0 +1,8 @@
+/* La categoría elegida y el presupuesto total son dos límites distintos. */
+.s-veredicto-category { display: grid; gap: 4px; min-width: 0; padding-block: 6px; border-bottom: 1px solid var(--s-line); }
+.s-veredicto-category > strong { overflow-wrap: anywhere; }
+.s-veredicto-category dl { display: grid; gap: 4px; margin: 0; }
+.s-veredicto-category dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
+.s-veredicto-category dt { color: var(--s-muted); }
+.s-veredicto-category dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-width: 0; }
+.s-veredicto-category dt small { font-size: .85em; color: var(--s-muted); overflow-wrap: anywhere; }

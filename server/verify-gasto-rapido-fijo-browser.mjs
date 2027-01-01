@@ -59,12 +59,12 @@ try {
     // Variable: el veredicto sale (y dice que hoy no cabe: 25 por día).
     await categorias.getByRole("button", { name: "Alimentos", exact: true }).click();
     await veredicto.waitFor();
-    assert.match(await veredicto.innerText(), /no cabe/, `${width}: Alimentos sí se mide contra el ritmo`);
+    assert.match(await veredicto.innerText(), /Supera el presupuesto de hoy/, `${width}: Alimentos sí se mide contra el ritmo`);
 
     // Fijo ya apartado: sin veredicto de ritmo.
     await categorias.getByRole("button", { name: "Vivienda", exact: true }).click();
     await veredicto.waitFor({ state: "detached" });
-    assert.doesNotMatch(await hoja.innerText(), /no cabe|faltan \$120 hoy|140\s?%/, `${width}: pagar Vivienda no se cuenta como gasto variable`);
+    assert.doesNotMatch(await hoja.innerText(), /no cabe|Supera el presupuesto de hoy|faltan \$120 hoy|140\s?%/, `${width}: pagar Vivienda no se cuenta como gasto variable`);
 
     // Se guarda como fijo, igual que antes.
     await hoja.getByRole("combobox", { name: "Cuenta", exact: true }).selectOption({ label: "Banco Demo · Banco" });
