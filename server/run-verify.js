@@ -16,6 +16,7 @@ const SUITES = [
   "server/verify-suites-registradas.js",
   "server/verify-pages-release-gate.js",
   "server/verify-weekly.js",
+  "server/verify-fase5-etapas-sobrante.js",
   "server/verify-deudas-saldadas.js",
   "server/verify-fase3-borrar-deuda.js",
   "server/verify-bloque2-total-pasivos.js",
