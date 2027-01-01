@@ -140,6 +140,13 @@ function columnasPorNombre(celdas) {
       break;
     }
   }
+  // Chase checking exports carry both Details (CREDIT/DEBIT) and Type
+  // (e.g. DEBIT_CARD). The latter describes the channel, not the direction.
+  // Prefer Details only for this recognizable header; keep the ordinary
+  // Type mapping and signed contradiction guard for other banks and formats.
+  const details = nombres.indexOf("details");
+  const chaseChecking = ["details","posting date","description","amount","type","balance"].every(name=>nombres.filter(value=>value===name).length===1);
+  if (chaseChecking && columnas.tipo===nombres.indexOf("type") && !usadas.has(details)) columnas.tipo=details;
   return columnas;
 }
 
