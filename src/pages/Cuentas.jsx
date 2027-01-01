@@ -206,11 +206,13 @@ export default function Cuentas({ state, save }) {
         <WorkspacePanel id="estructura" label="Estructura de cuentas" minSpan={6}>
           <EstructuraCuentas state={state} save={save} onJump={(accountId) => {
             // Baja a la fila de la cuenta en la tabla y pone el cursor en su nombre, sin cambiar de página.
-            const row = mainRef.current?.querySelector(`#cuenta-${accountId}`);
-            if (!row) return false;
+            const table = mainRef.current?.querySelector('[data-panel="accounts"]');
+            if (!table) return "hidden";
+            const row = table.querySelector(`#cuenta-${accountId}`);
+            if (!row) return "unconfirmed";
             row.scrollIntoView({ block: "center", behavior: "instant" });
             row.querySelector("input, button, select")?.focus({ preventScroll: true });
-            return true;
+            return "ok";
           }} onAdd={(nextKind) => {
             setKind(nextKind);
             jumpTo("accounts");

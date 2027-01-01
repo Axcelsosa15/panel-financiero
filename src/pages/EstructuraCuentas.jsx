@@ -57,6 +57,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
     return next;
   });
   const [status, setStatus] = useState("");
+  const [jumpStatus, setJumpStatus] = useState(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   // Lo último que cambiaste aquí, para deshacerlo con un toque. Se guarda como datos, no como
@@ -108,7 +109,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
       <div className="ec-head">
         <div>
           <h2 id="ec-title">Estructura de cuentas</h2>
-          <p className="hint">Tipo, banco, cuenta y tarjeta. Mueve una cuenta de banco aquí mismo; los bancos y los alias de tarjeta se crean en el Mapa bancario.</p>
+          <p className="hint">Tipo → banco → cuenta → tarjeta</p>
         </div>
         <a className="button ghost" href="#/mapa-bancario">Bancos y tarjetas →</a>
       </div>
@@ -145,9 +146,10 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
             <details open={tree.filtered || (group.count > 0 && !cerrados.has(group.id))}
               onToggle={event => { if (!tree.filtered && group.count > 0) toggleGroup(group.id, event.currentTarget.open); }}>
               <summary>
-                <span className="ec-group-name"><strong>{group.label}</strong><small>{group.count ? cuenta(group.count, "registro", "registros") : "Vacío"} · {group.hint}</small></span>
+                <span className="ec-group-name"><strong>{group.label}</strong><small>{group.count ? cuenta(group.count, "registro", "registros") : "Vacío"}</small></span>
                 <Total total={group.total} whole={tree.filtered && group.matches < group.count} card={group.id === "tarjetas" || group.id === "deudas"} provisional={Boolean(saldoCalidadCompleta.get(group.id)?.size)} />
               </summary>
+              <p className="hint ec-group-context">{group.hint}</p>
               {group.note ? <p className="hint ec-note">{group.note}</p> : null}
               {group.banks.map(bank => (
                 <div key={bank.id} className="ec-bank">
@@ -159,13 +161,18 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                     {bank.accounts.map(account => (
                       <li key={account.id} className="ec-account">
                         <div className="ec-account-main">
-                          <a href={hrefFila(account.id)} className="ec-account-name"
+                          {identityAllowed(account.id) ? <a href={hrefFila(account.id)} className="ec-account-name"
                             onClick={event => {
                               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0 || !onJump) return;
                               event.preventDefault();
-                              if (!onJump(account.id)) { setUndo(null); setStatus("La tabla de Cuentas está quitada de la vista. Agrégala desde Distribución de paneles para ver esta cuenta."); }
-                            }}>{account.name}</a>
-                          <small>{KIND_LABEL[account.kind || "otro"] || "Otra cuenta"}</small>{saldoCalidad.get(account.id)?.length?<small className="hint" data-saldo-provisional="">Saldo registrado provisional</small>:null}{!identityAllowed(account.id)?<small className="hint">Identidad por confirmar · banco bloqueado</small>:null}
+                              const result = onJump(account.id);
+                              setJumpStatus(result === "ok" ? null : {
+                                id: account.id,
+                                text: result === "hidden" ? "Tabla de Cuentas oculta. Agrégala desde Distribución de paneles." : "Esta cuenta no tiene una fila editable confirmada.",
+                              });
+                            }}>{account.name}</a> : <strong className="ec-account-unresolved">{account.name}</strong>}
+                          {jumpStatus?.id === account.id ? <small className="hint" role="status">{jumpStatus.text}</small> : null}
+                          <small>{KIND_LABEL[account.kind || "otro"] || "Otra cuenta"}</small>{saldoCalidad.get(account.id)?.length?<small className="hint" data-saldo-provisional="">Saldo registrado provisional</small>:null}{!identityAllowed(account.id)?<small className="hint">Identidad por confirmar · edición bloqueada</small>:null}
                         </div>
                         <Monto value={balanceHoy(account)} card={(account.kind || "otro") === "tarjeta"} />
                         {tree.institutions.length ? (
