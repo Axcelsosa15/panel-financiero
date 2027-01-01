@@ -287,6 +287,8 @@ function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
   let total = 0;
   const movimientos=[];
   let incompletos = 0;
+  let sinCategoria=0, sinCategoriaCents=0, sinCategoriaImportesPendientes=0;
+  const sinCategoriaRefs=[];
   const buckets = Array.isArray(state?.ledger) ? state.ledger : [];
   const all = buckets.flatMap(bucket => Array.isArray(bucket?.transactions) ? bucket.transactions : []);
   const { duplicateTxn } = transferEvidenceLookups([], all);
@@ -296,14 +298,36 @@ function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
       ? `${y}-${String(m).padStart(2, "0")}` : null;
     const monthRelevant = !monthKey || (monthKey >= desde.slice(0, 7) && monthKey <= hasta.slice(0, 7));
     for (const txn of Array.isArray(bucket?.transactions) ? bucket.transactions : []) {
-      if (!txn || isTransfer(txn) || txn.section !== seccion || key(txn.name) !== k) continue;
+      if (!txn || isTransfer(txn) || txn.section !== seccion) continue;
+      const unclassified=typeof txn.name!=="string" || !key(txn.name);
+      if (!unclassified && key(txn.name) !== k) continue;
+      const amount = ledgerAmountCents(txn);
+      const duplicate = duplicateTxn(txn);
+      if (unclassified && amount===0 && !duplicate) continue; // genuine zero cannot affect the cap
+      const noteUnclassified=()=>{
+        // No direct record link for ambiguous identity. A known historic
+        // record still has its original book, even if Pendientes excludes it.
+        const monthId=txn.monthId??bucket.month?.id;
+        if(!duplicate&&Number.isSafeInteger(txn.id)&&txn.id>0&&Number.isSafeInteger(monthId)&&monthId>0)
+          sinCategoriaRefs.push({id:txn.id,monthId,canAssign:!txn.name&&txn.amount!=null});
+      };
       if (!esDia(txn.date)) {
-        if (monthRelevant) incompletos += 1;
+        if (monthRelevant) {
+          incompletos += 1;
+          if (unclassified) {sinCategoria++;sinCategoriaImportesPendientes++;noteUnclassified();}
+        }
         continue;
       }
       if (txn.date < desde || txn.date > hasta) continue;
-      const amount = ledgerAmountCents(txn);
-      if (amount == null || duplicateTxn(txn) || !Number.isSafeInteger(total + amount)) {
+      if (unclassified) {
+        // Do not assign an uncategorized expense to this reto by guessing.
+        // It blocks a success claim, but its exact known amount is separate.
+        sinCategoria++;incompletos++;noteUnclassified();
+        if(amount==null || duplicate || !Number.isSafeInteger(sinCategoriaCents+amount))sinCategoriaImportesPendientes++;
+        else sinCategoriaCents+=amount;
+        continue;
+      }
+      if (amount == null || duplicate || !Number.isSafeInteger(total + amount)) {
         incompletos += 1;
         continue;
       }
@@ -311,7 +335,7 @@ function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
       movimientos.push({id:txn.id,name:txn.name,date:txn.date,amount:amount/100,notes:txn.notes||null});
     }
   }
-  return { total, incompletos, movimientos };
+  return { total, incompletos, movimientos, sinCategoria, sinCategoriaMonto:sinCategoriaCents/100, sinCategoriaImportesPendientes, sinCategoriaRefs };
 }
 
 /**
@@ -349,10 +373,10 @@ export function progresoReto(reto, state, today) {
   if (reto.tipo === "categoria") {
     const limiteCents = ledgerAmountCents({ amount: reto.limite });
     if (limiteCents == null) return { ...base, estado: "sin-datos" };
-    const { total, incompletos } = evidenciaGasto(state, reto, reto.inicio, hasta);
+    const { total, incompletos, sinCategoria, sinCategoriaMonto, sinCategoriaImportesPendientes, sinCategoriaRefs } = evidenciaGasto(state, reto, reto.inicio, hasta);
     const limite = limiteCents / 100, gastado = total / 100;
     const restante = total > limiteCents ? 0 : incompletos ? null : (limiteCents - total) / 100;
-    const out = { ...base, dia, faltan, gastado, limite, restante, incompletos };
+    const out = { ...base, dia, faltan, gastado, limite, restante, incompletos, sinCategoria, sinCategoriaMonto, sinCategoriaImportesPendientes, sinCategoriaRefs };
     if (total > limiteCents) return { ...out, estado: "roto" };
     if (incompletos && fin < hoy) return { ...out, estado: "sin-datos", motivo: "gastos-incompletos" };
     return { ...out, estado: fin < hoy ? "logrado" : "en-curso" };
@@ -578,7 +602,7 @@ export function detalleDiasReto(reto,state,today){
     }
     if(reto.tipo==="categoria"){
       const obs=evidenciaGasto(state,reto,date,date);
-      rows.push({date,status:obs.incompletos?"por-confirmar":obs.movimientos.length?"registrado":"sin-movimientos",amount:obs.total/100,incompletos:obs.incompletos,movimientos:obs.movimientos});continue;
+      rows.push({date,status:obs.incompletos?"por-confirmar":obs.movimientos.length?"registrado":"sin-movimientos",amount:obs.total/100,incompletos:obs.incompletos,movimientos:obs.movimientos,sinCategoria:obs.sinCategoria,sinCategoriaMonto:obs.sinCategoriaMonto,sinCategoriaImportesPendientes:obs.sinCategoriaImportesPendientes});continue;
     }
     rows.push({date,status:history.has(date)?impulsivo(history.get(date))?"no-cumplido":"cumplido":"sin-marca"});
   }
