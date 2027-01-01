@@ -11,6 +11,7 @@ import { PressableSurface } from "./simple/PressableCard.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { disponibilidad } from "./disponibilidad.js";
 import { paycheckDefaults } from "./paycheck.js";
+import { reserveProtection } from "./financialHealth.js";
 import { savedScenario } from "./paycheckScenario.js";
 import { fechaCorta, money } from "./format.js";
 import { trazarSeguro } from "./trazabilidad.js";
@@ -78,6 +79,8 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
   const conSigno = (value) => (value < 0 && oculto ? val(value) : value < 0 ? `−\u2060${val(-value)}` : val(value));
   const { hoy, semana, mes, faltan, provisional, previstos } = data;
   const sinCifra = semana.monto == null;
+  const reserve = reserveProtection(state,semana.desglose?.protegido);
+  const revisarFondo = !oculto && reserve?.review === true;
   const titulo = (
     <header className="disp-head">
       <h2 id="disp-title">Para gastar</h2>
@@ -91,7 +94,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
           </svg>
         </button>
       )}
-      <p className="disp-nota">Estimación de banco y efectivo según tus registros y reservas anotadas. No es tu presupuesto ni confirma el saldo disponible del banco.</p>
+      <p className="disp-nota">Estima banco y efectivo menos reservas. No es tu presupuesto ni confirma el saldo disponible del banco.</p>
     </header>
   );
   const props = { className: `disp ${diario ? "s-card" : "pay-box"}`, "aria-labelledby": "disp-title" };
@@ -103,7 +106,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
       <PressableSurface {...props} action={()=>{const href=enCuentas?cuentasHref:chequeHref;if(href)window.location.hash=href;}}>
         {titulo}
         <p className="disp-nota">
-          {data.error || `Para saber cuánto puedes gastar hoy, esta semana y este mes falta ${lista(faltan.map((row) => row.label))}.`}
+          {data.error || `${faltan.length === 1 ? "Falta" : "Faltan"} ${lista(faltan.map((row) => row.label))}.`}
         </p>
         <a className={link} href={enCuentas ? cuentasHref : chequeHref}>{enCuentas ? "Poner el saldo en Cuentas →" : "Completar en Cheque →"}</a>
       </PressableSurface>
@@ -140,13 +143,15 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
           sinDato={`Falta ${lista(faltan.map((row) => row.label))}`}
           nota={mes.porCobrar > 0 ? `Con ${val(mes.porCobrar)} por cobrar` : null} />
       </div>
+      {revisarFondo ? <p className="disp-nota" data-reserve-review>Fondo registrado: confirma si está incluido en el efectivo.</p> : null}
       {previstos?.tarjeta ? <p className="disp-nota" data-disp-card-plans>{previstos.tarjeta.count} {previstos.tarjeta.count === 1 ? "compra prevista" : "compras previstas"} en tarjeta. No saldrán de banco o efectivo al registrarlas; revisa el pago de la tarjeta.</p> : null}
       <details className="disp-detalle" ref={desgloseRef} data-no-card-action="">
         <summary>Cómo sale</summary>
         <div className="disp-desgloses">
-          <Desglose titulo="Esta semana" gastos="Reservado: gastos hasta cobrar" margen="Margen hasta el cobro" datos={semana.desglose} val={val} conSigno={conSigno} oculto={oculto} />
+          <Desglose titulo="Esta semana" gastos="Reservado: gastos por registrar y extra" margen="Margen hasta el cobro" datos={semana.desglose} val={val} conSigno={conSigno} oculto={oculto} />
           {mes.desglose ? <Desglose titulo="Este mes" gastos="Reservado: gastos del mes" margen="Margen a fin de mes" datos={mes.desglose} val={val} conSigno={conSigno} oculto={oculto} /> : null}
         </div>
+        {revisarFondo ? <p className="disp-nota" data-reserve-evidence>Fondo registrado: {val(reserve.fund)}. Saldo protegido aplicado: {val(reserve.floor)}. No se resta el fondo automáticamente; revisa la reserva sin duplicarla.</p> : null}
         {previstos ? <Previstos datos={previstos} finMes={data.finMes} val={val} conSigno={conSigno} /> : null}
         {data.motivos.length ? (
           <>
@@ -155,7 +160,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
           </>
         ) : null}
       </details>
-      <a className={link} href={chequeHref}>{mes.monto == null ? "Completar en Cheque →" : "Ajustar en Cheque →"}</a>
+      <a className={link} href={revisarFondo && chequeHref ? `${chequeHref}#saldo-protegido` : chequeHref}>{revisarFondo ? "Revisar saldo protegido →" : mes.monto == null ? "Completar en Cheque →" : "Ajustar en Cheque →"}</a>
       {traza ? <TrazaHoja traza={traza} val={val} conSigno={conSigno} oculto={oculto} origenRef={origenTraza} onClose={() => setAbierta(null)} /> : null}
     </PressableSurface>
   );

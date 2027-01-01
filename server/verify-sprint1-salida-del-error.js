@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { salidaDelError } from "../src/salidaDelError.js";
 
-for (const hash of ["", "#", "#/", "#/hoy", "#/hoy/", "#/hoy?anotar=1", "#/hoy/movimientos"]) {
+for (const hash of ["", "#", "#/", "#/hoy", "#/hoy/", "#/hoy?anotar=1", "#/hoy/movimientos", "#/hoy#mov-10", "#/anotar?monto=12"]) {
   assert.deepEqual(salidaDelError(hash), { label: "Ir a Ajustes", hash: "#/ajustes" }, `desde «${hash}»`);
 }
 for (const hash of ["#/plan", "#/ajustes", "#/deudas", "#/hoyx", "#/metas?x=1"]) {

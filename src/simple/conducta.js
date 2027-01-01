@@ -105,6 +105,19 @@ function impulsivo(mood) {
   return mood === "impulsivo" || mood === "ambos";
 }
 
+/**
+ * Estado de cada día registrado, el mismo para Patrones y Hábito (PF-AUDIT-051).
+ * La marca de Cierre manda sobre su día. Un día sin marca con algún gasto con
+ * emoción anotada (Feliz incluida, regla del 18 dic 2026) cuenta como impulsivo.
+ */
+function estadoDias(state, rows, desde, hasta) {
+  const estado = new Map([...marcas(state)].filter(([date]) => date >= desde && date <= hasta));
+  for (const row of rows) {
+    if (row.mood && row.date >= desde && row.date <= hasta && !estado.has(row.date)) estado.set(row.date, "impulsivo");
+  }
+  return estado;
+}
+
 /** Positive, exact-cent records with valid dates/identity. Unknown rows
  * remain visible as incomplete evidence and cannot support a financial tip. */
 function gastos(state, desde, hasta) {
@@ -155,7 +168,7 @@ function hora(time) {
  * tiene, la marca de Cierre de su día hace de respaldo (impulsivo o ambos).
  * La marca del día manda sobre el día entero porque es la única que puede
  * decir «planeado»; un día sin marca pero con emociones anotadas cuenta como
- * impulsivo.
+ * impulsivo. El estado sale de `estadoDias`, la misma regla que usa Hábito.
  */
 export function patrones(state, today) {
   const hoy = hoyDe(state, today);
@@ -163,10 +176,7 @@ export function patrones(state, today) {
   if (!hoy) return vacio;
   const desde = sumaDias(hoy, -89);
   const {rows:enRango,pendientes}=gastos(state,desde,hoy);
-  const estado = new Map([...marcas(state)].filter(([date]) => date >= desde && date <= hoy));
-  for (const row of enRango) {
-    if (row.mood && !estado.has(row.date)) estado.set(row.date, "impulsivo");
-  }
+  const estado = estadoDias(state, enRango, desde, hoy);
   const dias = [...estado].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const registrados = dias.length;
   if (registrados < MIN_DIAS_PATRONES) return { ...vacio, dias: registrados, faltan: MIN_DIAS_PATRONES - registrados, gastosIncompletos:pendientes.length };
@@ -228,10 +238,13 @@ export function patrones(state, today) {
     .filter((row) => row.count > 0)
     .sort((a, b) => b.total - a.total || TXN_MOODS.indexOf(a.id) - TXN_MOODS.indexOf(b.id));
 
-  const total = (set) => cents(enRango.filter((row) => set.has(row.date)).reduce((sum, row) => sum + row.amount, 0));
+  /** @param {Set<string>} set @param {(row: (typeof enRango)[number]) => boolean} [filtro] */
+  const total = (set, filtro = () => true) => cents(enRango.filter((row) => set.has(row.date) && filtro(row)).reduce((sum, row) => sum + row.amount, 0));
+  // PF-AUDIT-051: un gasto con emoción es impulso aunque su día esté marcado
+  // «planeado»; no entra en el promedio de los días planeados.
   const promedio = {
     impulsivo: impulsivos.size ? cents(total(impulsivos) / impulsivos.size) : null,
-    planeado: planeados.size ? cents(total(planeados) / planeados.size) : null,
+    planeado: planeados.size ? cents(total(planeados, (row) => !row.mood) / planeados.size) : null,
   };
 
   return {
@@ -258,8 +271,7 @@ export function habito(state, today) {
   const desde = sumaDias(hoy, -29);
   let registrados = 0;
   let impulsivos = 0;
-  for (const [date, mood] of marcas(state)) {
-    if (date < desde || date > hoy) continue;
+  for (const [, mood] of estadoDias(state, gastos(state, desde, hoy).rows, desde, hoy)) {
     registrados += 1;
     if (impulsivo(mood)) impulsivos += 1;
   }
@@ -287,6 +299,8 @@ function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
   let total = 0;
   const movimientos=[];
   let incompletos = 0;
+  let sinCategoria=0, sinCategoriaCents=0, sinCategoriaImportesPendientes=0;
+  const sinCategoriaRefs=[];
   const buckets = Array.isArray(state?.ledger) ? state.ledger : [];
   const all = buckets.flatMap(bucket => Array.isArray(bucket?.transactions) ? bucket.transactions : []);
   const { duplicateTxn } = transferEvidenceLookups([], all);
@@ -296,14 +310,36 @@ function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
       ? `${y}-${String(m).padStart(2, "0")}` : null;
     const monthRelevant = !monthKey || (monthKey >= desde.slice(0, 7) && monthKey <= hasta.slice(0, 7));
     for (const txn of Array.isArray(bucket?.transactions) ? bucket.transactions : []) {
-      if (!txn || isTransfer(txn) || txn.section !== seccion || key(txn.name) !== k) continue;
+      if (!txn || isTransfer(txn) || txn.section !== seccion) continue;
+      const unclassified=typeof txn.name!=="string" || !key(txn.name);
+      if (!unclassified && key(txn.name) !== k) continue;
+      const amount = ledgerAmountCents(txn);
+      const duplicate = duplicateTxn(txn);
+      if (unclassified && amount===0 && !duplicate) continue; // genuine zero cannot affect the cap
+      const noteUnclassified=()=>{
+        // No direct record link for ambiguous identity. A known historic
+        // record still has its original book, even if Pendientes excludes it.
+        const monthId=txn.monthId??bucket.month?.id;
+        if(!duplicate&&Number.isSafeInteger(txn.id)&&txn.id>0&&Number.isSafeInteger(monthId)&&monthId>0)
+          sinCategoriaRefs.push({id:txn.id,monthId,canAssign:!txn.name&&txn.amount!=null});
+      };
       if (!esDia(txn.date)) {
-        if (monthRelevant) incompletos += 1;
+        if (monthRelevant) {
+          incompletos += 1;
+          if (unclassified) {sinCategoria++;sinCategoriaImportesPendientes++;noteUnclassified();}
+        }
         continue;
       }
       if (txn.date < desde || txn.date > hasta) continue;
-      const amount = ledgerAmountCents(txn);
-      if (amount == null || duplicateTxn(txn) || !Number.isSafeInteger(total + amount)) {
+      if (unclassified) {
+        // Do not assign an uncategorized expense to this reto by guessing.
+        // It blocks a success claim, but its exact known amount is separate.
+        sinCategoria++;incompletos++;noteUnclassified();
+        if(amount==null || duplicate || !Number.isSafeInteger(sinCategoriaCents+amount))sinCategoriaImportesPendientes++;
+        else sinCategoriaCents+=amount;
+        continue;
+      }
+      if (amount == null || duplicate || !Number.isSafeInteger(total + amount)) {
         incompletos += 1;
         continue;
       }
@@ -311,7 +347,7 @@ function evidenciaGasto(state, { categoria, seccion }, desde, hasta) {
       movimientos.push({id:txn.id,name:txn.name,date:txn.date,amount:amount/100,notes:txn.notes||null});
     }
   }
-  return { total, incompletos, movimientos };
+  return { total, incompletos, movimientos, sinCategoria, sinCategoriaMonto:sinCategoriaCents/100, sinCategoriaImportesPendientes, sinCategoriaRefs };
 }
 
 /**
@@ -349,10 +385,10 @@ export function progresoReto(reto, state, today) {
   if (reto.tipo === "categoria") {
     const limiteCents = ledgerAmountCents({ amount: reto.limite });
     if (limiteCents == null) return { ...base, estado: "sin-datos" };
-    const { total, incompletos } = evidenciaGasto(state, reto, reto.inicio, hasta);
+    const { total, incompletos, sinCategoria, sinCategoriaMonto, sinCategoriaImportesPendientes, sinCategoriaRefs } = evidenciaGasto(state, reto, reto.inicio, hasta);
     const limite = limiteCents / 100, gastado = total / 100;
     const restante = total > limiteCents ? 0 : incompletos ? null : (limiteCents - total) / 100;
-    const out = { ...base, dia, faltan, gastado, limite, restante, incompletos };
+    const out = { ...base, dia, faltan, gastado, limite, restante, incompletos, sinCategoria, sinCategoriaMonto, sinCategoriaImportesPendientes, sinCategoriaRefs };
     if (total > limiteCents) return { ...out, estado: "roto" };
     if (incompletos && fin < hoy) return { ...out, estado: "sin-datos", motivo: "gastos-incompletos" };
     return { ...out, estado: fin < hoy ? "logrado" : "en-curso" };
@@ -578,7 +614,7 @@ export function detalleDiasReto(reto,state,today){
     }
     if(reto.tipo==="categoria"){
       const obs=evidenciaGasto(state,reto,date,date);
-      rows.push({date,status:obs.incompletos?"por-confirmar":obs.movimientos.length?"registrado":"sin-movimientos",amount:obs.total/100,incompletos:obs.incompletos,movimientos:obs.movimientos});continue;
+      rows.push({date,status:obs.incompletos?"por-confirmar":obs.movimientos.length?"registrado":"sin-movimientos",amount:obs.total/100,incompletos:obs.incompletos,movimientos:obs.movimientos,sinCategoria:obs.sinCategoria,sinCategoriaMonto:obs.sinCategoriaMonto,sinCategoriaImportesPendientes:obs.sinCategoriaImportesPendientes});continue;
     }
     rows.push({date,status:history.has(date)?impulsivo(history.get(date))?"no-cumplido":"cumplido":"sin-marca"});
   }

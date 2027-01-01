@@ -174,10 +174,12 @@ export function recordDailyCopy(model, { storage, now = new Date(), blank = fals
   // Reserva de cuota: el historial nunca debe llenar el almacén hasta
   // impedir guardar el modelo vivo. Se sueltan las copias más viejas
   // (nunca la de hoy) hasta caber bajo el techo.
-  while (copies.length > 1 && JSON.stringify({ copies }).length > HISTORY_MAX_CHARS) {
+  let serialized = JSON.stringify({ copies });
+  while (copies.length > 1 && serialized.length > HISTORY_MAX_CHARS) {
     copies = copies.slice(1);
+    serialized = JSON.stringify({ copies });
   }
-  const serialized = JSON.stringify({ copies });
+  // The last size-checked string is exactly what this operation writes.
   // Una copia individual puede superar el techo. Conservar el historial
   // previo es preferible a ocupar el espacio reservado para el modelo vivo.
   if (serialized.length > HISTORY_MAX_CHARS) {
@@ -268,17 +270,28 @@ export function backupCloudCurrent(syncStatus, now = new Date()) {
     && last != null && elapsed >= 0 && elapsed <= DAY_MS;
 }
 
+/** A transient state is not evidence that a cloud copy is current. */
+export function syncStatusPassing(status) {
+  return ["off", "syncing"].includes(status?.state) || (status?.state === "ok" && status.pending === true);
+}
+
 /**
- * El estado de la nube con el que se decide el recordatorio. Subir dura un
- * instante y pasa a cada rato (al anotar, al volver a la app): mientras tanto
- * vale el último estado asentado. Si aún no hay ninguno, se supone la nube al
- * día, para no enseñar un aviso que se iría un segundo después.
+ * During a short sync keep the last settled evidence. At first launch there
+ * is none: the calculation must not invent a successful upload.
  * @returns {object|null}
  */
-export function settledSyncStatus(status, previous = null, now = new Date()) {
-  const passing = ["off", "syncing"].includes(status?.state) || (status?.state === "ok" && status.pending === true);
-  if (!passing) return status ?? null;
-  return previous || { state: "ok", pending: false, lastSync: now.toISOString() };
+export function settledSyncStatus(status, previous = null) {
+  return syncStatusPassing(status) ? previous : status ?? null;
+}
+
+/**
+ * Display-only grace for the first pending cloud check: a recent independent
+ * copy (7–30 days) need not flash on screen for a moment before sign-in sync.
+ * Never hide the fact that no backup has ever been downloaded, and always
+ * show the real warning when grace expires or the check settles.
+ */
+export function backupReminderForDisplay(reminder, { initialChecking = false, graceElapsed = false } = {}) {
+  return reminder && !reminder.never && initialChecking && !graceElapsed ? null : reminder;
 }
 
 function activeSnooze(until, now) {

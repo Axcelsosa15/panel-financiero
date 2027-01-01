@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { scheduleLedgerSearchReveal } from "./ledgerFocus.js";
 import { SECTIONS, TRANSFER_SECTION } from "./ledgerSections";
 import { emptyLedgerFilter, ledgerFilterIsActive, ledgerMethods, ledgerMonths } from "./ledgerFilter";
 
@@ -25,14 +26,24 @@ export default function LedgerTools({
   advanced = null,
 }) {
   const inputRef = useRef(null);
+  const pendingReveal = useRef(null);
+  const reveal = (node, direction = "both") => {
+    pendingReveal.current?.();
+    pendingReveal.current = scheduleLedgerSearchReveal(node, direction);
+  };
 
   useEffect(() => {
     const onFocus = () => {
       inputRef.current?.focus();
       inputRef.current?.select?.();
+      pendingReveal.current?.();
+      pendingReveal.current = scheduleLedgerSearchReveal(inputRef.current, "both");
     };
     window.addEventListener("panel:focus-ledger-search", onFocus);
-    return () => window.removeEventListener("panel:focus-ledger-search", onFocus);
+    return () => {
+      window.removeEventListener("panel:focus-ledger-search", onFocus);
+      pendingReveal.current?.();
+    };
   }, []);
 
   const filter = advanced?.filter || emptyLedgerFilter();
@@ -55,6 +66,8 @@ export default function LedgerTools({
           aria-label="Buscar movimientos"
           placeholder={placeholder}
           value={query}
+          onFocus={(event) => reveal(event.currentTarget)}
+          onBlur={() => pendingReveal.current?.()}
           onChange={(event) => onQueryChange(event.target.value)}
         />
         <span className="hint ledger-search-hint">
@@ -105,6 +118,8 @@ export default function LedgerTools({
             <select
               className="edit"
               aria-label="Filtrar por cuenta"
+              onFocus={(event) => reveal(event.currentTarget, "both")}
+              onBlur={() => pendingReveal.current?.()}
               value={filter.accountId}
               onChange={(event) => {
                 const value = event.target.value;

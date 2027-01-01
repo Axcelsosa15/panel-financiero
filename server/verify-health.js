@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { applyDuplicateReview, pairKey } from "./reconciliationReviews.js";
 import { compute } from "./finance.js";
 import { paycheckDefaults, planPaycheck } from "../src/paycheck.js";
-import { emergencyPlan, auditPanel } from "../src/financialHealth.js";
+import * as financialHealth from "../src/financialHealth.js";
+const { emergencyPlan, auditPanel, reserveProtection } = financialHealth;
 import { createServer } from "vite";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -55,6 +56,36 @@ assert.equal(emergencyPlan(state, extra, planPaycheck(state, extra), 4).cashDays
 assert.equal(emergencyPlan(state, input, plan, 2), null);
 assert.equal(emergencyPlan(state, input, { error: "invalid" }, 4), null);
 assert.deepEqual(auditPanel(state), []);
+// The manual fund is not a bank hold or an automatic deduction. Alert only
+// on the known mismatch; uncertainty about account overlap is preserved.
+const beforeProtection=JSON.stringify(state);
+assert.deepEqual(reserveProtection(state,"200"),{fund:250,floor:200,review:true});
+assert.deepEqual(reserveProtection(state,"250.00"),{fund:250,floor:250,review:false});
+assert.deepEqual(reserveProtection(state,300),{fund:250,floor:300,review:false});
+assert.deepEqual(reserveProtection(state,0),{fund:250,floor:0,review:true});
+for(const floor of ["",null,"0.005","-1","500,00"])assert.equal(reserveProtection(state,floor),null);
+for(const fund of [null,0,-1,1.005,"250.00"]){
+  assert.equal(reserveProtection({settings:{emergencyFund:fund},kpis:{}},0),null);
+}
+assert.equal(reserveProtection({settings:{emergencyFund:250},kpis:{emergencyFundProvisional:true}},0),null);
+assert.equal(JSON.stringify(state),beforeProtection,"comparison is read-only");
+const otherFund=compute({...model,settings:{...model.settings,emergencyFund:500}},today);
+assert.deepEqual(planPaycheck(otherFund,input),plan,"manual reserve never deducts cash without verified overlap");
+for(const invalid of [-5,0.005,"250.00"]){
+  const badState=compute({...model,settings:{...model.settings,emergencyFund:invalid}},today);
+  assert.equal(badState.kpis.emergencyFund,null);
+  assert.equal(badState.kpis.emergencyFundProvisional,true);
+  assert.equal(badState.kpis.emergencyMonths,null);
+  const badHealth=emergencyPlan(badState,input,plan,4);
+  assert.equal(badHealth.reserve,null,"unverified manual reserve cannot certify emergency coverage");
+  assert.equal(badHealth.fundDays,null);
+  assert.equal(badHealth.missing,null);
+  assert.ok(auditPanel(badState).some(entry=>entry.label==="Fondo por confirmar"));
+}
+const zeroState=compute({...model,settings:{...model.settings,emergencyFund:0}},today);
+assert.equal(emergencyPlan(zeroState,input,plan,4).reserve,0,"known zero is distinct from unknown");
+assert.equal(emergencyPlan(zeroState,input,plan,4).fundDays,0);
+
 model.settings.emergencyFund = null;
 const t = { name: "Demo", date: "2026-12-23", section: "variable", amount: 12, monthId: 1, week: 4, accountId: 1 };
 model.accounts = [{ id: 1, name: "A", kind: "banco", openingBalance: 100, sortOrder: 1 }];

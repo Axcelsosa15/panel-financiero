@@ -7,7 +7,7 @@
  * @returns {{ label: string, hash: string }}
  */
 export function salidaDelError(hash) {
-  const ruta = String(hash || "").replace(/^#/, "").split("?")[0].replace(/\/+$/, "") || "/";
-  const esHoy = ruta === "/" || ruta === "/hoy" || ruta.startsWith("/hoy/");
+  const ruta = String(hash || "").replace(/^#/, "").split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+  const esHoy = ruta === "/" || ruta === "/hoy" || ruta.startsWith("/hoy/") || ruta === "/anotar";
   return esHoy ? { label: "Ir a Ajustes", hash: "#/ajustes" } : { label: "Ir a Hoy", hash: "#/hoy" };
 }

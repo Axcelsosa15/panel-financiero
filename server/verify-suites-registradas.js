@@ -89,6 +89,22 @@ assert.deepEqual(
     "Regístralas donde corresponda o anótalas en EXCEPCIONES con su motivo.",
 );
 
+// Las suites de integridad de datos no pueden estar registradas solamente
+// en package.json, comentarios o un gate manual (PF-AUDIT-035). Exigimos
+// una invocación real en el runner rutinario, exactamente una vez. Otros
+// barridos pesados conservan su carácter manual y cobertura.
+const requiredBrowser = ["storage-quota", "multitab", "capture-atomicity", "inline-retry", "focus-draft-race", "cross-product"]
+  .map(name => `server/verify-${name}-browser.mjs`);
+const browserRunner = readFileSync(path.join(root, ".github/scripts/browser-verify.sh"), "utf8");
+const routineBrowser = [...browserRunner.matchAll(/^suite\s+node\s+(server\/verify-[\w-]+\.mjs)\s*$/gm)].map(m => m[1]);
+const missingBrowser = requiredBrowser.filter(name => routineBrowser.filter(n => n === name).length !== 1);
+assert.deepEqual(missingBrowser, [], "Suites críticas de navegador sin una ejecución explícita en CI: " + missingBrowser.join(", "));
+const unitRunner = readFileSync(path.join(root, "server/run-verify.js"), "utf8");
+const routineUnit = [...unitRunner.matchAll(/^\s*"(server\/verify-[\w-]+\.js)",\s*$/gm)].map(m => m[1]);
+const missingUnit = ["server/verify-client.js", "server/verify-import-client.js"]
+  .filter(name => routineUnit.filter(n => n === name).length !== 1);
+assert.deepEqual(missingUnit, [], "Suites críticas cliente/importación sin una ejecución explícita en CI: " + missingUnit.join(", "));
+
 // Y al revés: todo lo que la lista de run-verify nombra tiene que existir.
 const lista = readFileSync(path.join(serverDir, "run-verify.js"), "utf8");
 const nombradas = [...lista.matchAll(/"(server\/verify-[^"]+)"/g)].map((m) => m[1]);

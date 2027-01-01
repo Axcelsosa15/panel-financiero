@@ -101,20 +101,46 @@ try {
       for (const route of ["/hoy", "/plan/movimientos", "/plan/pasivos", "/mas"]) {
         await page.goto(`${base}${route}`);
         await page.locator(".s-view").waitFor();
-        const fallos = await page.evaluate(() => {
+        const headerFailures = () => page.evaluate(() => {
           const out = [];
           if (document.documentElement.scrollWidth > innerWidth + 2) out.push("se sale de la pantalla");
           for (const n of document.querySelectorAll(".s-flows-bottom .s-flow-label"))
             if (n.offsetWidth && n.scrollWidth > n.clientWidth + 1) out.push(`nombre cortado: ${n.textContent}`);
           const barra = document.querySelector(".s-top-inner");
-          const piezas = [...barra.children].map((n) => n.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => a.left - b.left);
-          piezas.forEach((r, i) => {
-            if (r.right > innerWidth + 1) out.push("cabecera fuera del borde");
-            if (i && r.left < piezas[i - 1].right - 1) out.push("cabecera encimada");
-          });
+          const piezas = [...barra.children].map(n => ({ node: n, rect: n.getBoundingClientRect() })).filter(({ rect }) => rect.width && rect.height);
+          for (let i = 0; i < piezas.length; i++) {
+            const { rect: r, node } = piezas[i];
+            if (r.left < -1 || r.right > innerWidth + 1) out.push("cabecera fuera del borde");
+            // The Actual tablet header legitimately occupies two rows.
+            // Test 2D intersections of every pair, not x alone; never allow
+            // a real overlapping control across the same row or rows.
+            for (let j = 0; j < i; j++) {
+              const { rect: other } = piezas[j];
+              const x = Math.min(r.right, other.right) - Math.max(r.left, other.left);
+              const y = Math.min(r.bottom, other.bottom) - Math.max(r.top, other.top);
+              if (x > 1 && y > 1) out.push("cabecera encimada");
+            }
+            if (node.matches(".s-flows-top") && node.closest(".simple:not(.s-v3-layout)") && innerWidth > 760) {
+              for (const link of node.querySelectorAll("a")) {
+                const box = link.getBoundingClientRect();
+                if (box.width && (box.left < r.left - 1 || box.right > r.right + 1 || box.top < r.top - 1 || box.bottom > r.bottom + 1 || box.width < 44 || box.height < 44))
+                  out.push(`flujo cortado: ${link.textContent}`);
+              }
+            }
+          }
           return out;
         });
-        assert.deepEqual(fallos, [], `${label} ${route}`);
+        assert.deepEqual(await headerFailures(), [], `${label} ${route}`);
+        if (layout === "actual" && width === 768 && route === "/hoy") {
+          // Mutation probe: place the otherwise separate nav over the top
+          // controls. The spatial assertion must reject actual collisions.
+          const nav = page.locator(".s-flows-top");
+          await nav.evaluate(node => { node.style.translate = "0 -50px"; });
+          assert.ok((await headerFailures()).includes("cabecera encimada"), "la prueba detecta una colisión real entre filas");
+          await nav.evaluate(node => { node.style.removeProperty("translate"); });
+          assert.deepEqual(await headerFailures(), [], "la segunda fila recupera su geometría intacta");
+          console.log("PASS vidrio tablet: filas separadas; mutación de colisión detectada");
+        }
       }
       if (width <= 760) {
         // Al fondo de la página, la barra flotante no tapa el pie.

@@ -127,9 +127,9 @@ html[data-vidrio] .simple .s-sheet .s-quick > .s-primary::after {
 
   /* Barra de abajo: mismos seis lugares, mismo orden, + al centro. */
   html[data-vidrio] .simple .s-flows-bottom {
-    left: 10px;
-    right: 10px;
-    bottom: max(12px, calc(env(safe-area-inset-bottom) - 10px));
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + min(3px, env(safe-area-inset-bottom, 0px))));
     padding: 5px;
     grid-template-columns: minmax(0, 0.9fr) 94px 52px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.9fr);
     border: 1px solid var(--vd-borde);
@@ -160,8 +160,8 @@ html[data-vidrio] .simple .s-sheet .s-quick > .s-primary::after {
 @media (max-width: 360px) {
   /* Medido con DejaVu Sans, la fuente más ancha de la lista: nada se corta a 320 px. */
   html[data-vidrio] .simple .s-flows-bottom {
-    left: 4px;
-    right: 4px;
+    left: max(4px, env(safe-area-inset-left, 0px));
+    right: max(4px, env(safe-area-inset-right, 0px));
     padding-inline: 3px;
     grid-template-columns: minmax(0, 1fr) 84px 48px minmax(50px, 1.2fr) minmax(42px, 1fr) minmax(0, 1fr);
   }
@@ -239,9 +239,9 @@ html[data-vidrio] :is(.cmd-dialog, .fab-sheet) {
   html[data-vidrio] .wrap.patrimonial .im-mobile-dock {
     /* Ancho según el nombre: «Movimientos» necesita más que «Hoy». */
     grid-template-columns: repeat(5, auto);
-    left: 10px;
-    right: 10px;
-    bottom: max(12px, calc(env(safe-area-inset-bottom) - 10px));
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + min(3px, env(safe-area-inset-bottom, 0px))));
     padding: 5px;
     border: 1px solid var(--vd-borde);
     border-radius: 32px;
@@ -256,8 +256,8 @@ html[data-vidrio] :is(.cmd-dialog, .fab-sheet) {
 
 @media (max-width: 360px) {
   html[data-vidrio] .wrap.patrimonial .im-mobile-dock {
-    left: 4px;
-    right: 4px;
+    left: max(4px, env(safe-area-inset-left, 0px));
+    right: max(4px, env(safe-area-inset-right, 0px));
     padding-inline: 3px;
     gap: 0;
   }

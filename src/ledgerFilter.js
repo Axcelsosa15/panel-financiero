@@ -218,3 +218,28 @@ export function deletableIds(ids, txns) {
   }
   return out;
 }
+
+/** Después de un lote rechazado no reutilizamos IDs sin evidencia. Conserva
+ * únicamente selecciones aún presentes, de identidad y contenido idénticos.
+ * Los registros cambiados, remapeados o legados requieren nueva selección. */
+export function recoverBatchSelection(selected, previousRows, refreshed) {
+  if (!refreshed || !Array.isArray(refreshed.ledger)) return clearSelection();
+  const previous = new Map((previousRows || []).map(row => [row.id, row]));
+  const rows = new Map();
+  const ambiguous = new Set(), byCreation = new Map();
+  for (const block of refreshed.ledger) for (const row of block.transactions || []) {
+    if (rows.has(row.id)) ambiguous.add(row.id);
+    rows.set(row.id,row);
+    if (row.creationId) byCreation.set(row.creationId, (byCreation.get(row.creationId) || 0) + 1);
+  }
+  const same = (a,b) => {
+    const keys = new Set([...Object.keys(a),...Object.keys(b)]);
+    for (const k of keys) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false;
+    return true;
+  };
+  return new Set([...selected].filter(id => {
+    const before = previous.get(id), after = rows.get(id);
+    return !ambiguous.has(id) && typeof before?.creationId === "string" && /^[a-f0-9]{32}$/i.test(before.creationId)
+      && before.creationId === after?.creationId && byCreation.get(before.creationId) === 1 && same(before,after);
+  }));
+}

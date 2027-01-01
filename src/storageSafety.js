@@ -56,7 +56,7 @@ function isQuotaError(error) {
  * deja intacto lo que ya estaba guardado.
  * @throws {StorageError}
  */
-export function writeModel(model, { storage } = {}) {
+export function writeModel(model, { storage, recoverQuota = null, returnRaw = false } = {}) {
   const store = getStorage(storage);
   if (!store) {
     throw new StorageError(
@@ -70,18 +70,29 @@ export function writeModel(model, { storage } = {}) {
   } catch (error) {
     throw new StorageError("No se pudo serializar el hogar para guardarlo.", { kind: "serializacion", cause: error });
   }
+  const storageFailure = error => isQuotaError(error)
+    ? new StorageError("El almacenamiento del navegador está lleno. Lo último no se guardó: descarga el JSON y conserva tus datos hasta poder liberar espacio.", { kind: "cuota", cause: error })
+    : new StorageError("El navegador rechazó la escritura. Lo último no se guardó.", { kind: "escritura", cause: error });
+  // Remember the previous value only for the opt-in, one-shot quota recovery.
+  // If a concurrent writer is observed, never overwrite its newer household.
+  let before, captured = false;
+  if (typeof recoverQuota === "function") {
+    try { before = store.getItem(STORAGE_KEY); captured = true; } catch { /* no safe retry */ }
+  }
   try {
     store.setItem(STORAGE_KEY, text);
-    recordarNombres(model);
   } catch (error) {
-    if (isQuotaError(error)) {
-      throw new StorageError(
-        "El almacenamiento del navegador está lleno. Lo último no se guardó: descarga el JSON y borra movimientos viejos o datos de otros sitios.",
-        { kind: "cuota", cause: error },
-      );
+    let recovered = false;
+    if (isQuotaError(error) && captured) {
+      try {
+        recovered = store.getItem(STORAGE_KEY) === before && recoverQuota(store, before) === true
+          && store.getItem(STORAGE_KEY) === before;
+      } catch { /* original write failed: preserve its error */ }
     }
-    throw new StorageError("El navegador rechazó la escritura. Lo último no se guardó.", { kind: "escritura", cause: error });
+    if (!recovered) throw storageFailure(error);
+    try { store.setItem(STORAGE_KEY, text); } catch (retryError) { throw storageFailure(retryError); }
   }
+  recordarNombres(model);
   // Un navegador puede ignorar setItem sin lanzar, o una pestaña puede
   // cambiar el hogar antes de confirmar. No anunciar un éxito sin evidencia.
   const noConfirmado = "No se confirmó el guardado. Recarga el panel y revisa si aparece el cambio antes de repetirlo.";
@@ -93,7 +104,8 @@ export function writeModel(model, { storage } = {}) {
     throw new StorageError(noConfirmado, { kind: "lectura", cause: error });
   }
   if (actual !== text) throw new StorageError(noConfirmado, { kind: "escritura" });
-  return model;
+  // Internal caller can reuse the exact confirmed bytes for the undo fence.
+  return returnRaw ? actual : model;
 }
 
 /** Confirm a small set of browser-storage changes before a session closes.

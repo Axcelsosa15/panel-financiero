@@ -4,16 +4,17 @@ import {splitRemaining,installmentHeads,conflictingInstallmentHeads} from "../se
 import {asDate,weekOf} from "../server/finance.js";
 function fail(message){throw new Error(message);}
 export function calendarDueContext(state,event){
- if(event?.kind!=="due")return null;
+ if(event?.kind!=="due"||event?.source==="recurring"||event?.readOnly===true)return null;
  const matches=(state.upcoming?.dueRows||state.upcoming?.rows)?.filter(r=>"due:"+r.key===event.id)??[];
  const row=matches.length===1?matches[0]:null;
- if(!row||!(row.remaining>0))return null;
+ if(!row||!["deuda","fijo"].includes(row.source)||!(row.remaining>0))return null;
  const item=uniqueObligationById(row.source==="deuda"?state.debts?.rows:state.budget?.fijo?.lines,row.id);
  const plan=editablePlan(item,row);
  if(!plan||conflictingInstallmentHeads(installmentHeads(state.settings?.installmentHistory,row.source,row.id,row.cycle)))return null;
  return {row,item,plan,expected:installmentKey(row)};
 }
 export function calendarMoveRequest(state,event,target,expectedDue){
+ if(event?.kind==="recurring"||event?.source==="recurring"||event?.readOnly===true)fail("El recurrente por confirmar es de solo lectura.");
  if(!validDate(target))fail("Elige una fecha válida.");
  if(event?.kind==="planned"){
   const latest=uniqueObligationById(state.plans?.rows??state.plans?.pending,event.entityId);

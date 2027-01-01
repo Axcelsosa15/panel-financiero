@@ -65,7 +65,7 @@ export default function PaycheckPeek({ data, showBalance, onToggleBalance }) {
         <dl>
           <div><dt>{cashConfidence?.provisional ? "Saldo registrado provisional" : "Banco y efectivo hoy"}</dt><dd>{val(Number(input.cash))}</dd></div>
           <div><dt>Vencimientos hasta cobrar</dt><dd>{val(-plan.due)}</dd></div>
-          <div><dt>Gastos y pago extra</dt><dd>{val(-(Number(input.essentials) + Number(input.extra)))}</dd></div>
+          <div><dt>Gastos por registrar y extra</dt><dd>{val(-(Number(input.essentials) + Number(input.extra)))}</dd></div>
           <div><dt>Saldo mínimo protegido</dt><dd>{val(-Number(input.floor))}</dd></div>
         </dl>
         <p className="s-hero-foot">Este desglose usa el mismo escenario guardado de Cheque. {provisional ? "Hay datos por confirmar." : "Es una proyección, no un movimiento registrado."}</p>
@@ -95,7 +95,7 @@ export function PaycheckDetails({ data, showBalance }) {
   const rows = [
     [cashConfidence?.provisional?"Saldo registrado provisional":"Banco y efectivo hoy", Number(input.cash)],
     ["Vencimientos hasta cobrar", -plan.due],
-    ["Gastos y pago extra", -(Number(input.essentials) + Number(input.extra))],
+    ["Gastos por registrar y extra", -(Number(input.essentials) + Number(input.extra))],
     ["Saldo mínimo protegido", -Number(input.floor)],
   ];
   return (

@@ -555,7 +555,7 @@ try {
   const plan = p.getByRole("region", { name: "Plan semanal" });
   await plan.getByLabel("Banco y efectivo hoy").fill("800");
   await plan.getByLabel("Cheque neto habitual").fill("500");
-  await plan.getByLabel("Gastos hasta cobrar").fill("100");
+  await plan.getByLabel("Gastos por registrar").fill("100");
   await plan.getByLabel("Gastos por semana después").fill("200");
   await p.getByRole("region", { name: "Proyección de liquidez" }).waitFor();
   await p.getByRole("region", { name: "Comparador de deudas" }).waitFor();
@@ -595,7 +595,7 @@ try {
     let pregunta = "";
     p.once("dialog", (dialog) => { pregunta = dialog.message(); return dialog.dismiss(); });
     await borrar.click();
-    assert.match(pregunta, /Cheque neto habitual: \$500\.00[^]*Gastos hasta cobrar: \$100\.00[^]*Gastos por semana después: \$200\.00/, `${ruta}: dice qué se borra`);
+    assert.match(pregunta, /Cheque neto habitual: \$500\.00[^]*Gastos por registrar: \$100\.00[^]*Gastos por semana después: \$200\.00/, `${ruta}: dice qué se borra`);
     assert.doesNotMatch(pregunta, /hora extra|Saldo mínimo/, `${ruta}: no lista lo que está en cero`);
     await p.waitForTimeout(1200);
     assert.equal(await neto.inputValue(), "500", `${ruta}: cancelar deja todo`);
@@ -683,7 +683,7 @@ try {
   // El modelo de prueba no trae cuentas de banco: sin saldo no hay plan.
   await mPlan.getByLabel("Banco y efectivo hoy").fill("800");
   await mPlan.getByLabel("Cheque neto habitual").fill("500");
-  await mPlan.getByLabel("Gastos hasta cobrar").fill("100");
+  await mPlan.getByLabel("Gastos por registrar").fill("100");
   await mPlan.getByLabel("Gastos por semana después").fill("200");
   await m.getByRole("region", { name: "Proyección de liquidez" }).waitFor();
   await noOverflow(m, "/plan/cheque con datos");

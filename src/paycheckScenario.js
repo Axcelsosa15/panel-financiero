@@ -112,7 +112,7 @@ const EMPTY = { net: "", hourlyNet: "0", essentials: "", weekly: "", floor: "0" 
 const NOMBRES = {
   net: "Cheque neto habitual",
   hourlyNet: "Neto por hora extra",
-  essentials: "Gastos hasta cobrar",
+  essentials: "Gastos por registrar",
   weekly: "Gastos por semana después",
   floor: "Saldo mínimo protegido",
 };

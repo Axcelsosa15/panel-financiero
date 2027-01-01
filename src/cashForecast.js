@@ -11,6 +11,7 @@ import { paycheckCashConfidence } from "./paycheckConfidence.js";
 import { nextPaydayReference } from "./paydayReference.js";
 import { roundHalfAway } from "../server/finance.js";
 import { analyzeStrategicRecovery } from "../server/strategicRecovery.js";
+import { recurringForecastExposure } from "./recurringForecast.js";
 
 export const FORECAST_HORIZONS = [30, 60, 90];
 
@@ -60,10 +61,11 @@ const matchKey = (section,name,date,amount) => JSON.stringify([section,normalize
 function obligationMatches(slots, today, horizon) {
   const result = new Map();
   for (const slot of slots) {
-    for (const part of slot.parts || [{date:slot.date, amount:slot.amount}]) {
+    for (const [index,part] of (slot.parts || [{date:slot.date, amount:slot.amount}]).entries()) {
       if (!validDate(part.date) || part.date < today || part.date > horizon) continue;
       const key = matchKey(slot.kind,slot.name,part.date,cents(part.amount));
-      result.set(key,(result.get(key)||0)+1);
+      if(!result.has(key))result.set(key,[]);
+      result.get(key).push({key:"slot:"+slot.key+":"+index,name:slot.name});
     }
   }
   return result;
@@ -87,10 +89,10 @@ function bookedIncomeEvents(state, horizon, evidence) {
   return {rows, unresolved};
 }
 
-function planEvents(state, horizon, slots, evidence) {
+function planEvents(state, horizon, slots, evidence, includeRecurringCoverage=false) {
   const matches = obligationMatches(slots, state.today, horizon);
   const ambiguous = planIdentityEvidence(state);
-  const expenses = [], incomes = [];
+  const expenses = [], incomes = [], recurringCoverage=[], matchedPlanCoverage=[];
   const skipped = { overlap:0, undated:0, unknownAmount:0, unknownAccount:0, unknownIdentity:0, overdue:0 };
   for (const plan of state.plans?.pending || []) {
     if (!pendingPlan(plan)) continue;
@@ -112,13 +114,53 @@ function planEvents(state, horizon, slots, evidence) {
     }
     if (!FLOW_OUT.has(plan.section)) continue;
     const key = matchKey(plan.section,plan.name,plan.dueDate,amount);
-    if (validIdentity && matches.get(key)>0) {
-      matches.set(key,matches.get(key)-1); skipped.overlap++; continue;
+    if (validIdentity && matches.get(key)?.length>0) {
+      const slot=matches.get(key).shift();
+      // Existing normalized-name matching still reserves one slot. Attach
+      // exact name/account provenance only for the stricter recurring rule.
+      if(includeRecurringCoverage&&typeof plan.name==="string"&&plan.name.trim()===String(slot.name).trim()&&(account||plan.accountId==null))
+        matchedPlanCoverage.push({key:slot.key,accountId:account?.id??null,planId:plan.id});
+      skipped.overlap++; continue;
     }
     // Reserve outgoing amounts even if their account has not been selected.
     expenses.push({date:plan.dueDate,name:plan.name||plan.category||"Gasto planeado",amount,kind:"expense-plan",id:plan.id});
+    // Only independent, identified plans surviving obligationMatches can
+    // supply coverage. The matched plan is already represented by its slot.
+    if(includeRecurringCoverage&&validIdentity&&(account||plan.accountId==null)&&typeof plan.name==="string"&&plan.name.trim())
+      recurringCoverage.push({key:"plan:"+plan.id,source:"plan",section:plan.section,name:plan.name,
+        date:plan.dueDate,amount:dollars(amount),accountId:account?.id??null});
   }
-  return { expenses,incomes,skipped };
+  return { expenses,incomes,skipped,recurringCoverage,matchedPlanCoverage };
+}
+
+// Both the long cash forecast and read-only views use the same canonical
+// source reconciliation. The views do not calculate or expose a new total.
+function mergeRecurringPlanCoverage(coverage,plans) {
+  coverage.push(...plans.recurringCoverage);
+  const slotsByKey=new Map(coverage.filter(row=>row.source==="fixed"||row.source==="debt").map(row=>[row.key,row]));
+  for(const match of plans.matchedPlanCoverage){
+    const slot=slotsByKey.get(match.key);
+    if(!slot)continue;
+    // A plan already matched to a slot is not another independent reserve.
+    if(match.accountId!=null&&slot.accountId!=null&&match.accountId!==slot.accountId)slot.accountConflict=true;
+    else if(match.accountId!=null)slot.accountId=match.accountId;
+    slot.matchedPlanId=match.planId;
+  }
+}
+
+/** Exact recurring provenance for existing read-only views, without running
+ * the cash simulation/recovery scenarios or editing any source row. */
+export function recurringReadExposure(state,days=90){
+  if(!validDate(state?.today)||!Array.isArray(state.recurring)||!state.recurring.some(r=>r?.kind==="recurring"&&r.active!==false&&r.active!==0))
+    return {rows:[],issues:[],excluded:[],reserveCents:0,provisional:false,readOnly:true};
+  const span=Math.min(367,Math.max(1,Number.isFinite(Number(days))?Math.round(Number(days)):90));
+  const horizon=shiftDay(state.today,span-1);
+  const schedule=paycheckCashSchedule(state,{replayIndependentIncome:true,includeRecurringCoverage:true});
+  const evidence=transferEvidenceLookups(state.accounts?.rows||[],(state.ledger||[]).flatMap(month=>month.transactions||[]));
+  const plans=planEvents(state,horizon,schedule.slots,evidence,true);
+  const coverage=[...(schedule.recurringCoverage||[])];
+  mergeRecurringPlanCoverage(coverage,plans);
+  return recurringForecastExposure(state,span,coverage.filter(row=>!row.accountConflict));
 }
 
 function paydaySeries(start, horizon) {
@@ -208,7 +250,11 @@ export function buildCashForecast(state, options = {}) {
   const modeledPayday = shiftDay(payday, delayDays);
   const includePlans = options.includePlans !== false && !matchPaycheck;
   const warnings = [];
-  const schedule = paycheckCashSchedule(state,{replayIndependentIncome:!matchPaycheck,pagadoHoy:extraCents});
+  // Cheque retains its exact existing replay contract. Long forecast only:
+  // existing canonical reservations, optional additional recurring exposure.
+  const includeRecurringCoverage=!matchPaycheck&&Array.isArray(state.recurring)&&state.recurring.some(r=>r?.kind==="recurring"&&r.active!==false&&r.active!==0);
+  const schedule = paycheckCashSchedule(state,{replayIndependentIncome:!matchPaycheck,pagadoHoy:extraCents,includeRecurringCoverage});
+  let recurringExposure=null;
   warnings.push(...schedule.warnings);
 
   const confidence = paycheckCashConfidence(state);
@@ -238,16 +284,32 @@ export function buildCashForecast(state, options = {}) {
   if (!matchPaycheck) {
     const allRows=(state.ledger||[]).flatMap(month=>month.transactions||[]);
     const evidence=transferEvidenceLookups(state.accounts?.rows||[],allRows);
+    const recurringCoverage=includeRecurringCoverage?[...(schedule.recurringCoverage||[])]:[];
     if (includePlans) {
-      const plans = planEvents(state,window.to,schedule.slots,evidence);
+      const plans = planEvents(state,window.to,schedule.slots,evidence,includeRecurringCoverage);
       for (const row of plans.expenses) addItem(outflows,row.date,row);
       for (const row of plans.incomes) addItem(inflows,row.date,row);
+      if(includeRecurringCoverage)mergeRecurringPlanCoverage(recurringCoverage,plans);
       if (plans.skipped.overlap) {
         warnings.push(`${plans.skipped.overlap} posibles coincidencias de gastos con vencimientos; se reserva una vez cada coincidencia. Revisa si son gastos distintos.`);
         provisional=true;
       }
       const incomplete=plans.skipped.undated+plans.skipped.unknownAmount+plans.skipped.unknownAccount+plans.skipped.unknownIdentity+plans.skipped.overdue;
       if (incomplete) { warnings.push("Hay previstos sin fecha, importe o cuenta inequívoca, vencidos o por confirmar; revisa la cobertura."); provisional=true; }
+    }
+    if(includeRecurringCoverage){
+      recurringExposure=recurringForecastExposure(state,simDays,recurringCoverage.filter(row=>!row.accountConflict));
+      for(const row of recurringExposure.rows){
+        if(row.reserveCents>0)addItem(outflows,row.date,{name:row.name,amount:row.reserveCents,kind:"recurring",id:row.key,status:row.status});
+      }
+      if(recurringExposure.provisional)provisional=true;
+      if(recurringExposure.reserveCents>0)warnings.push("Recurrentes por confirmar: se reservan las salidas con cuenta líquida conocida.");
+      const overlaps=recurringExposure.issues.filter(issue=>issue.reason==="possible-overlap").length;
+      if(recurringCoverage.some(row=>row.accountConflict&&row.date>=state.today&&row.date<=window.to))
+        warnings.push("Coincidencias con cuentas distintas: los recurrentes no se dan por cubiertos.");
+      if(overlaps)warnings.push(overlaps+" coincidencias recurrentes: se reserva una vez cada una. Revisa si son gastos distintos.");
+      if(recurringExposure.issues.some(issue=>issue.reason!=="possible-overlap"))warnings.push("Recurrentes con cuenta, importe o identidad por revisar; cobertura provisional.");
+      if(recurringExposure.excluded.some(row=>row.reason==="non-liquid"))warnings.push("Recurrentes de cuenta no líquida: sin débito inmediato de banco o efectivo.");
     }
     const booked=bookedIncomeEvents(state,window.to,evidence);
     for (const row of booked.rows) addItem(inflows,row.date,row);
@@ -361,6 +423,7 @@ export function buildCashForecast(state, options = {}) {
     warnings,
     readOnly: true,
     projectedLiquid: projection.currentLiquid,
+    ...(recurringExposure?{recurringExposure}:{}),
   };
   return { ...forecast, recovery: analyzeStrategicRecovery(forecast) };
 }

@@ -14,9 +14,11 @@ import { hrefOf } from "./routes.js";
 import { mensajeFechaLejana, mesCreable, mesDelLibro } from "../planMonths.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
 import { setRetainedDraft, useDraftGuard } from "../draftGuard.js";
-import { cuentaDeCategoria } from "./topes.js";
+import { cuentaDeCategoria, topesHoy } from "./topes.js";
+import { previewCategorySpend } from "./gastoCategoryPreview.js";
+import "./gasto-category-preview.css";
 import { dayKey, isPastPanelDay } from "../dayClock.js";
-import { cargarPrefsControl, veredictoGasto } from "./controlDiario.js";
+import { cargarPrefsControl, veredictoGasto, avisoSemanaWidget } from "./controlDiario.js";
 import { gastoCashProjection, gastoCashRisk } from "./gastoLiquidity.js";
 import { fechaCorta } from "../format.js";
 
@@ -401,6 +403,17 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const cashRisk = gastoCashRisk(cashProjection, monto);
   const cashWarning = cashRisk?.kind === "deficit" ? `${cashRisk.account}: faltarían ${money(cashRisk.missing, {cents:true})} el ${fechaCorta(cashRisk.date)} sin entradas futuras`
     : cashRisk?.kind === "unknown" ? `${cashRisk.account}: saldo sin confirmar` : null;
+  const compararCategoria=Boolean(veredicto&&category?.name&&seccionGuardada==="variable");
+  const topesCategoria=useMemo(()=>compararCategoria?topesHoy(state):[],[state,compararCategoria]);
+  const categoryPreview=compararCategoria?previewCategorySpend(topesCategoria,seccionGuardada,category.name,monto,{today:state.today,activeMonth:state.activeMonth}):[];
+  const periodoCap={dia:"Hoy",semana:"Semana",mes:"Mes"};
+  const nombreTope={dia:"de hoy",semana:"semanal",mes:"del mes"};
+  const capRisk=categoryPreview.find(row=>row.estado==="supera");
+  const capUncertain=categoryPreview.some(row=>row.estado==="por-confirmar");
+  const capWarning=capRisk?`${category.name} · ${money(-capRisk.restante,{cents:true})} sobre el tope ${nombreTope[capRisk.periodo]}`
+    : capUncertain?`Tope de ${category.name} por confirmar`:null;
+  const decisionLevel=capRisk||veredicto?.nivel==="pasado"?"pasado"
+    : cashRisk||capUncertain||veredicto?.nivel==="apretado"?"apretado":veredicto?.nivel||"sin-limites";
   const margenTras = (valor, periodo) => valor < 0 ? `faltan ${money(-valor)} ${periodo}` : `quedan ${money(valor)} ${periodo}`;
   const semanalTexto = prefsControl.semana === "lunes-domingo" ? "hasta el domingo" : "en los próximos 7 días";
   const variosGastos = <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Presupuesto →</a>;
@@ -575,10 +588,15 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       </div>
 
       {veredicto ? (
-        <details className={`s-veredicto is-${cashRisk && veredicto.nivel !== "pasado" ? "apretado" : veredicto.nivel || "sin-limites"}`}>
-          <summary className="s-veredicto-titulo">{cashWarning ? <span data-gasto-cash-warning>{cashWarning}</span> : <>{veredicto.titulo}{veredicto.sinLimites ? "" : ` · ${margenTras(veredicto.despuesHoy, "hoy")}`}</>}</summary>
+        <details className={`s-veredicto is-${decisionLevel}`}>
+          <summary className="s-veredicto-titulo">{cashWarning ? <span data-gasto-cash-warning>{cashWarning}</span> : capWarning ? <span data-gasto-cap-warning>{capWarning}</span> : <>{veredicto.titulo}{veredicto.sinLimites ? "" : ` · ${margenTras(veredicto.despuesHoy, "hoy")}`}</>}</summary>
           {cashRisk ? <p className="s-muted">{cashRisk.kind === "deficit" ? `${cashRisk.existing ? "Ya había un faltante en esa cuenta; este gasto lo aumentaría. " : "El gasto adelantaría o provocaría un faltante. "}Prueba de 14 días con solo salidas fechadas registradas, sin contar entradas futuras ni previstos que puedan solaparse. No es una garantía del saldo bancario.` : "No se puede comprobar el saldo de esta cuenta con los datos actuales. El presupuesto no confirma dinero disponible."}</p> : null}
-          {cashRisk && !veredicto.sinLimites ? <p className="s-muted">Presupuesto: {margenTras(veredicto.despuesHoy, "hoy")}.</p> : null}
+          {(cashRisk||capWarning) && !veredicto.sinLimites ? <p className="s-muted">Presupuesto: {margenTras(veredicto.despuesHoy, "hoy")}.</p> : null}
+          {categoryPreview.length?<div className="s-veredicto-category" data-gasto-category-preview>
+            <strong>{category.name} · topes</strong>
+            <dl>{categoryPreview.map(row=><div key={row.periodo}><dt>{periodoCap[row.periodo]}{row.evidence?<small> · límite {money(row.evidence.limite,{cents:true})}<br/>{money(row.evidence.registrado,{cents:true})} registrado + {money(monto,{cents:true})}</small>:null}</dt><dd>{row.restante==null?"Por confirmar":row.estado==="supera"?`Excede ${money(-row.restante,{cents:true})}`:`Quedan ${money(row.restante,{cents:true})}`}</dd></div>)}</dl>
+          </div>:null}
+          {!cashRisk?<p className="s-muted">El presupuesto no confirma saldo bancario.</p>:null}
           {veredicto.sinLimites ? <p className="s-muted">{veredicto.texto}</p> : (
             <>
               <ul className="s-veredicto-barras">
@@ -595,8 +613,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
               <p className="s-muted">
                 Tras este gasto: {margenTras(veredicto.despuesHoy, "hoy")} · {margenTras(veredicto.despuesSemana, semanalTexto)} · {margenTras(veredicto.despuesMes, "en el mes")}.
               </p>
-              {veredicto.semanaIncompleta ? <p className="s-muted">Porcentaje semanal por confirmar: hay movimientos de la semana con fecha, importe o identidad incierta. El disponible desde hoy sigue siendo el del presupuesto de este mes.</p>
-                : prefsControl.semana === "lunes-domingo" ? <p className="s-muted">La barra semanal incluye lo gastado desde el lunes; el disponible es lo que queda desde hoy, sin restar dos veces lo anterior.</p> : null}
+              {veredicto.semanaIncompleta ? <p className="s-muted">Porcentaje semanal por confirmar: hay movimientos de la semana con fecha, importe o identidad incierta. El disponible desde hoy sigue siendo el del presupuesto de este mes. {avisoSemanaWidget(prefsControl)}</p>
+                : prefsControl.semana === "lunes-domingo" ? <p className="s-muted">La barra semanal incluye lo gastado desde el lunes; el disponible es lo que queda desde hoy. {avisoSemanaWidget(prefsControl)}</p> : null}
               {veredicto.alternativa ? (
                 <p className="s-muted">Si gastas {money(monto)} hoy, mañana tu presupuesto sería {money(veredicto.alternativa.manana)} por día.</p>
               ) : null}

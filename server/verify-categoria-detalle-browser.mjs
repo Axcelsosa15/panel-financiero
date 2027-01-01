@@ -60,6 +60,10 @@ try {
     await abrir.waitFor();
     assert.equal(await p.locator(".s-cat-detalle").count(), 0, "cerrado al entrar");
     assert.ok((await abrir.boundingBox()).height >= 44, "se toca con el dedo (44px)");
+    assert.ok((await abrir.boundingBox()).width >= 44);
+    assert.doesNotMatch(await abrir.innerText(), /Ver detalle|Ocultar detalle/, "la cifra y el nombre son el acceso");
+    assert.equal(await abrir.locator(".pf-detail-chevron").count(),1);
+    assert.match(await abrir.getAttribute("aria-description"), /Gastaste/);
     await abrir.click();
     const detalle = p.getByRole("region", { name: "Detalle de Comida" });
     await detalle.waitFor();

@@ -1,7 +1,7 @@
 /** One reconciliation index for review and account/health summaries.
  * Every candidate remains reviewable; only the visible page is materialized.
  * Candidate matches are hints, never authorization to modify a transaction. */
-import { isTransfer, hasAmount, baseKey, eligible, hasKnownAccount, pairKey, activeReviewIndex, bankDistinct } from "../server/reconciliationReviews.js";
+import { isTransfer, hasAmount, baseKey, eligible, hasKnownAccount, pairKey, activeReviewIndex, bankDistinct, bankManualPairs } from "../server/reconciliationReviews.js";
 import { batchIdentityIndex } from "./batch.js";
 import { accountEffect } from "../server/financeBalances.js";
 import { money } from "./format.js";
@@ -131,6 +131,14 @@ export function reconciliationIndex(state) {
     planConflictKeys.add(pairKey(a,b));
     if(findNormal(a,b)||extras.has(pairId(a,b)))continue;
     const block=addBlock(1,()=>[a,b]);extras.set(pairId(a,b),{block,rank:0});inc(a,1);inc(b,1);
+  }
+  // Cargo del banco contra gasto anotado a mano, mismo importe y a pocos días
+  // (PF-AUDIT-085): el banco asienta días después y con otro concepto, así que
+  // la clave exacta no los junta. Se listan aparte, después de los demás.
+  const bankManual=bankManualPairs(rows,accounts).filter(([a,b])=>!findNormal(a,b)&&!extras.has(pairId(a,b)));
+  if(bankManual.length){
+    const block=addBlock(bankManual.length,rank=>bankManual[rank]);
+    bankManual.forEach(([a,b],rank)=>{extras.set(pairId(a,b),{block,rank});inc(a,1);inc(b,1);});
   }
   const active=activeReviewIndex(state.reconciliationReviews??state.settings?.reconciliationReviews);
   const conflicts=new Set(state.reconciliationConflictKeys||[]);

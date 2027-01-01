@@ -10,14 +10,14 @@ import PagarButton from "../PagoDeuda";
 import { PlanButton } from "../PaymentPlan";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
 import { orderDebts } from "../../server/finance.js";
-import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
+import { isDuplicateDebt, debtProgress, owedNow, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { hrefDe } from "../trazabilidad.js";
 import DeudasEncabezado from "./DeudasEncabezado";
 import { estrategiaElegida } from "./deudasEncabezado.js";
 import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
-import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, overdueEvidenceReview, overdueEvidenceText, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
 import { DeudaSaldoSugerido } from "../DeudaSaldoSugerido.jsx";
 import "./deudas.css";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -86,6 +86,7 @@ const porUrgencia = (a, b) => {
 
 /** Estado de la fila: texto y tono de la píldora. */
 function estado(debt) {
+  if (debt.overdueProvisional) return { text: "Atraso por confirmar", tone: "is-warn" };
   if (debt.overdue && debt.overdueAmount == null) return { text: "Atrasado · revisar", tone: "is-bad" };
   if (payAmbiguous(debt)) return { text: "Revisar pagos", tone: "is-warn" };
   if (debt.overdue) return { text: Number(debt.overdueAmount) > 0 ? `Atrasado ${money(debt.overdueAmount)}` : "Atrasado", tone: "is-bad" };
@@ -146,12 +147,13 @@ function Detalle({ debt, state, save }) {
         <div><dt>Pagado este mes</dt><dd>{debtMoney(actualMonth(debt))}</dd></div>
         <div><dt>Pagado en total</dt><dd>{debtMoney(actualTotal(debt))}{actualPercent(debt) != null ? ` · ${pct(actualPercent(debt), 1)}` : ""}</dd></div>
         <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "Por confirmar" : money(debt.monthlyInterest, { cents: true })}</dd></div>
-        <div><dt>Saldo tras el pago del mes</dt><dd>{debt.balanceAfter == null ? "—" : money(debt.balanceAfter)}</dd></div>
+        <div><dt>Saldo tras pagos</dt><dd>{debt.balanceAfter == null ? "—" : money(debt.balanceAfter)}{debt.balanceProvisional ? <small className="s-muted"> · Por confirmar</small> : null}</dd></div>
         <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : debt.payoffBasis === "pago del mes" ? "Plazo con el pago del mes" : "Plazo por confirmar"}</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
         <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "Por confirmar" : money(debt.projectedInterest)}</dd></div>
         <div><dt>Lugar en Avalancha · Bola de nieve</dt><dd>{debt.avalancheRank ?? "—"} · {debt.snowballRank ?? "—"}</dd></div>
       </dl>
 
+      {overdueEvidenceReview(debt) ? <p className="s-problem" role="status">{overdueEvidenceText}</p> : null}
       {payAmbiguous(debt) ? <p className="s-problem" role="status">Hay pagos de este nombre sin acreedor inequívoco. Los importes efectivos solo incluyen pagos asignados; verifica los movimientos antes de repetir un pago.</p> : null}
       {recordedGap(debt) > 0 ? <p className="s-muted">Registrado sin confirmar: {debtMoney(recordedGap(debt))}. No suma a lo pagado.</p> : null}
       {Number(debt.scheduledPaidInDueMonth) > 0 ? <p className="s-muted">Programado para el vencimiento: {debtMoney(debt.scheduledPaidInDueMonth)} · aún no pagado.</p> : null}
@@ -263,7 +265,7 @@ function PagosSueltos({ state, save }) {
                 <Campo label="Deuda" wide>
                   <Edit label="Deuda del pago suelto" list="s-pas-deudas" value={payment.debtName} onSave={async (value) => {
                     const next = String(value || "").trim();
-                    if (next && namePaidInMes(next) && !window.confirm(doubleCountConfirmMessage(next))) throw new Error("cancelado");
+                    if (next && namePaidInMes(next) && !window.confirm(doubleCountConfirmMessage(next))) return false;
                     await save(() => api.patchPayment(payment.id, { debtName: value }));
                   }} />
                 </Campo>
@@ -392,7 +394,7 @@ export default function Pasivos({ state, save }) {
 
   return (
     <div className="s-stack s-deudas-page s-pasivos">
-      <DeudasEncabezado state={state} save={save} />
+      <DeudasEncabezado state={state} save={save} explainHybrid={!primero} />
 
       {primero ? (
         <section className="s-card" aria-labelledby="s-pas-orden">
@@ -402,13 +404,13 @@ export default function Pasivos({ state, save }) {
           </header>
           {atrasadas.length ? (
             <p className="s-problem s-pas-aldia" role="status">
-              Primero ponte al día: {atrasoVista.unknown ? `${atrasoVista.text} en ${cuenta(atrasadas.length, "deuda", "deudas")}` : `${money(debts.overdueTotal)} atrasado en ${cuenta(atrasadas.length, "deuda", "deudas")}`}. La más vieja es {atrasadas[0].name}, desde el {shortDate(atrasadas[0].arrearsDue||atrasadas[0].cycleDue)}.{" "}
+              Primero ponte al día: {atrasoVista.unknown ? `${atrasoVista.text} en ${cuenta(atrasadas.length, "deuda", "deudas")}` : `${money(debts.overdueTotal)} atrasado en ${cuenta(atrasadas.length, "deuda", "deudas")}`}. Más antigua: {atrasadas[0].name} · {shortDate(atrasadas[0].arrearsDue||atrasadas[0].cycleDue)}.{" "}
               <button type="button" className="s-link-btn" onClick={verAtrasadas}>Ver atrasadas</button>
             </p>
           ) : null}
           <p className="s-muted">
-            {atrasadas.length ? "Después, paga" : "Paga"} el mínimo de todas y lo que sobre a <strong>{primero.name}</strong>.{" "}
-            {estrategia === "Híbrida" ? "Con los saldos actuales va primero el saldo más chico; luego, el APR más alto. Si cambian los saldos, se recalcula el orden." : estrategia === "Bola de nieve" ? "Va primero el saldo más chico: cierras deudas antes." : "Va primero el APR más alto: es la que más interés te cobra."}
+            {atrasadas.length ? "Después, paga" : "Paga"} el mínimo de todas; lo que sobre a <strong>{primero.name}</strong>.{" "}
+            {estrategia === "Híbrida" ? "Orden: primero el saldo más chico; luego, el APR más alto. Se recalcula si cambian los saldos." : estrategia === "Bola de nieve" ? "Menor saldo primero: cierras deudas antes." : "Mayor APR primero: reduce intereses."}
           </p>
           <ol className="s-list s-pas-orden">
             {mostrados.map((debt, index) => (
@@ -428,7 +430,9 @@ export default function Pasivos({ state, save }) {
             </button>
           ) : null}
           <p className="s-hint">
-            Mayor APR: {mayorApr ? `${mayorApr.name} (${mayorApr.apr == null ? "sin APR" : pct(mayorApr.apr, 1)})` : "—"} · Menor saldo: {menorSaldo ? `${menorSaldo.name} (${money(menorSaldo.currentBalance)})` : "—"}
+            {mayorApr && mayorApr === menorSaldo && !vacio(mayorApr.apr)
+              ? `Mayor APR y menor saldo: ${mayorApr.name} · ${pct(mayorApr.apr, 1)} · ${money(mayorApr.currentBalance)}`
+              : <>Mayor APR: {mayorApr ? `${mayorApr.name} (${mayorApr.apr == null ? "sin APR" : pct(mayorApr.apr, 1)})` : "—"} · Menor saldo: {menorSaldo ? `${menorSaldo.name} (${money(menorSaldo.currentBalance)})` : "—"}</>}
           </p>
         </section>
       ) : null}
@@ -445,8 +449,8 @@ export default function Pasivos({ state, save }) {
           <span>Atrasado</span>
           <strong>{atrasoVista.value}</strong>
           {atrasoVista.unknown > 0 ? <small>{cuenta(atrasoVista.unknown, "importe", "importes")} por confirmar</small> : null}
-          <small>{debts.overdueCount ? `${cuenta(debts.overdueCount, "deuda", "deudas")}${debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}` : debts.previousCycleUnconfirmedCount ? "Ciclo anterior por confirmar" : "Nada atrasado"}</small>
-        </>} details={<CardDetailRows rows={rows.filter(row=>row.overdue).map(row=>[row.name,moneyRecorded(row.overdueAmount)])} note="Importes atrasados conocidos; los datos pendientes no equivalen a cero."/>}/>
+          <small>{debts.overdueCount ? `${cuenta(debts.overdueCount, "deuda", "deudas")}${debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}` : debts.previousCycleUnconfirmedCount ? "Ciclo anterior por confirmar" : atrasoVista.unknown ? "Atraso por confirmar" : "Nada atrasado"}</small>
+        </>} details={<CardDetailRows rows={rows.filter(row=>row.overdue||row.overdueProvisional).map(row=>[row.name,row.overdueProvisional?"Por confirmar":moneyRecorded(row.overdueAmount)])} note="Importes atrasados conocidos; los datos pendientes no equivalen a cero."/>}/>
         <ExpandableCard as="div" className="s-stat" label="próximo pago pendiente" summary={<>
           <span>Próximo pago pendiente</span>
           <strong>{nextDue ? (nextDue.days === 0 ? "Hoy" : nextDue.days === 1 ? "Mañana" : shortDate(nextDue.date)) : "—"}</strong>
@@ -530,7 +534,7 @@ export default function Pasivos({ state, save }) {
                       <small>{debt.incomplete && faltantes(debt) ? `Falta ${faltantes(debt)}` : `${apr} · ${minimo}`}</small>
                     </span>
                     <span className="s-pas-fila-fin">
-                      <span className="s-amount-out">{debt.currentBalance == null ? "—" : money(debt.currentBalance)}</span>
+                      <span className="s-amount-out">{debt.currentBalance == null ? "—" : money(owedNow(debt))}</span>
                       <span className={`s-pill ${e.tone}`}>{e.text}</span>
                     </span>
                   </button>

@@ -2,7 +2,7 @@
  * All arithmetic is in cents. No write or implied bank balance, no credit-card cash. */
 import { accountDelta, buildCalendarEvents, projectAccounts, shiftDay, validDate } from "./financialMap.js";
 import { nextPaydayReference } from "./paydayReference.js";
-import { buildCashForecast } from "./cashForecast.js";
+import { buildCashForecast, recurringReadExposure } from "./cashForecast.js";
 const cents = value => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Math.round(Number(value)*100);
 const dollars = n => n == null ? null : n / 100;
 const id = x => String(x);
@@ -85,10 +85,28 @@ export function buildLiquidityTimeline(state, days = 14, selected = "all") {
     excluded.due++;
     if(amount==null)excluded.dueUnknown++;else excluded.dueOut+=amount;
   }
+  // Recurrentes are not transactions or contractual dues. Only the
+  // independent, known liquid exposure is an extra dated scenario debit;
+  // canonical overlaps (including excluded due slots) remain separate.
+  const exposure=recurringReadExposure(state,length);
+  const recurringRows=exposure.rows.map(row=>{
+    if(!(row.reserveCents>0))return row;
+    const account=accounts.get(id(row.accountId));
+    if(!account||!["banco","efectivo"].includes(account.kind))return {...row,reserveCents:null};
+    const txn={section:row.section,amount:row.reserveCents/100};
+    add({key:"recurring:"+row.key,date:row.date,time:null,name:row.name,kind:"recurring",txn,accountId:row.accountId,amount:row.reserveCents});
+    return row;
+  });
+  const scopedRecurring=recurringRows.filter(row=>focus==="all"||id(row.accountId)===focus);
+  const recurringIssues=exposure.issues.filter(issue=>focus==="all"||scopedRecurring.some(row=>row.ruleId===issue.ruleId&&(issue.date==null||row.date===issue.date)));
+  const recurring=scopedRecurring.length||recurringIssues.length?{
+    rows:scopedRecurring,issues:recurringIssues,additionalOut:dollars(sum(scopedRecurring.map(row=>row.reserveCents??0))),
+    readOnly:true,provisional:true
+  }:null;
   const scopedBalances=balances.filter(a=>ids.has(a.id));
   const unknownAccounts=scopedBalances.filter(a=>a.current==null).map(({id,name})=>({id,name}));
   const provisionalTransfers=focus==="all"?projection.unverifiedTransferLedger:sum(scopedBalances.map(a=>a.unverifiedTransferLedger));
-  const provisional=scopedBalances.some(a=>a.provisional)||provisionalTransfers>0;
+  const provisional=scopedBalances.some(a=>a.provisional)||provisionalTransfers>0||Boolean(recurring);
   let pool=unknownAccounts.length ? null : sum(scopedBalances.map(a=>cents(a.current)));
   const start=pool, perAccount=new Map(balances.map(a=>[a.id,cents(a.current)]));
   const rows=[]; let nextIncome=null, minimum=pool, minimumDate=pool == null ? null : today, beforeIncome=pool;
@@ -114,7 +132,7 @@ export function buildLiquidityTimeline(state, days = 14, selected = "all") {
       income:scoped.nextIncome,unknownTime:events.some(e=>!e.time && (deltaFor(e,ids)!==0 || [...e.deltas.keys()].some(a=>ids.has(a))))});
   }
   const nextFriday=nextPaydayReference(today);
-  return {today,horizon,focus,unknownAccounts,provisional,provisionalTransfers,accounts:balances.map(({id,name})=>({id,name})),rows,start:dollars(start),closing:dollars(pool),minimum:dollars(minimum),minimumDate,firstDeficit,firstAccountDeficit,nextIncome,nextFriday,minBeforeIncome:dollars(beforeIncome),
+  return {today,horizon,focus,unknownAccounts,provisional,provisionalTransfers,...(recurring?{recurring}:{}),accounts:balances.map(({id,name})=>({id,name})),rows,start:dollars(start),closing:dollars(pool),minimum:dollars(minimum),minimumDate,firstDeficit,firstAccountDeficit,nextIncome,nextFriday,minBeforeIncome:dollars(beforeIncome),
     excluded:{...excluded,unassignedOut:dollars(excluded.unassignedOut),unassignedIn:dollars(excluded.unassignedIn),overdueOut:dollars(excluded.overdueOut),dueOut:dollars(excluded.dueOut)}};
 }
 

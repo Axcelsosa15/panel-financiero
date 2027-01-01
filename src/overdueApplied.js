@@ -16,7 +16,8 @@
  * escribe la persona ya es el atraso real.
  */
 const CREATION = /^[a-f0-9]{32}$/;
-const MAX_ENTRIES = 50;
+// Cada marca puede representar un mes completo; optionalMonths acepta 0–600.
+const MAX_ENTRIES = 600;
 
 export function overdueKey(row) {
   if (typeof row?.creationId === "string" && CREATION.test(row.creationId)) return `c:${row.creationId}`;
@@ -47,6 +48,53 @@ export function normalizeOverdueApplied(value) {
   }
   const list = [...byKey].slice(-MAX_ENTRIES).map(([key, cents]) => ({ key, amount: cents / 100 }));
   return list.length ? list : null;
+}
+
+/**
+ * Evidence-only review across the entire ledger, not just the current cycle.
+ * An old mark can legitimately remain after rollover. It records only the
+ * applied portion; an edit leaving at least that portion, or a change to a
+ * modern row's past date, cannot be inferred from the mark alone.
+ */
+export function overdueEvidenceIndex(rows, debts, conflicts = []) {
+  const byKey = new Map(), legacyCandidates = new Set(), owners = new Map(), monthConflicts = new Set();
+  for (const debt of debts || []) {
+    for (const mark of normalizeOverdueApplied(debt.overdueApplied) || [])
+      owners.set(mark.key, (owners.get(mark.key) || 0) + 1);
+  }
+  if (owners.size) for (const row of rows || []) {
+    const key = overdueKey(row);
+    if (key && owners.has(key)) byKey.set(key, [...(byKey.get(key) || []), row]);
+    if (key?.startsWith("c:") && Number.isSafeInteger(row.id) && row.id > 0 && row.date) {
+      const legacy = `i:${row.id}|${row.date}`;
+      if (owners.has(legacy)) legacyCandidates.add(legacy);
+    }
+  }
+  for (const conflict of conflicts) {
+    if (conflict.lista === "debts" && conflict.fila != null && conflict.ruta.length === 1 && conflict.ruta[0] === "overdueMonths")
+      monthConflicts.add(conflict.fila);
+  }
+  return { byKey, legacyCandidates, owners, monthConflicts };
+}
+
+/** Marked amounts are evidence, not instructions to reconstruct overdue months. */
+export function overdueEvidenceIssues(debt, assignedPayments, index) {
+  const issues = [];
+  if (index.monthConflicts.has(debt.id)) issues.push({ reason: "unresolved-months-conflict", key: null });
+  const marks = normalizeOverdueApplied(debt.overdueApplied);
+  if (!marks) return issues;
+  const assignedKeys = new Set(assignedPayments.map(overdueKey));
+  for (const mark of marks) {
+    const matches = index.byKey.get(mark.key) || [];
+    let reason = null;
+    if (matches.length > 1 || index.owners.get(mark.key) > 1) reason = "ambiguous-identity";
+    else if (index.legacyCandidates.has(mark.key)) reason = "legacy-identity-unconfirmed";
+    else if (!matches.length) reason = "missing";
+    else if ((centsOk(matches[0].amount) ?? 0) < Math.round(mark.amount * 100)) reason = "amount-short";
+    else if (!assignedKeys.has(mark.key)) reason = "unconfirmed-payment";
+    if (reason) issues.push({ reason, key: mark.key });
+  }
+  return issues;
 }
 
 /** Centavos de los pagos del ciclo que ya bajaron meses, sin pasar de cada pago. */

@@ -189,7 +189,7 @@ function VolatilidadSemanal({ state, cheque }) {
           {(state.reconciliationConflictKeys || []).length ? " Hay conflictos de conciliación sin resolver." : ""}</p>
       ) : null}
       <details className="sim-vol-weeks">
-        <summary>Ver detalle por semana</summary>
+        <summary>Semana a semana</summary>
         <ul>
           {sample.weeks.map((week) => (
             <li key={week.start} data-week-status={week.status}>
@@ -336,6 +336,7 @@ function Columna({ letra, r, pendiente, cambios, state, cheque, plan, hayDeuda, 
           Proyección de deuda provisional.
           {deuda.calidad.noApr.length ? ` APR sin anotar: ${lista(deuda.calidad.noApr)} (supuesto 0%).` : ""}
           {deuda.calidad.unknownBalance.length ? ` Saldos sin confirmar (excluidos): ${lista(deuda.calidad.unknownBalance)}.` : ""}
+          {deuda.calidad.unconfirmedBalance?.length ? ` Saldos registrados por confirmar: ${lista(deuda.calidad.unconfirmedBalance)}.` : ""}
           {deuda.calidad.noMinimum.length ? ` Mínimos sin confirmar o en cero: ${lista(deuda.calidad.noMinimum)}.` : ""}
         </p> : null}
         {deuda?.extra > 0 && deudaProvisional(deuda) ? <p className="warn-text">Puede cambiar la duración del pago extra y el saldo proyectado.</p> : null}

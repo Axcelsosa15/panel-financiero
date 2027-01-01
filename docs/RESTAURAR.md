@@ -22,9 +22,14 @@ se puede deshacer.
 
 - **Qué guarda:** cada guardado sube una versión (`panel_revisions`). Se
   quedan las 20 más recientes y la última de cada día de los últimos 30 días.
-- **Dónde:** Más › Sincronizar › Versiones guardadas › «Volver a esta». La
-  versión vieja se guarda como una versión nueva, así que lo de ahora sigue en
-  la lista.
+- **Dónde:** Más › Sincronizar › Versiones guardadas › «Volver a esta». Si
+  la nube acepta la restauración, la versión vieja se guarda como una versión
+  nueva y lo de ahora sigue en la lista.
+- **Historial protegido:** una versión anterior puede no conservar el libro de
+  Suscripciones o la evidencia de pagos vinculados. En ese caso la nube rechaza
+  la restauración sin cambiar los datos actuales. La lista marca esa versión
+  como «No restaurable»; puedes elegir otra o recargar la lista. No se fusiona
+  ni se reescribe el historial protegido automáticamente.
 - **Antes:** no deja volver con cambios sin subir; primero los sube. Lo que
   anotes mientras restaura no se pierde: se suma a la versión restaurada.
 - **Sirve para:** el teléfono se perdió, o todos los aparatos tienen el error.

@@ -1,7 +1,7 @@
 /** Fondeo: por firma, tasa de aprobación de las terminadas y pagos que no cuentan. */
 import assert from "node:assert/strict";
 import "./verify-cuentas.js"; // Cuentas: actividad, totales y transferencias (va aquí para no tocar package.json).
-import { byFirm, daysSince, passRate, propAmountCents, propCashEvidence, propDateState, unpaidPayouts } from "../src/propFirmsStats.js";
+import { byFirm, daysSince, passRate, propAmountCents, propCashEvidence, propDateState, unpaidPayouts, burnedWithRecordedPayout } from "../src/propFirmsStats.js";
 
 const rows = [
   { id: 1, firmName: "Lucid", cost: 100, status: "quemada" },
@@ -25,6 +25,43 @@ assert.equal(firms[2].name, "Sin nombre");
 assert.equal(firms[2].rate, null);
 assert.equal(daysSince("2026-12-01", "2026-12-17"), 16);
 assert.equal(daysSince(null, "2026-12-17"), null);
+// PF-AUDIT-007: an evaluation can retain a recorded historical payout even
+// when its final state is burned. A payout date alone is not enough.
+{
+ const today="2026-12-15", before=[
+  {id:1,firmName:"Lucid QA",cost:150,status:"pagada",payoutAmount:1200,payoutDate:"2026-11-20"},
+  {id:2,firmName:"Lucid QA",cost:150,status:"quemada"},
+ ];
+ const burned=before.map(row=>({...row,status:"quemada"})),copy=structuredClone(burned);
+ assert.equal(propCashEvidence(before,today).net,900);
+ assert.equal(propCashEvidence(burned,today).payouts,1200);
+ assert.equal(propCashEvidence(burned,today).net,900);
+ assert.equal(passRate(burned,today),.5);
+ assert.deepEqual(unpaidPayouts(burned,today),[]);
+ const firm=byFirm(burned,today)[0];
+ assert.deepEqual([firm.net,firm.passed,firm.quemada,firm.finished,firm.rate],[900,1,2,2,.5]);
+ assert.deepEqual(burned,copy,"history is not modified");
+ const datedBurned={...burned[0]};
+ for (const [date,amount,count,approved,provisional] of [
+   ["2026-12-15",.01,.01,1,false],["2026-12-14","12.34",12.34,1,false],
+   ["2026-12-16",1200,0,0,true],[null,1200,0,0,true],["2026-02-30",1200,0,0,true],
+   ["2026-12-14",null,0,0,true],["2026-12-14",1.005,0,0,true],["2026-12-14",0,0,0,false],
+ ]) {
+   const r={...datedBurned,payoutDate:date,payoutAmount:amount};
+   assert.equal(burnedWithRecordedPayout(r,today),approved===1);
+   const evidence=propCashEvidence([r],today);
+   assert.equal(evidence.payouts,count);assert.equal(evidence.provisional,provisional);
+   assert.equal(passRate([r],today),approved);
+   if (provisional) assert.equal(evidence.payoutsKnown,false,"unknown is not zero");
+ }
+ assert.equal(propCashEvidence([datedBurned]).payouts,0,"without a civil cutoff do not infer receipt");
+ for (const status of ["aprobada","activa"]) {
+   const r={...datedBurned,status};
+   assert.equal(propCashEvidence([r],today).payouts,0);
+   assert.deepEqual(unpaidPayouts([r],today),[r]);
+ }
+
+}
 // Zero is evidence; omitted/malformed legacy values are not.
 const uncertain = [
   {id: 21, firmName: "QA", cost: null, status: "pagada", payoutAmount: null},
@@ -77,6 +114,8 @@ import {createServer} from "node:net";
 import {initialData} from "./initial.js";
 import {seedToModel,clientApi} from "../src/clientStore.js";
 import {openDb,replaceModel} from "./db.js";
+import {compute} from "./finance.js";
+import {pagosFondeo} from "../src/simple/senales.js";
 
 const zone="Pacific/Kiritimati";
 process.env.TZ=zone;
@@ -98,6 +137,22 @@ async function assertPaidDates(create,patch,read,reject){
  assert.equal(paid.payoutAmount,25.01);
  await patch(empty,{status:"pagada",notes:"edición posterior"});
  assert.equal((await row(empty)).payoutDate,paid.payoutDate,"repetir estado no cambia fecha");
+ // The real transition leaves the recorded payout and date intact. The
+ // computed net, signal and approval survive the final status change.
+ const beforeBurn=compute(await read(),today());
+ await patch(empty,{status:"quemada"});
+ assert.equal((await row(empty)).status,"quemada");
+ assert.equal((await row(empty)).payoutDate,paid.payoutDate);
+ assert.equal((await row(empty)).payoutAmount,25.01);
+ const rawBurned=await read(), beforeDerived=structuredClone(rawBurned);
+ const afterBurn=compute(rawBurned,today());
+ for (const field of ["payouts","net","passed","finished"]) assert.equal(afterBurn.propFirms[field],beforeBurn.propFirms[field],field+" survives burning");
+ assert.equal(afterBurn.propFirms.quemada,beforeBurn.propFirms.quemada+1);
+ assert.equal(afterBurn.propFirms.pagada,beforeBurn.propFirms.pagada-1);
+ assert.equal(pagosFondeo(afterBurn).total,pagosFondeo(beforeBurn).total);
+ assert.equal(unpaidPayouts(afterBurn.propFirms.rows,today()).some(r=>r.id===empty),false);
+ assert.deepEqual(rawBurned,beforeDerived);
+ assert.deepEqual(await read(),beforeDerived,"no derived writes");
  const existing=await make("QA fecha histórica",{payoutDate:historical});
  await patch(existing,{status:"pagada"});
  assert.equal((await row(existing)).payoutDate,historical,"fecha anotada previamente no cambia");

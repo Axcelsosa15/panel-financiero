@@ -23,6 +23,16 @@ export function mesDelLibro(state, iso) {
   return (state?.months?.plan || []).find(mismo) || (state?.months?.history || []).find(mismo) || null;
 }
 
+/** Conservar la selección explícita de un libro legado; si no existe,
+ * abrir el libro civil ya creado en vez de crear un duplicado. */
+export function existingMonthForCreation(months, year, month, kind, label) {
+  const preferred = kind === "history" ? months?.history || [] : months?.plan || [];
+  const other = kind === "history" ? months?.plan || [] : months?.history || [];
+  const sameCivil = row => row.year === year && row.month === month;
+  return [...preferred, ...other].find(row => row.label === label)
+    || preferred.find(sameCivil) || other.find(sameCivil) || null;
+}
+
 function partes(iso) {
   if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
   try { optionalDate(iso, message => { throw new Error(message); }); }
@@ -53,12 +63,14 @@ export function mensajeFechaLejana(iso) {
  * No rellena huecos históricos ni meses borrados a propósito (marcados).
  * La creación real usa el mismo ID y persistencia de los meses manuales.
  */
-export function automaticPlanMonthTarget(planMonths, todayIso, reviewedMonth) {
+export function automaticPlanMonthTarget(months, todayIso, reviewedMonth) {
   const today = partes(todayIso);
   if (!today || today.year < 2000 || today.year > 2100) return null;
   const key = todayIso.slice(0, 7);
   if (reviewedMonth === key) return null;
-  const plan = (planMonths || []).filter(row => row.kind === "plan");
+  // Historial puede contener el mes civil actual: jamás crear otro libro.
+  if ((months || []).some(row => row.year === today.year && row.month === today.month)) return null;
+  const plan = (months || []).filter(row => row.kind === "plan");
   if (!plan.length) return null;
   const current = today.year * 12 + today.month;
   if (plan.some(row => !Number.isInteger(row.year) || !Number.isInteger(row.month) || row.month < 1 || row.month > 12

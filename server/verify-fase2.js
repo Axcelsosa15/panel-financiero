@@ -121,7 +121,7 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   const plan = { due: 300, available: 400, shortfall: 0, nextDeposit: 900 };
   const text = resumenCheque(plan, input, fmt, day);
   assert.match(text, /Tienes \$1000 hoy\./);
-  assert.match(text, /Hasta el d2026-12-24 salen \$300 en pagos y vencimientos y \$200 en gastos y pago extra, y guardas \$100\./);
+  assert.match(text, /Hasta el d2026-12-24 salen \$300 en pagos y vencimientos y \$200 en gastos por registrar y extra, y guardas \$100\./);
   assert.match(text, /Tu margen hasta el cobro es \$400, sin descontar pagos posteriores\./);
   assert.match(text, /El cobro previsto es de \$900\./);
   const incomplete = resumenCheque({...plan,warnings:["sin cuenta"]},input,fmt,day);
@@ -156,7 +156,7 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   // (cambio C, 19 dic: tu estrategia y tu pago extra se cambian ahí).
   assert.match(branch, /<Pasivos state=\{state\} save=\{save\} \/>/);
   const pasivos = readFileSync(new URL("../src/simple/Pasivos.jsx", import.meta.url), "utf8");
-  assert.match(pasivos, /<DeudasEncabezado state=\{state\} save=\{save\} \/>/);
+  assert.match(pasivos, /<DeudasEncabezado state=\{state\} save=\{save\} explainHybrid=\{!primero\} \/>/, "el encabezado conserva estado y guardado; la explicación no se duplica si hay una primera deuda");
   // La página vieja de Pasivos no se pierde: sigue entera en la vista clásica.
   assert.match(pasivos, /href="#\/deudas" data-salir-del-marco=""/, "la página de Pasivos sigue en la vista clásica");
   // Cada dato que la página vieja dejaba editar se sigue editando aquí.

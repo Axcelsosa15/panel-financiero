@@ -35,11 +35,22 @@ export function parseDraftExtra(text) {
   }
 }
 
+/** Match the server's projection input without overwriting a stored debt or
+ * converting an unknown statement balance into a confirmed zero. */
+export function projectionDebtRows(rows) {
+  return (Array.isArray(rows) ? rows : []).map(row => {
+    const stored = row?.currentBalance;
+    const effective = row?.owedAfterPayments;
+    return row && (typeof stored === "number" || typeof stored === "string" && stored.trim() !== "") && Number.isFinite(Number(stored)) && typeof effective === "number" && Number.isFinite(effective) && effective >= 0
+      ? { ...row, currentBalance: effective } : row;
+  });
+}
+
 /** Misma fecha, deudas y motor que computeState del servidor, sin escrituras. */
 export function previewSimulation(state, { strategy, extraPayment }) {
   const today = asDate(state.today) || new Date();
   const start = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-  return simulate({ debts: state.debts.rows, strategy, extra: extraPayment, start });
+  return simulate({ debts: projectionDebtRows(state.debts.rows), strategy, extra: extraPayment, start });
 }
 
 /** Compara el extra actual con +$50 y +$100, también si la estrategia es Híbrida. */
@@ -48,7 +59,7 @@ export function previewSimulation(state, { strategy, extraPayment }) {
  * @param {{ strategy?: string, extra?: number, today?: Date | string, start?: Date, steps?: number[] }} [options]
  */
 export function extraPayoffCompare(debts, { strategy = "Avalancha", extra = 0, today, start, steps = [50, 100] } = {}) {
-  const rows = Array.isArray(debts) ? debts : [];
+  const rows = projectionDebtRows(debts);
   if (!rows.some((debt) => Number(debt.currentBalance) > 0)) return [];
   const begin = start || (() => {
     const date = asDate(today) || new Date();
@@ -72,7 +83,7 @@ export function extraPayoffCompare(debts, { strategy = "Avalancha", extra = 0, t
 }
 
 export function extraScenarios(state, steps = EXTRA_STEPS) {
-  const debts = state?.debts?.rows || [];
+  const debts = projectionDebtRows(state?.debts?.rows);
   if (!debts.some((debt) => Number(debt.currentBalance) > 0)) return [];
   const today = asDate(state.today) || new Date();
   const start = new Date(today.getFullYear(), today.getMonth() + 1, 1);
@@ -99,8 +110,10 @@ export function simulationDataQuality(state = {}) {
   const rows=Array.isArray(state?.debts?.rows)?state.debts.rows:[];
   const missing=value=>value==null||value===""||!Number.isFinite(Number(value));
   const unknownBalance=rows.filter(d=>d?.name&&missing(d.currentBalance)).map(d=>d.name);
-  const closed=rows.filter(d=>d?.name&&!missing(d.currentBalance)&&Number(d.currentBalance)<=0).map(d=>d.name);
-  const active=rows.filter(d=>d?.name&&!missing(d.currentBalance)&&Number(d.currentBalance)>0);
+  const projected=projectionDebtRows(rows);
+  const closed=projected.filter(d=>d?.name&&!missing(d.currentBalance)&&Number(d.currentBalance)<=0).map(d=>d.name);
+  const active=projected.filter(d=>d?.name&&!missing(d.currentBalance)&&Number(d.currentBalance)>0);
+  const unconfirmedBalance=rows.filter(d=>d?.name&&!missing(d.currentBalance)&&d.balanceProvisional===true).map(d=>d.name);
   const noApr=active.filter(d=>missing(d.apr)||Number(d.apr)<0).map(d=>d.name);
   const noMinimum=active.filter(d=>missing(d.minPayment)||Number(d.minPayment)<=0).map(d=>d.name);
   // Mínimo que no cubre el interés del mes: con solo mínimos esa deuda nunca
@@ -108,7 +121,7 @@ export function simulationDataQuality(state = {}) {
   const minimumBelowInterest=active.filter(d=>!missing(d.minPayment)&&Number(d.minPayment)>0&&!missing(d.apr)&&Number(d.apr)>0)
     .map(d=>({name:d.name,minimum:Number(d.minPayment),interest:monthlyDebtInterest(Number(d.currentBalance),Number(d.apr))}))
     .filter(d=>d.interest!=null&&d.minimum<=d.interest);
-  return {unknownBalance,closed,noApr,noMinimum,minimumBelowInterest,provisional:unknownBalance.length+noApr.length+noMinimum.length>0};
+  return {unknownBalance,closed,unconfirmedBalance,noApr,noMinimum,minimumBelowInterest,provisional:unknownBalance.length+unconfirmedBalance.length+noApr.length+noMinimum.length>0};
 }
 
 function nombres(names) {

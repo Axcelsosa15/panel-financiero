@@ -1884,7 +1884,13 @@ a.s-tag { min-height: 44px; }
 .s-icon.s-search-btn:hover:not(:disabled) { background: #f1f3ec; color: var(--s-ink); }
 .day-clock.is-simple + .s-search-btn,
 .s-search-btn + .s-quick-btn { margin-left: 0; }
-.s-search-backdrop { place-items: start center; padding-top: 12vh; padding-top: 12dvh; }
+.s-search-backdrop {
+  place-items: start center;
+  padding-top: 12vh;
+  padding-top: max(12dvh, env(safe-area-inset-top, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
 .s-search {
   align-content: start;
   /* Reserva el margen superior del buscador y el relleno inferior del fondo. */
@@ -1927,7 +1933,12 @@ a.s-tag { min-height: 44px; }
 .s-search-results a strong,
 .s-search-results a .s-muted { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
-  .s-search-backdrop { place-items: start stretch; padding-top: 0; }
+  .s-search-backdrop {
+    place-items: start stretch;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
   .s-search { border-radius: 0 0 20px 20px; max-height: 85vh; max-height: 85dvh; }
 }
 
@@ -2777,5 +2788,19 @@ a.s-tag { min-height: 44px; }
   html:has(.simple .s-flows-bottom) {
     scroll-behavior: auto;
     scroll-padding-block-end: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* En móviles estrechos con texto normal, reserva 44px a cada destino.
+   El reflujo de dos filas para texto ampliado conserva sus proporciones. */
+@media (max-width:360px) {
+  @container simple-shell (min-width:15.01rem) {
+    html:not([data-vidrio]) .simple:not(.im-native) .s-flows-bottom {
+      grid-template-columns:44px minmax(44px,1.35fr) 48px minmax(44px,1fr) 44px 44px;
+    }
+    html:not([data-vidrio]) .simple:not(.im-native) .s-flows-bottom .s-bottom-add {
+      width:48px;
+      height:48px;
+    }
   }
 }

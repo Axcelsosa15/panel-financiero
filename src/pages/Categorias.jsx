@@ -3,13 +3,13 @@ import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import {WorkflowBar} from "../master/Master.jsx";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
 import { Edit } from "../ui";
 import { NAV_GROUPS } from "../navGroups";
 import { cuenta } from "../format";
-import { categoryUsage, categoryUseCount, isDuplicateName } from "../categoriasStats";
+import { categoryUsage, categoryUseCount, isDuplicateName, vistasConMetodo } from "../categoriasStats";
 import "./categorias.css";
 
 const GROUPS = [
@@ -21,7 +21,7 @@ const GROUPS = [
 ];
 const TITLE = Object.fromEntries(GROUPS);
 
-function usageText(use) {
+function usageText(use, vistas = [], compact = false) {
   const parts = [];
   if (use.txns) parts.push(cuenta(use.txns, "movimiento", "movimientos"));
   if (use.budget) parts.push(cuenta(use.budget, "línea de presupuesto", "líneas de presupuesto"));
@@ -29,7 +29,8 @@ function usageText(use) {
   if (use.limits) parts.push(cuenta(use.limits, "límite o cuenta vinculada", "límites o cuentas vinculadas"));
   if (use.rules) parts.push(cuenta(use.rules, "regla", "reglas"));
   if (use.challenges) parts.push(cuenta(use.challenges, "reto", "retos"));
-  return parts.length ? `Usada en ${new Intl.ListFormat("es", { type: "conjunction" }).format(parts)}` : "Sin usar todavía";
+  if (vistas.length) parts.push(cuenta(vistas.length, "vista guardada", "vistas guardadas"));
+  return parts.length ? `${compact ? "" : "Usada en "}${new Intl.ListFormat("es", { type: "conjunction" }).format(parts)}` : compact ? "Sin uso" : "Sin usar todavía";
 }
 
 export default function Categorias({ state, save }) {
@@ -38,7 +39,7 @@ export default function Categorias({ state, save }) {
     const rows = state.categories.filter((category) => category.group === group);
     const unused = rows.filter((category) => {
       const use = usage.of(group, category.name);
-      return categoryUseCount(use) === 0;
+      return categoryUseCount(use) === 0 && !(group === "metodo" && vistasConMetodo(state, category.name).length);
     }).length;
     return { group, title, count: rows.length, unused };
   });
@@ -162,6 +163,13 @@ function Column({ group, title, state, save, usage }) {
   const createLock=useSubmitLock();
   useDraftGuard(Boolean(name.trim()||createLock.busy));
   const rows = state.categories.filter((category) => category.group === group);
+  const duplicateFocus = useRef(null);
+  useLayoutEffect(() => {
+    const pending = duplicateFocus.current;
+    if (!pending || state.categories.some(row=>row.id===pending.removed)) return;
+    duplicateFocus.current = null;
+    if(document.activeElement===document.body) document.getElementById(`cat-item-${pending.keep}`)?.querySelector("input")?.focus({preventScroll:true});
+  }, [state.categories]);
   const duplicate = name.trim() && isDuplicateName(state.categories, group, name);
   return (
     <section className="col" id={`cat-${group}`}>
@@ -172,23 +180,36 @@ function Column({ group, title, state, save, usage }) {
         <div className="stack">
           {rows.map((category) => {
             const use = usage.of(group, category.name);
-            const used = categoryUseCount(use) > 0;
+            const vistas = group === "metodo" ? vistasConMetodo(state, category.name) : [];
+            const used = categoryUseCount(use) > 0 || vistas.length > 0;
+            const copies = category.duplicateCategoryIds || [];
+            const repeated = copies.length > 1;
             return (
               <div className="cat-row" key={category.id} id={`cat-item-${category.id}`}>
                 <div className="inline">
-                  <Edit label={title} value={category.name} onSave={(value) => save(() => api.patchCategory(category.id, { name: value }))} />
+                  {repeated ? <input className="edit" value={category.name} readOnly aria-label={`${title}: ${category.name}`} aria-describedby={`cat-dup-${category.id}`} aria-description="Conserva una copia para renombrar."/> : <Edit label={title} value={category.name} onSave={(value) => save(() => api.patchCategory(category.id, { name: value }))} />}
                   <button
                     className="danger cat-delete"
                     type="button"
-                    aria-label={`Borrar ${category.name}`}
-                    title={`Borrar ${category.name}`}
+                    aria-label={repeated ? `Quitar una copia de ${category.name}` : `Borrar ${category.name}`}
+                    title={repeated ? `Quitar una copia de ${category.name}` : `Borrar ${category.name}`}
                     onClick={() => {
-                      if (!window.confirm(used ? `«${category.name}»: ${usageText(use)}. Borrarla no borra estas referencias, pero ya no podrás elegir la categoría al anotar. Puedes volver a agregarla desde los nombres usados fuera de la lista. ¿Borrarla?` : `¿Borrar la categoría «${category.name}»? No se encontraron referencias en tus datos.`)) return;
+                      if (repeated) {
+                        if (!window.confirm(`¿Quitar esta copia de «${category.name}»? El nombre seguirá disponible y no cambia ningún movimiento ni referencia.`)) return;
+                        const request={removed:category.id, keep:copies.find(id=>id!==category.id)};
+                        duplicateFocus.current=request;
+                        Promise.resolve(save(() => api.deleteCategory(category.id))).catch(()=>{
+                          if(duplicateFocus.current===request) duplicateFocus.current=null;
+                        });
+                        return;
+                      }
+                      const enVistas = vistas.length ? ` ${vistas.length === 1 ? "La vista guardada" : "Las vistas guardadas"} ${new Intl.ListFormat("es", { type: "conjunction" }).format(vistas.map((nombre) => `«${nombre}»`))} ${vistas.length === 1 ? "sigue" : "siguen"} filtrando por este método: borrarlo de la lista no ${vistas.length === 1 ? "la cambia" : "las cambia"}.` : "";
+                      if (!window.confirm(used ? `«${category.name}»: ${usageText(use, vistas)}. Borrarla no borra estas referencias, pero ya no podrás elegir la categoría al anotar.${enVistas} Puedes volver a agregarla desde los nombres usados fuera de la lista. ¿Borrarla?` : `¿Borrar la categoría «${category.name}»? No se encontraron referencias en tus datos.`)) return;
                       save(() => api.deleteCategory(category.id));
                     }}
                   >×</button>
                 </div>
-                <span className={`cat-use ${used ? "" : "cat-unused"}`}>{usageText(use)}</span>
+                {repeated ? <span id={`cat-dup-${category.id}`} className="cat-use cat-dup">Duplicada · {usageText(use, vistas, true)}</span> : <span className={`cat-use ${used ? "" : "cat-unused"}`}>{usageText(use, vistas, true)}</span>}
               </div>
             );
           })}

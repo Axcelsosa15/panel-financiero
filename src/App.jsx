@@ -29,6 +29,7 @@ import {
 import CommandPalette from "./CommandPalette";
 import { downloadHouseholdJson } from "./downloadBackup";
 import LoadingSkeleton from "./LoadingSkeleton";
+import ErrorBoundary from "./ErrorBoundary.jsx";
 import { lazy, precargarPaginas } from "./paginasDiferidas.js";
 import QuickAddFab from "./QuickAddFab";
 import SidePanel from "./SidePanel";
@@ -73,6 +74,7 @@ import { tomarScrollRecarga } from "./scrollRecarga.js";
 import SimpleApp from "./simple/SimpleApp";
 import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
 import { sessionTrail } from "./simple/navMemory.js";
+import { settleDetailReturnFocus } from "./simple/detailHistory.js";
 
 import { parseHashRoute } from "./hashRoute";
 import { canonicalClassicRoute } from "./routeAliases";
@@ -474,7 +476,9 @@ export default function App() {
   } = useMobileDrawer({ route, anchor });
 
   const reload = useCallback(async () => {
-    setState(await api.state());
+    const refreshed = await api.state();
+    setState(refreshed);
+    return refreshed;
   }, []);
 
   // Abrir la app o pasar de día cierra el mes anterior si toca (ADR-004).
@@ -532,7 +536,7 @@ export default function App() {
   // La creación automática no puede preceder la elección/confirmación del
   // hogar en la nube. También deja intacto cualquier borrador abierto.
   const autoMonthTarget = isClientStore && state
-    ? automaticPlanMonthTarget(state.months?.plan, state.today, state.settings?.automaticPlanMonth)
+    ? automaticPlanMonthTarget([...(state.months?.plan || []), ...(state.months?.history || [])], state.today, state.settings?.automaticPlanMonth)
     : null;
   const autoMonthKey = autoMonthTarget && draftScope ? `${draftScope}:${autoMonthTarget.key}` : null;
   const triedAutoMonth = useRef(null);
@@ -574,7 +578,25 @@ export default function App() {
     if (!pageReady || !anchor) return undefined;
     if (historyScroll !== null) return restoreReadingScroll(historyScroll);
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById(anchor)?.scrollIntoView({ behavior: "instant", block: "start" });
+      const section = document.getElementById(anchor);
+      if (!section) return;
+      section.scrollIntoView({ behavior: "instant", block: "start" });
+      // Chromium can ignore scroll-margin on responsive table rows (and
+      // some nested scroll containers). Keep the exact evidence below the
+      // actual sticky chrome in this same frame, never on a later save.
+      if (section.closest(".app-main")) {
+        let covered = 0;
+        for (const selector of [".shell-top", ".nav-toggle"]) {
+          const bar = document.querySelector(selector);
+          if (!bar || !["fixed", "sticky"].includes(getComputedStyle(bar).position)) continue;
+          const bounds = bar.getBoundingClientRect();
+          if (bounds.height > 0 && bounds.top < window.innerHeight) covered = Math.max(covered, bounds.bottom);
+        }
+        const top = section.getBoundingClientRect().top;
+        if (covered > 0 && top < covered + 8 && window.scrollY > 0) {
+          window.scrollBy({ top: top - covered - 8, left: 0, behavior: "instant" });
+        }
+      }
     });
     return () => window.cancelAnimationFrame(frame);
   }, [pageReady, route, anchor, historyScroll]);
@@ -588,7 +610,7 @@ export default function App() {
       // A late frame must not steal focus from a person who has already
       // started editing. Blur would commit their unfinished cell.
       // Un menú abierto al llegar vive fuera de .app-main: quitarle el foco lo cierra.
-      if (isTypingTarget(focusedNow) || focusedNow?.closest?.('[role="dialog"]') ||
+      if (settleDetailReturnFocus(focusedNow) || isTypingTarget(focusedNow) || focusedNow?.closest?.('[role="dialog"]') ||
           (focusedNow !== focusedBeforeFrame && focusedNow?.closest?.('.app-main, [role="menu"]'))) return;
       const root = document.querySelector(".app-main");
       if (!root) return;
@@ -684,7 +706,7 @@ export default function App() {
    * cosa, se recarga como antes.
    */
   const saveNotice=useMemo(()=>createSaveNotice(setError,isInlineError),[]);
-  const save = useCallback((action) => queue.current.run(async () => {
+  const save = useCallback((action, options = {}) => queue.current.run(async () => {
     saveNotice.start();
     // Un identificador por gesto del usuario: todo lo que la acción haga dentro
     // (p. ej. doce bajas de un borrado múltiple) se deshace de una sola vez.
@@ -699,7 +721,16 @@ export default function App() {
     } catch (saveError) {
       // Un editor montado muestra su propio error; los demás fallos se avisan
       // arriba aunque otra acción ya espere en la cola (src/saveNotice.js).
-      saveNotice.fail(saveError);
+      if (typeof options.onBatchRejected === "function") {
+        // No reintentamos automáticamente una acción rechazada o sin ACK.
+        // Primero leemos la evidencia actual, aun si no hubo cambios.
+        let refreshed = null;
+        try { refreshed = await reload(); } catch { /* conservar error original */ }
+        options.onBatchRejected(refreshed);
+        if (!refreshed) {
+          saveNotice.fail(new Error("No se pudo confirmar el lote ni actualizar los movimientos. Recarga antes de reintentar."));
+        } else saveNotice.fail(saveError);
+      } else saveNotice.fail(saveError);
       throw saveError;
     } finally {
       api.beginUndoGroup?.(null);
@@ -966,6 +997,7 @@ export default function App() {
                 </div>
               ) : null}
               {master.powerhouse?<ImmersiveRelated route={route} draftScope={draftScope}/>:null}
+              <ErrorBoundary screen route={route} onPageReady={setCommittedRoute}>
               <Suspense fallback={<LoadingSkeleton animated={false} />}>
               <Page
                 key={`dia-${day.epoch}`}
@@ -981,6 +1013,7 @@ export default function App() {
               />
               <DeferredPageReady route={route} onReady={setCommittedRoute} />
               </Suspense>
+              </ErrorBoundary>
             </>
           ) : null}
           {!state && !loadError ? <LoadingSkeleton /> : null}

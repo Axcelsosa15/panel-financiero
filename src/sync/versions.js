@@ -60,3 +60,25 @@ export function restoreBlocker({ signedIn, dirty, syncState }) {
   if (syncState === "offline") return "Sin internet no se puede volver a una versión guardada.";
   return null;
 }
+
+/** The restore RPC is transactional. These exact guard rejections mean it
+ * refused the historical model; they do NOT mean the current app is old or
+ * that any protected data should be patched out of the snapshot. */
+export class ProtectedCloudRestoreError extends Error {
+  constructor(revision, reason, cause) {
+    const history=reason==="subscription-book"?"el historial protegido de Suscripciones":"la evidencia protegida de pagos vinculados";
+    super("No se restauró esta versión: no conserva "+history+". Tus datos actuales se conservaron. Elige otra versión.",{cause});
+    this.name="ProtectedCloudRestoreError";
+    this.code="PANEL_RESTORE_PROTECTED";
+    this.revision=revision;
+    this.reason=reason;
+  }
+}
+
+/** Call only for an error thrown by panel_restore_revision itself. */
+export function protectedCloudRestoreError(error, revision) {
+  if(error?.code!=="23514"||!Number.isSafeInteger(revision)||revision<=0)return null;
+  if(error.message==="panel_subscription_book_update_required")return new ProtectedCloudRestoreError(revision,"subscription-book",error);
+  if(error.message==="panel_plan_evidence_update_required")return new ProtectedCloudRestoreError(revision,"plan-evidence",error);
+  return null;
+}

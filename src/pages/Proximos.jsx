@@ -4,11 +4,12 @@ import {WorkflowBar,PatrimonialPlanningLinks} from "../master/Master.jsx";
 import SinglePart from "../SinglePart";
 import { PlanButton } from "../PaymentPlan";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api";
 import { fecha, money, statusIsOk, statusText, cuenta } from "../format";
 import { Edit } from "../ui";
 import { PAID, filterCounts, filterRows, nextPayment, whenLabel } from "../proximosStats";
+import { recurringViewRows } from "../recurringViews.js";
 import "./proximos.css";
 import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
 import { obligacionesIncompletas } from "../obligacionesIncompletas.js";
@@ -34,12 +35,17 @@ export default function Proximos({ state, save, onPayment, inFrame = false }) {
   const selected = sources.find((x) => x.source + x.item.id === key);
   const rows = filterRows(upcoming.rows, query, filter);
   const counts = filterCounts(upcoming.rows);
+  const recurring=useMemo(()=>recurringViewRows(state),[state]);
+  const recurringRows=filterRows(recurring,query,filter);
+  const visibleRows=[...rows,...recurringRows];
+
   const lateCount = counts.late;
   const next = nextPayment(upcoming.rows);
   const filtersOn = query.trim() !== "" || filter !== "all";
   const windowDays = state.settings.windowDays || 30;
-  if (sort === "amount") rows.sort((a, b) => b.remaining - a.remaining);
-  if (sort === "name") rows.sort((a, b) => a.name.localeCompare(b.name, "es"));
+  if (sort === "amount") visibleRows.sort((a,b)=>(b.source==="recurring"?b.amount:b.remaining)-(a.source==="recurring"?a.amount:a.remaining));
+  else if (sort === "name") visibleRows.sort((a,b)=>a.name.localeCompare(b.name,"es"));
+  else visibleRows.sort((a,b)=>a.date.localeCompare(b.date));
 
   return (
     <main className="tower proximos-tower">
@@ -137,12 +143,13 @@ export default function Proximos({ state, save, onPayment, inFrame = false }) {
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
-              <option value="all">Todos ({counts.all})</option>
-              <option value="pending">Pendientes ({counts.pending})</option>
+              <option value="all">Todos ({counts.all+recurring.length})</option>
+              <option value="pending">Pendientes ({counts.pending+recurring.length})</option>
               <option value="late">Vencidos sin pagar ({counts.late})</option>
               <option value="paid">Pagados ({counts.paid})</option>
               <option value="deuda">Deudas ({counts.deuda})</option>
               <option value="fijo">Gastos fijos ({counts.fijo})</option>
+              {recurring.length>0||filter==="recurring"?<option value="recurring">Por confirmar ({recurring.length})</option>:null}
             </select>
             <select
               className="edit"
@@ -155,8 +162,9 @@ export default function Proximos({ state, save, onPayment, inFrame = false }) {
               <option value="name">Concepto A–Z</option>
             </select>
             <strong role="status">
-              {cuenta(rows.length, "visible", "visibles")} ·{" "}
-              {provisional && !rows.some(row => row.remaining != null && row.remaining > 0) ? "—" : money(rows.reduce((sum, r) => sum + (r.remaining || 0), 0))} {provisional ? "por pagar (importe registrado)" : "por pagar"}
+              {cuenta(visibleRows.length, "visible", "visibles")}{filter!=="recurring"?<> · {" "}
+              {provisional && !rows.some(row => row.remaining != null && row.remaining > 0) ? "—" : money(rows.reduce((sum, r) => sum + (r.remaining || 0), 0))} {provisional ? "por pagar (importe registrado)" : "por pagar"}</>:null}
+              {recurringRows.length>0?" · "+recurringRows.length+" por confirmar":null}
             </strong>
             {filtersOn ? (
               <button type="button" className="ghost" onClick={() => { setQuery(""); setFilter("all"); }}>
@@ -177,16 +185,24 @@ export default function Proximos({ state, save, onPayment, inFrame = false }) {
                 </tr>
               </thead>
               <tbody>
-                {!rows.length && (
+                {!visibleRows.length && (
                   <tr>
                     <td colSpan={6}>
-                      {upcoming.rows.length
+                      {upcoming.rows.length||recurring.length
                         ? "Ningún pago coincide con la búsqueda o el filtro."
                         : provisional ? "Sin vencimientos visibles con los datos registrados. Revisa Por completar." : `No tienes pagos en los próximos ${windowDays} días. Para ver más adelante, sube el número de días arriba.`}
                     </td>
                   </tr>
                 )}
-                {rows.map((row) => {
+                {visibleRows.map((row) => {
+                  if(row.source==="recurring")return <tr key={row.key} data-recurring-readonly="true">
+                    <td>{fecha(row.date)}<small className="pf-note">{whenLabel(row.days)}</small></td>
+                    <td className="name">{row.name}<small className="pf-note">Recurrente{row.note?" · "+row.note:""}</small></td>
+                    <td><strong>{money(row.amount)}</strong></td>
+                    <td aria-label="Sin saldo exigible"></td>
+                    <td className="caution-text">{row.status}</td>
+                    <td aria-label="Solo lectura"></td>
+                  </tr>;
                   const firstPending = upcoming.rows.find(
                     (r) =>
                       r.id === row.id &&

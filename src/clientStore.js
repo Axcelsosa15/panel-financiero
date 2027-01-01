@@ -1,3 +1,5 @@
+import { transferDeletionIds, txnDeletionIdentity, txnDeletionPlan } from "./transferEvidence.js";
+import { readSettingRows, settingListKey } from "./sync/settingsListsMerge.js";
 import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "../server/assistedMetadata.js";
 import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "../server/partialPlanLinks.js";
 import { DEBT_STRATEGIES } from "../server/debtStrategy.js";
@@ -62,6 +64,7 @@ import { SALDOS, cerrarMeses, corregirMes } from "./patrimonioMensual.js";
 import { normalizarHorarioCierre } from "../supabase/functions/ritmo-push/horarioCierre.js";
 import { automaticPlanMonthTarget } from "./planMonths.js";
 import { leerChoques, ponerValor, quitarChoque } from "./sync/choques.js";
+import { normalizeOverdueApplied } from "./overdueApplied.js";
 import {
   isEmpty,
   optionalUserAmount as parseOptionalAmount,
@@ -265,14 +268,20 @@ function requireInvestmentAccount(model, value) {
 }
 
 let persistListener = null;
+let quotaRecovery = null;
 
 /** La sincronización escucha cada guardado local para subirlo a la nube. */
 export function setPersistListener(fn) {
   persistListener = typeof fn === "function" ? fn : null;
 }
 
+/** Optional reclaim of an explicitly recoverable derived copy, never user data. */
+export function setQuotaRecovery(fn) {
+  quotaRecovery = typeof fn === "function" ? fn : null;
+}
+
 function persist(model, { fromSync = false, replacing = false } = {}) {
-  const saved = writeModel(model);
+  const saved = writeModel(model, { recoverQuota: !fromSync && !replacing ? quotaRecovery : null, returnRaw: true });
   // Pedir persistencia no puede tumbar un guardado: si falta la API o rechaza, se ignora.
   void requestPersistentStorage();
   try {
@@ -440,9 +449,9 @@ function cerrarAlAbrir(model) {
   const antes = model.settings?.patrimonioMensual;
   if (cerrarMeses(model).settings?.patrimonioMensual === antes) return model;
   try {
-    persist(model);
+    const written = persist(model);
     // No es un cambio de la persona: lo que podía deshacer, sigue ahí.
-    if (undoExpectedRaw !== null) undoExpectedRaw = JSON.stringify(model);
+    if (undoExpectedRaw !== null) undoExpectedRaw = written;
     saveUndo();
   } catch {
     // Abrir nunca falla por esto.
@@ -459,10 +468,10 @@ function mutate(fn, { destructive = false } = {}) {
   // Antes del cambio: el mes anterior se cierra con lo que había.
   const model = cerrarMeses(loadModel());
   const result = fn(model);
-  persist(model);
+  const written = persist(model);
   // Un guardado que no es baja invalida la foto de deshacer de otra acción.
   if (!destructive) undoHistory.noteWrite();
-  undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+  undoExpectedRaw = undoHistory.info() ? written : null;
   saveUndo();
   return result ?? statePayload(model);
 }
@@ -501,6 +510,20 @@ async function usarDescartado({ lista, fila, ruta, queda, descartado, viewCreati
     if (bankDirectorySignature(current) !== bankDirectorySignature(queda)) fail("El mapa bancario cambió desde este aviso. Revisa las asignaciones actuales antes de resolverlo.");
     return clientApi.saveBankDirectory({expected:bankDirectorySignature(current),directory:descartado});
   }
+  if (lista === "settings.reglas" || lista === "settings.topes") {
+    const kind=lista.slice("settings.".length),key=ruta.length===1?ruta[0]:null;
+    if(!key)fail("La identidad del ajuste no está confirmada.");
+    const rows=readSettingRows(kind,loadModel().settings[kind]);
+    const index=rows.findIndex(row=>settingListKey(kind,row)===key);
+    const current=rows[index]??null;
+    if(!sameValue(current,queda??null))fail("Ese ajuste cambió desde este aviso. Revísalo antes de resolverlo.");
+    const alternate=descartado==null?null:readSettingRows(kind,[descartado])[0];
+    if(alternate&&settingListKey(kind,alternate)!==key)fail("La identidad del ajuste cambió.");
+    const next=rows.slice();
+    if(index>=0){if(alternate)next[index]=alternate;else next.splice(index,1);}
+    else if(alternate)next.push(alternate);
+    return clientApi.patchSettings({[kind]:next.length?next:null});
+  }
   if (lista === "settings.ledgerViews") {
     const views = normalizeLedgerViews(loadModel().settings.ledgerViews, fail) || [];
     const index = views.findIndex(view=>viewCreationId?view.creationId===viewCreationId:view.id===fila);
@@ -534,6 +557,14 @@ async function usarDescartado({ lista, fila, ruta, queda, descartado, viewCreati
   const vigente = !ruta.length && queda && typeof queda === "object" && !Array.isArray(queda)
     ? Object.fromEntries(Object.keys(queda).map((k) => [k, actual?.[k]])) : actual;
   if (!sameValue(sinVacios(vigente ?? null), sinVacios(queda ?? null))) fail("Ese dato cambió desde este aviso. Revísalo antes de resolverlo.");
+  // AUD106: el aviso guarda los dos números, no la evidencia atómica que
+  // acompaña al descartado. patchDebt(overdueMonths) borraría las marcas
+  // vigentes. No confundir resolver ese aviso con una edición manual de
+  // meses hecha explícitamente en Pasivos.
+  if (lista === "debts" && ruta.length === 1 && ruta[0] === "overdueMonths"
+      && normalizeOverdueApplied(copia.overdueApplied)?.length) {
+    fail("Revisa los meses en Pasivos; se conservaron ambas versiones.");
+  }
   if (lista === "journal") {
     return clientApi.saveJournal(ruta.length ? { ...copia, [ruta[0]]: descartado } : { ...copia, ...descartado });
   }
@@ -645,18 +676,17 @@ function aplicarPatchTxn(model, id, body) {
 }
 
 /** Quita un movimiento dentro de una mutación (uno o en lote). */
-function aplicarDeleteTxn(model, id) {
-  const txn = model.txns.find((row) => row.id === Number(id));
-  if (!txn) fail("No encontré ese movimiento");
-  if (txn.transferGroupId != null) {
-    invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===txn.transferGroupId).map(t=>t.id));
-    model.txns = model.txns.filter((row) => row.transferGroupId !== txn.transferGroupId);
+function aplicarDeleteTxn(model, selection) {
+  const { txn, grouped, ids } = selection;
+  if (grouped) {
+    invalidateAssistedLinks(model,ids);
+    model.txns = model.txns.filter(row=>!ids.includes(row.id));
   } else {
-    invalidateDeletedReviews(model, [Number(id)]);invalidateAssistedLinks(model,[Number(id)]);
-    model.txns = model.txns.filter((row) => row.id !== Number(id));
+    invalidateDeletedReviews(model, ids);invalidateAssistedLinks(model,ids);
+    model.txns = model.txns.filter(row=>!ids.includes(row.id));
     // La baja explícita no vuelve a proponer el mismo cargo ni deja ID reutilizable.
     for (const draft of model.recurringDrafts || []) {
-      if (draft.txnId === Number(id)) { draft.txnId = null; draft.status = "skipped"; }
+      if (draft.txnId === txn.id) { draft.txnId = null; draft.status = "skipped"; }
     }
   }
   // El previsto pagado con este movimiento vuelve a pendiente y queda así:
@@ -681,10 +711,10 @@ export const clientApi = {
     const foto = conservarDeshacer ? fotoSobre(model) : null;
     if (stale()) return { applied: false, reason: "stale-local-model" };
     if (!foto) undoHistory.clear();
-    persist(model, { fromSync: true });
+    const written = persist(model, { fromSync: true });
     if (foto) {
       undoMemory.restore(foto);
-      undoExpectedRaw = JSON.stringify(model);
+      undoExpectedRaw = written;
       saveUndo();
     }
     return statePayload(model);
@@ -1022,7 +1052,7 @@ export const clientApi = {
       if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("Año no válido");
       if (!Number.isInteger(month) || month < 1 || month > 12) fail("Mes no válido");
       const label = kind === "history" ? `Hist ${monthLabel(year, month)}` : monthLabel(year, month);
-      if (model.months.some((row) => row.label === label)) fail("Ese mes ya existe");
+      if (model.months.some((row) => row.label === label || (row.year === year && row.month === month))) fail("Ese mes ya existe");
       const sortOrder = year * 100 + month + (kind === "history" ? 100000 : 0);
       const created = { id: nextId(model.months), label, year, month, kind, sortOrder };
       model.months.push(created);
@@ -1048,8 +1078,8 @@ export const clientApi = {
     proposeDrafts(next, next.months[next.months.length - 1].id, fail);
     // Verificar escrito antes de exponer el mes. No invalida el deshacer
     // de una edición anterior, al igual que el cierre al abrir.
-    persist(next);
-    if (undoExpectedRaw !== null) undoExpectedRaw = JSON.stringify(next);
+    const written = persist(next);
+    if (undoExpectedRaw !== null) undoExpectedRaw = written;
     saveUndo();
     return statePayload(next);
   },
@@ -1138,11 +1168,10 @@ export const clientApi = {
 
   deleteTransfer(groupId) {
     return Promise.resolve(mutateDestructive("transfer", (model) => {
-      const id = Number(groupId);
-      const before = model.txns.length;
-      invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===id).map(t=>t.id));
-      model.txns = model.txns.filter((txn) => txn.transferGroupId !== id);
-      if (model.txns.length === before) fail("No encontré esa transferencia");
+      const ids=transferDeletionIds(model.txns,{groupId},fail);
+      if (!ids.length) fail("No encontré esa transferencia");
+      invalidateAssistedLinks(model,ids);
+      model.txns = model.txns.filter(txn=>!ids.includes(txn.id));
       model.plans = livePlans(model);
     }));
   },
@@ -1244,7 +1273,11 @@ export const clientApi = {
   },
 
   deleteTxn(id) {
-    return Promise.resolve(mutateDestructive("txn", (model) => aplicarDeleteTxn(model, id)));
+    return Promise.resolve(mutateDestructive("txn", (model) => {
+      const txn=model.txns.find(row=>row.id===Number(id));
+      if (!txn) fail("No encontré ese movimiento");
+      aplicarDeleteTxn(model,txnDeletionIdentity(model.txns,txn,fail));
+    }));
   },
 
   /**
@@ -1262,7 +1295,9 @@ export const clientApi = {
       const pedidos = [...new Set(ids.map(Number))];
       const faltan = pedidos.filter((id) => !model.txns.some((row) => row.id === id));
       if (faltan.length) fail(faltan.length === 1 ? "No encontré uno de los movimientos elegidos; no se quitó ninguno" : `No encontré ${faltan.length} de los movimientos elegidos; no se quitó ninguno`);
-      for (const id of pedidos) if (model.txns.some((row) => row.id === id)) aplicarDeleteTxn(model, id);
+      const rows=pedidos.map(id=>model.txns.find(row=>row.id===id));
+      const plan=txnDeletionPlan(model.txns,rows,fail);
+      for (const selection of plan) aplicarDeleteTxn(model,selection);
     }, Math.max(1, bajas)));
   },
 
@@ -1452,9 +1487,9 @@ export const clientApi = {
     const result = applySubscriptionAction(model, body, isoDate(new Date()));
     if (!result.changed) return Promise.resolve(statePayload(model));
     model.settings[SUBSCRIPTION_BOOK_KEY] = result.book;
-    persist(model);
+    const written = persist(model);
     undoHistory.noteWrite();
-    undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+    undoExpectedRaw = undoHistory.info() ? written : null;
     saveUndo();
     return Promise.resolve(statePayload(model));
   },
@@ -1473,9 +1508,9 @@ export const clientApi = {
     const result = applySubscriptionPlan(model, body, isoDate(new Date()), derived);
     if (!result.changed) return statePayload(model);
     model.plans = result.plans;
-    persist(model);
+    const written = persist(model);
     undoHistory.noteWrite();
-    undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+    undoExpectedRaw = undoHistory.info() ? written : null;
     saveUndo();
     return statePayload(model);
   },
@@ -1506,9 +1541,9 @@ export const clientApi = {
     const model = loadModel();
     const created = proposeDrafts(model, Number(body.monthId), fail);
     if (!created) return Promise.resolve(statePayload(model));
-    persist(model);
+    const written = persist(model);
     undoHistory.noteWrite();
-    undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+    undoExpectedRaw = undoHistory.info() ? written : null;
     saveUndo();
     return Promise.resolve(statePayload(model));
   },

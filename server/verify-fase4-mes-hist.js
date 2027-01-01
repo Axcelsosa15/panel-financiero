@@ -58,3 +58,112 @@ assert.match(gasto, /export const monthForDate = mesDelLibro;/, "Gasto rápido u
 n++;
 
 console.log(`PASS fase4 mes hist: ${n} casos (las tres capturas al Hist, plan primero, sin mes, un solo octubre, pantallas)`);
+
+// AUD-105: los dos caminos de creación también respetan el mes civil;
+// los libros duplicados de versiones antiguas siguen siendo legibles.
+const { automaticPlanMonthTarget, existingMonthForCreation } = await import("../src/planMonths.js");
+const { spawn } = await import("node:child_process");
+const { mkdtempSync, rmSync } = await import("node:fs");
+const { tmpdir } = await import("node:os");
+const { join } = await import("node:path");
+const { fileURLToPath } = await import("node:url");
+const { openDb, replaceModel } = await import("./db.js");
+const errors = [];
+async function caso(label, run) {
+  try { await run(); console.log("ok", label); }
+  catch (error) { errors.push(label); console.error("RED", label, error.message); }
+}
+const fixture = api.exportModel();
+fixture.months = [
+  { id:101, year:2026, month:11, kind:"plan", label:"Nov-2026", sortOrder:202611 },
+  { id:102, year:2026, month:12, kind:"history", label:"Hist Dic 2026 (legado)", sortOrder:302612 },
+  { id:103, year:2025, month:4, kind:"plan", label:"Abr-2025", sortOrder:202504 },
+  { id:104, year:2025, month:4, kind:"history", label:"Hist Abr-2025", sortOrder:302504 },
+];
+const sampleTxn = fixture.txns.find(txn => txn.name==="QA Atrasado");
+fixture.txns = [
+  {...sampleTxn,id:201,creationId:"a".repeat(32),monthId:103,date:"2025-04-04",name:"QA Plan viejo"},
+  {...sampleTxn,id:202,creationId:"b".repeat(32),monthId:104,date:"2025-04-05",name:"QA Hist viejo"},
+];
+fixture.settings.monthChoice = "AUTO";
+delete fixture.settings.automaticPlanMonth;
+fixture.household.name = "QA libros civiles";
+await api.importModel(fixture, { replace:true });
+
+async function rechazos(label, model, create) {
+  for (const request of [
+    { year:2026, month:11, kind:"plan" },
+    { year:2026, month:11, kind:"history" },
+    { year:2026, month:12, kind:"history" },
+    { year:2026, month:12, kind:"plan" },
+  ]) {
+    await caso(label + " rechaza " + JSON.stringify(request), async () => {
+      const before = await model();
+      await assert.rejects(async () => create(request), /Ese mes ya existe/);
+      assert.deepEqual(await model(), before, "el rechazo no muta el hogar");
+    });
+  }
+  await caso(label + " admite mismo mes en otro año", async () => {
+    const before = await model();
+    const state = await create({ year:2025, month:12, kind:"plan" });
+    assert.ok(state.createdMonthId);
+    const after = await model();
+    assert.deepEqual(after.months.filter(m => m.year===2025 && m.month===4), before.months.filter(m => m.year===2025 && m.month===4), "los dos libros legados siguen intactos");
+    assert.deepEqual(after.txns, before.txns, "movimientos de libros existentes intactos");
+    assert.equal(after.months.filter(m => m.year===2025 && m.month===12).length, 1);
+  });
+}
+await caso("objetivo automatico no propone un Hist actual", () => {
+  assert.equal(automaticPlanMonthTarget(fixture.months,"2026-12-30",null),null);
+  assert.deepEqual(automaticPlanMonthTarget(fixture.months,"2027-01-01",null),{year:2027,month:1,key:"2027-01"});
+});
+await caso("formularios abren el libro del mes civil sin perder elección legado", () => {
+  const books = {plan: fixture.months.filter(row => row.kind === "plan"),history: fixture.months.filter(row => row.kind === "history")};
+  assert.equal(existingMonthForCreation(books,2026,12,"plan","Dic-2026")?.id,102);
+  assert.equal(existingMonthForCreation(books,2026,11,"history","Hist Nov-2026")?.id,101);
+  assert.equal(existingMonthForCreation(books,2025,4,"history","Hist Abr-2025")?.id,104);
+  assert.equal(existingMonthForCreation(books,2025,4,"plan","Abr-2025")?.id,103);
+  assert.equal(existingMonthForCreation(books,2029,12,"plan","Dic-2029"),null);
+});
+await caso("almacen automatico deja intacto un Hist actual", async () => {
+  const before = api.exportModel();
+  assert.equal(await api.ensureCurrentPlanMonth(),null);
+  assert.deepEqual(api.exportModel(),before);
+});
+await api.importModel(fixture, { replace:true });
+await rechazos("Pages", () => api.exportModel(), body => api.createMonth(body));
+
+// Ejercicio de HTTP sobre SQLite desechable, sin tocar datos reales.
+const path = mkdtempSync(join(tmpdir(),"panel-mes-civil-"));
+const dbPath = join(path,"panel.db");
+const db = openDb(dbPath);
+replaceModel(db,fixture);
+db.close();
+const port = Number(process.env.VERIFY_PORT || 8867);
+const base = "http://127.0.0.1:" + port;
+const server = spawn(process.execPath,[fileURLToPath(new URL("./index.js",import.meta.url))],{
+  env:{...process.env, DB_PATH:dbPath, PANEL_BACKUPS_DIR:join(path,"backups"), PANEL_HOST:"127.0.0.1", PORT:String(port)},
+  stdio:["ignore","ignore","inherit"],
+});
+async function call(method, route, body) {
+  const response = await fetch(base+route,{method,headers:{"Content-Type":"application/json"},body:body==null?undefined:JSON.stringify(body)});
+  const data = await response.json();
+  if (!response.ok) throw new Error(response.status+" "+data.error);
+  return data;
+}
+try {
+  let ready = false;
+  for (let i=0;i<60;i++) {
+    try { if (server.exitCode===null && (await fetch(base+"/api/health")).ok) { ready=true; break; } }
+    catch { /* arrancando */ }
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.ok(ready,"arranca el servidor desechable");
+  await rechazos("SQLite HTTP",()=>call("GET","/api/export.json"),body=>call("POST","/api/months",body));
+} finally {
+  server.kill();
+  if(server.exitCode===null) await new Promise(resolve=>server.once("exit",resolve));
+  rmSync(path,{recursive:true,force:true});
+}
+assert.deepEqual(errors,[],"No se deben crear libros duplicados");
+console.log("PASS AUD-105: unicidad civil de nuevas creaciones y legado intacto");

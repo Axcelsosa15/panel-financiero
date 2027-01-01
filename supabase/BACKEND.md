@@ -25,7 +25,7 @@ All endpoints use the authenticated user's JWT and existing RLS. Never embed a s
 | Endpoint | Purpose |
 |---|---|
 | RPC panel_commit(owner, expected revision, model, device) | Initialize at expected revision 0 or atomic compare-and-swap; returns applied, revision, updatedAt. A conflict does not write. |
-| RPC panel_restore_revision(owner, expected revision, source revision, device) | Restore a retained snapshot as a **new** revision; rejects stale updates/no snapshot. |
+| RPC panel_restore_revision(owner, expected revision, source revision, device) | Restore a retained snapshot as a **new** revision; rejects stale updates, unavailable snapshots, and transitions that violate protected subscription/payment evidence. |
 | panel_state | Current household/settings and canonical model; compatible existing writes. |
 | panel_records | Read-only projection by collection and record ID, e.g. debts, budgets, accounts, transactions, investments, goals, prop firms, savings, planned payments, journal, months and categories. |
 | panel_transactions | Read-only indexed shape: transaction ID, month, week, date, amount, source account and transfer metadata, plus `is_excluded_duplicate`. SQL numeric preserves exact JSON number values. |

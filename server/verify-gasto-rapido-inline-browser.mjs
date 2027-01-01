@@ -135,7 +135,7 @@ for(const width of [320,390,430])for(const daily of ["actual","v3"]){
  const monto=hoja.locator("#s-quick-amount");
  await monto.fill("158.99");await hoja.locator(".s-veredicto.is-bien").waitFor();
  await monto.fill("159");await hoja.locator(".s-veredicto.is-apretado").waitFor();
- assert.match(await hoja.locator(".s-veredicto-titulo").innerText(),/Cabe, pero te deja apretado/);
+ assert.match(await hoja.locator(".s-veredicto-titulo").innerText(),/Presupuesto de hoy ajustado/);
  assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key),before);
  // New synthetic model loaded from storage. Clear the hypothetical draft;
  // only the fixture writer changes the budget for this second case.
@@ -300,6 +300,46 @@ for(const [width,daily,uncertain] of [[320,"actual",true],[390,"v3",true],[430,"
   if(width===390&&process.env.WEEK_SCREENSHOT){await sheet.locator(".s-veredicto").scrollIntoViewIfNeeded();await p.screenshot({path:process.env.WEEK_SCREENSHOT});}
   assert.deepEqual(errors,[]);
   console.log("PASS semana cruza mes, porcentaje verificable y saldo intacto",width,daily,uncertain);
+ }finally{await cx.close();}
+}
+// A healthy aggregate budget is not permission to exceed the selected
+// category. The preview is read-only; even an over-limit real expense saves.
+for(const [width,daily,font] of [[320,"v3","200%"],[390,"actual",null],[430,"v3",null]]){
+ const date=new Date("2026-12-16T12:00:00-05:00"),key="panel-financiero-model-v1",fixture=seedToModel(initialData(date));
+ const dec=fixture.months.find(m=>m.year===2026&&m.month===12);
+ fixture.settings.monthChoice=dec.label;fixture.settings.topes=null;fixture.debts=[];fixture.plans=[];
+ fixture.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:3000,sortOrder:1}];
+ fixture.categories=[{id:101,name:"Comida QA",group:"variable",sortOrder:1},{id:102,name:"Otros QA",group:"variable",sortOrder:2}];
+ fixture.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:240,sortOrder:1},{id:2,group:"variable",name:"Otros QA",monthlyAmount:3000,sortOrder:2}];
+ fixture.txns=[{id:1,monthId:dec.id,week:3,section:"variable",name:"Comida QA",amount:184,date:"2026-12-15",accountId:1,sortOrder:1}];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(date);
+  await p.addInitScript(({key,fixture,daily,font})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));if(font)addEventListener("DOMContentLoaded",()=>document.documentElement.style.fontSize=font);},{key,fixture,daily,font});
+  await p.goto(root+"#/hoy/anotar");const sheet=p.getByRole("dialog",{name:"Gasto rápido"});await sheet.waitFor();const amount=sheet.locator("#s-quick-amount");
+  const before=JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key));
+  await amount.fill("75");await sheet.getByRole("group",{name:"Categoría"}).getByRole("button",{name:"Comida QA",exact:true}).click();
+  const verdict=sheet.locator(".s-veredicto");await verdict.waitFor();
+  assert.match(await verdict.locator("[data-gasto-cap-warning]").innerText(),/Comida QA · \$19\.00 sobre el tope del mes/);
+  assert.match(await verdict.getAttribute("class"),/is-pasado/);
+  await verdict.locator("summary").click();
+  assert.match(await verdict.locator("[data-gasto-category-preview]").innerText(),/Mes.*límite \$240\.00.*\$184\.00 registrado \+ \$75\.00.*Excede \$19\.00/s);
+  assert.match(await verdict.innerText(),/Presupuesto: quedan/);
+  await amount.fill("32");
+  assert.equal(await verdict.locator("[data-gasto-cap-warning]").count(),0);
+  assert.match(await verdict.locator("[data-gasto-category-preview]").innerText(),/Mes.*Quedan \$24\.00/s);
+  assert.match(await verdict.locator("summary").innerText(),/presupuesto/i);
+  assert.deepEqual(JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key)),before);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await amount.fill("75");await sheet.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("1");
+  assert.match(await verdict.locator("[data-gasto-cap-warning]").innerText(),/\$19\.00 sobre el tope del mes/);
+  if(width===390&&process.env.CATEGORY_SCREENSHOT){await verdict.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.CATEGORY_SCREENSHOT});}
+  await sheet.locator("form > .s-primary").click();await sheet.waitFor({state:"detached"});
+  const after=JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key));
+  assert.equal(after.txns.length,before.txns.length+1);assert.equal(after.txns.find(t=>t.id!==1).amount,75);
+  assert.equal(after.txns.find(t=>t.id!==1).name,"Comida QA");assert.deepEqual(errors,[]);
+  console.log("PASS selected category cap, truthful budget, no write before save, real save once",width,daily);
  }finally{await cx.close();}
 }
 }finally{await browser.close();}

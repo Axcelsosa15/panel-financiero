@@ -34,3 +34,41 @@ sinPagos.txns = [];
 assert.equal(compute(sinPagos, today).debts.totalBalance, 3900);
 
 console.log("PASS bloque 2 total de Pasivos: saldo tras el pago, igual que el patrimonio");
+
+// PF-AUDIT-001: debt is a household balance as of today, not an amount
+// that comes back when the book changes month. Only a dated statement can
+// prove which previous payments are already reflected in the stored balance.
+{
+ const {stampBalanceAnchor}=await import("../src/debtBalanceAnchor.js");
+ const {previewSimulation,simulationDataQuality}=await import("../src/simuladorScenarios.js");
+ const d=seedToModel(initialData(new Date(2026,11,1,12)));
+ const dec=d.months[0],jan=d.months[1];
+ d.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:2000,sortOrder:1}];
+ d.debts=[{id:1,name:"Visa QA",currentBalance:1000,minPayment:40,apr:.29,dueDay:15,sortOrder:1}];
+ stampBalanceAnchor(d.debts[0],d,"2026-12-01");
+ d.txns=[{id:1,creationId:"a".repeat(32),monthId:dec.id,week:3,section:"deuda",name:"Visa QA",amount:900,date:"2026-12-16",accountId:1,sortOrder:1}];
+ const snapshot=JSON.stringify(d);
+ for(const [date,selected] of [["2026-12-16","AUTO"],["2027-01-05","AUTO"],["2027-01-05",dec.label],["2027-01-05",jan.label]]){
+  const model={...d,settings:{...d.settings,monthChoice:selected}},s=compute(model,date);
+  assert.equal(s.debts.rows[0].owedAfterPayments,100,"confirmed statement keeps previous payment across civil month OR selected book");
+  assert.equal(s.balance.debts,100);assert.equal(encabezadoDeudas(s).total,100);
+  assert.equal(s.simulator.months,previewSimulation(s,{strategy:model.settings.strategy??"Avalancha",extraPayment:model.settings.extraPayment??0}).months);
+  assert.equal(simulationDataQuality(s).unconfirmedBalance.length,0);
+  assert.equal(s.debts.rows[0].currentBalance,1000);
+ }
+ assert.equal(JSON.stringify(d),snapshot,"projection never rewrites the statement");
+ const legacy=structuredClone(d);
+ delete legacy.debts[0].balanceAnchorEvidence;
+ // Strip only evidence from this fixture; keep raw stored balance and payments.
+ for(const field of ["balanceAnchorDate","balanceAnchorTxnId","balanceAnchorPayId","balanceAnchorInterestStart","balanceAnchorObservedTxnIds","balanceAnchorObservedPayIds"])delete legacy.debts[0][field];
+ legacy.debts[0]={id:1,name:"Visa QA",currentBalance:1000,minPayment:40,apr:.29,dueDay:15,sortOrder:1};
+ legacy.txns.push({id:2,creationId:"b".repeat(32),monthId:jan.id,week:1,section:"deuda",name:"Visa QA",amount:50,date:"2027-01-05",accountId:1,sortOrder:2});
+ for(const selected of ["AUTO",dec.label,jan.label]){
+  const s=compute({...legacy,settings:{...legacy.settings,monthChoice:selected}},"2027-01-05");
+  assert.equal(s.debts.rows[0].owedAfterPayments,950,"ambiguous prior-period amount not subtracted twice; current period does not depend on selected report");
+  assert.equal(s.debts.rows[0].balanceProvisional,true);
+  assert.deepEqual(simulationDataQuality(s).unconfirmedBalance,["Visa QA"]);
+  assert.equal(encabezadoDeudas(s).provisional,true);
+ }
+ console.log("PASS dated statement across months, selected-book independence, and provisional unanchored balance");
+}

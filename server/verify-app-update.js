@@ -243,6 +243,77 @@ assert.deepEqual(
   assert.deepEqual(messages, [{ type: SW_SKIP_WAITING }]);
 }
 
+// A same-page silent activation must prove the candidate worker actually
+// cached this page, rather than a later publication racing the HTML check.
+for (const [label, html, expectedSkip] of [
+  ["same B", pagesHtml, true],
+  ["different C", pagesHtml.replace("index-AbC123.js","index-PUBLISH-C.js"), false],
+  ["missing cache", null, false],
+  ["old worker with no reply", undefined, false],
+]) {
+  const calls=[], listeners={};
+  let updates=0;
+  const worker={state:"installed",postMessage(msg,ports=[]) {
+    calls.push(msg.type);
+    if(msg.type==="PANEL_WORKER_SHELL"&&html!==undefined)ports[0].postMessage(html);
+    if(msg.type===SW_SKIP_WAITING)listeners.controllerchange?.();
+  }};
+  // Simulate the actual race: browser registration has only active A until
+  // an explicit update discovers B (or an intervening C).
+  const registration={waiting:null,installing:null,update:async()=>{updates++;registration.waiting=worker;}};
+  const serviceWorker={
+    getRegistration:async()=>registration,
+    addEventListener:(type,fn)=>{listeners[type]=fn;},
+    removeEventListener:type=>{delete listeners[type];},
+  };
+  const outcome=await activateUpdatedWorker({serviceWorker,timeoutMs:80,expectedAssets:assetsFromHtml(pagesHtml)});
+  assert.equal(updates,1,label+" checks the worker even if native update has not started");
+  assert.equal(calls.includes(SW_SKIP_WAITING),expectedSkip,label+" cannot activate a different or unproven offline shell");
+  assert.equal(outcome.activated,expectedSkip,label);
+  assert.equal(listeners.controllerchange,undefined,label+" leaves no listener");
+}
+
+// A verified same-page worker that finishes installing just after the first
+// bounded wait must not remain waiting for the next five-minute check.
+for (const [label, shell, abort, expectedSkip] of [
+  ["late same B", pagesHtml, false, true],
+  ["late different C", pagesHtml.replace("index-AbC123.js", "index-PUBLISH-C.js"), false, false],
+  ["unmounted while waiting", pagesHtml, true, false],
+]) {
+  const workerEvents = new Set(), controllerEvents = new Set(), calls = [];
+  const worker = {
+    state: "installing",
+    addEventListener(type, listener) { if (type === "statechange") workerEvents.add(listener); },
+    removeEventListener(type, listener) { if (type === "statechange") workerEvents.delete(listener); },
+    postMessage(msg, ports = []) {
+      calls.push(msg.type);
+      if (msg.type === "PANEL_WORKER_SHELL") ports[0].postMessage(shell);
+      if (msg.type === SW_SKIP_WAITING) for (const listener of controllerEvents) listener();
+    },
+  };
+  const registration = { installing: worker, waiting: null, update: async () => {} };
+  const serviceWorker = {
+    getRegistration: async () => registration,
+    addEventListener(type, listener) { if (type === "controllerchange") controllerEvents.add(listener); },
+    removeEventListener(type, listener) { if (type === "controllerchange") controllerEvents.delete(listener); },
+  };
+  const controller = new AbortController();
+  const complete = setTimeout(() => {
+    worker.state = "installed";
+    registration.installing = null;
+    registration.waiting = worker;
+    for (const listener of workerEvents) listener();
+  }, 75);
+  const cancel = abort ? setTimeout(() => controller.abort(), 55) : null;
+  const outcome = await activateUpdatedWorker({ serviceWorker, timeoutMs: 50, expectedAssets: assetsFromHtml(pagesHtml), signal: controller.signal });
+  clearTimeout(complete);
+  clearTimeout(cancel);
+  assert.equal(outcome.activated, expectedSkip, label);
+  assert.equal(calls.includes(SW_SKIP_WAITING), expectedSkip, label + " exact shell only");
+  assert.equal(workerEvents.size, 0, label + " no install listener left");
+  assert.equal(controllerEvents.size, 0, label + " no controller listener left");
+}
+
 // La PWA instalada no se queda pegada en el layout viejo: el intento de
 // recarga caduca a los 30 min y al volver por la notificación se revisa.
 {

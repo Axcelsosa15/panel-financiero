@@ -6,7 +6,7 @@
  * queda del presupuesto («Presupuesto que te queda este mes») es otra medida y no se mezcla.
  *
  * La semana (de hoy al cobro) es la unidad base:
- *   saldo real − compromisos − gastos hasta cobrar − saldo protegido
+ *   saldo real − compromisos − gastos por registrar − saldo protegido
  *   = margen hasta el cobro (el número de Cheque)
  *   − guardado para después del cobro
  *   = disponible neto.
@@ -44,7 +44,7 @@ function daysBetween(from, to) {
 
 const FALTAN = Object.freeze({
   saldo: { id: "saldo", label: "el saldo de tu cuenta de banco o efectivo", donde: "cuentas" },
-  essentials: { id: "essentials", label: "tus gastos hasta cobrar", donde: "cheque" },
+  essentials: { id: "essentials", label: "tus gastos por registrar", donde: "cheque" },
   net: { id: "net", label: "tu cheque neto", donde: "cheque" },
   weekly: { id: "weekly", label: "tus gastos por semana", donde: "cheque" },
 });
@@ -220,7 +220,7 @@ export function disponibilidad(state, input) {
     today: state.today, payday: input?.payday || null, finMes, faltan, error: null,
     provisional: true, motivos: [], hoy: { monto: null }, semana: { monto: null }, mes: { monto: null }, previstos: null,
   };
-  // Sin saldo o sin tus gastos hasta cobrar no hay cifra segura para ningún periodo.
+  // Sin saldo o sin tus gastos por registrar no hay cifra segura para ningún periodo.
   if (falta("saldo") || falta("essentials")) return base;
 
   // Sin cheque o sin gasto semanal todavía se sabe qué queda hasta el cobro,

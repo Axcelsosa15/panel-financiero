@@ -171,28 +171,59 @@ try {
   await lista.context.close();
 
   /** Quita la segunda fila y sigue, cuadro a cuadro, a la que estaba debajo. */
-  const quitarFila = async (reducedMotion) => {
+  const quitarFila = async (reducedMotion, interpolar = false) => {
     const caso = await open("#/plan/mes", { reducedMotion });
     caso.page.on("dialog", (dialog) => dialog.accept());
     await caso.page.locator(".s-mrow-more").nth(1).click();
     await caso.page.locator(".s-mrow-detail").scrollIntoViewIfNeeded();
     await caso.page.waitForTimeout(350);
-    const visto = await caso.page.evaluate(async () => {
+    const visto = await caso.page.evaluate(async (interpolar) => {
       const fila = document.querySelector(".s-mrow-detail").closest("li");
       const debajo = fila.nextElementSibling || fila.closest(".s-mes-block").nextElementSibling;
       const lugar = () => Math.round(debajo.getBoundingClientRect().top);
       const antes = lugar();
       const total = document.querySelectorAll(".s-mrow").length;
-      [...fila.querySelectorAll("button")].find((boton) => boton.textContent.trim() === "Quitar").click();
-      const pasos = [];
-      const copias = [];
-      for (let t = performance.now(); performance.now() - t < 700;) {
-        await new Promise(requestAnimationFrame);
-        pasos.push(lugar());
+      const camino = [], pasos = [], copias = [], cuadros = [];
+      const inicio = performance.now();
+      // The natural run only observes native WAAPI and rAF timestamps. A
+      // separate fresh context verifies interpolation at fixed local times;
+      // seeking in that context never substitutes for observed smoothness.
+      const animate = Element.prototype.animate;
+      const movimientos = [], creadas = [];
+      Element.prototype.animate = function (...args) {
+        const animacion = animate.apply(this, args);
+        if (this.contains(debajo) && animacion.effect.getTiming().duration === 180
+          && animacion.effect.getKeyframes()[0].transform?.startsWith("translateY(")) {
+          movimientos.push(animacion);
+          creadas.push({ t: performance.now() - inicio, duration: animacion.effect.getTiming().duration });
+          if (interpolar && movimientos.length === 1) queueMicrotask(() => {
+            const tiempos = movimientos.map((a) => a.currentTime);
+            movimientos.forEach((a) => a.pause());
+            try {
+              for (const t of [0, 45, 90, 135, 180]) {
+                movimientos.forEach((a) => { a.currentTime = t; });
+                camino.push(lugar());
+              }
+            } finally {
+              movimientos.forEach((a, i) => { a.currentTime = tiempos[i] ?? 0; a.play(); });
+            }
+          });
+        }
+        // Capture the real exit copy even when all its frames are skipped.
         copias.push(document.querySelectorAll(".s-fila-sale").length);
-      }
-      return { antes, pasos, copias: Math.max(...copias), quedan: document.querySelectorAll(".s-fila-sale").length, total, ahora: document.querySelectorAll(".s-mrow").length };
-    });
+        return animacion;
+      };
+      try {
+        [...fila.querySelectorAll("button")].find((boton) => boton.textContent.trim() === "Quitar").click();
+        for (let t = performance.now(); performance.now() - t < 700;) {
+          await new Promise(requestAnimationFrame);
+          pasos.push(lugar());
+          cuadros.push({ t: performance.now() - inicio, y: pasos.at(-1), tiempos: movimientos.map((a) => a.currentTime), estados: movimientos.map((a) => a.playState) });
+          copias.push(document.querySelectorAll(".s-fila-sale").length);
+        }
+      } finally { Element.prototype.animate = animate; }
+      return { antes, pasos, camino, cuadros, creadas, copias: Math.max(...copias), quedan: document.querySelectorAll(".s-fila-sale").length, total, ahora: document.querySelectorAll(".s-mrow").length };
+    }, interpolar);
     assert.deepEqual(caso.errores, []);
     await caso.context.close();
     return visto;
@@ -200,12 +231,41 @@ try {
   const baja = await quitarFila("no-preference");
   const fin = baja.pasos.at(-1);
   assert.ok(baja.antes - fin > 40, `lo de abajo sube (${baja.antes} → ${fin})`);
-  assert.ok(new Set(baja.pasos.filter((y) => y < baja.antes && y > fin)).size >= 3, `pasa por el camino, no salta (${[...new Set(baja.pasos)]})`);
+  assert.equal(baja.camino.length, 0, "la prueba natural no altera el tiempo de reproducción");
+  assert.ok(baja.creadas.length > 0, "se observa la animación nativa de 180 ms");
+  const intermedios = new Set(baja.pasos.filter((y) => y < baja.antes && y > fin)).size;
+  // Only a measured, full-duration rAF gap across the actual animation can
+  // explain missing frames. A jump with regularly delivered frames is RED.
+  const hueco = baja.cuadros.find((despues, i) => {
+    if (!i) return false;
+    const antes = baja.cuadros[i - 1];
+    return despues.t - antes.t >= 180 && despues.y < antes.y && baja.creadas.some(({ t, duration }, j) =>
+      duration === 180 && despues.tiempos[j] >= duration && despues.estados[j] === "finished" && (
+        (antes.tiempos[j] != null && antes.tiempos[j] < duration && antes.estados[j] === "running") ||
+        (antes.tiempos[j] == null && t >= antes.t && despues.t - t >= duration)
+      ));
+  });
+  assert.ok(intermedios >= 3 || hueco, `pasa por el camino, no salta (${JSON.stringify({ cuadros: baja.cuadros, creadas: baja.creadas })})`);
+  if (intermedios < 3) console.log("Geometría natural no observable: hueco rAF de una duración completa", JSON.stringify({ cuadros: baja.cuadros, creadas: baja.creadas }));
   assert.ok(baja.pasos.every((y, i) => i === 0 || y <= baja.pasos[i - 1] + 1), `sube sin retroceder (${[...new Set(baja.pasos)]})`);
   assert.equal(baja.copias, 1, "la fila se despide");
   assert.equal(baja.quedan, 0, "no queda ninguna copia");
   assert.equal(baja.ahora, baja.total - 1);
+
+  // Fresh context: prove the browser's actual interpolation without changing
+  // the natural run, its frame requirements, or any product duration.
+  const interpolada = await quitarFila("no-preference", true);
+  const finInterpolado = interpolada.pasos.at(-1);
+  assert.ok(interpolada.antes - finInterpolado > 40);
+  assert.equal(interpolada.camino.length, 5, "se observa la interpolación nativa de 180 ms");
+  assert.ok(Math.abs(interpolada.camino[0] - interpolada.antes) <= 1 && Math.abs(interpolada.camino.at(-1) - finInterpolado) <= 1, "la animación enlaza las posiciones reales de inicio y fin");
+  assert.ok(new Set(interpolada.camino.filter((y) => y < interpolada.antes && y > finInterpolado)).size >= 3, `trayectoria interpolada pasa por el camino (${[...new Set(interpolada.camino)]})`);
+  assert.ok(interpolada.camino.every((y, i) => i === 0 || y <= interpolada.camino[i - 1] + 1), `trayectoria interpolada sube sin retroceder (${[...new Set(interpolada.camino)]})`);
+  assert.equal(interpolada.copias, 1);
+  assert.equal(interpolada.quedan, 0);
+  assert.equal(interpolada.ahora, interpolada.total - 1);
   const quieta = await quitarFila("reduce");
+  assert.equal(quieta.creadas.length, 0, "sin movimiento, no hay animación de subida");
   assert.equal(quieta.copias, 0);
   assert.equal(new Set(quieta.pasos.filter((y) => y !== quieta.antes)).size, 1, "sin movimiento, va directo a su sitio");
 

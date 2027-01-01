@@ -3,6 +3,7 @@
  * Pure reads from compute() state — no store writes, no finance math changes.
  */
 import { money, moneyWhole, pct, cuenta } from "./format.js";
+import { EMERGENCY_FUND_HREF } from "./emergencyFundRoute.js";
 import { actualMonth, payAmbiguous } from "./debtPaymentDisplay.js";
 import { liquidCashToday } from "./paycheck.js";
 import {simulationDataQuality} from "./simuladorScenarios.js";
@@ -300,7 +301,7 @@ export function bufferHealth(state) {
     level,
     status,
     months: months == null ? null : Number(months),
-    href: "#/detalle",
+    href: EMERGENCY_FUND_HREF,
   };
 }
 

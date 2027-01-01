@@ -11,9 +11,10 @@ import { SECTIONS, sectionOptions } from "../ledgerSections";
 import { buildCalendarEvents, buildAccountEdges, calendarRange, filterCalendarEvents, findPotentialOverlaps, groupByDate, periodSummary, projectAccounts, shiftDay, shiftMonth, validDate } from "../financialMap";
 import "./financialMap.css";
 import LiquidityTimeline from "./LiquidityTimeline";
+import { recurringViewRows } from "../recurringViews.js";
 
 const KINDS = { banco: "Banco", efectivo: "Efectivo", tarjeta: "Tarjeta de crédito", otro: "Otra cuenta" };
-const EVENTS = { actual: "Realizado", booked: "Registrado futuro", planned: "Previsto", due: "Vencimiento", transfer: "Transferencia" };
+const EVENTS = { actual: "Realizado", booked: "Registrado futuro", planned: "Previsto", due: "Vencimiento", recurring: "Por confirmar", transfer: "Transferencia" };
 const shortMonth = new Intl.DateTimeFormat("es-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const longDay = new Intl.DateTimeFormat("es-US", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const dateObj = (iso) => new Date(iso + "T00:00:00Z");
@@ -23,11 +24,13 @@ const amountLabel = (event) => event.amount == null ? "Monto pendiente" : event.
 const nameOf = (accounts, id) => accounts.find(a => String(a.id) === String(id))?.name || "Sin cuenta";
 const cx = (value) => value < 0 ? "fm-negative" : value > 0 ? "fm-positive" : "";
 
+const eventStyle=kind=>kind==="recurring"?"planned":kind;
 function EventPill({ kind }) {
-  return <span className={"fm-event-pill fm-kind-" + kind}>{EVENTS[kind]}</span>;
+  return <span className={"fm-event-pill fm-kind-" + eventStyle(kind)}>{EVENTS[kind]}</span>;
 }
 
-function Calendar({ days, date, today, range, byDate, onDay, showFriday, dragging, dragCycle, dropTarget, onDropDay, onTarget, canDropDay, asList }) {
+function Calendar({ days, date, today, range, byDate, onDay, showFriday, dragging, dropTarget, onDropDay, onTarget, canDropDay, asList }) {
+  const showRecurring=days.some(day=>(byDate.get(day)||[]).some(row=>row.kind==="recurring"));
   return <section aria-label="Días del calendario" className={asList ? "fm-cal-list" : undefined}>
     <div className="fm-weekdays">{["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(day => <span key={day}>{day}</span>)}</div>
     <div className="fm-calendar">
@@ -37,13 +40,14 @@ function Calendar({ days, date, today, range, byDate, onDay, showFriday, draggin
         const outside = iso < range.from || iso > range.to;
         const friday = showFriday && dateObj(iso).getUTCDay() === 5;
         const kinds = [...new Set(rows.map(e => e.kind))];
-        const aria = longDay.format(dateObj(iso)) + ", " + cuenta(rows.length, "evento", "eventos") + (friday ? ", viernes de referencia" : "");
+        const recurringCount=rows.filter(e=>e.kind==="recurring").length;
+        const aria = longDay.format(dateObj(iso)) + ", " + cuenta(rows.length, "evento", "eventos") + (recurringCount?", "+recurringCount+" por confirmar":"")+(friday ? ", viernes de referencia" : "");
         return <button className={`fm-day ${outside ? "fm-outside" : ""} ${iso === date ? "fm-selected" : ""} ${iso === today ? "fm-today" : ""} ${dragging&&dropTarget===iso?"fm-drop-target":""}`}
           type="button" role="button" key={iso} aria-label={aria} aria-pressed={iso === date} data-date={iso} onClick={() => onDay(iso)}
           onDragOver={event=>{if(canDropDay(iso)){event.preventDefault();event.dataTransfer.dropEffect="move";onTarget(iso);}}}
           onDrop={event=>{if(canDropDay(iso)){event.preventDefault();onDropDay(iso);}}}>
           <span className="fm-day-head"><strong>{Number(iso.slice(-2))}</strong>{rows.length > 0 && <span className="fm-day-count">{rows.length}</span>}</span>
-          <span className="fm-day-dots" aria-hidden="true">{kinds.map(kind => <i key={kind} className={"fm-dot fm-kind-" + kind} />)}</span>
+          <span className="fm-day-dots" aria-hidden="true">{kinds.map(kind => <i key={kind} className={"fm-dot fm-kind-" + eventStyle(kind)} style={kind==="recurring"?{background:"transparent",border:"1px solid currentColor"}:undefined} />)}</span>
           <span className="fm-day-data">
             {summary.actualIncome !== 0 && <span className={cx(summary.actualIncome)}>{signedMoney(summary.actualIncome)}</span>}
             {summary.actualOut !== 0 && <span className={cx(-summary.actualOut)}>{signedMoney(-summary.actualOut)}</span>}
@@ -55,7 +59,7 @@ function Calendar({ days, date, today, range, byDate, onDay, showFriday, draggin
         </button>;
       })}
     </div>
-    <div className="fm-legend">{Object.entries(EVENTS).map(([kind,label]) => <span key={kind}><i className={"fm-dot fm-kind-" + kind}/>{label}</span>)}{showFriday && <span><i className="fm-friday">Vie</i> Referencia de cobro</span>}<span className="fm-legend-letters">En cada día: P previsto · V vencimiento · R registrado futuro</span></div>
+    <div className="fm-legend">{Object.entries(EVENTS).filter(([kind])=>kind!=="recurring"||showRecurring).map(([kind,label]) => <span key={kind}><i className={"fm-dot fm-kind-" + eventStyle(kind)} style={kind==="recurring"?{background:"transparent",border:"1px solid currentColor"}:undefined}/>{label}</span>)}{showFriday && <span><i className="fm-friday">Vie</i> Referencia de cobro</span>}<span className="fm-legend-letters">En cada día: P previsto · V vencimiento · R registrado futuro</span></div>
   </section>;
 }
 
@@ -106,7 +110,7 @@ function AgendaEvent({ event, accounts, save, onMove, onDragStart, onDragEnd, st
   const [busy, setBusy] = useState(false);
   const busyRef=useRef(false);
   const dueContext=allowDueMove?calendarDueContext(state,event):null;
-  const movable=event.kind==="planned"||Boolean(dueContext);
+  const movable=event.kind!=="recurring"&&(event.kind==="planned"||Boolean(dueContext));
   const expectedRef=useRef({event,expected:dueContext?.expected});
   useDraftGuard(Boolean(busy||(moving&&newDate!==(expectedRef.current.event.date||""))));
   const [moveError,setMoveError]=useState("");
@@ -117,7 +121,7 @@ function AgendaEvent({ event, accounts, save, onMove, onDragStart, onDragEnd, st
     try { const request=calendarMoveRequest(state,expectedRef.current.event,newDate,expectedRef.current.expected);await save(()=>request.kind==="due"?api.editInstallment(request.body):api.patchPlan(request.id,request.body));setMoving(false);onMove(newDate); }
     catch(e){setMoveError(e.message);} finally { busyRef.current=false;setBusy(false); }
   }
-  return <li className="fm-agenda-event">
+  return <li className="fm-agenda-event" data-recurring-readonly={event.kind==="recurring"?"true":undefined}>
     <div className="fm-event-main">
       <div className="fm-event-label">{movable&&onDragStart?<span className="fm-drag-handle" draggable title="Arrastra al día; confirma antes de guardar" aria-hidden="true" onDragStart={e=>onDragStart(e,event,dueContext)} onDragEnd={onDragEnd}>⠿</span>:null}<EventPill kind={event.kind}/>{event.time && <span className="fm-event-time">{hora12(event.time)}</span>}{event.kind === "transfer" && event.future && <span className="muted">Futura</span>}</div>
       <strong className="fm-event-name">{event.name}</strong>
@@ -125,7 +129,7 @@ function AgendaEvent({ event, accounts, save, onMove, onDragStart, onDragEnd, st
     </div>
     <div className="fm-event-action">
       <strong className={event.kind === "transfer" ? "" : cx(event.section === "ingreso" ? event.amount : -event.amount)}>{amountLabel(event)}</strong>
-      <div className="fm-inline"><a href={onDragStart?immersiveHref(event.href):event.href}>{event.kind === "planned" ? "Gestionar" : "Abrir"}</a>{movable && <button type="button" className="ghost fm-small" aria-expanded={moving} onClick={() => {if(!moving){expectedRef.current={event,expected:dueContext?.expected};setNewDate(event.date||"");setMoveError("");}setMoving(v => !v);}}>{dueContext?"Mover saldo":"Mover"}</button>}</div>
+      {event.kind!=="recurring"?<div className="fm-inline"><a href={onDragStart?immersiveHref(event.href):event.href}>{event.kind === "planned" ? "Gestionar" : "Abrir"}</a>{movable && <button type="button" className="ghost fm-small" aria-expanded={moving} onClick={() => {if(!moving){expectedRef.current={event,expected:dueContext?.expected};setNewDate(event.date||"");setMoveError("");}setMoving(v => !v);}}>{dueContext?"Mover saldo":"Mover"}</button>}</div>:null}
     </div>
     {moving && <div className="fm-move"><input className="edit" aria-label={"Nueva fecha de " + event.name} type="date" value={newDate} onChange={e => {setNewDate(e.target.value);setMoveError("");}} /><button type="button" disabled={busy || !newDate} onClick={move}>Guardar fecha</button>{dueContext?<span className="hint">Solo el saldo pendiente del ciclo; no cambia el vencimiento.</span>:null}{moveError?<span role="alert" className="fm-negative">{moveError}</span>:null}</div>}
   </li>;
@@ -192,7 +196,7 @@ export default function FinancialMap({ state, save }) {
   const [showFriday, setShowFriday] = useState(true);
   const [adding, setAdding] = useState(false);
   const [showUndated, setShowUndated] = useState(false);
-  const events = useMemo(() => buildCalendarEvents(state), [state]);
+  const events = useMemo(() => buildCalendarEvents(state,recurringViewRows(state,366)), [state]);
   const range = calendarRange(date, mode);
   const filtered = useMemo(() => filterCalendarEvents(events, { account, kind, query }), [events, account, kind, query]);
   const byDate = useMemo(() => groupByDate(filtered), [filtered]);
@@ -242,7 +246,7 @@ export default function FinancialMap({ state, save }) {
       <div className="fm-period-nav"><button type="button" className="ghost" aria-label="Período anterior" onClick={() => navigate(-1)}>‹</button><strong>{mode === "month" ? shortMonth.format(dateObj(date)) : fechaCorta(range.from) + " – " + fechaCorta(range.to)}</strong><button type="button" className="ghost" aria-label="Período siguiente" onClick={() => navigate(1)}>›</button><button type="button" className="ghost" onClick={() => changeDay(state.today)}>Hoy</button></div>
       <div className="fm-segment" role="group" aria-label="Vista de calendario"><button type="button" aria-pressed={view==="grid"&&mode==="month"} onClick={() => { setMode("month"); setView("grid"); }}>Mes</button><button type="button" aria-pressed={view==="grid"&&mode==="week"} onClick={() => { setMode("week"); setView("grid"); }}>Semana</button><button type="button" aria-pressed={view==="list"} onClick={() => setView("list")}>Lista</button></div>
       <label className="fm-control fm-account-control">Cuenta<select className="edit" aria-label="Filtrar por cuenta" value={account} onChange={e => setAccount(e.target.value)}><option value="all">Todas las cuentas</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="none">Sin cuenta / sin asignar</option></select></label>
-      <label className="fm-control">Movimiento<select className="edit" aria-label="Filtrar por movimiento" value={kind} onChange={e => setKind(e.target.value)}><option value="all">Todos</option>{Object.entries(EVENTS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label className="fm-control">Movimiento<select className="edit" aria-label="Filtrar por movimiento" value={kind} onChange={e => setKind(e.target.value)}><option value="all">Todos</option>{Object.entries(EVENTS).filter(([key])=>key!=="recurring"||kind==="recurring"||events.some(e=>e.kind==="recurring")).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label className="fm-control fm-search">Buscar<input className="edit" type="search" aria-label="Buscar evento" placeholder="Concepto…" value={query} onChange={e=>setQuery(e.target.value)} /></label>
       {(account !== "all" || kind !== "all" || query) && <button type="button" className="ghost" onClick={() => { setAccount("all"); setKind("all"); setQuery(""); }}>Limpiar filtros</button>}
     </div>
@@ -255,7 +259,7 @@ export default function FinancialMap({ state, save }) {
           <article><span>{focus ? "Saldo de " + focus.name : "Dinero disponible hoy"}</span><strong>{balanceLabel(focus ? focus.current : projection.currentLiquid)}</strong><small>{focus ? KINDS[focus.kind] : "Banco y efectivo, sin tarjetas"}</small></article>
           <article><span>Saldo estimado al {fechaCorta(horizon)}</span><strong className={(!focus || focus.kind !== "tarjeta") ? cx(focus ? focus.projected : projection.projectedLiquid) : ""}>{balanceLabel(focus ? focus.projected : projection.projectedLiquid)}</strong><small>Solo movimientos con cuenta asignada</small></article>
         </div>
-        <p className="fm-projection-note">La proyección parte del saldo registrado a hoy; incluye movimientos futuros vinculados y excluye vencimientos sin cuenta, vencidos no confirmados y previsiones sin importe o fecha. No es un saldo bancario en vivo.{sum.bookedIncome || sum.bookedOut ? " Registrado futuro: " + money(sum.bookedIncome - sum.bookedOut) + "." : ""}</p>
+        <p className="fm-projection-note">La proyección parte del saldo registrado a hoy; incluye movimientos futuros vinculados y excluye vencimientos sin cuenta, vencidos no confirmados y previsiones sin importe o fecha. No es un saldo bancario en vivo.{filtered.some(e=>e.kind==="recurring"&&e.date>=range.from&&e.date<=range.to)?" Recurrentes fuera del saldo del calendario.":""}{sum.bookedIncome || sum.bookedOut ? " Registrado futuro: " + money(sum.bookedIncome - sum.bookedOut) + "." : ""}</p>
         {(projection.provisional || projection.unassignedPlans > 0 || projection.undatedLedger > 0 || negativeForecasts.length > 0 || overlaps.length > 0 || sum.unknown > 0) && <div className="fm-warnings" role="status">
           {negativeForecasts.length > 0 && <span>{negativeForecasts.length === 1 ? "1 cuenta con saldo proyectado negativo" : `${negativeForecasts.length} cuentas con saldo proyectado negativo`}: {negativeForecasts.map(a => a.name).join(", ")}</span>}
           {projection.unassignedPlans > 0 && <span>{cuenta(projection.unassignedPlans, "previsto", "previstos")} sin cuenta o monto en la proyección</span>}

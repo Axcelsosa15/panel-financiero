@@ -72,13 +72,17 @@ suite node server/verify-no-footer-connections-browser.mjs
 suite node server/verify-layout-modes-browser.mjs
 suite node server/verify-immersive-browser.mjs
 suite node server/verify-presentation-scope-browser.mjs
+suite node server/verify-view-account-prefs-browser.mjs
 suite node server/verify-patrimonial-palette-browser.mjs
 suite node server/verify-tus-datos-browser.mjs
 suite node server/verify-budget-links-browser.mjs
+suite node server/verify-budget-overrun-browser.mjs
 suite node server/verify-categoria-detalle-browser.mjs
 suite node server/verify-reglas-browser.mjs
 suite node server/verify-flujo-dinero-browser.mjs
 suite node server/verify-patrimonio-preview-browser.mjs
+suite node server/verify-balance-composition-browser.mjs
+suite node server/verify-investment-allocation-browser.mjs
 # La fecha de hoy de verdad, sin reloj falso (también la corre uso-diario.yml cada mañana).
 suite node server/verify-hoy-real-browser.mjs
 suite node server/verify-importar-banco-browser.mjs
@@ -86,11 +90,13 @@ suite node server/verify-cierre-patrimonio-browser.mjs
 # El barrido entero, en dos mitades independientes.
 suite env SWEEP_STRICT=1 SWEEP_PART=1 node server/verify-classic-sweep-browser.mjs
 suite env SWEEP_STRICT=1 SWEEP_PART=2 node server/verify-classic-sweep-browser.mjs
+suite node server/verify-browser-boot-trace-browser.mjs
 suite node server/verify-sync-browser.mjs
 suite node server/verify-retained-owner-browser.mjs
 suite node server/verify-retained-cross-tab-browser.mjs
 suite node server/verify-update-browser.mjs
 suite node server/verify-dayclock-browser.mjs
+suite node server/verify-day-transfer-browser.mjs
 suite node server/verify-vidrio-browser.mjs
 suite node server/verify-relieve-browser.mjs
 suite node server/verify-interaccion-browser.mjs
@@ -98,6 +104,7 @@ suite node server/verify-montos-enteros-browser.mjs
 suite node server/verify-gasto-rapido-browser.mjs
 suite node server/verify-organizar-browser.mjs
 suite node server/verify-revision-semanal-browser.mjs
+suite node server/verify-week-rate-browser.mjs
 suite node server/verify-hoy-widgets-browser.mjs
 suite node server/verify-disponibilidad-browser.mjs
 suite node server/verify-traza-cuentas-browser.mjs
@@ -112,13 +119,17 @@ suite node server/verify-draft-navigation-browser.mjs
 suite node server/verify-ajustes-continuity-browser.mjs
 suite node server/verify-workspace-continuity-browser.mjs
 suite node server/verify-gasto-rapido-inline-browser.mjs
+suite node server/verify-prop-payout-history-browser.mjs
 suite node server/verify-quick-error-visibility-browser.mjs
 suite node server/verify-transfer-detail-browser.mjs
 suite node server/verify-account-guards-browser.mjs
+suite node server/verify-account-kind-change-browser.mjs
 suite node server/verify-estructura-cuentas-browser.mjs
+suite node server/verify-account-jump-browser.mjs
 suite node server/verify-detail-rename-guard-browser.mjs
 suite node server/verify-amount-edit-precision-browser.mjs
 suite node server/verify-inline-edit-feedback-browser.mjs
+suite node server/verify-cancel-rename-browser.mjs
 suite node server/verify-batch-method-browser.mjs
 suite node server/verify-batch-method-concurrency-browser.mjs
 suite node server/verify-motion-polish-browser.mjs
@@ -127,6 +138,7 @@ suite node server/verify-financial-typography-browser.mjs
 suite node server/verify-liquidity-chart-detail-browser.mjs
 suite node server/verify-cash-forecast-browser.mjs
 suite node server/verify-graficos-browser.mjs
+suite node server/verify-annual-spent-chart-browser.mjs
 suite node server/verify-payment-sheet-validation-browser.mjs
 suite node server/verify-r6-budget-total-detail-browser.mjs
 suite node server/verify-retina-strokes-browser.mjs
@@ -139,7 +151,9 @@ suite node server/verify-mobile-experience-browser.mjs
 suite node server/verify-anchor-continuity-browser.mjs
 suite node server/verify-responsive-layout-browser.mjs
 suite node server/verify-goal-confidence-browser.mjs
+suite node server/verify-fund-route-browser.mjs
 suite node server/verify-habits19-preview-browser.mjs
+suite node server/verify-reto-category-evidence-browser.mjs
 suite node server/verify-goal-progress-browser.mjs
 
 suite node server/verify-auto-update-focused-field-browser.mjs
@@ -150,10 +164,13 @@ suite node server/verify-neutral-signals-browser.mjs
 suite node server/verify-gota-continuity-browser.mjs
 suite node server/verify-tab-order-browser.mjs
 suite node server/verify-semantic-cards-browser.mjs
+suite node server/verify-card-detail-history-browser.mjs
 suite node server/verify-card-gesture-browser.mjs
 suite node server/verify-preview-kpi-cards-browser.mjs
 suite node server/verify-barra-toque-browser.mjs
 suite node server/verify-reconciliation-batch-browser.mjs
+suite node server/verify-batch-recovery-browser.mjs
+suite node server/verify-month-civil-browser.mjs
 suite node server/verify-reconciliation-paging-browser.mjs
 suite node server/verify-obligaciones-incompletas-browser.mjs
 suite node server/verify-account-widgets-browser.mjs
@@ -166,6 +183,7 @@ suite node server/verify-bank-directory-refinement-browser.mjs
 suite node server/verify-bank-trace-browser.mjs
 suite node server/verify-bank-statement-ui-browser.mjs
 suite node server/verify-movimientos-pagination-browser.mjs
+suite node server/verify-movement-cross-month-browser.mjs
 suite node server/verify-paycheck-pending-plans-browser.mjs
 suite node server/verify-daily-navigation-continuity-browser.mjs
 suite node server/verify-dialog-focus-browser.mjs
@@ -177,11 +195,19 @@ suite node server/verify-payday-notice-context-browser.mjs
 suite node server/verify-notice-menu-browser.mjs
 suite node server/verify-pasivos-browser.mjs
 suite node server/verify-ruta-tras-recargar-browser.mjs
+suite node server/verify-aviso-otra-seccion-browser.mjs
 suite node server/verify-menu-tras-navegar-browser.mjs
 suite node server/verify-dia-a-dia-browser.mjs
 
 suite node server/verify-sync-card-draft-browser.mjs
 suite node server/verify-gasto-rapido-fijo-browser.mjs
+# PF-AUDIT-035: integridad de datos que antes dependía de la compuerta manual.
+suite node server/verify-storage-quota-browser.mjs
+suite node server/verify-multitab-browser.mjs
+suite node server/verify-capture-atomicity-browser.mjs
+suite node server/verify-inline-retry-browser.mjs
+suite node server/verify-focus-draft-race-browser.mjs
+suite node server/verify-cross-product-browser.mjs
 }
 if (( shard_count > 1 )); then
   phase=list

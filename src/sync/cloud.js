@@ -20,9 +20,10 @@ import { resetNoticeScope, noticeRevision } from "../noticeStore.js";
  */
 import { commitPanelModel, listPanelChanges, listPanelSnapshots, readPanelRevision, restorePanelRevision } from "./backend.js";
 import { olvidarSnapshotPublicado, publicarSnapshotRitmo } from "./ritmoSnapshotSync.js";
-import { describeVersions, restoreBlocker } from "./versions.js";
-import { clientApi, isBlankHousehold, setPersistListener } from "../clientStore.js";
-import { STORAGE_KEY } from "../storageSafety.js";
+import { describeVersions, restoreBlocker, protectedCloudRestoreError, ProtectedCloudRestoreError } from "./versions.js";
+import { clientApi, isBlankHousehold, setPersistListener, setQuotaRecovery } from "../clientStore.js";
+import { STORAGE_KEY, isModelShape } from "../storageSafety.js";
+import { CLOUD_LIMIT_BYTES, cloudModelSize } from "../storageCapacity.js";
 import { setIdFloor } from "../../server/plansJournal.js";
 import { mergeModels, modelCounts, sameValue } from "./merge.js";
 import { sinPatrimonioMensual } from "../patrimonioMensual.js";
@@ -535,7 +536,7 @@ function txnRechazado(campo, id) {
 
 /** Lo que dice Supabase, en palabras que dicen qué hacer. */
 /** Tope de `panel_private.validate_model` (octet_length del modelo en la nube). */
-const TOPE_NUBE = 4000000;
+const TOPE_NUBE = CLOUD_LIMIT_BYTES;
 function pesoLocal() {
   try { return new TextEncoder().encode(JSON.stringify(clientApi.exportModel())).length; } catch { return 0; }
 }
@@ -556,6 +557,9 @@ export function syncErrorMessage(error) {
   if (code === "42P01" || code === "PGRST205" || /panel_state/.test(text) && /does not exist|could not find/i.test(text)) {
     return "Falta una tabla en Supabase: verifica las migraciones registradas en supabase/README.md.";
   }
+  if (code === "PANEL_SYNC_MODEL_TOO_LARGE") return "No se subió: el hogar supera los 4 MB que acepta la nube. Tus datos locales siguen intactos; descarga un respaldo.";
+  if (code === "PANEL_SYNC_PROOF_STORAGE") return "No se subió: falta espacio para confirmar el guardado. Lo local se conserva.";
+  if (code === "PANEL_SYNC_PROOF_HISTORY") return "No se pudo verificar la subida anterior. Tus datos locales y los de la nube se conservaron sin unir.";
   if (code === "42501" || /row-level security/i.test(text)) {
     return "Supabase no dejó guardar: verifica tu sesión y las reglas de acceso.";
   }
@@ -595,13 +599,18 @@ async function fetchRev(supabase, owner) {
  * cadena (la nube guarda JSONB, que reordena las claves). Dos FNV-1a de 32 bits
  * y la longitud: basta para reconocer «lo que yo subí», no es seguridad.
  */
-export function modelFingerprint(model) {
+export function modelFingerprint(model, { checkCapacity = false } = {}) {
   const stable = (value) => {
     if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
     if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
     return `{${Object.keys(value).filter((key) => value[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
   };
   const text = stable(model);
+  // Reuse the canonical JSON already needed for durable ACK evidence. Only
+  // a definitely oversized compact payload is blocked; estimate is advisory.
+  if (checkCapacity && text.length > CLOUD_LIMIT_BYTES / 3 && cloudModelSize(text)?.definitelyOversized) {
+    throw Object.assign(new Error("No se subió: el hogar supera los 4 MB que acepta la nube."),{code:"PANEL_SYNC_MODEL_TOO_LARGE"});
+  }
   let a = 0x811c9dc5, b = 0x01000193 ^ text.length;
   for (let i = 0; i < text.length; i += 1) {
     const code = text.charCodeAt(i);
@@ -615,19 +624,41 @@ export function modelFingerprint(model) {
  * Si la respuesta se pierde (la red cae justo después de confirmar), la
  * siguiente sincronización reconoce esa versión como propia y no la une como
  * si fuera de otro aparato (eso duplicaba deudas, renglones y categorías).
- * Si no cabe, no pasa nada: queda el camino de siempre. */
-function notePendingPush(owner, model, expectedRev) {
+ * Si la base completa no cabe, se conserva la marca compacta y se recupera
+ * la versión desde la nube. No se envía una revisión sin prueba duradera:
+ * una respuesta perdida volvería a dejar ambiguas las identidades. */
+function notePendingPush(owner, fingerprint, expectedRev) {
   const meta = readMeta();
-  if (meta.userId !== owner) return;
+  if (meta.userId !== owner) return null;
+  const pendingPush={rev:expectedRev+1,fingerprint};
   try {
-    localStorage.setItem(META_KEY, JSON.stringify({ ...meta, pendingPush: { rev: expectedRev + 1, fingerprint: modelFingerprint(model) } }));
-  } catch { /* sin espacio: sin marca */ }
+    writeMeta({...meta,pendingPush});
+    const stored=readMeta();
+    if(stored.userId!==owner || stored.baseRev!==meta.baseRev ||
+       stored.pendingPush?.rev!==pendingPush.rev || stored.pendingPush?.fingerprint!==pendingPush.fingerprint)
+      throw new Error("No se conservó la comprobación de subida");
+    return {pendingPush,baseRev:meta.baseRev,previous:meta.pendingPush};
+  } catch {
+    throw Object.assign(new Error("No se subió: falta espacio para confirmar el guardado. Lo local se conserva."),{code:"PANEL_SYNC_PROOF_STORAGE"});
+  }
 }
 
 async function pushModel(supabase, owner, model, expectedRev) {
   if (userId !== owner) return false;
-  notePendingPush(owner, model, expectedRev);
-  return commitPanelModel(supabase, owner, model, expectedRev, deviceLabel());
+  const fingerprint=modelFingerprint(model,{checkCapacity:true});
+  const noted = notePendingPush(owner, fingerprint, expectedRev);
+  const applied = await commitPanelModel(supabase, owner, model, expectedRev, deviceLabel());
+  // An explicit rejection is not a lost acknowledgement. Retain any previous
+  // proof, and never replace a marker that another tab has since advanced.
+  if (!applied && noted && userId === owner) {
+    const latest=readMeta();
+    if (latest.userId===owner && latest.baseRev===noted.baseRev &&
+        latest.pendingPush?.rev===noted.pendingPush.rev &&
+        latest.pendingPush?.fingerprint===noted.pendingPush.fingerprint) {
+      try { writeMeta({...latest,pendingPush:noted.previous}); } catch { /* fail closed if storage remains full */ }
+    }
+  }
+  return applied;
 }
 
 /**
@@ -731,6 +762,10 @@ async function runOnce(supabase, owner) {
     if (candidate && modelFingerprint(candidate) === meta.pendingPush.fingerprint) ownBase = candidate;
     if (userId !== owner) return "cancelled";
     if (!current()) return "retry";
+    // With no retained evidence we cannot tell whether the attempted upload
+    // was applied before another device advanced the cloud. An older base
+    // could duplicate a newly created and then edited debt or budget line.
+    if (!candidate) throw Object.assign(new Error("No se pudo verificar la subida anterior. Tus datos locales y los de la nube se conservaron sin unir."),{code:"PANEL_SYNC_PROOF_HISTORY"});
   }
   const base = ownBase || meta.base || await recoverBase(supabase, owner, meta.baseRev);
   if (userId !== owner) return "cancelled";
@@ -936,10 +971,32 @@ function onLocalWrite() {
   }
 }
 
+/** On a local quota failure reclaim only a confirmed, recoverable sync base.
+ * The local model and pending ACK fingerprint are not caches. Keep every
+ * field except base and require ownership + project evidence. A compact base
+ * is deliberately unknown, so normal synchronization must recover it. */
+function compactConfirmedBase(store, beforeModel) {
+  const owner = userId;
+  const config = getConfig();
+  if (!owner || offlineLocal || !client || !config || clientConfigKey !== `${config.url}|${config.key}`
+    || !lastGoodSync(owner) || store !== localStorage) return false;
+  try {
+    const raw = store.getItem(META_KEY);
+    const meta = JSON.parse(raw || "null");
+    if (meta?.userId !== owner || !Number.isSafeInteger(meta.baseRev) || meta.baseRev <= 0 || !isModelShape(meta.base)) return false;
+    const compact = JSON.stringify({ ...meta, base: null });
+    // CAS is best effort: localStorage has no transaction across tabs.
+    if (store.getItem(META_KEY) !== raw || store.getItem(STORAGE_KEY) !== beforeModel || userId !== owner) return false;
+    store.setItem(META_KEY, compact);
+    return store.getItem(META_KEY) === compact && store.getItem(STORAGE_KEY) === beforeModel && userId === owner;
+  } catch { return false; }
+}
+
 function wire() {
   if (wired || typeof window === "undefined") return;
   wired = true;
   setPersistListener(onLocalWrite);
+  setQuotaRecovery(compactConfirmedBase);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") syncNow();
     else flushPending();
@@ -1090,25 +1147,37 @@ export async function restoreCloudVersion(sourceRev) {
     await syncNow();
     await waitIdle();
   }
+  if(userId!==owner||project!==projectScope())return null;
   const blocked = restoreBlocker({ signedIn: Boolean(supabase && owner), dirty: !!owner && needsSync(readMeta()), syncState: running ? "syncing" : status.state });
   if (blocked) throw new Error(blocked);
   running = true;
   const writesAtStart = writes;
   const localAtStart = syncSnapshot();
+  const statusBefore = {...status};
   let anotado = false;
+  let rev = null;
   setStatus({ state: "syncing", message: "" });
   try {
-    const rev = await fetchRev(supabase, owner);
+    rev = await fetchRev(supabase, owner);
+    if(userId!==owner||project!==projectScope())return null;
     if (rev == null) throw new Error("La nube no tiene datos todavía.");
     const backup = await clientApi.backupCurrent(`antes de volver a una versión guardada (${rev})`);
     if (userId !== owner || project !== projectScope()) return null;
     if (backup === "failed" || backup === "unreadable") {
       throw new Error("No pude guardar un respaldo de este aparato antes de restaurar. No se cambió nada: descarga el JSON o libera espacio y vuelve a intentar.");
     }
-    const result = await restorePanelRevision(supabase, owner, rev, Number(sourceRev), deviceLabel());
+    let result;
+    try {
+      result = await restorePanelRevision(supabase, owner, rev, Number(sourceRev), deviceLabel());
+    } catch(error) {
+      // A transaction guard rejects the selected historical version, not a
+      // synchronization push. Never merge or retry this protected snapshot.
+      throw protectedCloudRestoreError(error, Number(sourceRev)) || error;
+    }
     if (!result.applied) throw new Error("La nube cambió mientras elegías. Vuelve a abrir la lista e intenta otra vez.");
+    if(userId!==owner||project!==projectScope())return null;
     const fresh = await fetchRow(supabase, owner);
-    if (userId !== owner || !fresh) return null;
+    if (userId !== owner || project !== projectScope() || !fresh) return null;
     // `dirty` además de `writes`: lo pudo anotar otra pestaña.
     anotado = writes !== writesAtStart || !sameSnapshot(localAtStart, syncSnapshot()) || needsSync(readMeta());
     if (anotado) return fresh.rev;
@@ -1118,9 +1187,20 @@ export async function restoreCloudVersion(sourceRev) {
     confirmedSync(owner, project);
     return fresh.rev;
   } catch (error) {
+    if (userId !== owner || project !== projectScope()) return null;
+    if(error instanceof ProtectedCloudRestoreError){
+      // The RPC did not commit. Restore the previous synchronization state,
+      // not a made-up new confirmation/stamp. If the fetched cloud revision
+      // was already newer than our base, we know it is not current.
+      const pending=pendingNow(owner);
+      if(statusBefore.state==="ok"&&readMeta().baseRev!==rev)
+        setStatus({ ...statusBefore,state:"error",pending,message:"La nube cambió mientras consultabas. Sincroniza antes de elegir otra versión." });
+      else setStatus({...statusBefore,pending});
+      throw error;
+    }
     if (/no longer available/i.test(String(error?.message))) {
       setStatus({ state: "ok", message: "" });
-      throw new Error("Esa versión ya no está guardada en la nube.");
+      throw new Error("Esa versión ya no está guardada en la nube.",{cause:error});
     }
     setStatus({ state: "error", message: syncErrorMessage(error), ...(error.code === "BANK_IMPORT_CONFLICT" && error.bankReview ? {bankReview:error.bankReview} : {}) });
     throw error;

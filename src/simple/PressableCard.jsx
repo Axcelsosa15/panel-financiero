@@ -1,5 +1,17 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import "./pressable-card.css";
+import { DetailHistoryContext, detailHistory, detailHouseholdScope, markDetailReturnFocus } from "./detailHistory.js";
+import { toSimpleHref } from "./links.js";
+import { CLASSIC_ATTR } from "./frameLinks.js";
+
+/** The simple frame rewrites the same canonical source link after render.
+ * Retain its exact classic anchor only when the visible mapping agrees. */
+function sourceIdentity(link){
+  const href=link?.getAttribute("href");
+  const original=link?.getAttribute(CLASSIC_ATTR);
+  return original&&toSimpleHref(original)===href?original:href;
+}
+
 /** A native scrollIntoView only knows the viewport, not sticky navigation.
  * Restore keyboard disclosure focus inside the actual reading window. */
 function revealDisclosureFocus(node) {
@@ -79,7 +91,7 @@ export function PressableSurface({ as: Tag = "section", action, className = "", 
 
 /** A restrained, inherited-color affordance; its state belongs to the native
  * button, so the icon itself is never a separate keyboard or screen-reader target. */
-function DetailChevron() {
+export function DetailChevron() {
   return <svg className="pf-detail-chevron" viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true" focusable="false">
     <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>;
@@ -87,20 +99,30 @@ function DetailChevron() {
 
 /** The visible control is the single keyboard target. Background clicks use
  * the same React transition, never forward synthetic clicks through siblings. */
-export function ExpandableCard({ summary, details, label, defaultOpen = false, ...props }) {
-  const [open, setOpen] = useState(defaultOpen);
-  // A pre-open detail is already present: do not replay its motion.
+export function ExpandableCard(props) {
+  // A whole-household replacement can preserve this route and even reuse
+  // numeric IDs. A new generation gets a new, initially collapsed body.
+  const scope=props.historyKey?detailHouseholdScope():null;
+  return <ExpandableCardBody key={scope??"initial"} {...props} historyScope={scope}/>;
+}
+function ExpandableCardBody({ summary, details, label, defaultOpen = false, historyKey = null, historyScope, ...props }) {
+  const [memory] = useState(()=>historyKey&&historyScope?detailHistory(historyKey,historyScope):null);
+  const [open, setOpen] = useState(()=>memory?.initial.open ?? defaultOpen);
+  // A restored reading position is already present: do not replay its motion.
   // Closing content becomes inert immediately, before its visual departure.
   const [present, setPresent] = useState(open);
   const detailId = useId();
   const reveal = useRef(null), body = useRef(null), control = useRef(null);
   const animation = useRef(null), desired = useRef(open);
   const previous = useRef(open);
+  const restoreFocus = useRef(memory?.initial.focusHref ?? null);
   const closingFocus = useRef(null);
+  const focusedSource = useRef(null);
   const toggle = () => {
     const next = !desired.current;
     if (next) closingFocus.current = null;
     desired.current = next;
+    memory?.opened(next);
     if (!next && reveal.current?.contains(document.activeElement)) control.current?.focus({ preventScroll: true });
     if (next) setPresent(true);
     if (!next && (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !reveal.current?.animate)) setPresent(false);
@@ -160,8 +182,48 @@ export function ExpandableCard({ summary, details, label, defaultOpen = false, .
     return () => { quiet.removeEventListener?.("change", onPreference); motion.onfinish = null; };
   }, [open,present]);
   useLayoutEffect(() => () => { animation.current?.cancel(); animation.current = null; }, []);
+  // Another tab can delete a source while this disclosure remains mounted.
+  // A stable source key prevents silently reusing its link for a different
+  // record. If the focused link disappears, restore only the card's control,
+  // and only if focus has not already moved to another real control.
+  useLayoutEffect(()=>{
+    const source=focusedSource.current;
+    if(!memory||!open||!source||source.isConnected)return;
+    focusedSource.current=null;
+    if(document.activeElement===document.body&&control.current){
+      control.current.focus({preventScroll:true});
+      revealDisclosureFocus(control.current);
+    }
+  });
+  function rememberSourceFocus(event){
+    focusedSource.current=event.target.closest?.("a[href]")||null;
+  }
+  function forgetSourceFocus(event){
+    const next=event.relatedTarget;
+    if(next&&next!==document.body&&!reveal.current?.contains(next))focusedSource.current=null;
+  }
+  useLayoutEffect(() => {
+    const href=restoreFocus.current;
+    if(!href||!open)return;
+    restoreFocus.current=null;
+    const links=[...(reveal.current?.querySelectorAll("a[href]")||[])].filter(link=>sourceIdentity(link)===href);
+    // The record might have gone away. Fall back to the disclosure, not a
+    // different source. History already owns the reading scroll position.
+    const exact=links.length===1&&!links[0].hasAttribute("data-detail-source-ambiguous");
+    const target=exact?links[0]:control.current;
+    markDetailReturnFocus(target,exact?null:revealDisclosureFocus);
+    target?.focus({preventScroll:true});
+    memory?.clearFocus();
+  }, [memory,open]);
+  function followDetailSource(event){
+    if(!memory||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    const link=event.target.closest("a[href]");
+    const href=link?.getAttribute("href");
+    if(href?.startsWith("#/")&&href!==window.location.hash)memory.follow(sourceIdentity(link),link.closest("details.pf-detail-sources")?.open===true);
+  }
   function closeFromDetail(event) {
-    if (event.key !== "Escape" || !desired.current || !reveal.current?.contains(event.target) || event.target.closest?.("dialog,[role=dialog]")) return;
+    const ownsFocus = (memory && control.current?.contains(event.target)) || reveal.current?.contains(event.target);
+    if (event.key !== "Escape" || !desired.current || !ownsFocus || event.target.closest?.("dialog,[role=dialog]")) return;
     event.preventDefault(); event.stopPropagation();
     toggle();
     control.current?.focus({ preventScroll:true });
@@ -170,11 +232,11 @@ export function ExpandableCard({ summary, details, label, defaultOpen = false, .
   }
   return <PressableSurface {...props} action={toggle}>
     {summary}
-    <button ref={control} type="button" className="pf-card-detail-toggle" onClick={toggle} aria-expanded={open} aria-controls={detailId} aria-label={`${open ? "Ocultar detalle" : "Ver detalle"} de ${label}`}>
+    <button ref={control} type="button" className="pf-card-detail-toggle" onClick={toggle} onKeyDown={closeFromDetail} aria-expanded={open} aria-controls={detailId} aria-label={`${open ? "Ocultar detalle" : "Ver detalle"} de ${label}`}>
       <span className="pf-card-toggle-label" hidden aria-hidden="true"> de {label}</span><DetailChevron />
     </button>
-    <div id={detailId} ref={reveal} className="pf-card-detail" hidden={!present} aria-hidden={!open?true:undefined} data-no-card-action="" onKeyDown={closeFromDetail}>
-      {present?<div ref={body} className="pf-card-detail-inner">{details}</div>:null}
+    <div id={detailId} ref={reveal} className="pf-card-detail" hidden={!present} aria-hidden={!open?true:undefined} data-no-card-action="" onKeyDown={closeFromDetail} onClickCapture={memory?followDetailSource:undefined} onFocusCapture={memory?rememberSourceFocus:undefined} onBlurCapture={memory?forgetSourceFocus:undefined}>
+      {present?<div ref={body} className="pf-card-detail-inner"><DetailHistoryContext.Provider value={memory}>{details}</DetailHistoryContext.Provider></div>:null}
     </div>
   </PressableSurface>;
 }

@@ -4,9 +4,9 @@ import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import {Weekly,Purchase} from "../Weekly";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { Audit, Emergency } from "../FinancialHealth";
+import { Audit, Emergency, ReserveProtectionHint } from "../FinancialHealth";
 import DebtComparison from "../DebtComparison";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
 import { paycheckCashConfidence } from "../paycheckConfidence.js";
@@ -16,7 +16,7 @@ import "../paycheck.css";
 const fields = [
   ["cash","Banco y efectivo hoy"],["payday","Próximo cobro"],
   ["net","Cheque neto habitual"],["hours","Horas extra del próximo cheque"],
-  ["hourlyNet","Neto por hora extra"],["essentials","Gastos hasta cobrar"],
+  ["hourlyNet","Neto por hora extra"],["essentials","Gastos por registrar"],
   ["weekly","Gastos por semana después"],["floor","Saldo mínimo protegido"],
   ["extra","Pago extra hoy"]
 ];
@@ -36,6 +36,8 @@ export default function Paycheck({state, save}) {
   const shortage = plan.shortfall > 0;
   const withoutAccount = state.accounts?.withoutAccount || 0;
   const cashConfidence=useMemo(()=>paycheckCashConfidence(state),[state]);
+  const reviewArrears=Boolean(state.debts?.rows?.some(row=>row.overdueProvisional)||state.debts?.previousCycleUnconfirmedCount);
+  const reviewMovements=cashConfidence.projectionReasons.some(reason=>!reason.endsWith("en Pasivos"));
   const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0 || cashConfidence.provisional || cashConfidence.projectionProvisional;
   const rows = plan.timeline?.filter(row=>Date.parse(row.date)-Date.parse(state.today)<days*86400000);
   return <main className="tower paycheck">
@@ -51,12 +53,11 @@ export default function Paycheck({state, save}) {
       <section className="pay-box">
         <h2>Plan semanal</h2>
         <p>Confirma el saldo real de hoy. Se excluyen tarjetas y otras cuentas. Si ya cobraste, incluye el depósito en el saldo. Cambiar el saldo crea una simulación local, no modifica cuentas.</p>
-        {fields.map(([key,title])=><label key={key}>{title}
+        {fields.map(([key,title])=><Fragment key={key}><label id={key==="floor"?"saldo-protegido":undefined}>{title}
           <input type={key==="payday"?"date":"number"} inputMode={key==="payday"?undefined:"decimal"} step={key==="payday"?1:"0.01"} placeholder="0.00" value={input[key]}
             onChange={e=>setInput({...input,[key]:e.target.value})}/>
-        </label>)}
+        {key==="essentials"?<small className="hint">Hasta cobrar: excluye lo ya registrado o reservado. Ajusta el importe al anotar gastos.</small>:null}</label>{key==="floor"?<ReserveProtectionHint state={state} floor={input.floor} className="hint"/>:null}</Fragment>)}
         <p>Las horas extra solo se suman al próximo depósito. Usa la tarifa neta después de descuentos.</p>
-        <p>Incluye comida, transporte y otros gastos aún sin registrar. No repitas los pagos, atrasos o mínimos ya reservados por el sistema.</p>
         <p>El cheque, el neto por hora, los gastos y el saldo mínimo se guardan y se comparten con el diseño nuevo y tus otros aparatos.</p>
         {hayGuardado && <p><button type="button" className="button ghost" style={{minHeight:44}} onClick={borrar}>Borrar lo guardado</button></p>}
         <p className="pay-links"><a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a></p>
@@ -64,7 +65,7 @@ export default function Paycheck({state, save}) {
       </WorkspacePanel>
       <WorkspacePanel id="available" label="Disponible hasta el cobro" span={7} minSpan={4}>
         {cashConfidence.provisional?<div className="pay-alert" data-paycheck-cash-provisional role="status"><strong>Saldo de banco y efectivo provisional</strong><p>{cashConfidence.reasons.slice(0,3).join(" · ")}. <a href="#/cuentas">Revisar cuentas antes de gastar →</a></p></div>:null}
-        {cashConfidence.projectionProvisional?<div className="pay-alert" data-paycheck-projection-provisional role="status"><strong>Proyección provisional</strong><p>{cashConfidence.projectionReasons.join(" · ")}. <a href="#/detalle">Revisar movimientos futuros →</a></p></div>:null}
+        {cashConfidence.projectionProvisional?<div className="pay-alert" data-paycheck-projection-provisional role="status"><strong>Proyección provisional</strong><p>{cashConfidence.projectionReasons.join(" · ")}. {reviewArrears?<a href="#/deudas">Revisar Pasivos →</a>:null}{reviewMovements?<><span>{" "}</span><a href="#/detalle">Revisar movimientos futuros →</a></>:null}</p></div>:null}
         {plan.warnings.length>0 && <div className="pay-alert" role="alert">
           <strong>Estimación incompleta</strong>
           <p>Revisa los importes o fechas excluidos antes de gastar.</p>
@@ -79,7 +80,7 @@ export default function Paycheck({state, save}) {
             {manualCash ? <p className="hint">Solo simulación. {accountCash === "" ? "Tus cuentas están sin saldo confirmado." : `Tus cuentas muestran ${usd(accountCash)}.`} No es dinero confirmado para gastar.</p> : null}
             <div className="pay-line"><span>{manualCash ? "Saldo manual de simulación" : cashConfidence.provisional?"Banco y efectivo registrado · provisional":"Banco y efectivo"}</span><b>{usd(input.cash)}</b></div>
             <div className="pay-line"><span>Pagos y vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
-            <div className="pay-line"><span>Gastos y pago extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>
+            <div className="pay-line"><span>Gastos por registrar y extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>
             <div className="pay-line"><span>Saldo protegido</span><b>− {usd(input.floor)}</b></div>
             <div className="pay-line"><span>Próximo cheque{plan.overtime > 0 ? ` · incluye ${usd(plan.overtime)} de horas extra` : ""}</span><b>{usd(plan.nextDeposit)}</b></div>
             <p>Los pagos se reservan antes del depósito, por su fecha prevista o vencimiento si es anterior.</p>

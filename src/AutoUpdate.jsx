@@ -55,6 +55,8 @@ export default function AutoUpdate() {
   const [escribiendo, setEscribiendo] = useState(hasDrafts);
   const publishedRef = useRef([]);
   const lastCheckRef = useRef(0);
+  const silentWorkerCheck = useRef(null);
+  const mountedRef = useRef(false);
   const syncingRef = useRef(false);
   syncingRef.current = sync?.state === "syncing";
 
@@ -62,7 +64,10 @@ export default function AutoUpdate() {
   const waitingForInteraction=useRef(false);
   const reloadTimer=useRef(null);
   const waitTimer=useRef(null);
-  useEffect(()=>()=>{clearTimeout(reloadTimer.current);clearTimeout(waitTimer.current);},[]);
+  useEffect(()=>{
+    mountedRef.current=true;
+    return ()=>{mountedRef.current=false;clearTimeout(reloadTimer.current);clearTimeout(waitTimer.current);silentWorkerCheck.current?.abort();};
+  },[]);
 
   const reload = useCallback((manual = false) => {
     // A manual click may replace a scheduled interaction check, but never
@@ -154,15 +159,25 @@ export default function AutoUpdate() {
       current: assetsFromDocument(document),
     });
     const waiting = await hasWaitingWorker();
+    if (!mountedRef.current) return;
     // Sin red no se recarga: el service worker ya sirve la versión guardada.
     if (result.status === "offline" || result.status === "error") return;
-    if (result.status !== "new" && !waiting) return;
-    // Esta página ya es la publicada: lo que espera es su propia copia para abrir
-    // sin internet. Se activa en silencio; recargar solo reiniciaba la pantalla.
+    // Esta página ya es la publicada, pero el worker de la visita anterior
+    // puede seguir activo y la búsqueda automática todavía no haber empezado.
+    // Busca el worker explícitamente si hace falta, y activa en silencio solo
+    // su copia verificada de esta página; no interrumpas borradores ni foco.
     if (result.status === "same") {
-      activateUpdatedWorker({ buscar: false }).catch(() => {});
+      if (!silentWorkerCheck.current) {
+        const controller = new AbortController();
+        silentWorkerCheck.current = controller;
+        const job = activateUpdatedWorker({ buscar: !waiting, expectedAssets: result.published, signal: controller.signal });
+        job.catch(() => {}).finally(() => {
+          if (silentWorkerCheck.current === controller) silentWorkerCheck.current = null;
+        });
+      }
       return;
     }
+    if (result.status !== "new" && !waiting) return;
     publishedRef.current = result.status === "new" ? result.published : assetsFromDocument(document);
     if (!publishedRef.current.length) return;
     decide();

@@ -61,10 +61,9 @@ const serverApi = {
   batchMethod: (entries, mode = "method") => request("/api/txns/batch-method", { method: "POST", body: { entries, mode } }),
   patchTxn: (id, body) => request(`/api/txns/${id}`, { method: "PATCH", body }),
   deleteTxn: (id) => request(`/api/txns/${id}`, { method: "DELETE" }),
-  // El servidor de desarrollo no tiene ruta en lote: uno por uno (en la app
-  // publicada, clientStore lo hace todo o nada).
-  deleteTxns: async (ids) => { let last = null; for (const id of ids) last = await request(`/api/txns/${id}`, { method: "DELETE" }); return last; },
-  patchTxns: async (ids, body) => { let last = null; for (const id of ids) last = await request(`/api/txns/${id}`, { method: "PATCH", body }); return last; },
+  // Una sola petición: el servidor valida y aplica el lote completo.
+  deleteTxns: async (ids) => ids?.length ? request("/api/txns/batch-delete", { method: "POST", body: { ids } }) : null,
+  patchTxns: async (ids, body) => ids?.length ? request("/api/txns/batch-patch", { method: "POST", body: { ids, patch: body } }) : null,
   createAccount: (body) => request("/api/accounts", { method: "POST", body }),
   patchAccount: (id, body) => request(`/api/accounts/${id}`, { method: "PATCH", body }),
   deleteAccount: (id) => request(`/api/accounts/${id}`, { method: "DELETE" }),

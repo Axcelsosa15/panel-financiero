@@ -7,6 +7,7 @@ import {patrimonialSummary} from "../master/patrimonialSummary.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import { Review } from "../Review";
 import { api } from "../api";
+import { EMERGENCY_FUND_HREF } from "../emergencyFundRoute.js";
 import EmptyState from "../EmptyState";
 import DashboardWorkspace from "../DashboardWorkspace";
 import { cuenta, money, moneyWhole } from "../format";
@@ -152,7 +153,7 @@ function actionForSuggestion(text, monthId) {
     return { href: "#/deudas", label: "Revisar Pasivos" };
   }
   if (lower.includes("emergencia")) {
-    return { href: "#/detalle", label: "Ir a Movimientos" };
+    return { href: EMERGENCY_FUND_HREF, label: "Fondo de emergencia" };
   }
   if (lower.includes("ahorro")) {
     return { href: mesHref, label: "Abrir Mes" };

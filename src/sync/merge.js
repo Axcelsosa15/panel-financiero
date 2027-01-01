@@ -1,3 +1,6 @@
+import { mergeSettingsList, readSettingRows, settingListKey } from "./settingsListsMerge.js";
+import {protectDebtDeletionPaymentConflict} from "./debtDeletionGuard.js";
+import {protectCivilMonthConflict} from "./civilMonthGuard.js";
 import { mergeSubscriptionBooks, withoutSubscriptions } from "../../server/subscriptionBookMerge.js";
 import { SUBSCRIPTION_BOOK_KEY } from "../../server/subscriptionBook.js";
 import { readAssistedMetadata, remapAssistedMetadata, mergeAssistedMetadata } from "../../server/assistedMetadata.js";
@@ -14,7 +17,7 @@ import { reconcileRecurringDraftRenames, reconcileRecurringDraftResolutions } fr
 import { reconcileCategoryRenames } from "./categoryRenames.js";
 import { occurrenceIdentity } from "../../server/recurring.js";
 import { isTransfer } from "../../server/ledgerRules.js";
-import { guardarChoques } from "./choques.js";
+import { guardarChoques, leerChoques, MAX_CHOQUES } from "./choques.js";
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts,normalizePlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
 import {remapReconciliationReviews,normalizeReviewEvents} from "../../server/reconciliationReviews.js";
 import { sinPatrimonioMensual, unirPatrimonioMensual } from "../patrimonioMensual.js";
@@ -249,6 +252,8 @@ export function mergeModels(base, local, remote, choques = null) {
   const unido = unirHogares(b, l, r, choques);
   const joined = unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
   const merged=subscriptions===undefined?joined:{...joined,settings:{...joined.settings,[SUBSCRIPTION_BOOK_KEY]:subscriptions}};
+  protectDebtDeletionPaymentConflict(base,local,remote,merged);
+  protectCivilMonthConflict(base,local,remote,merged);
   // Fast paths may bypass mergeDebtSnapshot for a one-sided edit. A bound
   // amount must still match the resulting debt, including old-client rows.
   return Array.isArray(merged.debts) && merged.debts.some(hasBalanceAnchor)
@@ -400,8 +405,14 @@ function unirHogares(base, local, remote, choques) {
   const directoryPresent=[common,local,incoming].some(model=>model.settings?.bankDirectory!=null);
   const viewsPresent=[common,local,incoming].some(model=>model.settings?.ledgerViews!=null);
   const assistedPresent=[common,local,incoming].some(model=>model.settings?.assistedPlanning!=null);
-  const strip=model=>{const settings={...model.settings};if(directoryPresent)delete settings.bankDirectory;if(viewsPresent)delete settings.ledgerViews;if(assistedPresent)delete settings.assistedPlanning;return {...model,settings};};
-  let mergedModel=directoryPresent||viewsPresent||assistedPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  const listMerges=["reglas","topes"].map(kind=>({kind,result:mergeSettingsList(kind,common.settings?.[kind],local.settings?.[kind],incoming.settings?.[kind],sameValue)})).filter(item=>item.result!==null);
+  const strip=model=>{const settings={...model.settings};if(directoryPresent)delete settings.bankDirectory;if(viewsPresent)delete settings.ledgerViews;if(assistedPresent)delete settings.assistedPlanning;for(const {kind} of listMerges)delete settings[kind];return {...model,settings};};
+  let mergedModel=directoryPresent||viewsPresent||assistedPresent||listMerges.length ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  const listNotices=[];
+  for(const {kind,result:{value,notices}} of listMerges){
+    mergedModel={...mergedModel,settings:{...mergedModel.settings,[kind]:value}};
+    listNotices.push(...notices);
+  }
   if(assistedPresent){
     const assistedPlanning=mergeAssistedMetadata(common.settings?.assistedPlanning,local.settings?.assistedPlanning,incoming.settings?.assistedPlanning,sameValue);
     if(assistedPlanning)mergedModel={...mergedModel,settings:{...mergedModel.settings,assistedPlanning}};
@@ -433,9 +444,20 @@ function unirHogares(base, local, remote, choques) {
   mergedModel = reconcileRecurringDraftRenames(common, local, incoming, mergedModel);
   mergedModel = reconcileRecurringDraftResolutions(common, local, incoming, mergedModel,choques);
   mergedModel = reconcileCategoryRenames(common, local, incoming, mergedModel);
-  let merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergedModel, local, incoming),viewNotices));
-  if(choques)choques.push(...viewNotices);
-  else if(viewNotices.length)merged=guardarChoques(merged,viewNotices);
+  // Do not leave a notice that can no longer identify its chosen row after
+  // a concurrent category rename. Keep both device copies rather than
+  // overwrite a limit tied to a changed identity.
+  for(const notice of listNotices){
+    const kind=notice.lista.slice("settings.".length);
+    const chosen=readSettingRows(kind,mergedModel.settings?.[kind]).find(row=>settingListKey(kind,row)===notice.ruta[0])??null;
+    if(!sameValue(chosen,notice.queda??null))throw new Error("Un cambio de categoría coincide con un ajuste modificado. Se conservaron ambas copias sin unir.");
+  }
+
+  let merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergedModel, local, incoming,listNotices.filter(n=>n.lista==="settings.topes").flatMap(n=>[n.queda?.cuentaId,n.descartado?.cuentaId])),viewNotices));
+  if(listNotices.length && listNotices.length+viewNotices.length+(choques?.length||0)+leerChoques(merged.settings).length>MAX_CHOQUES)
+    throw new Error("Hay demasiados ajustes en conflicto para conservar sus alternativas. Se conservaron ambas copias sin unir.");
+  if(choques)choques.push(...viewNotices,...listNotices);
+  else if(viewNotices.length||listNotices.length)merged=guardarChoques(merged,[...viewNotices,...listNotices]);
   return mergePlanConfirmationConflicts(common,local,incoming,mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged, choques)));
 }
 
@@ -447,7 +469,7 @@ function unirHogares(base, local, remote, choques) {
  * resurrect one deleted on both devices. A deleted payment transaction is
  * deliberately NOT restored for a plan; the plan becomes pending as before.
  */
-export function preserveReferencedParents(merged, local, remote) {
+export function preserveReferencedParents(merged, local, remote, alternateAccountRefs=[]) {
   let result = merged;
   for (const [parent, field, children] of [
     ["months","monthId",["txns","recurringDrafts"]],
@@ -466,6 +488,7 @@ export function preserveReferencedParents(merged, local, remote) {
     // when this device deleted the same account before seeing the link.
     if (parent === "accounts" && Array.isArray(result.settings?.topes))
       refs.push(...result.settings.topes.map(row=>row?.cuentaId));
+    if(parent==="accounts")refs.push(...alternateAccountRefs);
     for (const ref of refs) {
       if (ref == null) continue;
       const id = String(ref);

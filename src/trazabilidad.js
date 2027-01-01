@@ -151,7 +151,7 @@ function gastos(label, value, fuentes, { semanal = 0, cobros = 0 } = {}) {
   const veces = Number.isInteger(cobros) && cobros > 0 ? cobros : 0;
   const porSemana = centsOf(semanal);
   const hijos = [
-    parte("Gastos hasta cobrar", tuyos.essentials, -1),
+    parte("Gastos por registrar", tuyos.essentials, -1),
     centsOf(tuyos.extra) ? parte("Gasto extra", tuyos.extra, -1) : null,
     veces && porSemana ? parte(`Gasto por semana × ${veces} ${veces === 1 ? "cobro" : "cobros"}`, dollars(porSemana * veces), -1) : null,
   ].filter(Boolean);
@@ -200,7 +200,7 @@ function semana(data) {
   const filas = [
     saldo(d, fuentes),
     salidas(d.compromisos, fuentes),
-    gastos("Reservado: gastos hasta cobrar", d.gastos, fuentes),
+    gastos("Reservado: gastos por registrar y extra", d.gastos, fuentes),
     fila("protegido", "Reservado: saldo protegido", d.protegido, -1, "escrito"),
     despues(d.despues, fuentes.bajo),
   ].filter(Boolean);

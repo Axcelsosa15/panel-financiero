@@ -12,7 +12,7 @@
 import { asDate, isoDate, simulate } from "../server/finance.js";
 import { planPaycheck } from "./paycheck.js";
 import { extraDelPlan, inicioDelExtra, salidasDelExtra } from "./pagoExtraPlan.js";
-import { parseExtra, simulationDataQuality } from "./simuladorScenarios.js";
+import { parseExtra, projectionDebtRows, simulationDataQuality } from "./simuladorScenarios.js";
 import { centsOf, cerrar, conDiferencia, fila, parte, saldo, salidas } from "./trazabilidad.js";
 
 export const ESCENARIOS_KEY = "panel-financiero-simulador-escenarios-v2";
@@ -127,7 +127,7 @@ const inicioDeuda = inicioDelExtra;
 export { salidasDelExtra };
 
 function queFaltaEnCheque(cheque) {
-  return [["cash", "tu saldo de banco y efectivo"], ["net", "tu cheque neto"], ["weekly", "tus gastos por semana"], ["essentials", "tus gastos hasta cobrar"]]
+  return [["cash", "tu saldo de banco y efectivo"], ["net", "tu cheque neto"], ["weekly", "tus gastos por semana"], ["essentials", "tus gastos por registrar"]]
     .filter(([key]) => !known(cheque?.[key])).map(([, label]) => label);
 }
 
@@ -157,7 +157,7 @@ function calcular(state, cheque, cambios) {
   const pago = cambios.find((cambio) => cambio.tipo === "deuda");
   const extra = pago ? montoDe(pago.monto) / 100 : extraDelPlan(state);
   const estrategia = pago ? pago.estrategia : estrategiaDelPlan(state);
-  const debts = state?.debts?.rows || [];
+  const debts = projectionDebtRows(state?.debts?.rows);
   const run = debts.some((debt) => Number(debt.currentBalance) > 0) ? simulate({ debts, strategy: estrategia, extra, start: inicioDeuda(state) }) : null;
   const deuda = run && { meses: run.months, libre: run.freeLabel, interes: run.months == null ? null : run.interest, centPrecisionLimited: run.centPrecisionLimited, calidad: simulationDataQuality(state), extra, estrategia };
 
@@ -268,7 +268,7 @@ export function trazaFalta(state, cheque, r) {
     pruebas("entradas", "Dinero que entra", entradas.map((row) => ({ nombre: "Entrada que pruebas", monto: row.entrada, fecha: row.date })), 1),
     pruebas("prueba", "Lo que pruebas", deprueba, -1),
     tuyos.length ? salidas(sumar(tuyos, (row) => row.monto), { salidas: tuyos }) : null,
-    gastos ? fila("gastos", "Gastos hasta cobrar", gastos / 100, -1, "escrito") : null,
+    gastos ? fila("gastos", "Gastos por registrar y extra", gastos / 100, -1, "escrito") : null,
     semanas && cents(cheque.weekly) ? fila("semanal", `Gasto por semana × ${semanas}`, (cents(cheque.weekly) * semanas) / 100, -1, "escrito") : null,
   ].filter(Boolean), centsOf(total));
 }

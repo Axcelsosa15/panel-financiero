@@ -8,7 +8,8 @@
   background: var(--surface, #fffdf7);
   color: var(--text-primary, #172436);
 }
-.error-boundary h1 { margin: 0 0 8px; font-size: 1.25rem; }
+.error-boundary--screen { margin: 8px auto; width: 100%; min-width: 0; box-sizing: border-box; }
+.error-boundary h1, .error-boundary h2 { margin: 0 0 8px; font-size: 1.25rem; }
 .error-boundary p { margin: 0 0 12px; line-height: 1.45; }
 .error-boundary-detail { font-size: 0.9rem; overflow-wrap: anywhere; color: var(--muted, #5b665b); }
 .error-boundary-detail span { font-weight: 600; }
@@ -23,6 +24,7 @@
   font: inherit;
   cursor: pointer;
 }
+.error-boundary--screen .error-boundary-actions button { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .error-boundary-actions .error-boundary-primary {
   border-color: transparent;
   background: var(--primary, #0F766E);

@@ -31,6 +31,19 @@ plans:{pending:[
   {key:"b",name:"Cuota",source:"deuda",remaining:0,date:"2026-12-22",status:"Pagado ✓"},
   {key:"c",name:"Parcial",source:"deuda",remaining:15,date:"2026-12-23"},
 ]}};
+// Paridad con el calendario gregoriano ISO anterior (incluye un ciclo
+// completo de 400 años, años 0000/0099 y el extremo 9999).
+let dateCases=0;
+for(const year of [...Array.from({length:400},(_,index)=>2000+index),0,1,99,100,9999]){
+ for(let mo=0;mo<=13;mo++)for(let day=0;day<=32;day++){
+  const iso=`${String(year).padStart(4,"0")}-${String(mo).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+  const reference=new Date(iso+"T00:00:00Z");
+  const expected=Number.isFinite(+reference)&&reference.toISOString().slice(0,10)===iso;
+  assert.equal(validDate(iso),expected,iso);dateCases++;
+ }
+}
+for(const invalid of [null,undefined,123,"2026-2-01","2026-02-1","2026-02-01T00:00:00Z"," 2026-02-01","2026-02-01 ","10000-01-01"])assert.equal(validDate(invalid),false);
+console.log(`PASS ${dateCases} validaciones de fecha civil equivalentes a Date ISO`);
 assert.equal(validDate("2026-02-29"),false);
 assert.equal(validDate("2028-02-29"),true);
 assert.equal(shiftMonth("2026-01-31",1),"2026-02-28");

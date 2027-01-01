@@ -41,6 +41,7 @@ assert.deepEqual(biggestOverrun({
 }), { id: 3, name: "Comida", group: "variable", over: 45 });
 assert.equal(biggestOverrun({ fijo: { lines: [{ difference: 0 }] } }), null);
 assert.equal(biggestOverrun(undefined), null);
+assert.deepEqual(biggestOverrun({ variable: { lines: [{ id: 1, name: "Monthly", difference: -1.01 }, { id: 2, name: "Weekly", week: 2, difference: -70.02 }] } }), { id: 2, name: "Weekly", group: "variable", over: 70.02, week: 2 });
 
 assert.equal(weekStatus({ amount: 100, spent: 120 }), "over");
 assert.equal(weekStatus({ amount: 100, spent: 100 }), "ok");

@@ -1,5 +1,6 @@
 /** Read-only financial roadmap. Rules are illustrative, not a financial health certification. */
 import { validDate } from "./financialMap.js";
+import { EMERGENCY_FUND_HREF } from "./emergencyFundRoute.js";
 import { FLOW_SECTIONS, isTransfer } from "../server/ledgerRules.js";
 import { AMOUNT_MAX } from "../server/fieldParsers.js";
 import { exactTransferCents } from "./transferEvidence.js";
@@ -14,8 +15,8 @@ const moneyValue = (raw, { nonnegative = false, single = false } = {}) => {
 const countValue = raw => Number.isSafeInteger(raw) && raw >= 0 ? raw : null;
 const rawReserve = state => Object.hasOwn(state?.settings || {}, "emergencyFund")
   ? state.settings.emergencyFund : state?.kpis?.emergencyFund;
-export const reserveValue = state => moneyValue(rawReserve(state),{nonnegative:true,single:true});
-export const reserveInvalid = state => rawReserve(state) != null && rawReserve(state) !== "" && reserveValue(state) == null;
+export const reserveValue = state => state?.kpis?.emergencyFundProvisional===true ? null : moneyValue(rawReserve(state),{nonnegative:true,single:true});
+export const reserveInvalid = state => state?.kpis?.emergencyFundProvisional===true || (rawReserve(state) != null && rawReserve(state) !== "" && reserveValue(state) == null);
 const cents = (n) => exactTransferCents(n);
 
 /**
@@ -92,6 +93,9 @@ export function financialStages(state, cash = null) {
   const recorded = weeks.filter(w => w.hasIncome).length;
   const unverified = weeks.reduce((sum, w) => sum + w.unverified, 0);
   const positive = weeks.filter(w => w.hasIncome && w.unverified === 0 && w.flow >= 0).length;
+  // PF-AUDIT-053: el déficit se mide en las cuatro semanas juntas. Con cobro
+  // semanal, la semana de la renta sale negativa aunque el mes deje sobrante.
+  const surplusCents = weeks.reduce((sum, w) => sum + Math.round(w.flow * 100), 0);
   const spendingCents = weeks.reduce((sum, w) => sum + Math.round(w.spent * 100), 0);
   const weeklySpend = recorded === 4 && unverified === 0 && Number.isSafeInteger(spendingCents) && spendingCents > 0 ? spendingCents / 400 : null;
   const amountNote = unverified === 1 ? "1 movimiento con importe por revisar" : unverified + " movimientos con importe por revisar";
@@ -105,7 +109,8 @@ export function financialStages(state, cash = null) {
   const debts = state.debts || {};
   const rows = debts.rows || [];
   // A blank or malformed balance is not evidence of being debt free.
-  const balances = rows.map(d => moneyValue(d?.currentBalance,{single:true}));
+  // Lo que se debe tras los pagos ya anotados, como Pasivos (PF-AUDIT-122).
+  const balances = rows.map(d => moneyValue(d?.owedAfterPayments != null && d?.currentBalance != null ? d.owedAfterPayments : d?.currentBalance,{single:true}));
   const debtCents = balances.reduce((sum, amount) => sum + Math.round(Math.max(0, amount ?? 0) * 100), 0);
   const debtKnown = rows.length > 0 && balances.every(amount => amount != null) && Number.isSafeInteger(debtCents);
   const incomplete = rows.filter((d,i) => d?.incomplete && balances[i] !== 0).length;
@@ -156,8 +161,8 @@ export function financialStages(state, cash = null) {
       action: "Conciliar cada viernes y registrar el fondo.", href: "#/mes",
       criteria: [
         criterion("4 semanas completas con ingreso registrado", check(weeks.length === 4 && (recorded === 4 || unverified === 0), recorded === 4), recorded + " / 4" + (unverified && recorded < 4 ? " · " + amountNote : ""), "#/mes"),
-        criterion("4 semanas sin déficit registrado", check(recorded === 4 && unverified === 0, positive === 4), positive + " / 4" + (unverified ? " · " + amountNote : ""), "#/mes"),
-        criterion("Fondo equivalente a 1 semana de gasto", check(reserveWeeks != null, covers(1)), unverified ? amountNote : reserveInvalid(state) ? "Importe del fondo por confirmar" : number(weeksShown) + (reserveWeeks == null ? "" : " / 1 semanas"), unverified ? "#/mes" : "#/detalle"),
+        criterion("4 semanas sin déficit registrado", check(recorded === 4 && unverified === 0, surplusCents >= 0), recorded === 4 && unverified === 0 ? (surplusCents >= 0 ? "Sobrante 4 semanas: " : "Déficit 4 semanas: ") + fmt(Math.abs(surplusCents) / 100) : positive + " / 4" + (unverified ? " · " + amountNote : ""), "#/mes"),
+        criterion("Fondo equivalente a 1 semana de gasto", check(reserveWeeks != null, covers(1)), unverified ? amountNote : reserveInvalid(state) ? "Importe del fondo por confirmar" : number(weeksShown) + (reserveWeeks == null ? "" : " / 1 semanas"), unverified ? "#/mes" : EMERGENCY_FUND_HREF),
       ],
     },
     {
@@ -170,9 +175,9 @@ export function financialStages(state, cash = null) {
     },
     {
       name: "Protección", description: "Construir una reserva antes de depender del capital de riesgo.",
-      action: "Separar y verificar el fondo de emergencia.", href: "#/equity#ahorros",
+      action: "Separar y verificar el fondo de emergencia.", href: EMERGENCY_FUND_HREF,
       criteria: [
-        criterion("Fondo equivalente a 13 semanas de gasto", check(reserveWeeks != null, covers(13)), reserveInvalid(state) ? "Importe del fondo por confirmar" : number(weeksShown) + (reserveWeeks == null ? "" : " / 13 semanas"), "#/detalle"),
+        criterion("Fondo equivalente a 13 semanas de gasto", check(reserveWeeks != null, covers(13)), reserveInvalid(state) ? "Importe del fondo por confirmar" : number(weeksShown) + (reserveWeeks == null ? "" : " / 13 semanas"), EMERGENCY_FUND_HREF),
       ],
     },
     {
@@ -190,5 +195,5 @@ export function financialStages(state, cash = null) {
     done: s.criteria.filter(c => c.result === "ok").length,
   }));
   return { stages, current: first < 0 ? null : stages[first], complete: stages.filter(s => s.status === "complete").length,
-    weeks, recorded, positive, unverified, weeklySpend, spendingCents: weeklySpend != null ? spendingCents : null, reserve, reserveWeeks, total };
+    weeks, recorded, positive, surplus: surplusCents / 100, unverified, weeklySpend, spendingCents: weeklySpend != null ? spendingCents : null, reserve, reserveWeeks, total };
 }

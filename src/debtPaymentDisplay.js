@@ -19,16 +19,25 @@ export function recordedGap(row, period = "total") {
 }
 
 export function overdueDisplay(debts) {
-  const subtotal = debts?.overdueTotal;
+  const rows = debts?.rows || [];
+  const uncertain = rows.filter(row => row.overdueProvisional);
+  // A displayed known subtotal cannot include a computed amount backed by a
+  // modified/missing marked payment. The ledger totals remain unchanged.
+  const doubtfulCents = uncertain.filter(row => row.overdue && known(row.overdueAmount))
+    .reduce((sum,row) => sum + cents(row.overdueAmount),0);
+  const subtotal = known(debts?.overdueTotal) ? Math.max(0,cents(debts.overdueTotal)-doubtfulCents)/100 : debts?.overdueTotal;
   const recordedUnknown = known(debts?.overdueUnknownCount) ? Number(debts.overdueUnknownCount)
-    : (debts?.rows || []).filter(row => row.overdue && !known(row.overdueAmount)).length;
-  const unknown = recordedUnknown + (Number(debts?.previousCycleUnconfirmedCount)||0);
+    : rows.filter(row => row.overdue && !known(row.overdueAmount)).length;
+  const newlyUncertain = uncertain.filter(row=>!row.previousCycleUnconfirmed&&(!row.overdue||known(row.overdueAmount))).length;
+  const unknown = recordedUnknown + newlyUncertain + (Number(debts?.previousCycleUnconfirmedCount)||0);
   if (!unknown) return { value: money(subtotal), unknown: 0, text: money(subtotal) };
   const hasSubtotal = known(subtotal) && Number(subtotal) > 0;
   const value = hasSubtotal ? `${money(subtotal)} conocidos` : "Por confirmar";
   return { value, unknown, text: `${value}${hasSubtotal ? " + importe sin confirmar" : ""}` };
 }
 
+export const overdueEvidenceReview = row => Boolean(row?.overdueEvidenceIssues?.length);
+export const overdueEvidenceText = "Historial de pagos modificado o sin confirmar. Revisa los meses atrasados antes de pagar.";
 /** Suma conocida de interés; no presentar importe parcial como total confirmado. */
 export function interestMonthDisplay(summary) {
   const subtotal = summary?.interestMonth;

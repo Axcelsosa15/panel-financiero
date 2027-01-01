@@ -1,8 +1,8 @@
 /** Account, transfer and patrimonial projections (read-only). */
 import { isTransfer, isCardAccount } from "./ledgerRules.js";
 import { centsOf, num, isBlank, sumCents } from "./financePrimitives.js";
-import { propCashEvidence } from "../src/propFirmsStats.js";
-import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair, duplicateCreationIdentity } from "../src/transferEvidence.js";
+import { propCashEvidence, countsAsPassed, propFinished } from "../src/propFirmsStats.js";
+import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair, duplicateCreationIdentity, transferDeletionPairIdentity } from "../src/transferEvidence.js";
 import { validDate } from "../src/financialMap.js";
 import { AMOUNT_MAX } from "./fieldParsers.js";
 import { ahorroSinSumar } from "../src/ahorroAnotado.js";
@@ -91,7 +91,11 @@ function investmentCents(value) {
 export function buildInvestments(model) {
   const accountRows = [...(Array.isArray(model.investmentAccounts) ? model.investmentAccounts : [])]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id);
-  const accountById = new Map(accountRows.map((account) => [account.id, account]));
+  // Only an exact, unique account identity can own a position. A damaged
+  // legacy link belongs in the unassigned subtotal, not in two accounts.
+  const accountIdCounts = new Map();
+  for(const account of accountRows)accountIdCounts.set(account.id,(accountIdCounts.get(account.id)||0)+1);
+  const accountById = new Map(accountRows.filter(account=>Number.isSafeInteger(account.id)&&account.id>0&&accountIdCounts.get(account.id)===1).map(account => [account.id, account]));
 
   const rows = [...(Array.isArray(model.investments) ? model.investments : [])]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
@@ -114,17 +118,32 @@ export function buildInvestments(model) {
       };
     });
 
+  const holdingsByAccount=new Map(),unassignedRows=[];
+  for(const row of rows){
+    if(!accountById.has(row.investmentAccountId)){unassignedRows.push(row);continue;}
+    if(!holdingsByAccount.has(row.investmentAccountId))holdingsByAccount.set(row.investmentAccountId,[]);
+    holdingsByAccount.get(row.investmentAccountId).push(row);
+  }
+  // Same exact registered-cent arithmetic as the existing portfolio total;
+  // invalid or missing valuations remain marked provisional, never rewritten.
+  const summarize=holdings=>({
+    totalValue:holdings.reduce((sum,row)=>sum+centsOf(num(row.currentValue)),0)/100,
+    count:holdings.length,
+    withoutValue:holdings.filter(row=>investmentCents(row.currentValue)==null).length,
+  });
   const accounts = accountRows.map((account) => {
-    const holdings = rows.filter((row) => row.investmentAccountId === account.id);
+    const valid=accountById.get(account.id)===account;
+    const holdings = valid?(holdingsByAccount.get(account.id)||[]):[];
     return {
       id: account.id,
       name: account.name || "",
       notes: account.notes ?? null,
       sortOrder: account.sortOrder,
-      totalValue: holdings.reduce((sum, row) => sum + centsOf(num(row.currentValue)), 0)/100,
-      count: holdings.length,
+      ...summarize(holdings),
+      ...(!valid?{identityProvisional:true}:{}),
     };
   });
+  const unassigned={...summarize(unassignedRows),orphanCount:unassignedRows.filter(row=>row.investmentAccountId!=null).length};
 
   const portfolioValue = rows.reduce((sum, row) => sum + centsOf(num(row.currentValue)), 0)/100;
   const goalRows = [...(Array.isArray(model.investmentGoals) ? model.investmentGoals : [])]
@@ -170,11 +189,12 @@ export function buildInvestments(model) {
     totalValue,
     totalCost: withCost.length ? totalCost : null,
     withoutCost: rows.length - withCost.length,
+    withoutValue: rows.filter(row=>investmentCents(row.currentValue)==null).length,
     totalGain: withBoth.length ? withBoth.reduce((sum, row) => sum + investmentCents(row.currentValue) - investmentCents(row.costBasis), 0)/100 : null,
     gainCost: withBoth.length ? gainCost : null,
     withoutGain: rows.length - withBoth.length,
     count: rows.length,
-    accounts: { rows: accounts, count: accounts.length },
+    accounts: { rows: accounts, count: accounts.length, unassigned },
     goals: { rows: goalRows, count: goalRows.length },
   };
 }
@@ -283,7 +303,8 @@ export function buildPropFirms(model,today=null) {
     aprobada,
     pagada,
     quemada,
-    passed: aprobada + pagada,
+    passed: rows.filter(row=>countsAsPassed(row,today)).length,
+    finished: rows.filter(propFinished).length,
     count: rows.length,
   };
 }
@@ -299,8 +320,7 @@ export function buildTransfers(txns,accounts) {
   return [...groups].map(([key,legs])=>{
     const out=legs.find(t=>t.transferLeg==="out"),inn=legs.find(t=>t.transferLeg==="in");
     const id=out?.transferGroupId??inn?.transferGroupId??legs[0].transferGroupId??null;
-    const deletable=validId(id)&&legs.length===2&&out!=null&&inn!=null&&out.id!==inn.id&&
-      legs.every(t=>t.section==="transferencia"&&t.transferGroupId===id&&(t.transfer_group_id==null||t.transfer_group_id===id)&&validId(t.id)&&!lookup.duplicateTxn(t));
+    const deletable=transferDeletionPairIdentity(legs,id,lookup);
     const pair=deletable?verifiedTransferPair(legs,{...lookup,validDate}):null;
     const date=legs.find(t=>validDate(t.date))?.date??null;
     return {key,groupId:id,complete:!!pair,deletable,amount:pair?pair.amount/100:null,date,monthId:out?.monthId??inn?.monthId??legs[0].monthId,

@@ -19,6 +19,7 @@ import { puenteSupabase, usaWebKit } from "./webkitQA.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import {installmentHeads,conflictingInstallmentHeads,partsFor} from "./installments.js";
+import { withDeletedDebtPayments } from "./deletedDebtPayments.js";
 
 const base = "http://127.0.0.1:4173/panel-financiero/#";
 const key = "panel-financiero-model-v1";
@@ -54,6 +55,7 @@ function eqParam(url, name) {
 let holdPage = null, releaseRev = null;
 let dropExpenseAckFor = null;
 let unacknowledgedExpenseRev = null;
+let rejectProofFor = null;
 async function fakeSupabase(route) {
   const request = route.request();
   const url = new URL(request.url());
@@ -99,6 +101,17 @@ async function fakeSupabase(route) {
     const currentRev = row?.rev ?? 0;
     if (currentRev !== body.p_expected_rev) {
       return json(route, 200, { applied: false, revision: row?.rev ?? null, updatedAt: row?.updated_at ?? null });
+    }
+    if(rejectProofFor && request.frame().page()===rejectProofFor && row){
+      rejectProofFor=null;
+      const next=structuredClone(row.model);
+      next.categories.push({id:904,group:"variable",name:"Categoría de otro aparato QA",sortOrder:2});
+      // Two cloud revisions raced the rejected commit. The intermediate
+      // revision is no longer in history, but this RPC was explicitly rejected.
+      const later={...row,model:next,rev:currentRev+2,updated_at:new Date().toISOString()};
+      rows.set(body.p_owner_id,later);
+      versiones.set(`${body.p_owner_id}:${later.rev}`,structuredClone(later.model));
+      return json(route,200,{applied:false,revision:later.rev,updatedAt:later.updated_at});
     }
     const saved = { user_id: body.p_owner_id, model: body.p_model, rev: currentRev + 1,
       device: body.p_device, updated_at: new Date().toISOString() };
@@ -215,6 +228,121 @@ async function waitForUploaded(page, timeout = 15000) {
 
 function localModel(page) {
   return page.evaluate((key) => localStorage.getItem(key) || "", key);
+}
+
+/** AUD-002: apparent duplicate records after a confirmed but unacknowledged
+ * upload. No real service is contacted; the same fake commit/history models
+ * the acknowledgement loss and another device's following revision. */
+async function verifyPendingProof(mode) {
+  rows.clear();versiones.clear();dropExpenseAckFor=null;unacknowledgedExpenseRev=null;
+  const fixture=structuredClone(model);
+  fixture.debts=[];fixture.budgetLines=[];fixture.categories=[];fixture.txns=[];
+  const d=await device(390,844,fixture);
+  const p=d.page,syncCard=()=>p.locator(".s-sync"),syncButton=()=>syncCard().getByRole("button",{name:"Sincronizar ahora"});
+  const remoteWait=async(predicate,label)=>{
+    for(let i=0;i<150;i++){if(predicate())return;await new Promise(r=>setTimeout(r,100));}
+    throw new Error(label);
+  };
+  const setLocal=async(stage)=>p.evaluate(({key,stage})=>{
+    const x=JSON.parse(localStorage.getItem(key));
+    if(stage==="new"){
+      x.debts.push({id:901,name:"Visa QA",currentBalance:500,apr:.2,minPayment:50,dueDay:20,sortOrder:1});
+      x.budgetLines.push({id:902,group:"fijo",name:"Renta QA",monthlyAmount:800,dueDay:20,week:null,sortOrder:1});
+      x.categories.push({id:903,group:"variable",name:"Cine QA",sortOrder:1});
+    } else {
+      x.debts.find(r=>r.id===901).currentBalance=400;
+      x.budgetLines.find(r=>r.id===902).monthlyAmount=850;
+      x.categories.find(r=>r.id===903).name="Cine y series QA";
+    }
+    localStorage.setItem(key,JSON.stringify(x));
+    // Actual writes have an advisory dirty bit; the app still checks its data
+    // against the base rather than trusting that bit.
+    const meta=JSON.parse(localStorage.getItem(key+".sync")||"{}");
+    localStorage.setItem(key+".sync",JSON.stringify({...meta,dirty:true}));
+  },{key,stage});
+  const checkUnique=(x,changed)=>{
+    assert.deepEqual(x.debts.filter(r=>r.name==="Visa QA").map(r=>r.currentBalance),[changed?400:500]);
+    assert.deepEqual(x.budgetLines.filter(r=>r.name==="Renta QA").map(r=>r.monthlyAmount),[changed?850:800]);
+    assert.equal(x.categories.filter(r=>r.name==="Cine QA"||r.name==="Cine y series QA").length,1);
+    assert.ok(x.categories.some(r=>r.id===903&&r.name===(changed?"Cine y series QA":"Cine QA")));
+  };
+  try{
+    await signIn(p);await syncCard().getByText("Sincronizado",{exact:true}).first().waitFor();
+    const baseRev=rows.get(userId).rev;
+    await setLocal("new");
+    if(mode==="compact"||mode==="advanced"||mode==="missing-history"||mode==="all"){
+      await p.evaluate(({key,mode})=>{
+        window.qaProofStorage=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(name,value){
+          if(name===key+".sync"){
+            const meta=JSON.parse(value);
+            if(meta.pendingPush&&(mode==="all"||meta.base))throw new DOMException("QA pending proof quota","QuotaExceededError");
+          }
+          return window.qaProofStorage.call(this,name,value);
+        };
+      },{key,mode});
+    }
+    if(mode==="rejected"){
+      rejectProofFor=p;
+      await syncButton().click();
+      await remoteWait(()=>!rejectProofFor,"explicit revision rejection delivered");
+      // If the rejected marker is treated as an uncertain successful commit,
+      // the newer row with no intermediate history will block this safe retry.
+      for(let i=0;i<150;i++){
+        if(rows.get(userId).rev>baseRev+2)break;
+        if(await syncCard().getByText(/No se pudo verificar la subida anterior/).isVisible())assert.fail("a rejected upload cannot have been applied");
+        await new Promise(r=>setTimeout(r,100));
+      }
+      assert.equal(rows.get(userId).rev,baseRev+3);
+      checkUnique(rows.get(userId).model,false);assert.ok(rows.get(userId).model.categories.some(r=>r.id===904));
+      console.log("PASS explicit rejection: no false unknown-commit blocker, independent remote row retained");
+      return;
+    }
+    if(mode==="all"){
+      await syncButton().click();
+      await syncCard().getByText(/No se subió: falta espacio para confirmar el guardado/).waitFor({timeout:10000});
+      assert.equal(rows.get(userId).rev,baseRev,"no upload without durable proof");
+      checkUnique(JSON.parse(await localModel(p)),false);
+      await p.evaluate(()=>{Storage.prototype.setItem=window.qaProofStorage;});
+      await syncButton().click();await remoteWait(()=>rows.get(userId).rev===baseRev+1,"retry uploads once after storage recovered");
+      checkUnique(rows.get(userId).model,false);
+      console.log("PASS pending proof storage fully blocked: remote untouched, local retained, retry exact");
+      return;
+    }
+    dropExpenseAckFor=p;
+    await syncButton().click();
+    await remoteWait(()=>unacknowledgedExpenseRev!=null,"cloud applied upload before losing response");
+    await syncCard().getByText(/Sin conexión con Supabase/i).first().waitFor();
+    const lostRev=unacknowledgedExpenseRev;
+    assert.equal(lostRev,baseRev+1);
+    const proof=await p.evaluate(k=>JSON.parse(localStorage.getItem(k+".sync")||"{}"),key);
+    if(mode!=="normal")await p.evaluate(()=>{Storage.prototype.setItem=window.qaProofStorage;});
+    await setLocal("edit");
+    dropExpenseAckFor=null;unacknowledgedExpenseRev=null;
+    if(mode==="advanced"||mode==="missing-history"){
+      const remote=structuredClone(rows.get(userId));remote.rev++;
+      remote.model.categories.push({id:904,group:"variable",name:"Categoría de otro aparato QA",sortOrder:2});
+      rows.set(userId,remote);versiones.set(`${userId}:${remote.rev}`,structuredClone(remote.model));
+      if(mode==="missing-history")versiones.delete(`${userId}:${lostRev}`);
+    }
+    await syncButton().click();
+    if(mode==="missing-history"){
+      await syncCard().getByText(/No se pudo verificar la subida anterior/).waitFor({timeout:10000});
+      assert.equal(rows.get(userId).rev,lostRev+1,"no union without own previous base");
+      checkUnique(rows.get(userId).model,false);checkUnique(JSON.parse(await localModel(p)),true);
+      assert.ok(rows.get(userId).model.categories.some(r=>r.id===904));
+      console.log("PASS unknown previous revision: both copies preserved, no silent merge");
+      return;
+    }
+    await remoteWait(()=>rows.get(userId).rev>lostRev && rows.get(userId).model.debts.some(r=>r.currentBalance===400),"new edit after lost ack reached cloud");
+    await syncCard().getByText("Sincronizado",{exact:true}).first().waitFor();
+    checkUnique(rows.get(userId).model,true);checkUnique(JSON.parse(await localModel(p)),true);
+    assert.equal(proof.pendingPush?.rev,lostRev,"lost upload identity stored before commit");
+    if(mode!=="normal")assert.equal(proof.base,null,"compact proof keeps revision but not oversized base");
+    if(mode==="advanced")assert.ok(rows.get(userId).model.categories.some(r=>r.id===904),"independent remote row survives");
+    assert.deepEqual(d.errors,[]);
+    console.log("PASS no duplicate debt/budget/category after lost acknowledgement",mode);
+  }finally{dropExpenseAckFor=null;unacknowledgedExpenseRev=null;rejectProofFor=null;await d.context.close();}
 }
 
 async function verifyDailyExpense(width) {
@@ -951,6 +1079,58 @@ async function verifyPlanConfirmationConflict(sameAmount=false){
 }
 /** Full and compact sync-metadata writes can fail while the financial model
  * succeeds. A false clean bit must never suppress upload or adopt remote over it. */
+/** PF-AUDIT-032: independent offline rule/cap edits arrive on both devices.
+ * Same-key conflicts show actual values and resolve one row, not a whole list. */
+async function verifySettingsKeyMerge(){
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const fixture=structuredClone(model);
+  fixture.txns=[];fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
+  fixture.categories=["Comida QA","Ropa QA","Transporte QA"].map((name,i)=>({id:i+1,name,group:"variable",sortOrder:i+1}));
+  fixture.settings.reglas=[{texto:"uber",seccion:"variable",categoria:"Transporte QA"}];
+  fixture.settings.topes=[{categoria:"Comida QA",seccion:"variable",dia:10,semana:50,cuentaId:1}];
+  const a=await device(1280,900,fixture),b=await device(390,844,null);
+  const card=p=>p.locator(".s-sync"),sync=p=>card(p).getByRole("button",{name:"Sincronizar ahora"});
+  const remote=()=>rows.get(userId).model;
+  const wait=async(predicate,message)=>{for(let i=0;i<150;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,100));}throw new Error(message);};
+  const edit=(page,which)=>page.evaluate(({key,which})=>{
+    const m=JSON.parse(localStorage.getItem(key));
+    const rule=(texto,categoria)=>({texto,seccion:"variable",categoria});
+    m.settings.reglas.push(...(which==="a"?[rule("walmart","Comida QA"),rule("super","Comida QA")]:[rule("shell","Transporte QA"),rule("Súper 123","Ropa QA")]));
+    if(which==="a"){m.settings.topes[0].dia=12.34;m.settings.topes.push({categoria:"Ropa QA",seccion:"variable",dia:0,semana:null,cuentaId:null});}
+    else{m.settings.topes[0].dia=15.67;m.settings.topes[0].semana=80.01;m.settings.topes.push({categoria:"Transporte QA",seccion:"variable",dia:null,semana:90,cuentaId:null});}
+    localStorage.setItem(key,JSON.stringify(m));const meta=JSON.parse(localStorage.getItem(key+".sync"));localStorage.setItem(key+".sync",JSON.stringify({...meta,dirty:true}));
+  },{key,which});
+  try{
+    await signIn(a.page);await card(a.page).getByText("Sincronizado",{exact:true}).first().waitFor();
+    await signIn(b.page);await card(b.page).getByText("Sincronizado",{exact:true}).first().waitFor();
+    const before=structuredClone(remote());
+    await a.context.setOffline(true);await b.context.setOffline(true);
+    await edit(a.page,"a");await edit(b.page,"b");
+    await a.context.setOffline(false);await sync(a.page).click();
+    await wait(()=>remote().settings.reglas.some(row=>row.texto==="walmart"),"A uploaded settings");
+    await b.context.setOffline(false);await sync(b.page).click();
+    await wait(()=>remote().settings.reglas.some(row=>row.texto==="shell")&&remote().settings.syncConflicts?.length>=2,"B merged settings and conflict evidence");
+    await card(b.page).getByText("Sincronizado",{exact:true}).first().waitFor();
+    const merged=remote();
+    assert.deepEqual(merged.settings.reglas.map(row=>row.texto).sort(),["Súper 123","shell","uber","walmart"].sort());
+    assert.equal(merged.settings.topes.length,3);assert.equal(merged.settings.topes.find(r=>r.categoria==="Ropa QA").dia,0);
+    assert.deepEqual(merged.settings.topes.find(r=>r.categoria==="Comida QA"),{categoria:"Comida QA",seccion:"variable",dia:15.67,semana:80.01,cuentaId:1});
+    const notice=b.page.getByRole("region",{name:"Cambios que chocaron"});
+    const rules=notice.locator("li").filter({hasText:"Regla «Súper 123»"}),caps=notice.locator("li").filter({hasText:"Tope de Comida QA"});
+    await rules.waitFor();assert.match(await rules.innerText(),/Ropa QA[\s\S]*Comida QA/);
+    assert.match(await caps.innerText(),/15\.67[\s\S]*80\.01[\s\S]*12\.34[\s\S]*80\.01/);
+    await rules.getByRole("button",{name:/Usar lo descartado/}).click();
+    await wait(()=>remote().settings.reglas.some(r=>r.texto==="super"&&r.categoria==="Comida QA"),"selected rule resolution propagated");
+    assert.ok(remote().settings.reglas.some(r=>r.texto==="shell")&&remote().settings.reglas.some(r=>r.texto==="walmart"),"unrelated rules remain");
+    await caps.getByRole("button",{name:/Usar lo descartado/}).click();
+    await wait(()=>remote().settings.topes.find(r=>r.categoria==="Comida QA")?.dia===12.34,"selected cap resolution propagated");
+    assert.equal(remote().settings.topes.find(r=>r.categoria==="Comida QA").semana,80.01);assert.equal(remote().settings.topes.length,3);
+    assert.deepEqual(remote().txns,before.txns);assert.deepEqual(remote().accounts,before.accounts);
+    assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+    console.log("PASS offline bank rules and category caps: both independent changes, clear row conflicts and targeted resolutions");
+  }finally{await a.context.close();await b.context.close();}
+}
+
 async function verifyMetadataQuotaLoss() {
   rows.clear(); versiones.clear();
   const a=await device(390,844,model);
@@ -1121,7 +1301,42 @@ async function verifySubscriptionSyncGuard(){
   }finally{await d.context.close();rows.clear();versiones.clear();}
 }
 
-if(process.env.QA_SYNC_SUBSCRIPTIONS_ONLY==="1"){
+async function verifyDebtDeletionGuard(localDeletes) {
+  rows.clear();versiones.clear();
+  const fixture=structuredClone(model), md=fixture.months.find(x=>x.kind==="plan");
+  fixture.debts=[{id:10,name:"Carro QA",currentBalance:5000,apr:.18,minPayment:150,dueDay:20,sortOrder:1}];
+  fixture.txns=[{id:71,creationId:"c".repeat(32),monthId:md.id,date:today,week:3,section:"deuda",name:"Carro QA",amount:300,accountId:null,sortOrder:1}];
+  fixture.manualPayments=[];
+  const d=await device(localDeletes?320:390,844,fixture), p=d.page;
+  try{
+    await signIn(p);const card=p.locator(".s-sync"),button=card.getByRole("button",{name:"Sincronizar ahora"});
+    await card.getByText("Sincronizado",{exact:true}).first().waitFor();
+    const baseRow=structuredClone(rows.get(userId)), baseline=baseRow.model;
+    const deleted=structuredClone(baseline);deleted.debts=[];
+    deleted.settings.pagosDeudasBorradas=withDeletedDebtPayments(deleted.settings.pagosDeudasBorradas,"Carro QA",{txns:deleted.txns});
+    const edited=structuredClone(baseline);edited.debts[0].apr=.24;
+    const local=localDeletes?deleted:edited,remote=localDeletes?edited:deleted;
+    await p.evaluate(({key,local})=>{
+      localStorage.setItem(key,JSON.stringify(local));
+      const meta=JSON.parse(localStorage.getItem(key+".sync"));localStorage.setItem(key+".sync",JSON.stringify({...meta,dirty:true}));
+    },{key,local});
+    const remoteRow={...baseRow,model:remote,rev:baseRow.rev+1,updated_at:new Date().toISOString()};
+    rows.set(userId,remoteRow);versiones.set(`${userId}:${remoteRow.rev}`,structuredClone(remote));
+    await button.click();
+    await card.getByText(/Una deuda fue borrada y editada en dos aparatos/).waitFor({timeout:15000});
+    assert.equal(rows.get(userId).rev,remoteRow.rev,"sin commit del resultado contradictorio");
+    assert.deepEqual(rows.get(userId).model,remote);
+    assert.deepEqual(JSON.parse(await localModel(p)),local);
+    await button.click();await card.getByText(/Sus pagos no se pueden unir con seguridad/).waitFor();
+    assert.equal(rows.get(userId).rev,remoteRow.rev);assert.deepEqual(rows.get(userId).model,remote);
+    assert.deepEqual(JSON.parse(await localModel(p)),local);assert.deepEqual(d.errors,[]);
+    console.log("PASS AUD119 nube simulada",localDeletes?"borrado local":"edición local","ambos historiales y pago exacto $300 preservados; ningún commit");
+  }finally{await d.context.close();}
+}
+
+if(process.env.QA_SYNC_DEBT_GUARD_ONLY==="1"){
+  try{await verifyDebtDeletionGuard(true);await verifyDebtDeletionGuard(false);}finally{await browser.close();}
+}else if(process.env.QA_SYNC_SUBSCRIPTIONS_ONLY==="1"){
   try{await verifySubscriptionSyncGuard();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
   try{await verifyManualPaymentCollision();}finally{await browser.close();}
@@ -1141,6 +1356,8 @@ if(process.env.QA_SYNC_SUBSCRIPTIONS_ONLY==="1"){
   try{for (const width of [320, 390, 430]) await verifyDailyExpense(width);}finally{await browser.close();}
 }else if(process.env.QA_HOY_QUIETA_ONLY==="1"){
   try{await verifyHoyQuieta(null);await verifyHoyQuieta(10);}finally{await browser.close();}
+}else if(process.env.QA_SYNC_SETTINGS_KEYS_ONLY==="1"){
+  try{await verifySettingsKeyMerge();}finally{await browser.close();}
 }else if(process.env.QA_BANK_REVIEW_ONLY==="1"){
   try{await verifyBankCollisionReview();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_LOSS_ONLY==="1"){
@@ -1166,9 +1383,13 @@ try {
   await verifySubscriptionSyncGuard();
   await verifyPlanConfirmationConflict();
   await verifyPlanConfirmationConflict(true);
+  await verifySettingsKeyMerge();
   await verifyBankCollisionReview();
   await verifyMetadataQuotaLoss();
+  for(const mode of ["normal","compact","advanced","all","missing-history","rejected"])await verifyPendingProof(mode);
   await verifyInFlightTabLoss();
+  await verifyDebtDeletionGuard(true);
+  await verifyDebtDeletionGuard(false);
   rows.clear();versiones.clear();fallosSubidos.length=0;
   await verifySinBase();
   // 1. Computadora: entra y sube su hogar.

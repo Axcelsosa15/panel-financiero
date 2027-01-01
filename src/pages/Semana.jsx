@@ -8,9 +8,10 @@ import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { fechaCorta, money, cuenta } from "../format";
+import { weeklySpendComparison } from "../weeklySpendComparison.js";
 import { DateEdit, Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
-import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
+import { clearSelection, deletableIds, filterTxns, recoverBatchSelection, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import SemanaSinLinea from "../SemanaSinLinea.jsx";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -100,13 +101,15 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
     );
   }
 
+  const onBatchRejected = (fresh) => setSelected(old => recoverBatchSelection(old, allTxns, fresh));
+
   async function bulkDelete() {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
-      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)));
+      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)), { onBatchRejected });
     } catch {
-      return; // el aviso de error ya se muestra; la selección queda para reintentar
+      return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
     setSelected(clearSelection());
   }
@@ -115,9 +118,9 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
     const fijoIds = selectedVisible.filter((id) => flowItems.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
     try {
-      await save(() => api.patchTxns(fijoIds, { paid: true }));
+      await save(() => api.patchTxns(fijoIds, { paid: true }), { onBatchRejected });
     } catch {
-      return; // el aviso de error ya se muestra; la selección queda para reintentar
+      return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
     setSelected(clearSelection());
   }
@@ -127,11 +130,15 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
   const todayHref = ledgerDayHref(all,current,state.today);
   const weekSpend = week.spent;
   const prevWeek = ledger.weeks?.find((item) => item.week === weekNum - 1);
-  const prevSpend = prevWeek?.spent ?? null;
   const pending = importesPendientesHoy(flowItems), legacy = importesProvisionalesHoy(flowItems);
   const provisional = pending || legacy;
   const compareProvisional = prevWeek && (provisional || importesPendientesHoy(prevWeek.items) || importesProvisionalesHoy(prevWeek.items));
-  const spendDelta = prevSpend != null && (prevSpend > 0 || weekSpend > 0) ? (Math.round(weekSpend * 100) - Math.round(prevSpend * 100)) / 100 : null;
+  const spendCompare = compareProvisional ? null : weeklySpendComparison(week, prevWeek, state.today);
+  const daily = spendCompare?.kind === "daily";
+  const comparisonText = compareProvisional ? "Comparación provisional" : !spendCompare ? "Fijos, variables y deudas"
+    : spendCompare.kind === "future" ? "Semana futura" : spendCompare.kind === "incomplete" ? "Semana en curso"
+    : spendCompare.direction === 0 ? `Igual${daily ? " por día" : ""} que la semana ${weekNum - 1}`
+    : `${spendCompare.amount === 0 ? "< $0.01" : money(spendCompare.amount)}${daily ? "/día" : ""} ${spendCompare.direction > 0 ? "más" : "menos"} que la semana ${weekNum - 1}`;
 
   return (
     <main className="tower semana-tower">
@@ -178,11 +185,7 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
           <div className="ops-label">Gastos</div>
           <div className="ops-value">{money(weekSpend)}</div>
           <div className="ops-meta">
-            {compareProvisional ? "Comparación provisional" : spendDelta == null
-              ? "Fijos, variables y deudas"
-              : spendDelta === 0
-                ? `Igual que la semana ${weekNum - 1}`
-                : `${money(Math.abs(spendDelta))} ${spendDelta > 0 ? "más" : "menos"} que la semana ${weekNum - 1}`}
+            {comparisonText}
           </div>
         </>} details={<LedgerCardDetail rows={flowItems} groups={["fijo","variable","deuda"]}/>}/>
         <ExpandableCard as="article" className="ops-cell" label="ahorro semanal" summary={<>
@@ -304,7 +307,7 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                       onSave={async (value) => {
                         const next = String(value || "").trim();
                         if (!(await guardLedgerName(next, sec.id, txn.accountId))) {
-                          throw new Error("cancelado");
+                          return false;
                         }
                         await save(() => api.patchTxn(txn.id, { name: value }));
                       }}

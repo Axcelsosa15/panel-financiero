@@ -4,6 +4,7 @@
  * su propia sección nombra igual. Y el estado del presupuesto compara en
  * centavos: 0.10 + 0.20 no debe salir "Te pasaste" contra un tope de 0.30.
  */
+import "./test-seed-clock.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -14,8 +15,13 @@ import { budgetStatus, incomeStatus } from "./finance.js";
 // --- centavos -------------------------------------------------------------------
 assert.equal(budgetStatus(0.3, 0.1 + 0.2), "Cuidado", "0.1 + 0.2 es 0.30, no se pasó");
 assert.equal(budgetStatus(0.3, 0.31), "⚠ Te pasaste");
+// AUD-027: 80% exact, fixed expense only warns above 100%, income unchanged.
 assert.equal(budgetStatus(100, 79.99), "OK");
 assert.equal(budgetStatus(100, 80), "Cuidado");
+assert.equal(budgetStatus(100, 89.99), "Cuidado");
+assert.equal(budgetStatus(100, 90), "Cuidado");
+assert.equal(budgetStatus(100, 100, "fijo"), "OK");
+assert.equal(budgetStatus(100, 100.01, "fijo"), "⚠ Te pasaste");
 assert.equal(incomeStatus(0.3, 0.1 + 0.2), "OK", "cobró justo lo esperado");
 assert.equal(incomeStatus(100, 89.99), "Falta");
 console.log("ok  el presupuesto compara en centavos");
@@ -56,7 +62,7 @@ const PORT = Number(process.env.VERIFY_PORT || 8799);
 const BASE = `http://127.0.0.1:${PORT}`;
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "panel-categorias-"));
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
-const server = spawn(process.execPath, [path.join(root, "server", "index.js")], {
+const server = spawn(process.execPath, ["--import", path.join(root, "server", "test-seed-clock.js"), path.join(root, "server", "index.js")], {
   env: { ...process.env, DB_PATH: path.join(workDir, "panel.db"), PORT: String(PORT) },
   stdio: ["ignore", "pipe", "pipe"],
 });

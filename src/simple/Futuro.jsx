@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { leerMonto, optionalUserAmount } from "../../server/fieldParsers.js";
 import { anchorRecordId } from "../hashRoute.js";
+import { useRecordArrival } from "../useRecordArrival.js";
 import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody, localTime } from "../txnCapture.js";
@@ -16,6 +17,7 @@ import { DebtExitPlan } from "../PaymentPlan";
 import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
 import { automaticBillSummary, expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 import { hora12 } from "../format";
+import { recurringViewRows } from "../recurringViews.js";
 import "../pages/proximos.css";
 import "./metas.css";
 import "./proximos-obligaciones.css";
@@ -33,21 +35,14 @@ function usePlanFocus(plans) {
     const id = anchorRecordId("plan");
     return id != null && (plans?.paid || []).some((plan) => plan.id === id);
   });
-  useEffect(() => {
-    const openFromHash = () => {
-      const id = anchorRecordId("plan");
-      if (id == null) return;
-      setEditId(id);
-      if ((plans?.paid || []).some((plan) => plan.id === id)) setShowPaid(true);
-      window.requestAnimationFrame(() => {
-        document.getElementById(`plan-${id}`)?.scrollIntoView({ block: "center" });
-      });
-    };
-    openFromHash();
-    // Ya estando en /metas, elegir otro plan solo cambia el ancla.
-    window.addEventListener("hashchange", openFromHash);
-    return () => window.removeEventListener("hashchange", openFromHash);
-  }, [plans]);
+  useRecordArrival("plan", id => {
+    const paid = (plans?.paid || []).some(plan => plan.id === id);
+    const visible = paid || (plans?.rows || []).some(plan => plan.id === id);
+    if (!visible) return false;
+    setEditId(id);
+    if (paid) setShowPaid(true);
+    return true;
+  });
   return { editId, setEditId, showPaid, setShowPaid };
 }
 
@@ -80,10 +75,19 @@ const resumenMonto = (valor, unknown = 0) => unknown > 0 ? (valor > 0 ? `Al meno
 const textoImportes = (count) => `${count} ${count === 1 ? "importe por confirmar" : "importes por confirmar"}`;
 
 function PlannedStatsDetail({plans,field}) {
-  const dated=field==="saved"?[...(plans.dated || []),...(plans.undated || [])]:plans.dated || [];
+  const dated=plans.dated || [];
+  // PF-AUDIT-055: «Ya apartado» cuenta hasta el monto de cada previsto con fecha.
+  const shown=plan=>field==="saved"?(plan.saved!=null&&plan.amount!=null?Math.min(plan.saved,plan.amount):null):plan[field];
+  const undated=(plans.undated||[]).filter(plan=>plan.saved==null||plan.saved>0);
+  const excess=dated.filter(plan=>plan.saved!=null&&plan.amount!=null&&plan.saved>plan.amount);
+  const unallocated=dated.filter(plan=>plan.amount==null&&plan.saved>0);
+  const reserveDetail=(title,rows,value,amount)=><><p className="s-muted">{title} · {amount}</p><dl>{rows.slice(0,12).map(plan=><div key={plan.id}><dt>{plan.name}</dt><dd>{value(plan)==null?"Sin confirmar":money(value(plan))}</dd></div>)}</dl>{rows.length>12?<p className="s-muted">12 de {rows.length} · consulta el listado</p>:null}</>;
   return <div className="pf-inline-trace">
-    {dated.length ? <dl>{dated.slice(0,12).map(plan=><div key={plan.id}><dt>{plan.name} · {plan.dueDate?shortDate(plan.dueDate):"Sin fecha"}</dt><dd>{plan[field]==null?"Sin confirmar":money(plan[field])}</dd></div>)}</dl> : <p className="s-muted">No hay gastos previstos {field==="saved"?"sin pagar":"con fecha"}.</p>}
+    {dated.length ? <dl>{dated.slice(0,12).map(plan=><div key={plan.id}><dt>{plan.name} · {shortDate(plan.dueDate)}</dt><dd>{shown(plan)==null?"Sin confirmar":money(shown(plan))}</dd></div>)}</dl> : <p className="s-muted">No hay gastos previstos con fecha.</p>}
     {dated.length>12?<p className="s-muted">Mostrando 12 de {dated.length}; el total incluye todos. Consulta el listado por mes abajo.</p>:null}
+    {field==="saved"&&plans.savedExtra>0?reserveDetail("Apartado de más",excess,plan=>Math.round((plan.saved-plan.amount)*100)/100,money(plans.savedExtra)):null}
+    {field==="saved"&&plans.savedUnallocated>0?reserveDetail("Monto objetivo por confirmar",unallocated,plan=>plan.saved,money(plans.savedUnallocated)):null}
+    {field==="saved"&&(plans.savedUndated>0||plans.unknownSavedUndated>0)?reserveDetail("Sin fecha",undated,plan=>plan.saved,resumenMonto(plans.savedUndated||0,plans.unknownSavedUndated||0)):null}
     {field==="saved"?<p className="s-muted">Lo apartado no se registra como gasto pagado.</p>:null}
   </div>;
 }
@@ -253,6 +257,7 @@ function PlanEdit({ plan, state, save, undated = false, onClose }) {
 
 function Proximos({ state, save }) {
   const plans = state.plans || { dated: [], undated: [], paid: [], totalPlanned: 0, totalSaved: 0, totalMissing: 0 };
+  const unknownCoverage=(plans.unknownSaved||0)+(plans.unknownSavedCoverage||0);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const { editId, setEditId, showPaid, setShowPaid } = usePlanFocus(plans);
@@ -263,6 +268,9 @@ function Proximos({ state, save }) {
   const [showAllBills, setShowAllBills] = useState(false);
   const visibleBills = showAllBills ? bills : bills.slice(0, 8);
   const billHorizon = Math.min(45, Number(state.settings?.windowDays) || 45);
+  const recurring=useMemo(()=>recurringViewRows(state,billHorizon),[state,billHorizon]);
+  const [showAllRecurring,setShowAllRecurring]=useState(false);
+  const visibleRecurring=showAllRecurring?recurring:recurring.slice(0,8);
   const isLateBill = (bill) => bill.overdue || bill.contractualLate;
   const billGroups = [
     { id: "overdue", label: "Vencidos", rows: visibleBills.filter(isLateBill) },
@@ -328,8 +336,8 @@ function Proximos({ state, save }) {
         </>} details={<PlannedStatsDetail plans={plans} field="amount"/>}/>
         <ExpandableCard as="div" label="ya apartado" className="s-stat" summary={<>
           <span>Ya apartado</span>
-          <strong>{resumenMonto(plans.totalSaved, plans.unknownSaved)}</strong>
-          <small>No cuenta como gasto{plans.unknownSaved > 0 ? ` · ${textoImportes(plans.unknownSaved)}` : ""}</small>
+          <strong>{resumenMonto(plans.totalSaved, unknownCoverage)}</strong>
+          <small>{unknownCoverage>0 ? `${unknownCoverage} por confirmar` : "No es gasto"}</small>
         </>} details={<PlannedStatsDetail plans={plans} field="saved"/>}/>
       </div>
       ) : null}
@@ -402,18 +410,18 @@ function Proximos({ state, save }) {
         )}
       </section>
 
-      {bills.length ? (
+      {bills.length||recurring.length ? (
         <section className="s-card s-soft s-proximos-obligaciones" aria-label="Obligaciones pendientes">
           <header className="s-card-head">
             <h2 id="s-bills-title">Pagos que vienen</h2>
             <span className="s-muted">Próximos {billHorizon} días</span>
           </header>
-          <p className="s-muted">Previstos automáticos a partir de tus fijos y deudas. Incluye atrasos y vencimientos hasta {billHorizon} días. No necesitas copiarlos a los gastos previstos manuales ni volver a reservar el mismo pago.</p>
+          {bills.length?<><p className="s-muted">Previstos automáticos a partir de tus fijos y deudas. Incluye atrasos y vencimientos hasta {billHorizon} días. No necesitas copiarlos a los gastos previstos manuales ni volver a reservar el mismo pago.</p>
           <dl className="s-auto-obligation-summary" aria-label="Total de previstos automáticos por fecha">
             <div><dt>Total pendiente automático</dt><dd>{automatic.total == null ? "Por confirmar" : money(automatic.total, { cents: true })}</dd></div>
             {automatic.months.map(month => <div key={month.key}><dt>{month.label} · {month.count} {month.count === 1 ? "cuota" : "cuotas"}</dt><dd>{month.amount == null ? "Por confirmar" : money(month.amount, { cents: true })}</dd></div>)}
           </dl>
-          {automatic.provisional ? <p className="s-muted" role="status">Hay obligaciones que necesitan revisión; el total no está confirmado.</p> : null}
+          {automatic.provisional ? <p className="s-muted" role="status">Hay obligaciones que necesitan revisión; el total no está confirmado.</p> : null}</>:null}
           {billGroups.map((group) => (
             <section key={group.id} className="s-month-group" aria-labelledby={`s-bills-${group.id}`}>
               <h3 id={`s-bills-${group.id}`}>{group.label}</h3>
@@ -436,10 +444,19 @@ function Proximos({ state, save }) {
           ))}
           {visibleBills.length < bills.length ? <p className="s-muted">Mostrando {visibleBills.length} de {bills.length} obligaciones pendientes.</p> : null}
           {bills.length > 8 ? <button type="button" className="s-ghost s-auto-obligation-more" aria-expanded={showAllBills} onClick={() => setShowAllBills(open => !open)}>{showAllBills ? "Mostrar menos" : `Mostrar las ${bills.length} obligaciones`}</button> : null}
-          <div className="s-auto-obligation-links">
+          {recurring.length?<section className="s-month-group" aria-labelledby="s-recurring-next-title">
+            <h3 id="s-recurring-next-title">Por confirmar <span className="s-muted">· {recurring.length}</span></h3>
+            <ul className="s-list">{visibleRecurring.map(row=><li key={row.key} data-recurring-readonly="true">
+              <span className="s-date-chip">{shortDate(row.date)}</span>
+              <span className="s-list-main"><strong>{row.name}</strong>{row.note?<small>{row.note}</small>:null}</span>
+              <span className="s-amount-out">{money(row.amount,{cents:true})}</span>
+            </li>)}</ul>
+            {recurring.length>8?<button type="button" className="s-ghost s-auto-obligation-more" aria-expanded={showAllRecurring} onClick={()=>setShowAllRecurring(open=>!open)}>{showAllRecurring?"Mostrar menos":"Mostrar los "+recurring.length+" recurrentes"}</button>:null}
+          </section>:null}
+          {bills.length?<div className="s-auto-obligation-links">
             <a className="s-link" href={hrefOf("/metas/proximos")}>Ver calendario completo →</a>
             <a className="s-link" href={hrefOf("/plan/pagos-fijos")}>Gestionar pagos fijos →</a>
-          </div>
+          </div>:null}
         </section>
       ) : null}
 

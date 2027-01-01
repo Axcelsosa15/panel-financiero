@@ -3,7 +3,7 @@ import { ExpandableCard, PressableSurface } from "./PressableCard.jsx";
 import UnassignedNotice from "../UnassignedNotice.jsx";
 import { useMemo, useRef, useState } from "react";
 import { Weekly, Purchase } from "../Weekly";
-import { Audit, Emergency } from "../FinancialHealth";
+import { Audit, Emergency, ReserveProtectionHint } from "../FinancialHealth";
 import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import DebtComparison from "../DebtComparison";
 import { fechaCorta, fecha, money } from "../format";
@@ -45,7 +45,7 @@ const GROUPS = [
   {
     title: "Gastos",
     fields: [
-      ["essentials", "Gastos hasta cobrar", "Comida, transporte y otros gastos aún sin registrar. Pagos fechados, fijos y mínimos se reservan aparte."],
+      ["essentials", "Gastos por registrar", "Hasta cobrar: excluye lo ya registrado o reservado. Ajusta el importe al anotar gastos."],
       ["weekly", "Gastos por semana después", ""],
       ["floor", "Saldo mínimo protegido", ""],
     ],
@@ -87,6 +87,8 @@ export default function Cheque({ state, save }) {
   const shortage = plan.shortfall > 0;
   const withoutAccount = state.accounts?.withoutAccount || 0;
   const cashConfidence=useMemo(()=>paycheckCashConfidence(state),[state]);
+  const reviewArrears=Boolean(state.debts?.rows?.some(row=>row.overdueProvisional)||state.debts?.previousCycleUnconfirmedCount);
+  const reviewMovements=cashConfidence.projectionReasons.some(reason=>!reason.endsWith("en Pasivos"));
   const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0 || cashConfidence.provisional || cashConfidence.projectionProvisional;
   const rows = plan.timeline?.filter((row) => Date.parse(row.date) - Date.parse(state.today) < days * 86400000) || [];
   const heroLabel = manualCash ? (shortage ? "Falta en simulación manual" : "Margen de simulación manual") : shortage ? (cashConfidence.provisional?"Falta provisional para cubrir el plan":"Falta para cubrir el plan") : incomplete ? (plan.pendingPlans?.count ? "Margen provisional sin previstos" : "Margen provisional") : "Margen estimado";
@@ -121,7 +123,7 @@ export default function Cheque({ state, save }) {
           <dl className="s-cheque-lines">
             <div><dt>{manualCash ? "Saldo manual de simulación" : cashConfidence.provisional?"Banco y efectivo registrado · provisional":"Banco y efectivo"}</dt><dd>{usd(input.cash)}</dd></div>
             <div><dt>Pagos y vencimientos hasta cobrar</dt><dd>− {usd(plan.due)}</dd></div>
-            <div><dt>Gastos y pago extra</dt><dd>− {usd(Number(input.essentials) + Number(input.extra))}</dd></div>
+            <div><dt>Gastos por registrar y extra</dt><dd>− {usd(Number(input.essentials) + Number(input.extra))}</dd></div>
             <div><dt>Saldo protegido</dt><dd>− {usd(input.floor)}</dd></div>
             <div><dt>Próximo cheque{plan.overtime > 0 ? ` · incluye ${usd(plan.overtime)} de horas extra` : ""}</dt><dd>{usd(plan.nextDeposit)}</dd></div>
           </dl>
@@ -132,7 +134,7 @@ export default function Cheque({ state, save }) {
       )}
 
       {cashConfidence.provisional?<p className="s-alert s-cheque-warn" data-paycheck-cash-provisional role="status">Saldo de banco y efectivo provisional: {cashConfidence.reasons.slice(0,3).join(" · ")}. <a className="s-link" href="#/patrimonio">Revisar cuentas antes de gastar →</a></p>:null}
-      {cashConfidence.projectionProvisional?<p className="s-alert s-cheque-warn" data-paycheck-projection-provisional role="status">Proyección provisional: {cashConfidence.projectionReasons.join(" · ")}. <a className="s-link" href={toSimpleHref("#/detalle")}>Revisar movimientos futuros →</a></p>:null}
+      {cashConfidence.projectionProvisional?<p className="s-alert s-cheque-warn" data-paycheck-projection-provisional role="status">Proyección provisional: {cashConfidence.projectionReasons.join(" · ")}. {reviewArrears?<a className="s-link" href="#/plan/pasivos">Revisar Pasivos →</a>:null}{reviewMovements?<><span>{" "}</span><a className="s-link" href={toSimpleHref("#/detalle")}>Revisar movimientos futuros →</a></>:null}</p>:null}
       {plan.warnings?.length > 0 && (
         <div className="s-alert s-cheque-warn" role="alert">
           {/* Una línea primero; la lista completa se abre al tocarla. */}
@@ -170,7 +172,7 @@ export default function Cheque({ state, save }) {
             <fieldset key={group.title} className="s-cheque-group">
               <legend>{group.title}</legend>
               {group.fields.map(([key, title, hint]) => (
-                <label key={key} className="s-field">
+                <label key={key} className="s-field" id={key==="floor"?"saldo-protegido":undefined}>
                   <span>{title}</span>
                   <input
                     type={key === "payday" ? "date" : "number"}
@@ -178,9 +180,11 @@ export default function Cheque({ state, save }) {
                     step={key === "payday" ? 1 : "0.01"}
                     placeholder="0.00"
                     value={input[key]}
+                    aria-label={key==="floor"?title:undefined}
                     onChange={(event) => setInput({ ...input, [key]: event.target.value })}
                   />
                   {hint ? <small className="s-hint">{hint}</small> : null}
+                  {key==="floor"?<ReserveProtectionHint state={state} floor={input.floor} className="s-hint"/>:null}
                 </label>
               ))}
             </fieldset>

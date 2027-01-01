@@ -5,7 +5,7 @@ import NavIcon from "../NavIcon";
 import BotonAccion from "../BotonAccion.jsx";
 import { useReacomodo } from "../movimientoCajas.js";
 import { api, isClientStore } from "../api";
-import { backupReminder, postponeBackupReminder, readBackupSnooze, readLastDownload, settledSyncStatus } from "../backupHistory";
+import { backupReminder, backupReminderForDisplay, postponeBackupReminder, readBackupSnooze, readLastDownload, settledSyncStatus, syncStatusPassing } from "../backupHistory";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { isBlankHousehold } from "../clientStore";
 import { downloadHouseholdJson } from "../downloadBackup";
@@ -14,12 +14,13 @@ import { ExpandableCard, PressableSurface } from "./PressableCard.jsx";
 import Disponibilidad from "../Disponibilidad.jsx";
 import { trazaPresupuesto } from "../trazaCuentas.js";
 import GastoRapido from "./GastoRapido";
+import { mesDelLibro } from "../planMonths.js";
 import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
 import { HoyNoticeTray } from "./DailyNoticeTray.jsx";
 import { senalesHoy } from "./senales.js";
-import { CORTE_HORA, cierreDefault, cierreOpciones, tarjetaCierre, recuperarCierreAyer, fechaCierreEnlace } from "./cierreDia.js";
+import { CORTE_HORA, cierreDefault, cierreDiaPropuesto, cierreOpciones, tarjetaCierre, recuperarCierreAyer, fechaCierreEnlace } from "./cierreDia.js";
 import "./cierre.css";
 import CierreEvidencia from "./CierreEvidencia.jsx";
 import { evidenciaCierre } from "./cierreEvidencia.js";
@@ -49,7 +50,7 @@ import {
   ritmoDisponible,
   textoRitmoPorConfirmar,
 } from "./hoyResumen.js";
-import { cargarPrefsControl, guardarPrefsControl, sobranteHoy } from "./controlDiario.js";
+import { cargarPrefsControl, guardarPrefsControl, semanaRitmo, sobranteHoy, avisoSemanaWidget } from "./controlDiario.js";
 import {
   TODOS_HOY_WIDGETS,
   bloquesHoy,
@@ -72,7 +73,6 @@ import { vistaCatalogo } from "./hoyCatalogo.js";
 import {
   activeLedger,
   categoryBars,
-  longDate,
   monthName,
   money,
   pendingTxns,
@@ -153,6 +153,10 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const [prefsControl, setPrefsControl] = useState(() => cargarPrefsControl());
   const cambiarPrefsControl = (cambio) => setPrefsControl(guardarPrefsControl({ ...prefsControl, ...cambio }));
   const sobrante = sobranteHoy(state, prefsControl);
+  // PF-AUDIT-031: la cifra de la semana sigue el ajuste «Semana» de abajo,
+  // la misma que usa Gasto rápido.
+  const semana = ritmo ? semanaRitmo(state, prefsControl) : null;
+  const avisoAlcanceSemana=avisoSemanaWidget(prefsControl);
   const destino = destinoProximo(nextItem);
   // Sin eco: con el héroe a la vista, «Ritmo del presupuesto» repetía su
   // cifra en «Necesita atención» y empujaba Movimientos fuera de la primera
@@ -251,6 +255,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     );
   };
   const [year, month] = String(state.today).split("-").map(Number);
+  const existingCivilMonth = mesDelLibro(state, state.today);
   const createMonth = async () => {
     if (creating) return;
     setCreating(true);
@@ -276,7 +281,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner mis límites →</a>
         </section>
       ) : summary.hasMonth ? (
-        <ExpandableCard className={`s-hero s-hoy-hero${summary.over && !ritmoPorConfirmar ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title" label="presupuesto del mes" summary={<>
+        <ExpandableCard className={`s-hero s-hoy-hero${summary.over && !ritmoPorConfirmar ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title" historyKey="hoy-presupuesto" label="presupuesto del mes" summary={<>
           <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p className="s-hero-number">
             <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(summary.left)}</CifraTraza> <span>de {money(summary.budget)}</span>
@@ -293,15 +298,16 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             </p>
           ) : null}
           {ritmo ? (
-            <div className="s-hero-ritmo">
+            <div className="s-hero-ritmo" style={{gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,max(7rem,calc(50% - 8px))),1fr))"}}>
               <p className="s-hero-ritmo-cifra">
                 <span>Presupuesto por día</span>
                 <strong>{money(ritmo.porDia)}</strong>
               </p>
               <p className="s-hero-ritmo-cifra">
-                <span>Presupuesto por semana</span>
-                <strong>{money(ritmo.porSemana)}</strong>
+                <span>{semana?.modo === "lunes-domingo" ? "Presupuesto lun–dom" : Number.isInteger(semana?.dias) ? "Presupuesto · "+semana.dias+(semana.dias===1?" día":" días") : "Presupuesto por semana"}</span>
+                <strong>{semana?.incompleta ? "Por confirmar" : money(semana?.presupuesto ?? ritmo.porSemana)}</strong>
               </p>
+              {avisoAlcanceSemana?<p className="s-hero-ritmo-nota" data-semana-alcance>{avisoAlcanceSemana}</p>:null}
               <p className="s-hero-ritmo-nota">
                 {ritmo.exceso > 0
                   ? "Ya te pasaste del mes: tu ritmo es $0."
@@ -322,8 +328,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
                     <option value="meta">A mi meta principal</option>
                   </select>
                 </label>
-                <label>Semana
-                  <select value={prefsControl.semana} onChange={(e) => cambiarPrefsControl({ semana: e.target.value })}>
+                <label>Semana en este dispositivo
+                  <select aria-label="Semana en este dispositivo" value={prefsControl.semana} onChange={(e) => cambiarPrefsControl({ semana: e.target.value })}>
                     <option value="proximos7">Próximos 7 días</option>
                     <option value="lunes-domingo">Lunes a domingo</option>
                   </select>
@@ -347,9 +353,9 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
       ) : (
         <section className="s-card">
           <p className="s-eyebrow">Este mes</p>
-          <p>Todavía no creas {monthName(month)} {year} en tu plan, así que no puedo calcular lo que te queda.</p>
+          <p>{existingCivilMonth?.kind === "history" ? "Este mes está en Historial, no en el plan." : <>Todavía no creas {monthName(month)} {year} en tu plan, así que no puedo calcular lo que te queda.</>}</p>
           <div className="s-actions-inline">
-            <BotonAccion className="s-primary" ocupado={creating} textoOcupado="Creando…" onClick={createMonth}>{`Crear ${monthName(month)}`}</BotonAccion>
+            {existingCivilMonth ? <a className="s-primary" href={hrefOf(`/plan/mes/${existingCivilMonth.id}`)}>Abrir mes</a> : <BotonAccion className="s-primary" ocupado={creating} textoOcupado="Creando…" onClick={createMonth}>{`Crear ${monthName(month)}`}</BotonAccion>}
             <a className="s-link" href={hrefOf("/plan/mes")}>Ver mis meses →</a>
           </div>
         </section>
@@ -500,7 +506,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     if (block.type === "grid") return <div key={`grid-${blocks.slice(0, index).filter((otro) => otro.type === "grid").length}`} className="s-v3-extra-grid">{block.blocks.map(renderBlock)}</div>;
     if (block.type === "dash") return dashboard(block);
     if (block.type === "duo") return duoCards(block.ids);
-    if (block.type === "tope") return <Fragment key={`tope-${block.periodo}`}>{arreglo(`tope-${block.periodo}`, <TopesWidget periodo={block.periodo} rows={topes} today={state.today} sinCategoria={sinCategoria[block.periodo]} />)}</Fragment>;
+    if (block.type === "tope") return <Fragment key={`tope-${block.periodo}`}>{arreglo(`tope-${block.periodo}`, <TopesWidget periodo={block.periodo} rows={topes} today={state.today} activeMonth={state.activeMonth} sinCategoria={sinCategoria[block.periodo]} />)}</Fragment>;
     if (block.type === "topes-vacios") {
       // La invitación junta los topes sin datos: Quitar los quita todos; no se mueve sola.
       return <Fragment key="topes-vacios">{arreglo(`tope-${topesPartidos.vacios[0]}`, topesVacios, { ids: topesPartidos.vacios.map((periodo) => `tope-${periodo}`), label: "Topes sin datos", mover: false })}</Fragment>;
@@ -721,6 +727,13 @@ function RecordatorioRespaldo({ state }) {
   useEffect(() => { setSettled(previous => isClientStore ? settledSyncStatus(live, previous) : live); }, [live]);
   const [, refresh] = useState(0);
   const [error, setError] = useState("");
+  const [graceElapsed, setGraceElapsed] = useState(false);
+  const initialChecking = isClientStore && syncStatus == null && syncStatusPassing(live);
+  useEffect(() => {
+    if (!initialChecking || graceElapsed) return;
+    const timer = window.setTimeout(() => setGraceElapsed(true), 1800);
+    return () => window.clearTimeout(timer);
+  }, [initialChecking, graceElapsed]);
   const now = new Date();
   const stamp = readLastDownload();
   const snoozeUntil = readBackupSnooze({ now });
@@ -741,19 +754,16 @@ function RecordatorioRespaldo({ state }) {
       document.removeEventListener("visibilitychange", reevaluar);
     };
   }, [snoozeUntil]);
-  const reminder = backupReminder({ lastDownload: stamp, now, hasData: householdHasData(state), syncStatus, snoozeUntil });
+  const diagnostic = backupReminder({ lastDownload: stamp, now, hasData: householdHasData(state), syncStatus, snoozeUntil });
+  const reminder = backupReminderForDisplay(diagnostic, { initialChecking, graceElapsed });
   if (!reminder?.due) return null;
   const text = reminder.never
     ? "Todavía no descargas un respaldo."
     : `Hace ${reminder.days} ${reminder.days === 1 ? "día" : "días"} que no descargas un respaldo.`;
-  // Depende de tener cuenta, no de cómo va la subida: cambiar la frase le sumaba
-  // y quitaba un renglón, y Hoy saltaba en el teléfono con cada sincronización.
-  const sinNube = syncStatus.state === "signed-out" || syncStatus.state === "needs-config";
+  // The same truthful sentence does not resize Hoy on transient sync changes.
   return (
     <section className="s-note" role="status" aria-label="Recordatorio de respaldo">
-      <p>{text} {sinNube
-        ? "Si borras los datos de este sitio, se pierde lo que no esté en la nube."
-        : "El archivo es tu copia aparte: sirve aunque pierdas este aparato o la nube."}</p>
+      <p>{text} Sin copia, puedes perder datos no sincronizados.</p>
       <div className="s-actions-inline">
         <button
           type="button"
@@ -967,13 +977,21 @@ export function WeekStrip({ week, onSelect, selected }) {
 function Cierre({ state, save, initialDay = null }) {
   const journal = state.journal || { week: [], streak: 0, last30: {} };
   const options = cierreOpciones(journal.week, state.today);
-  const [day, setDay] = useState(() => initialDay || cierreDefault(state.today));
+  // PF-AUDIT-062: sin día escogido a mano, la propuesta sigue al reloj y
+  // cambia sola al pasar el corte de las 5:00 AM.
+  const [elegido, setElegido] = useState(null);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const day = cierreDiaPropuesto({ elegido, initialDay, today: state.today, now });
   const picked = options.find((option) => option.date === day) || options[0] || { date: state.today, closed: false };
   const dayEvidence = evidenciaCierre(state,picked.date);
   const changeDay = next => {
     if (next === picked.date) return;
     if (hasNavigationDrafts() && !window.confirm("Hay cambios sin guardar. ¿Cambiar de día y descartarlos?")) return;
-    setDay(next);
+    setElegido(next);
   };
 
   return (
@@ -991,7 +1009,7 @@ function Cierre({ state, save, initialDay = null }) {
             ))}
           </select>
         </label>
-        {picked.date !== state.today && cierreDefault(state.today) === picked.date ? (
+        {picked.date !== state.today && cierreDefault(state.today, now) === picked.date ? (
           <p className="s-muted">Antes de las {CORTE_HORA}:00 AM se propone el día anterior, por si cierras tu día después de medianoche.</p>
         ) : null}
         <CierreEvidencia key={picked.date} state={state} date={picked.date} />

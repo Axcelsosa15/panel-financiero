@@ -10,7 +10,7 @@ import { DateEdit, Edit } from "../ui";
 import EmptyState from "../EmptyState";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
-import { byFirm, daysSince, passRate, propAmountCents, propCashEvidence, propDateState, propEvidenceReason, sumMoney, unpaidPayouts } from "../propFirmsStats";
+import { byFirm, daysSince, passRate, propAmountCents, propCashEvidence, propDateState, propEvidenceReason, sumMoney, unpaidPayouts, propPayoutRecorded, propPayoutCandidate, burnedWithRecordedPayout, countsAsPassed, propFinished } from "../propFirmsStats";
 import "./patrimonio.css";
 
 const STATUSES = [
@@ -26,9 +26,9 @@ const CHIP_TONE = { activa: "", aprobada: "traffic-ok", pagada: "traffic-ok", qu
  * Solo el orden en pantalla: primero lo que sigue vivo. Un pago anotado que
  * todavía no cuenta va antes que lo cerrado, aunque la cuenta esté quemada.
  */
-const conPagoSinContar = (row) => row.status !== "pagada" && (propAmountCents(row.payoutAmount) ?? 0) > 0;
-const turno = (row) => (row.status === "activa" ? 0 : row.status === "aprobada" ? 1 : conPagoSinContar(row) ? 2 : row.status === "pagada" ? 3 : 4);
-const porTurno = (a, b) => turno(a) - turno(b) || String(b.purchaseDate || "").localeCompare(String(a.purchaseDate || "")) || b.id - a.id;
+const conPagoSinContar = (row,today) => !propPayoutRecorded(row,today) && (propAmountCents(row.payoutAmount) ?? 0) > 0;
+const turno = (row,today) => (row.status === "activa" ? 0 : row.status === "aprobada" ? 1 : conPagoSinContar(row,today) ? 2 : row.status === "pagada" ? 3 : 4);
+const porTurno = (a,b,today) => turno(a,today) - turno(b,today) || String(b.purchaseDate || "").localeCompare(String(a.purchaseDate || "")) || b.id - a.id;
 
 const pct = (value) => `${Math.round(value * 100)}%`;
 
@@ -48,15 +48,16 @@ export default function PropFirms({ state, save }) {
   useDraftGuard(Boolean(firmName.trim() || label.trim() || String(cost).trim()) || createLock.busy);
 
   const rows = props.rows || [];
-  const rate = passRate(rows);
+  const rate = passRate(rows,state.today);
   const cash = propCashEvidence(rows,state.today);
-  const finished = props.passed + props.quemada;
+  const recordedPayouts=rows.filter(row=>propCashEvidence([row],state.today).payouts>0).length;
+  const finished = rows.filter(propFinished).length;
   const firms = byFirm(rows,state.today);
-  const pending = unpaidPayouts(rows);
+  const pending = unpaidPayouts(rows,state.today);
   const pendingTotal = sumMoney(pending, (row) => row.payoutAmount);
-  const shown = (filter === "todas" ? rows : rows.filter((row) => row.status === filter)).slice().sort(porTurno);
+  const shown = (filter === "todas" ? rows : rows.filter((row) => row.status === filter)).slice().sort((a,b)=>porTurno(a,b,state.today));
   // Al filtrar por Quemadas ya las pediste: ahí no se esconden.
-  const plegadas = filter === "todas" ? shown.filter((row) => turno(row) === 4) : [];
+  const plegadas = filter === "todas" ? shown.filter((row) => turno(row,state.today) === 4) : [];
   const visibles = shown.filter((row) => !plegadas.includes(row));
   const shownCash = propCashEvidence(shown,state.today);
   const firmList = [...new Set(rows.map((row) => String(row.firmName || "").trim()).filter(Boolean))];
@@ -71,7 +72,7 @@ export default function PropFirms({ state, save }) {
 
   const fila = (row) => {
       const days = row.status === "activa" ? daysSince(row.purchaseDate, state.today) : null;
-      const notCounted = conPagoSinContar(row);
+      const notCounted = conPagoSinContar(row,state.today);
       const purchaseTiming=propDateState(row.purchaseDate,state.today), paymentTiming=propDateState(row.payoutDate,state.today);
       return (
       <tr key={row.id} className={row.status === "quemada" ? "missing" : ""}>
@@ -101,11 +102,12 @@ export default function PropFirms({ state, save }) {
         </td>
         <td data-label="Pago">
           <Edit kind="number" label={`Pago de ${row.firmName}`} value={row.payoutAmount} onSave={(value) => save(() => api.patchPropEval(row.id, { payoutAmount: value }))} />
-          {notCounted && <span className="hint pf-age">No cuenta hasta marcarla «Pagada»</span>}
+          {notCounted && <span className="hint pf-age">{row.status==="quemada"?"Pago por confirmar · revisa la fecha de cobro":"No cuenta hasta marcarla «Pagada»"}</span>}
+          {burnedWithRecordedPayout(row,state.today) && <span className="hint pf-age">Cobro registrado · la cuenta está quemada</span>}
         </td>
         <td data-label="Fecha pago">
           <DateEdit required={false} label={`Fecha de pago de ${row.firmName}`} value={row.payoutDate || ""} onSave={(value) => save(() => api.patchPropEval(row.id, { payoutDate: value || null }))} />
-          {row.status==="pagada" && ["future","invalid"].includes(paymentTiming) && <span className="hint pf-age">{paymentTiming==="future"?"Pago futuro · no recibido hoy":"Fecha de pago por confirmar"}</span>}
+          {propPayoutCandidate(row) && ["future","invalid"].includes(paymentTiming) && <span className="hint pf-age">{paymentTiming==="future"?"Pago futuro · no recibido hoy":"Fecha de pago por confirmar"}</span>}
         </td>
         <td data-label="Notas">
           <Edit label={`Notas de ${row.firmName}`} value={row.notes} placeholder="Notas" onSave={(value) => save(() => api.patchPropEval(row.id, { notes: value }))} />
@@ -115,7 +117,7 @@ export default function PropFirms({ state, save }) {
             className="danger"
             type="button"
             onClick={() => {
-              const extra = row.status === "pagada" && (propAmountCents(row.payoutAmount) ?? 0) > 0 ? ` Su pago de ${money(row.payoutAmount)} deja de sumar.` : "";
+              const extra = propCashEvidence([row],state.today).payouts > 0 ? ` Su pago de ${money(row.payoutAmount)} deja de sumar.` : "";
               if (window.confirm(`¿Eliminar ${row.firmName}${row.label ? ` (${row.label})` : ""}${row.purchaseDate ? ` del ${fecha(row.purchaseDate)}` : ""}?${extra}`)) {
                 save(() => api.deletePropEval(row.id)).catch(() => {});
               }
@@ -150,8 +152,8 @@ export default function PropFirms({ state, save }) {
         <ExpandableCard as="article" className="ops-cell" label="Aprobadas" summary={<>
           <div className="ops-label">Aprobadas</div>
           <div className="ops-value">{props.passed}</div>
-          <div className="ops-meta">{rate === null ? "Ninguna terminada todavía" : `Apruebas ${pct(rate)} de ${cuenta(finished, "terminada", "terminadas")}`} · {cuenta(props.pagada, "marcada Pagada", "marcadas Pagada")}</div>
-        </>} details={<KpiRows rows={rows.filter(r=>r.status==="aprobada"||r.status==="pagada").map(r=>[r.firmName+(r.label?" · "+r.label:""),r.status==="pagada"?"Pagada":"Aprobada"])} note="Aprobadas y pagadas cuentan entre las terminadas."/>} />
+          <div className="ops-meta">{rate === null ? "Ninguna terminada todavía" : `Apruebas ${pct(rate)} de ${cuenta(finished, "terminada", "terminadas")}`} · {cuenta(recordedPayouts, "cobro registrado", "cobros registrados")}</div>
+        </>} details={<KpiRows rows={rows.filter(r=>countsAsPassed(r,state.today)).map(r=>[r.firmName+(r.label?" · "+r.label:""),r.status==="quemada"?"Cobro registrado · quemada":r.status==="pagada"?"Pagada":"Aprobada"])} note="Cada evaluación terminada cuenta una vez. Una cuenta quemada conserva su aprobación si tiene un cobro registrado con fecha no futura."/>} />
         <ExpandableCard as="article" className={`ops-cell ${props.quemada ? "ops-warn" : ""}`} label="Quemadas" summary={<>
           <div className="ops-label">Quemadas</div>
           <div className="ops-value">{props.quemada}</div>
@@ -161,7 +163,7 @@ export default function PropFirms({ state, save }) {
           <div className="ops-label">Pagos recibidos</div>
           <div className="ops-value">{money(cash.payoutsKnown ? cash.payouts : null)}</div>
           <div className="ops-meta">{cash.provisional ? cash.netKnown ? `Neto parcial ${money(cash.net)} · ${propEvidenceReason(cash)}` : "Neto por confirmar" : cash.net >= 0 ? `Ganancia neta ${money(cash.net)}` : `Pérdida neta ${money(-cash.net)}`}</div>
-        </>} details={<KpiRows rows={rows.filter(r=>r.status==="pagada").map(r=>{const e=propCashEvidence([r],state.today);return [r.firmName+(r.label?" · "+r.label:""),e.payoutsKnown?money(e.payouts):"Pago o fecha por confirmar"];})} note="Solo pagos marcados Pagada. Una fecha futura o inválida queda por confirmar; un pago legado sin fecha es un importe registrado, no un pago recibido hoy."/>} />
+        </>} details={<KpiRows rows={rows.filter(propPayoutCandidate).map(r=>{const e=propCashEvidence([r],state.today);return [r.firmName+(r.label?" · "+r.label:""),e.payoutsKnown?money(e.payouts):"Pago o fecha por confirmar"];})} note="Pagos marcados Pagada y cobros positivos con fecha no futura en cuentas quemadas. Fechas futuras o inválidas quedan por confirmar; un legado Pagada sin fecha es un importe registrado, no un cobro recibido hoy."/>} />
       </section>
 
       <section className="traffic-board pf-filter" role="group" aria-label="Filtrar evaluaciones por estado">
@@ -185,8 +187,8 @@ export default function PropFirms({ state, save }) {
         <section className="guard-hint pf-pending" aria-label="Pagos que no cuentan">
           <p>
             {pending.length === 1
-              ? `Anotaste un pago de ${money(pendingTotal)} en una evaluación que no está marcada «Pagada», así que no suma en Pagos recibidos.`
-              : `Anotaste ${money(pendingTotal)} en ${pending.length} evaluaciones que no están marcadas «Pagada», así que no suman en Pagos recibidos.`}
+              ? `Anotaste un pago de ${money(pendingTotal)} en una evaluación sin cobro confirmado, así que no suma en Pagos recibidos.`
+              : `Anotaste ${money(pendingTotal)} en ${pending.length} evaluaciones sin cobro confirmado, así que no suman en Pagos recibidos.`}
           </p>
           <ul>
             {pending.map((row) => (
@@ -260,7 +262,7 @@ export default function PropFirms({ state, save }) {
                 <td data-label="Gastado">{money(firm.spentKnown ? firm.spent : null)}{firm.missingCosts + firm.costDates > 0 && <span className="hint"> · Por confirmar</span>}</td>
                 <td data-label="Pagos">{money(firm.payoutsKnown ? firm.payouts : null)}{firm.missingPayouts + firm.payoutDates > 0 && <span className="hint"> · Por confirmar</span>}</td>
                 <td data-label="Neto" className={firm.provisional ? "" : firm.net >= 0 ? "pf-pos" : "pf-neg"}>{firm.provisional ? firm.netKnown ? `${money(firm.net)} · parcial` : "Por confirmar" : firm.net >= 0 ? money(firm.net) : `−${money(-firm.net)}`}</td>
-                <td data-label="Apruebas">{firm.rate === null ? "—" : `${pct(firm.rate)} de ${firm.passed + firm.quemada}`}</td>
+                <td data-label="Apruebas">{firm.rate === null ? "—" : `${pct(firm.rate)} de ${firm.finished}`}</td>
               </tr>
             ))}
           </tbody>

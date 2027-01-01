@@ -1,3 +1,5 @@
+import { transferDeletionIds, txnDeletionIdentity, txnDeletionPlan } from "../src/transferEvidence.js";
+import { assertAccountKindChange } from "./accountKindChange.js";
 import { localApiGuard } from "./localApiGuard.js";
 import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks, assistedRecordsUsingAccount } from "./assistedMetadata.js";
 import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "./partialPlanLinks.js";
@@ -15,7 +17,7 @@ import { applyBatchMethod } from "../src/batchMethod.js";
 import { budgetRenameCascades } from "../src/clientEntityApi.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
-import { mismoNombre } from "./nombreCategoria.js";
+import { mismoNombre, duplicateCategoryRenameMessage } from "./nombreCategoria.js";
 import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage, resolveExclusions } from "./reconciliationReviews.js";
 import express from "express";
 import fs from "node:fs";
@@ -60,7 +62,7 @@ import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinke
 import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
 import { forgetLedgerViewRefs, normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
 import { DELETED_DEBT_PAYMENTS_KEY, withDeletedDebtPayments } from "./deletedDebtPayments.js";
-import { accountsById, countsTowardDebtPaid, debtPaymentView } from "./ledgerRules.js";
+import { DEBT_PAYMENT_SECTIONS, accountsById, countsTowardDebtPaid, debtPaymentView } from "./ledgerRules.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -171,9 +173,9 @@ app.use((req, _res, next) => {
   currentRequest = req;
   next();
 });
-function recordUndo(kind) {
+function recordUndo(kind, n = 1) {
   if (currentRequest) recordedThisRequest.add(currentRequest);
-  const rollback = undoHistory.record(kind);
+  const rollback = undoHistory.record(kind, n);
   const previous = pendingUndoRollback;
   pendingUndoRollback = () => {
     rollback();
@@ -491,8 +493,8 @@ app.patch("/api/debts/:id", (req, res) => {
   // Renombrar toca deuda + movimientos + pagos sueltos + presupuesto + categorías:
   // a medias dejaría pagos huérfanos que ya no suman al total pagado.
   tx(db, () => {
-    // Solo la sección de deudas (igual que el almacén del navegador).
-    if (renameFrom) renameUses(renameFrom, next.name, { section: "deuda" });
+    // Solo las secciones que pagan la deuda, igual que el almacén del navegador.
+    if (renameFrom) for (const section of DEBT_PAYMENT_SECTIONS) renameUses(renameFrom, next.name, { section });
     db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
       status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
       overdue_override=?, overdue_months=?, account_id=?, plan=?,
@@ -550,6 +552,8 @@ app.patch("/api/categories/:id", (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!name) fail("El nombre no puede quedar vacío");
   if (name !== category.name) {
+    const peer = db.prepare("SELECT id FROM category WHERE household_id = ? AND grp = ? AND name = ? AND id != ?").get(HOUSEHOLD_ID, category.grp, category.name, id);
+    if (peer) fail(duplicateCategoryRenameMessage);
     const exists = db.prepare("SELECT name FROM category WHERE household_id = ? AND grp = ? AND id != ?").all(HOUSEHOLD_ID, category.grp, id).some((row) => mismoNombre(row.name, name));
     if (exists) fail("Esa categoría ya existe");
   }
@@ -671,7 +675,7 @@ app.post("/api/months", (req, res) => {
   if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("Año no válido");
   if (!Number.isInteger(month) || month < 1 || month > 12) fail("Mes no válido");
   const label = kind === "history" ? `Hist ${monthLabel(year, month)}` : monthLabel(year, month);
-  const exists = db.prepare("SELECT id FROM month WHERE household_id = ? AND label = ?").get(HOUSEHOLD_ID, label);
+  const exists = db.prepare("SELECT id FROM month WHERE household_id = ? AND (label = ? OR (year = ? AND month = ?))").get(HOUSEHOLD_ID, label, year, month);
   if (exists) fail("Ese mes ya existe");
   const sort = year * 100 + month + (kind === "history" ? 100000 : 0);
   const info = db.prepare("INSERT INTO month (household_id, label, year, month, kind, sort_order) VALUES (?, ?, ?, ?, ?, ?)").run(
@@ -753,14 +757,19 @@ app.patch("/api/accounts/:id", (req, res) => {
   let name = account.name;
   let kind = account.kind;
   let opening = account.opening_balance;
+  let kindEvidence = null;
+  if (body.kindChangeConfirmation!=null&&!("kind" in body))fail("La confirmación no corresponde a un cambio de tipo.");
   if ("name" in body) {
     name = parseAccountName(body.name, db.prepare("SELECT id, name FROM account WHERE household_id = ?").all(HOUSEHOLD_ID), fail, account);
   }
   if ("kind" in body) {
     if (!ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
     kind = body.kind;
+    const linked = db.prepare("SELECT id,name,current_balance AS currentBalance,account_id AS accountId FROM debt WHERE household_id=? AND account_id=?").all(HOUSEHOLD_ID,id);
+    kindEvidence=assertAccountKindChange({id,name:account.name,kind:account.kind,openingBalance:account.opening_balance},kind,linked,body.kindChangeConfirmation,fail);
   }
   if ("openingBalance" in body) opening = optionalAmount(body.openingBalance, { allowNegative: true });
+  if(kindEvidence)recordUndo("accountKind");
   tx(db, () => {
     db.prepare("UPDATE account SET name=?, kind=?, opening_balance=? WHERE id=?").run(name, kind, opening, id);
     // Una deuda solo se liga a una tarjeta: si deja de serlo, la deuda queda sin tarjeta.
@@ -1077,6 +1086,15 @@ app.delete("/api/savings/:id", (req, res) => {
   sendState(req, res);
 });
 
+// Identidad de creación estable, independiente del id numérico reutilizable.
+function newTxnCreationId() {
+  const identity = plannerId();
+  if (!/^[a-f0-9]{32}$/.test(identity) || db.prepare("SELECT 1 FROM txn WHERE household_id=? AND LOWER(creation_id)=? LIMIT 1").get(HOUSEHOLD_ID, identity)) {
+    fail("No se pudo asignar identidad única al movimiento");
+  }
+  return identity;
+}
+
 app.post("/api/transfers", (req, res) => {
   const fromAccountId = optionalAccountId(req.body?.fromAccountId);
   const toAccountId = optionalAccountId(req.body?.toAccountId);
@@ -1093,23 +1111,31 @@ app.post("/api/transfers", (req, res) => {
   const sortOut = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = 'transferencia'").get(monthId, week).n;
   const insert = db.prepare(`INSERT INTO txn (
     household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order,
-    account_id, transfer_group_id, transfer_leg, txn_time
-  ) VALUES (?, ?, ?, 'transferencia', ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)`);
+    account_id, transfer_group_id, transfer_leg, txn_time, creation_id
+  ) VALUES (?, ?, ?, 'transferencia', ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)`);
   // Las dos patas van juntas o no va ninguna: media transferencia descuadra los saldos.
   tx(db, () => {
-    insert.run(HOUSEHOLD_ID, monthId, week, `→ ${toName}`, date, amount, notes, sortOut, fromAccountId, groupId, "out", time);
-    insert.run(HOUSEHOLD_ID, monthId, week, `← ${fromName}`, date, amount, notes, sortOut + 1, toAccountId, groupId, "in", time);
+    insert.run(HOUSEHOLD_ID, monthId, week, `→ ${toName}`, date, amount, notes, sortOut, fromAccountId, groupId, "out", time, newTxnCreationId());
+    insert.run(HOUSEHOLD_ID, monthId, week, `← ${fromName}`, date, amount, notes, sortOut + 1, toAccountId, groupId, "in", time, newTxnCreationId());
   });
   sendState(req, res);
 });
 
+function deleteTransferRows(model, ids) {
+  invalidateAssistedLinks(model,ids);
+  const remove=db.prepare("DELETE FROM txn WHERE household_id = ? AND id = ?");
+  for (const id of ids) remove.run(HOUSEHOLD_ID,id);
+  persistUnlinkedPlans();
+}
+
 app.delete("/api/transfers/:groupId", (req, res) => {
-  const groupId = Number(req.params.groupId);
-  const count = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND transfer_group_id = ?").get(HOUSEHOLD_ID, groupId).n;
-  if (!count) fail("No encontré esa transferencia", 404);
-  recordUndo("transfer");
-  tx(db,()=>{const model=loadModel(db);invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===groupId).map(t=>t.id));
-  db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, groupId);persistUnlinkedPlans();});
+  tx(db,()=>{
+    const model=loadModel(db);
+    const ids=transferDeletionIds(model.txns,{groupId:req.params.groupId},fail);
+    if (!ids.length) fail("No encontré esa transferencia",404);
+    recordUndo("transfer");
+    deleteTransferRows(model,ids);
+  });
   sendState(req, res);
 });
 
@@ -1122,8 +1148,8 @@ app.post("/api/txns", (req, res) => {
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?").get(monthId, week, section).n;
   tx(db, () => {
   const accountId = txnAccount(req.body || {});
-  const result = db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time, mood)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`).run(
+  const result = db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time, mood, creation_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`).run(
     HOUSEHOLD_ID, monthId, week, section,
     optionalText(req.body?.name),
     date,
@@ -1135,6 +1161,7 @@ app.post("/api/txns", (req, res) => {
     accountId,
     time,
     mood,
+    newTxnCreationId(),
   );
   if (req.body?.repeatMode != null && req.body.repeatMode !== "") {
     const model = loadModel(db);
@@ -1168,55 +1195,85 @@ app.post("/api/txns/batch-method", (req, res) => {
   res.json({ ...statePayload(), inverse });
 });
 
-app.patch("/api/txns/:id", (req, res) => {
-  const id = Number(req.params.id);
+function requireTxn(id) {
   const txn = db.prepare("SELECT * FROM txn WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!txn) fail("No encontré ese movimiento", 404);
-  const body = req.body || {};
+  return txn;
+}
+
+/** Validate every field before returning a write to execute inside tx(). */
+function prepareTxnPatch(txn, body, plannedAccounts = null) {
   const month = db.prepare("SELECT * FROM month WHERE id = ? AND household_id = ?").get(txn.month_id, HOUSEHOLD_ID);
   const time = "time" in body ? optionalTime(body.time, fail) : txn.txn_time;
   if (txn.transfer_group_id != null) {
     if (body.newAccount != null) fail("No puedes cambiar la cuenta de una transferencia por separado");
     if (body.mood != null && body.mood !== "") fail("Una transferencia no lleva emoción");
-    tx(db, () => {
-    if ("amount" in body) {
-      const amount = positiveTransferAmount(body.amount, fail);
-      db.prepare("UPDATE txn SET amount=? WHERE household_id = ? AND transfer_group_id = ?").run(amount, HOUSEHOLD_ID, txn.transfer_group_id);
-    }
-    if ("date" in body || "week" in body || "notes" in body || "time" in body) {
-      const { date, week } = editedTxnPlacement(body, { date: txn.txn_date, week: txn.week }, month, fail);
-      db.prepare("UPDATE txn SET week=?, txn_date=?, notes=?, txn_time=? WHERE household_id = ? AND transfer_group_id = ?").run(
-        week,
-        date,
-        "notes" in body ? optionalText(body.notes) : txn.notes,
-        time,
-        HOUSEHOLD_ID,
-        txn.transfer_group_id,
-      );
-    }
-    });
-    sendState(req, res);
-    return;
+    const amount = "amount" in body ? positiveTransferAmount(body.amount, fail) : null;
+    const placement = "date" in body || "week" in body || "notes" in body || "time" in body
+      ? editedTxnPlacement(body, { date: txn.txn_date, week: txn.week }, month, fail) : null;
+    const notes = "notes" in body ? optionalText(body.notes) : txn.notes;
+    return () => {
+      if ("amount" in body) db.prepare("UPDATE txn SET amount=? WHERE household_id = ? AND transfer_group_id = ?").run(amount, HOUSEHOLD_ID, txn.transfer_group_id);
+      if (placement) db.prepare("UPDATE txn SET week=?, txn_date=?, notes=?, txn_time=? WHERE household_id = ? AND transfer_group_id = ?").run(
+        placement.week, placement.date, notes, time, HOUSEHOLD_ID, txn.transfer_group_id);
+    };
   }
   const { date, week } = editedTxnPlacement(body, { date: txn.txn_date, week: txn.week }, month, fail);
   const amount = editedTxnAmount(body, txn.amount, fail);
-  tx(db, () => {
-  const accountId = "accountId" in body || body.newAccount != null ? txnAccount(body) : txn.account_id;
   const mood = "mood" in body ? optionalMood(body.mood, fail) : leerMood(txn.mood);
-  db.prepare(`UPDATE txn SET week=?, name=?, txn_date=?, amount=?, notes=?, paid=?, method=?, account_id=?, txn_time=?, mood=? WHERE id=?`).run(
-    week,
-    "name" in body ? optionalText(body.name) : txn.name,
-    date,
-    amount,
-    "notes" in body ? optionalText(body.notes) : txn.notes,
-    "paid" in body ? (body.paid ? 1 : null) : txn.paid,
-    "method" in body ? optionalText(body.method) : txn.method,
-    accountId,
-    time,
-    mood,
-    id,
-  );
+  const name = "name" in body ? optionalText(body.name) : txn.name;
+  const notes = "notes" in body ? optionalText(body.notes) : txn.notes;
+  const method = "method" in body ? optionalText(body.method) : txn.method;
+  if (body.newAccount != null) {
+    // Simulate previously proposed accounts in the same batch to reject a
+    // duplicate name before any INSERT, just as sequential Pages validation.
+    const accounts = plannedAccounts ?? db.prepare("SELECT name FROM account WHERE household_id = ?").all(HOUSEHOLD_ID);
+    const input = parseNewTxnAccount(body, accounts, fail);
+    if (plannedAccounts) plannedAccounts.push({ name: input.name });
+  }
+  const accountId = "accountId" in body && body.newAccount == null ? optionalAccountId(body.accountId) : txn.account_id;
+  return () => {
+    const targetAccountId = body.newAccount != null ? txnAccount(body) : accountId;
+    db.prepare(`UPDATE txn SET week=?, name=?, txn_date=?, amount=?, notes=?, paid=?, method=?, account_id=?, txn_time=?, mood=? WHERE id=? AND household_id=?`).run(
+      week, name, date, amount, notes, "paid" in body ? (body.paid ? 1 : null) : txn.paid,
+      method, targetAccountId, time, mood, txn.id, HOUSEHOLD_ID);
+  };
+}
+
+function batchTxnIds(value) {
+  if (!Array.isArray(value) || !value.length) fail("Elige los movimientos");
+  const ids = value.map(id => {
+    if ((typeof id !== "number" && typeof id !== "string") || !Number.isSafeInteger(Number(id)) || Number(id) < 1) fail("Movimiento no válido");
+    return Number(id);
   });
+  return [...new Set(ids)];
+}
+
+app.post("/api/txns/batch-patch", (req, res) => {
+  const ids = batchTxnIds(req.body?.ids);
+  const body = req.body?.patch;
+  if (!body || typeof body !== "object" || Array.isArray(body)) fail("Cambio no válido");
+  tx(db, () => {
+    const rows = ids.map(requireTxn);
+    const accounts = db.prepare("SELECT name FROM account WHERE household_id = ?").all(HOUSEHOLD_ID);
+    const prepared = rows.map(row => prepareTxnPatch(row, body, accounts));
+    // Both selected transfer legs refer to a single shared change.
+    const groups = new Set();
+    rows.forEach((row, index) => {
+      if (row.transfer_group_id != null) {
+        if (groups.has(row.transfer_group_id)) return;
+        groups.add(row.transfer_group_id);
+      }
+      prepared[index]();
+    });
+  });
+  undoHistory.noteWrite();
+  sendState(req, res);
+});
+
+app.patch("/api/txns/:id", (req, res) => {
+  const id = Number(req.params.id);
+  tx(db, () => { prepareTxnPatch(requireTxn(id), req.body || {})(); });
   sendState(req, res);
 });
 
@@ -1227,27 +1284,46 @@ function persistUnlinkedPlans() {
     AND paid_txn_id NOT IN (SELECT id FROM txn WHERE household_id = ?)`).run(HOUSEHOLD_ID, HOUSEHOLD_ID);
 }
 
+/** Same deletion semantics for single and batch; caller owns the transaction. */
+function removeTxn(selection) {
+  const {txn, grouped, ids}=selection;
+  const model = loadModel(db);
+  if (grouped) deleteTransferRows(model,ids);
+  else {
+    const id=txn.id;
+    invalidateDeletedReviews(model, ids);invalidateAssistedLinks(model,ids);
+    saveReviewEvents(model);
+    db.prepare("UPDATE recurring_draft SET txn_id=NULL,status='skipped' WHERE household_id=? AND txn_id=?").run(HOUSEHOLD_ID,id);
+    db.prepare("DELETE FROM txn WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+    persistUnlinkedPlans();
+  }
+}
+
+app.post("/api/txns/batch-delete", (req, res) => {
+  const ids = batchTxnIds(req.body?.ids);
+  tx(db, () => {
+    const model=loadModel(db);
+    const rows=ids.map(id=>model.txns.find(row=>row.id===id));
+    const missing=rows.filter(row=>!row).length;
+    if (missing) fail(missing === 1 ? "No encontré uno de los movimientos elegidos; no se quitó ninguno" : `No encontré ${missing} de los movimientos elegidos; no se quitó ninguno`,404);
+    const plan=txnDeletionPlan(model.txns,rows,fail);
+    recordUndo("txn",plan.length);
+    for(const selection of plan) removeTxn(selection);
+  });
+  sendState(req,res);
+});
+
 app.delete("/api/txns/:id", (req, res) => {
   const id = Number(req.params.id);
-  const txn = db.prepare("SELECT * FROM txn WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
-  if (!txn) fail("No encontré ese movimiento", 404);
-  // Las dos ramas tienen que quedar registradas: borrar un movimiento suelto es
-  // el caso común y sin esto se quedaba fuera del deshacer.
-  recordUndo(txn.transfer_group_id != null ? "transfer" : "txn");
-  if (txn.transfer_group_id != null) {
-    tx(db,()=>{const model=loadModel(db);invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===txn.transfer_group_id).map(t=>t.id));
-    db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, txn.transfer_group_id);persistUnlinkedPlans();});
-  } else {
-    tx(db, () => {
-      const model = loadModel(db);
-      invalidateDeletedReviews(model, [id]);invalidateAssistedLinks(model,[id]);
-      saveReviewEvents(model);
-      db.prepare("UPDATE recurring_draft SET txn_id=NULL,status='skipped' WHERE household_id=? AND txn_id=?").run(HOUSEHOLD_ID,id);
-      db.prepare("DELETE FROM txn WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
-      persistUnlinkedPlans();
-    });
-  }
-  sendState(req, res);
+  tx(db, () => {
+    const model=loadModel(db);
+    const txn=model.txns.find(row=>row.id===id);
+    if (!txn) fail("No encontré ese movimiento",404);
+    const selection=txnDeletionIdentity(model.txns,txn,fail);
+    recordUndo(selection.grouped ? "transfer" : "txn");
+    removeTxn(selection);
+  });
+  sendState(req,res);
 });
 
 /*
@@ -1404,9 +1480,9 @@ app.post("/api/plans/:id/pay", (req, res) => {
     const accountId = txnAccount("accountId" in body || body.newAccount != null ? body : { accountId: plan.accountId });
     const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?")
       .get(month.id, week, txn.section).n;
-    const result = db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, NULL, NULL, ?)`).run(
-      HOUSEHOLD_ID, month.id, week, txn.section, txn.name, txn.date, txn.amount, txn.notes, sort, accountId, txn.time,
+    const result = db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time, creation_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, NULL, NULL, ?, ?)`).run(
+      HOUSEHOLD_ID, month.id, week, txn.section, txn.name, txn.date, txn.amount, txn.notes, sort, accountId, txn.time, newTxnCreationId(),
     );
     const next = markPlanPaid(plans, plan.id, Number(result.lastInsertRowid), txn.date);
     db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
@@ -1503,7 +1579,8 @@ app.post("/api/recurring/propose", (req, res) => {
 
 app.post("/api/recurring/drafts/:id/confirm", (req, res) => {
   saveRecurringState((model) => {
-    confirmDraft(model, req.params.id, fail);
+    const txn = confirmDraft(model, req.params.id, fail);
+    txn.creationId ??= newTxnCreationId();
   });
   sendState(req, res);
 });

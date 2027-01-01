@@ -1,0 +1,27 @@
+/** PF-AUDIT-060: allocated and unallocated positions explain the same total. */
+import assert from "node:assert/strict";
+import {buildInvestments} from "./financeBalances.js";
+const account=(id,name)=>({id,name,sortOrder:id});
+const position=(id,value,investmentAccountId)=>({id,name:"Posición "+id,assetClass:"otro",currentValue:value,costBasis:null,investmentAccountId,sortOrder:id});
+const raw={investmentAccounts:[account(1,"Banco A"),account(2,"Banco B")],investments:[position(1,300.01,1),position(2,50.02,1),position(3,0,2),position(4,150.44,null),position(5,25.55,999),position(6,null,null)],investmentGoals:[]};
+const snapshot=JSON.stringify(raw),result=buildInvestments(raw);
+assert.equal(result.totalValue,526.02);
+assert.deepEqual(result.accounts.rows.map(a=>[a.totalValue,a.count,a.withoutValue]),[[350.03,2,0],[0,1,0]]);
+assert.deepEqual(result.accounts.unassigned,{totalValue:175.99,count:3,withoutValue:1,orphanCount:1});
+assert.equal(result.withoutValue,1);
+assert.equal(Math.round(result.accounts.unassigned.totalValue*100)+result.accounts.rows.reduce((n,a)=>n+Math.round(a.totalValue*100),0),Math.round(result.totalValue*100));
+assert.equal(result.accounts.unassigned.count+result.accounts.rows.reduce((n,a)=>n+a.count,0),result.count);
+assert.equal(JSON.stringify(raw),snapshot,"calculation does not assign a position automatically");
+const absent=buildInvestments({investmentAccounts:[],investments:[position(1,null,null),position(2,22.22,900)]});
+assert.deepEqual(absent.accounts.unassigned,{totalValue:22.22,count:2,withoutValue:1,orphanCount:1});
+const unknown=buildInvestments({investmentAccounts:[account(1,"A")],investments:[position(1,null,1),position(2,null,null)]});
+assert.equal(unknown.accounts.rows[0].withoutValue,1);assert.equal(unknown.accounts.unassigned.withoutValue,1);
+const legacy=buildInvestments({investmentAccounts:[account(1,"A")],investments:[position(1,99.995,null),position(2,0,"1")]});
+assert.equal(legacy.accounts.unassigned.count,2,"an ambiguous typed reference is not guessed");
+assert.equal(legacy.accounts.unassigned.withoutValue,1);
+assert.equal(legacy.accounts.unassigned.totalValue,legacy.totalValue,"legacy provisional arithmetic remains the same as portfolio");
+const ambiguous=buildInvestments({investmentAccounts:[account(1,"A"),account(1,"B")],investments:[position(1,5.01,1)]});
+assert.ok(ambiguous.accounts.rows.every(row=>row.identityProvisional));
+assert.equal(ambiguous.accounts.unassigned.totalValue,5.01);assert.equal(ambiguous.accounts.unassigned.orphanCount,1);
+assert.equal(ambiguous.accounts.rows.reduce((sum,row)=>sum+row.totalValue,0),0);
+console.log("PASS investment account composition reconciles cents, missing values and orphan identities");

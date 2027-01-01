@@ -115,14 +115,32 @@ try {
     await page.getByRole("heading", { name: "Pagos que vienen", exact: true }).waitFor();
     await context.close();
   }
-  for (const width of [1024, 1100, 1280, 1440]) {
+  for (const width of [761, 820, 960, 1001, 1024, 1100, 1280, 1440]) {
     const { context, page } = await open(width);
     await page.goto(`${base}/hoy`);
     const nav = page.locator(".s-flows-top");
     await nav.waitFor();
     await page.evaluate(() => document.fonts.ready);
-    const size = await nav.evaluate((node) => ({ visible: node.clientWidth, total: node.scrollWidth }));
-    assert.ok(size.total <= size.visible + 1, `Menú cortado a ${width}px: ${JSON.stringify(size)}`);
+    for (const scale of [100, 200]) {
+      await page.evaluate(value => { document.documentElement.style.fontSize = value + "%"; }, scale);
+      await page.evaluate(() => document.fonts.ready);
+      const size = await nav.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return { visible: node.clientWidth, total: node.scrollWidth, document: document.documentElement.scrollWidth,
+          links: [...node.querySelectorAll("a")].filter(link => link.getBoundingClientRect().width > 0).map(link => {
+            const r = link.getBoundingClientRect(), label = link.querySelector("span")?.getBoundingClientRect();
+            return { text: link.textContent.trim(), w: r.width, h: r.height,
+              inside: r.left >= rect.left - 1 && r.right <= rect.right + 1 && r.top >= rect.top - 1 && r.bottom <= rect.bottom + 1,
+              labelFits: label && label.left >= r.left - 1 && label.right <= r.right + 1 && label.top >= r.top - 1 && label.bottom <= r.bottom + 1 };
+          }) };
+      });
+      assert.ok(size.total <= size.visible + 1 && size.document <= width + 2,
+        `Menú cortado a ${width}px/${scale}%: ${JSON.stringify(size)}`);
+      assert.equal(size.links.length, 6, "todos los flujos siguen accesibles");
+      assert.ok(size.links.every(link => link.w >= 44 && link.h >= 44 && link.inside && link.labelFits),
+        `Destino inaccesible o texto recortado a ${width}px/${scale}%: ${JSON.stringify(size.links)}`);
+      console.log("PASS actual header", width, scale, size.links.length, "targets");
+    }
     await context.close();
   }
   assert.deepEqual(errors, []);

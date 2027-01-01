@@ -248,6 +248,27 @@ const sameCreation = progresoReto(cat(50), challengeEvidence([{...validSpend,cre
 assert.deepEqual([sameCreation.estado, sameCreation.incompletos, sameCreation.gastado], ["sin-datos", 2, 0]);
 ok("reto de categoría: evidencia exacta, transferencias antiguas, fecha/monto desconocidos y límite probado");
 
+// PF-AUDIT-092: an unclassified expense could belong to the challenge.
+// Its amount is evidence to review, not spent in this category by guessing.
+const uncategorized=txn("2026-12-13","variable",null,10.01);
+const unclear=progresoReto(cat(50),challengeEvidence([validSpend,uncategorized]));
+assert.deepEqual([unclear.estado,unclear.gastado,unclear.restante,unclear.sinCategoria,unclear.sinCategoriaMonto],
+ ["sin-datos",49.99,null,1,10.01],"unclassified spend cannot silently grant a successful challenge");
+const pendingClass=progresoReto({...cat(50),dias:14},challengeEvidence([validSpend,uncategorized]));
+assert.deepEqual([pendingClass.estado,pendingClass.restante,pendingClass.sinCategoriaMonto],["en-curso",null,10.01]);
+assert.equal(progresoReto(cat(50),challengeEvidence([validSpend,{...uncategorized,name:"Ropa"}])).estado,"logrado","another confirmed category clears uncertainty");
+assert.equal(progresoReto(cat(50),challengeEvidence([validSpend,{...uncategorized,name:"Comida fuera"}])).estado,"roto","actual classification can prove breach");
+assert.equal(progresoReto(cat(49.98),challengeEvidence([validSpend,uncategorized])).estado,"roto","already proven breach remains a breach");
+for(const ignored of [{...uncategorized,section:"fijo"},{...uncategorized,transfer_group_id:8},{...uncategorized,date:"2026-12-18"},{...uncategorized,amount:0}]){
+ assert.equal(progresoReto(cat(50),challengeEvidence([validSpend,ignored])).estado,"logrado","irrelevant, transferred, out-of-window, or genuine zero");
+}
+for(const unresolved of [{...uncategorized,amount:null},{...uncategorized,date:"2026-12-32"},{...uncategorized,name:"   ",amount:1.005}]){
+ const result=progresoReto(cat(50),challengeEvidence([validSpend,unresolved]));
+ assert.deepEqual([result.estado,result.restante,result.sinCategoria,result.sinCategoriaMonto,result.sinCategoriaImportesPendientes],["sin-datos",null,1,0,1]);
+}
+ok("reto: categoría sin asignar no otorga logro, sin presumir destino ni importe");
+
+
 
 const conRetos = { ...state, settings: { retos: { retos: [reto({ id: 1, dejado: true }), { ...cat(100), dias: 14 }], espera: [] } } };
 assert.deepEqual(listaRetos(conRetos).map(({ progreso }) => progreso.estado), ["en-curso", "dejado"]);

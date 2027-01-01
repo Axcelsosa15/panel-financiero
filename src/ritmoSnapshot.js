@@ -9,7 +9,8 @@
  * pantalla no puedan decir cosas distintas:
  *   presupuesto de hoy = lo que había al amanecer ÷ días contando hoy
  *   queda hoy = presupuesto − gastado, sin bajar de 0; lo de más va en exceso
- *   semana    = ritmo × 7, sin pasar de lo que había
+ *   semana    = ritmo × 7, sin pasar de lo que había (ventana fija v2;
+ *               los widgets instalados no conocen el modo local lun–dom)
  *   si el mes se pasó: ritmo $0 y excesoMes aparte, sin negativos confusos.
  * Sin límites mensuales: estado "sin-presupuesto" y cifras en null; no se
  * inventan números, igual que hace Hoy.

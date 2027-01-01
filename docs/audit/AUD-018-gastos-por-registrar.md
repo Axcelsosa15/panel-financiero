@@ -1,0 +1,7 @@
+# AUD-018 · Reserva pendiente hasta el cobro
+
+Con libro sintético, saldo inicial $1,100 y gasto registrado de $100, el banco de hoy es $1,000. Cheque neto $800, essentials $300, resto cero: Cheque y Disponibilidad muestran $700 y reservan $300 antes del cobro. Si el usuario quería decir "presupuesto inicial de $300", quedaría reserva $200 y margen $800. Ambas intenciones producen exactamente el mismo JSON (settings.paycheck sólo guarda importe, no fecha de cálculo ni identidad de gastos cubiertos). El gasto no demuestra que pertenecía a esa reserva; podría ser otro gasto. Liberar $100 automáticamente sería una hipótesis no demostrable.
+
+Se hace explícita la semántica actual: **Gastos por registrar**, excluyendo lo registrado o reservado; actualización manual al registrar gastos. El helper aparece junto al campo, no como avisos repetidos. Etiquetas de desglose, alertas y trazas coherentes en las dos vistas de Cheque, Hoy, Disponibilidad y simulador; ninguna fórmula, valor, persistencia ni migración cambia. La traza de Disponibilidad sigue distinguiendo extra de essentials cuando hay ambos.
+
+Un contrato futuro de presupuesto base con ancla, gasto vinculado, edición y sincronización debe ser elegido explícitamente por el dueño; no puede inferirse de los datos anteriores. Prueba en verify-disponibilidad.js cubre ambos modelos indistinguibles y variante centavos ($100.01 registrado, $300.01 pendientes, $699.99 margen), igualdad de proyección, renglón de origen y no escrituras.

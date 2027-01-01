@@ -32,7 +32,10 @@ for (let i = 1; i <= 300; i += 1) {
   assert.equal(debts.totalOriginal, suma(original) / 100, "saldo original");
   assert.equal(debts.paymentThisMonth, suma(pagado) / 100, "pagado este mes");
   assert.equal(debts.totalPaid, (suma(pagado) + 2 * suma(suelto)) / 100, "pagado total");
-  assert.equal(debts.collections.balance, cobranza(saldo) / 100, "en cobranza");
+  // «En cobranza» con lo que se debe tras los pagos ya anotados, la misma
+  // cifra que el total de Pasivos y el patrimonio (PF-AUDIT-116).
+  assert.equal(debts.collections.balance, cobranza(saldo.map((c, j) => c - pagado[j])) / 100, "en cobranza");
+  assert.equal(debts.collections.balance, Math.round(debts.rows.filter((_, j) => j % 2).reduce((t, row) => t + Math.round(row.owedAfterPayments * 100), 0)) / 100, "en cobranza = suma de lo que se debe de esas filas");
   assert.equal(debts.collections.offers, cobranza(oferta) / 100, "ofertas");
   const atrasadas = debts.rows.filter((row) => row.overdue);
   assert.ok(atrasadas.length > 0, "el caso trae atrasos");
@@ -109,6 +112,19 @@ for (let i = 1; i <= 150; i++) {
 }
 console.log("PASS Pasivos: 150 mezclas exactas, mínimo del encabezado y base coherentes");
 
+// El formateador de uso intensivo conserva la representación exacta de USD
+// al reutilizar sus formatos comunes: signos, centavos, redondeo y vacíos.
+assert.equal(money(Infinity), "—");
+assert.equal(money(-Infinity), "—");
+for (const digits of [undefined,0,1,2,3]) for(let i=-1000;i<=1000;i++){
+  const value=i/137,places=digits??(Math.abs(value-Math.round(value))>0.001?2:0);
+  const factor=10**places,rounded=(value<0?-1:1)*Math.floor(Math.abs(value)*factor+0.5+1e-8)/factor||0;
+  const expected=rounded.toLocaleString("en-US",{style:"currency",currency:"USD",minimumFractionDigits:places,maximumFractionDigits:places});
+  assert.equal(money(value,{digits}),expected);
+  assert.equal(money(value,{digits,dashZero:true}),rounded===0?"—":expected);
+}
+console.log("PASS 20,010 representaciones del formateador USD sin cambios de centavos ni signo");
+
 assert.equal(money(-4e-17), "$0");
 assert.equal(money(-0.001), "$0");
 assert.equal(moneyWhole(-0.4), "$0");
@@ -134,6 +150,12 @@ console.log(`PASS deudas en centavos: ${casos} casos exactos; un cero nunca sale
   assert.equal(actualMonth({paymentThisMonth:12.34}),12.34,"estado anterior");
   assert.equal(overdueDisplay({overdueTotal:0,overdueUnknownCount:2}).value,"Por confirmar");
   assert.equal(overdueDisplay({overdueTotal:1.01,overdueUnknownCount:1}).value,"$1.01 conocidos");
+  assert.equal(overdueDisplay({overdueTotal:300,overdueUnknownCount:0,rows:[{overdue:true,overdueAmount:300,overdueProvisional:true}]}).value,"Por confirmar");
+  assert.equal(overdueDisplay({overdueTotal:425.01,overdueUnknownCount:0,rows:[{overdue:true,overdueAmount:300,overdueProvisional:true},{overdue:true,overdueAmount:125.01}]}).value,"$125.01 conocidos");
+  assert.equal(overdueDisplay({overdueTotal:0,overdueUnknownCount:0,rows:[{overdue:false,overdueProvisional:true}]}).value,"Por confirmar");
+  assert.equal(overdueDisplay({overdueTotal:0,overdueUnknownCount:0,previousCycleUnconfirmedCount:1,rows:[{overdue:false,overdueProvisional:true,previousCycleUnconfirmed:true}]}).unknown,1);
+  assert.equal(overdueDisplay({overdueTotal:123.45,overdueUnknownCount:0,rows:[{overdue:true,overdueAmount:123.45,overdueEvidenceIssues:["manual"],overdueProvisional:false}]}).value,"$123.45");
+
   assert.equal(interestMonthDisplay({interestMonth:0,interestMonthMissing:2}),"Por confirmar");
   assert.equal(interestMonthDisplay({interestMonth:.01,interestMonthMissing:1}),"$0.01 conocidos · por confirmar");
   assert.equal(interestMonthDisplay({interestMonth:0,interestMonthMissing:0}),"$0");

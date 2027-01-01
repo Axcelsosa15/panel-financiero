@@ -181,6 +181,8 @@ main.tower.propfirms-tower .pf-pending li button { min-height: 44px; }
 .ec-account-main { display: grid; gap: 1px; min-width: 0; }
 /* Enlace con área de toque de 44px aunque el nombre sea corto. */
 .ec-account-name { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; overflow-wrap: anywhere; }
+.ec-account-unresolved { font-weight: 600; overflow-wrap: anywhere; }
+.ec-group-context { margin: 0 0 8px; }
 .ec-move { grid-column: 1 / -1; display: flex; }
 .ec-move select { min-height: 44px; max-width: 100%; }
 .ec-cards { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--ds-space-1); }

@@ -59,10 +59,14 @@ constantes, nómbralo y agrégalo en su tamaño):
 
 | Widget | Archivo | Tamaño | Qué enseña |
 | --- | --- | --- | --- |
-| Mi ritmo | `PanelRitmoWidget.js` | mediano | hoy, semana, mes; configurable con `MOSTRAR_SEMANA_Y_MES`, `MOSTRAR_RACHA`, `MOSTRAR_META` |
+| Mi ritmo | `PanelRitmoWidget.js` | mediano | hoy, próximos 7 días (hasta fin de mes), mes; configurable con `MOSTRAR_SEMANA_Y_MES`, `MOSTRAR_RACHA`, `MOSTRAR_META` |
 | Hoy | `PanelHoyWidget.js` | pequeño | cuánto te queda de tu presupuesto de hoy, estado y racha |
-| Bloqueo | `PanelBloqueoWidget.js` | rectangular de bloqueo | hoy + semana sin desbloquear |
+| Bloqueo | `PanelBloqueoWidget.js` | rectangular de bloqueo | hoy + próximos 7 días sin desbloquear |
 | Meta | `PanelMetaWidget.js` | pequeño | meta principal, % y cuánto falta |
+
+El ajuste «Semana» de Hoy y Anotar pertenece al dispositivo. Los widgets
+v2 muestran el disponible de los próximos 7 días (sin pasar del mes), no
+la semana lunes–domingo elegida localmente.
 
 La meta, la deuda próxima, el gasto grande de hoy y la racha viajan en el
 snapshot v2 que publica el panel al guardar. Si aún no tienes meta, el

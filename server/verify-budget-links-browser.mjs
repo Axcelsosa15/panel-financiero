@@ -8,7 +8,7 @@ const today=new Date("2026-12-22T12:00:00");
 const raw=initialData(today);raw.settings.householdName="QA presupuesto";
 raw.budget.push({group:"variable",name:"Comida",monthlyAmount:10,week:1,sortOrder:1});
 raw.transactions.push({monthLabel:raw.months[0].label,week:1,section:"variable",name:"Comida",date:"2026-12-03",amount:90,sortOrder:1});
-const model=seedToModel(raw),key="panel-financiero-model-v1",origin=`http://127.0.0.1:${process.env.BUDGET_LINKS_PORT||"4173"}/`,base=origin+"panel-financiero/#";
+const model=seedToModel(raw),worstId=model.budgetLines.find(line=>line.name==="Comida"&&line.week===1).id,key="panel-financiero-model-v1",origin=`http://127.0.0.1:${process.env.BUDGET_LINKS_PORT||"4173"}/`,base=origin+"panel-financiero/#";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try{
 for(const mode of [{daily:"actual",full:"actual",embedded:false},{daily:"v3",full:"patrimonial",embedded:true}]){
@@ -31,8 +31,8 @@ for(const mode of [{daily:"actual",full:"actual",embedded:false},{daily:"v3",ful
    await p.getByRole("button",{name:/Semana 1/}).first().click();
    await p.waitForURL(url=>url.hash==="#"+path+"/1",{timeout:10000});
    const worst=p.locator(".ops-cell").filter({hasText:"Lo que más se pasó"}).getByRole("link");
-   await worst.waitFor();assert.equal(await worst.getAttribute("href"),"#"+path+"/1#budget-variable");
-   await worst.click();await p.waitForURL(url=>url.hash==="#"+path+"/1#budget-variable",{timeout:10000});
+   await worst.waitFor();assert.equal(await worst.getAttribute("href"),"#"+path+"/1#budget-line-"+worstId);
+   await worst.click();await p.waitForURL(url=>url.hash==="#"+path+"/1#budget-line-"+worstId,{timeout:10000});
    assert.equal(await p.locator(".presupuesto-tower").count(),1,"retains budget page after anchor");
    assert.equal(await p.locator("#budget-variable").count(),1);
    assert.equal(await p.locator("#budget-options-variable").count(),1);
@@ -372,6 +372,36 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
   assert.deepEqual(after.txns,before.txns);assert.deepEqual(after.settings.topes,before.settings.topes);
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
   console.log("PASS malformed category safe recovery preserving separate real category",width,daily);
+ }finally{await cx.close();}
+}
+
+// AUD-058: coincident names in the same group are ambiguous. Do not rename
+// their references until the user explicitly removes one redundant row.
+{
+ const duplicateModel=seedToModel(initialData(today));
+ duplicateModel.categories.push({id:801,group:"variable",name:"Cine QA",sortOrder:80},{id:802,group:"variable",name:"Cine QA",sortOrder:81},{id:803,group:"fijo",name:"Cine QA",sortOrder:82});
+ duplicateModel.txns=[{id:1,monthId:duplicateModel.months[0].id,week:4,name:"Cine QA",section:"variable",amount:12.34,date:"2026-12-22",sortOrder:1},{id:2,monthId:duplicateModel.months[0].id,week:4,name:"Cine QA",section:"variable",amount:56.78,date:"2026-12-22",sortOrder:2},{id:3,monthId:duplicateModel.months[0].id,week:4,name:"Cine QA",section:"fijo",amount:9.99,date:"2026-12-22",sortOrder:3}];
+ const cx=await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[],dialogs=[];let accept=false;p.setDefaultTimeout(12000);p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>{dialogs.push(d.message());return accept?d.accept():d.dismiss()});await p.clock.setFixedTime(today);
+  await p.addInitScript(({key,duplicateModel})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(duplicateModel));localStorage.setItem("panel-financiero-layout-prefs-v1",'{"full":"actual","daily":"actual"}');}addEventListener("DOMContentLoaded",()=>document.documentElement.style.fontSize="200%");},{key,duplicateModel});
+  await p.goto(base+"/categorias");const a=p.locator("#cat-item-801"),b=p.locator("#cat-item-802"),other=p.locator("#cat-item-803");await a.waitFor();await p.evaluate(()=>document.documentElement.style.fontSize="200%");
+  assert.equal(await a.locator("input").getAttribute("readonly"),"");assert.equal(await b.locator("input").getAttribute("readonly"),"");assert.equal(await other.locator("input").getAttribute("readonly"),null);
+  assert.match(await a.innerText(),/Duplicada.*2 movimientos/);assert.doesNotMatch(await other.innerText(),/Duplicada/);
+  const get=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),before=await get();const btn=a.getByRole("button",{name:"Quitar una copia de Cine QA"});
+  await btn.scrollIntoViewIfNeeded();const box=await btn.boundingBox();assert.ok(box.width>=44&&box.height>=44);
+  await btn.click();assert.match(dialogs.at(-1),/El nombre seguirá disponible y no cambia ningún movimiento ni referencia/);assert.deepEqual(await get(),before);
+  accept=true;await btn.click();await a.waitFor({state:"detached"});await p.waitForFunction(()=>document.querySelector("#cat-item-802 input")?.readOnly===false);
+  const mid=await get();for(const k of ["txns","budgetLines","accounts","debts","plans","settings"])assert.deepEqual(mid[k],before[k],k);
+  assert.equal(mid.categories.filter(c=>c.name==="Cine QA"&&c.group==="variable").length,1);assert.doesNotMatch(await b.innerText(),/Duplicada/);
+  assert.equal(await p.evaluate(()=>document.activeElement?.closest(".cat-row")?.id),"cat-item-802","focus returns to the surviving category");
+  const edit=b.locator("input");await edit.fill("Cine QA corregida");await edit.press("Enter");
+  await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).categories.some(c=>c.id===802&&c.name==="Cine QA corregida"),key);
+  const after=await get();assert.deepEqual(after.txns.map(t=>[t.id,t.section,t.name,t.amount]),[[1,"variable","Cine QA corregida",12.34],[2,"variable","Cine QA corregida",56.78],[3,"fijo","Cine QA",9.99]]);
+  assert.equal(after.categories.find(c=>c.id===803).name,"Cine QA");assert.deepEqual(errors,[]);
+  assert.deepEqual(await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth,visualViewport.width,visualViewport.scale]),[320,320,320,1]);
+  console.log("PASS AUD-058 duplicate category confirm/cancel, exact amounts, restored focus and scoped rename (320/200%)");
  }finally{await cx.close();}
 }
 

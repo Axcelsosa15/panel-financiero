@@ -144,3 +144,15 @@ export function storageStatusCopy(status) {
 
   return { persist, usage };
 }
+
+/** Capacity of the live model is independent of the browser Storage API. */
+export function panelCapacityCopy(capacity) {
+  if(!capacity)return {local:"No se pudo medir el hogar local.",cloud:null,warning:null};
+  const local=`Hogar local y sus copias: ≈${formatStorageBytes(capacity.bytes)} de ~${formatStorageBytes(capacity.estimatedLimit)} (estimación).`;
+  const cloud=capacity.cloud?`Modelo para sincronizar: ≈${(capacity.cloud.estimatedJsonbBytes/1000000).toLocaleString("es",{maximumFractionDigits:2})} MB de 4 MB.`:null;
+  const warnings=[];
+  if(capacity.nearLimit)warnings.push("Espacio local justo; descarga un respaldo.");
+  if(capacity.cloud?.definitelyOversized)warnings.push("El modelo supera el límite de la nube; lo local se conserva.");
+  else if(capacity.cloud?.nearLimit)warnings.push("Cerca del límite de la nube; el servidor confirma si cabe.");
+  return {local,cloud,warning:warnings.length?warnings.join(" "):null};
+}

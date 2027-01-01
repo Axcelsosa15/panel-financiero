@@ -51,6 +51,12 @@ export function guardarPrefsControl(prefs, storage = globalThis.localStorage) {
   return limpias;
 }
 
+/** Keep the scope explicit while snapshot v2 and installed widgets mean
+ * the fixed forward seven-day window, not the device's calendar preference. */
+export function avisoSemanaWidget(prefs) {
+  return normalizarPrefsControl(prefs).semana==="lunes-domingo"?"Semana local · widget: próximos 7 días.":null;
+}
+
 /** Días del mes contando hoy; null si la fecha no es válida. */
 export function diasRestantesMes(today) {
   const [y, m, d] = String(today || "").slice(0, 10).split("-").map(Number);
@@ -81,7 +87,14 @@ function gastadoSemanaCalendario(state) {
   const ledger=Array.isArray(state?.ledger)?state.ledger:[];
   const all=ledger.flatMap(row=>Array.isArray(row?.transactions)?row.transactions:[]);
   const {duplicateTxn}=transferEvidenceLookups([],all);
-  let total=0,incompleta=false;
+  const mesLunes=desde.slice(0,7),mesHoy=today.slice(0,7);
+  // A calendar week crossing a month needs the previous plan's book to
+  // certify its spent percentage. An existing empty plan is known zero;
+  // an absent plan or historical-only closing is not a zero-spend proof.
+  const libroAnterior=ledger.some(row=>row?.month?.kind==="plan"&&
+    Number.isInteger(row.month.year)&&Number.isInteger(row.month.month)&&
+    `${row.month.year}-${String(row.month.month).padStart(2,"0")}`===mesLunes&&Array.isArray(row.transactions));
+  let total=0,incompleta=mesLunes!==mesHoy&&!libroAnterior;
   for(const row of ledger){
     if(row?.month?.kind!=="plan")continue;
     const {year,month}=row.month;
@@ -123,6 +136,24 @@ function baseRitmo(state, prefs) {
   return { datos, dias, ritmo, diasSemana, presupuestoSemana, gastadoSemana, semanaIncompleta:semana.incompleta };
 }
 
+/**
+ * La semana del ritmo que ve Hoy (PF-AUDIT-031): la misma cifra que usa Gasto
+ * rápido, según el ajuste «Semana» (próximos 7 días o lunes a domingo).
+ */
+export function semanaRitmo(state, prefsCrudas) {
+  const prefs = normalizarPrefsControl(prefsCrudas);
+  const { ritmo, diasSemana, presupuestoSemana, gastadoSemana, semanaIncompleta } = baseRitmo(state, prefs);
+  if (!ritmo) return null;
+  return {
+    modo: prefs.semana,
+    etiqueta: prefs.semana === "lunes-domingo" ? "Presupuesto de la semana (lun–dom)" : "Presupuesto por semana",
+    presupuesto: presupuestoSemana,
+    gastado: gastadoSemana,
+    dias: diasSemana,
+    incompleta: Boolean(semanaIncompleta),
+  };
+}
+
 const pct = (parte, total) => (total > 0 ? Math.round((parte / total) * 100) : null);
 
 /**
@@ -142,8 +173,8 @@ export function veredictoGasto(state, monto, prefsCrudas) {
     return {
       sinLimites: true,
       nivel: null,
-      titulo: "Sin límites, no puedo decirte",
-      texto: "Pon tus límites mensuales en Presupuesto y aquí verás si este gasto cabe en tu día, tu semana y tu mes.",
+      titulo: "Presupuesto sin límites",
+      texto: "Configura los límites mensuales para estimar día, semana y mes.",
     };
   }
   const quedaHoy = cents(ritmo.porDia - datos.gastadoHoy);
@@ -155,8 +186,8 @@ export function veredictoGasto(state, monto, prefsCrudas) {
   const estado = estadoRitmoHoy(ritmo, cents(datos.gastadoHoy + gasto));
   const nivel = estado.nivel;
   const titulos = {
-    suave: { bien: "Sí, cabe en tu día", apretado: "Cabe, pero te deja apretado", pasado: "Hoy no cabe sin pasarte" },
-    directo: { bien: "Sí. Gástalo", apretado: "Cabe justo. Nada más hoy", pasado: "No. Te pasas del día" },
+    suave: { bien: "Cabe en el presupuesto de hoy", apretado: "Presupuesto de hoy ajustado", pasado: "Supera el presupuesto de hoy" },
+    directo: { bien: "Dentro del presupuesto", apretado: "Margen diario ajustado", pasado: "Fuera del límite diario" },
   };
   const manana = dias > 1 ? cents(Math.max(0, datos.left - gasto) / (dias - 1)) : null;
   return {

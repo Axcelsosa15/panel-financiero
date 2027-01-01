@@ -225,6 +225,80 @@ try {
     console.log("PASS recuperar cierre omitido",width,daily);
   }
 
+  // AUD-124: el inicio sugerido no es una edición. La fecha explícita, el
+  // período ya escrito y el formulario de espera sí protegen sus borradores.
+  for (const [width, mode] of [[320,"empty"],[390,"date"],[430,"period"],[390,"wait"]]) {
+    const time=ny("2026-12-31T22:00:00");
+    const retosModel=seedToModel(initialData(time)); // ya incluye enero
+    retosModel.settings.retos={retos:[],espera:[]};
+    const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",timezoneId:"America/New_York",serviceWorkers:"block"});
+    await context.route("**/*", route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+    const page=await context.newPage(), errors=[], prompts=[];
+    page.on("pageerror",error=>errors.push(error.message));
+    page.on("dialog",dialog=>{prompts.push(dialog.message());return dialog.dismiss();});
+    await page.addInitScript(({key,retosModel})=>{
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(retosModel));
+    },{key,retosModel});
+    await page.clock.install({time});
+    await page.goto(base+"/hoy/retos");
+    const form=page.locator(".s-reto-form"),inicio=form.getByLabel("Inicio",{exact:true});
+    await inicio.waitFor();
+    const stored=()=>page.evaluate(k=>localStorage.getItem(k),key);
+    // beforeunload uses the same hasUnsaved guard as the update path.
+    const blocksReload=()=>page.evaluate(()=>!window.dispatchEvent(new Event("beforeunload",{cancelable:true})));
+    const before=await stored();
+    assert.equal(await inicio.inputValue(),"2026-12-31");
+    assert.equal(await blocksReload(),false,"untouched form never blocks update/reload");
+    if(mode==="date")await inicio.fill("2027-01-01"); // becomes equal to tomorrow, but was chosen explicitly
+    if(mode==="period"){
+      await form.getByRole("button",{name:"Personal · manual",exact:true}).click();
+      await form.getByLabel("Nombre",{exact:true}).fill("Reto QA");
+      await form.getByLabel("Regla personal (qué se considera cumplido)").fill("Cocinar en casa");
+      await form.getByLabel("O fecha objetivo").fill("2027-01-05");
+      assert.equal(await form.getByLabel("Cuántos días").inputValue(),"6");
+    }
+    if(mode==="wait")await page.getByLabel("Qué quieres comprar").fill("Compra QA");
+    assert.equal(await blocksReload(),mode!=="empty");
+    await page.clock.setSystemTime(ny("2027-01-01T07:00:00"));
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    const notice=page.locator(".day-notice").filter({hasText:"viernes 1 de enero"});
+    await notice.waitFor();
+    const dirty=mode!=="empty";
+    assert.equal(await blocksReload(),dirty,`guard after rollover: ${mode}`);
+    assert.equal(await inicio.inputValue(),mode==="period"?"2026-12-31":"2027-01-01");
+    assert.match(await notice.innerText(),dirty?/Lo que estás escribiendo sigue ahí/:/ya muestra el viernes 1 de enero/);
+    if(mode==="period"){
+      assert.equal(await form.getByLabel("Nombre",{exact:true}).inputValue(),"Reto QA");
+      assert.equal(await form.getByLabel("Regla personal (qué se considera cumplido)").inputValue(),"Cocinar en casa");
+      assert.equal(await form.getByLabel("O fecha objetivo").inputValue(),"2027-01-05");
+      assert.equal(await form.getByLabel("Cuántos días").inputValue(),"6");
+    }
+    if(mode==="wait")assert.equal(await page.getByLabel("Qué quieres comprar").inputValue(),"Compra QA");
+    assert.equal(await stored(),before,"rollover never writes challenges, purchases or transactions");
+    await page.goto(base+"/hoy");
+    if(dirty){
+      await page.waitForURL("**/#/hoy/retos");
+      assert.equal(prompts.length,1,"navigation cancel protects actual draft");
+      assert.equal(await blocksReload(),true);
+      if(mode==="date"){
+        await inicio.fill("2026-12-31"); // explicit revert to original: no outstanding edit
+        await notice.filter({hasText:"ya muestra el viernes 1 de enero"}).waitFor();
+        assert.equal(await inicio.inputValue(),"2027-01-01");
+        assert.equal(await blocksReload(),false);
+        await page.goto(base+"/hoy");await page.waitForURL("**/#/hoy");
+        assert.equal(prompts.length,1,"reverted draft leaves without new prompt");
+      }
+    }else{
+      await page.waitForURL("**/#/hoy");
+      assert.equal(prompts.length,0,"empty form leaves without warning");
+      await page.goto(base+"/hoy/retos");await inicio.waitFor();
+      assert.equal(await inicio.inputValue(),"2027-01-01");
+    }
+    assert.equal(await stored(),before,"cancel/navigation never saves a challenge");
+    assert.deepEqual(errors,[]);await context.close();
+    console.log("PASS Retos rollover",mode,width);
+  }
+
   // 2) Escritorio, panel completo, con los temporizadores dormidos.
   const desk = await open({ viewport: { width: 1440, height: 900 } }, ny("2026-12-18T22:00:00"));
   const d = desk.page;

@@ -117,8 +117,10 @@ try {
     const pill = await tarjeta.locator(".s-pill").evaluate((n) => getComputedStyle(n).color);
     assert.equal(chip, pill, `${tag}: la fecha atrasada va en el mismo rojo que su píldora`);
     const aldia = page.locator(".s-pas-aldia");
-    assert.match(await aldia.innerText(), /Primero ponte al día: \$40 atrasado en 1 deuda\. La más vieja es Tarjeta cara/, `${tag}: pide ponerse al día antes de la estrategia`);
+    assert.match(await aldia.innerText(), /Primero ponte al día: \$40 atrasado en 1 deuda\. Más antigua: Tarjeta cara · 10/, `${tag}: pide ponerse al día antes de la estrategia`);
     assert.match(await page.locator("#s-pas-orden").locator("xpath=ancestor::section").locator("p.s-muted").first().innerText(), /^Después, paga el mínimo/);
+    const ranking = await page.getByRole("region", { name: "Qué pagar primero" }).locator(".s-hint").innerText();
+    assert.equal(ranking, "Mayor APR y menor saldo: Crédito tienda · 30.0% · $250", `${tag}: una identidad, dos criterios y ambas cifras`);
     await aldia.getByRole("button", { name: "Ver atrasadas" }).click();
     assert.equal(await page.getByLabel("Filtrar acreedores").inputValue(), "overdue");
     assert.deepEqual(await lista.locator(".s-list-main strong").allInnerTexts(), ["Tarjeta cara"]);

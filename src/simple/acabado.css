@@ -71,6 +71,27 @@
 .simple:not(.s-v3-layout) .s-top { border-bottom-color: transparent; }
 html:not([data-vidrio]) .simple:not(.s-v3-layout) .s-flows-top { background: transparent; border-color: transparent; box-shadow: none; }
 html:not([data-vidrio]) .simple:not(.s-v3-layout) .s-flows-top a { padding-inline: 16px; font-weight: 500; }
+
+/* Keep every flow visible in the Actual header. The 16px polish rule above
+   used to override the compact desktop spacing, clipping Más at 1024px.
+   On tablets and enlarged text the flows get their own row; the clock,
+   capture and search retain their full touch targets. V3's rail is untouched. */
+@media (min-width: 1001px) and (max-width: 1100px) {
+  html:not([data-vidrio]) .simple:not(.s-v3-layout) .s-flows-top a { padding-inline: 8px; min-width: 44px; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .simple:not(.s-v3-layout) .s-top-inner { flex-wrap: wrap; gap: 6px 12px; }
+  .simple:not(.s-v3-layout) .s-top-inner > .s-flows-top { flex: 1 0 100%; order: 1; flex-wrap: wrap; }
+  .simple:not(.s-v3-layout) .s-flows-top > a { flex: 1 0 auto; min-width: 44px; justify-content: center; }
+}
+@media (min-width: 761px) {
+  .simple:not(.s-v3-layout) .s-top { container: actual-flow-header / inline-size; }
+  @container actual-flow-header (max-width: 50rem) {
+    .simple:not(.s-v3-layout) .s-top-inner { flex-wrap: wrap; gap: 6px 12px; }
+    .simple:not(.s-v3-layout) .s-top-inner > .s-flows-top { flex: 1 0 100%; order: 1; flex-wrap: wrap; }
+    .simple:not(.s-v3-layout) .s-flows-top > a { flex: 1 0 auto; min-width: 44px; justify-content: center; }
+  }
+}
 html:not([data-vidrio]) .simple:not(.s-v3-layout) .s-flows-top a[aria-current="page"] {
   background: #fff;
   color: var(--s-ink);

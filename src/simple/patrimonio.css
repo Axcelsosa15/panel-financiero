@@ -1,6 +1,7 @@
 /* Patrimonio › Cuentas: enlaces de las tarjetas de cifras a 44px. */
 .s-patrimonio-head .s-stat small .s-link {
   min-height: 44px;
+  min-width: 44px;
 }
 
 /* Patrimonio › Cuentas: con cuánto cerró cada mes. */
@@ -11,3 +12,30 @@
 .s-cierre-form label { display: grid; gap: 4px; font-weight: 600; }
 .s-cierre-enlaces { display: flex; flex-wrap: wrap; gap: 0 20px; }
 .s-cierre-enlaces .s-link { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* La cifra y su nombre conservan todo el ancho; origen y chevron comparten
+   una fila de acciones. El detalle abierto utiliza una fila completa. */
+.simple .s-patrimonio-head .s-stat.pf-pressable-card {
+  grid-template-columns: minmax(0,1fr) 44px;
+  column-gap: 4px;
+}
+.simple .s-patrimonio-head .s-stat.pf-pressable-card > :is(span,strong,.pf-card-detail) {
+  grid-column: 1 / -1;
+}
+.simple .s-patrimonio-head .s-stats > .s-stat.pf-pressable-card > small,
+.simple .s-patrimonio-head .s-stats > .s-stat.pf-pressable-card:not(.is-neto) > small {
+  grid-column: 1;
+  width: 0; min-width: 100%;
+  align-self: end;
+  overflow-wrap: anywhere;
+}
+.simple .s-patrimonio-head .s-stat.pf-pressable-card > .pf-card-detail-toggle {
+  grid-column: 2;
+  grid-row: 3;
+}
+.simple .s-patrimonio-head .s-stat.pf-pressable-card:has(> .pf-card-detail:not([hidden])) {
+  grid-column: 1 / -1;
+  flex: 0 0 100%;
+  min-width: 0;
+  max-width: 100%;
+}

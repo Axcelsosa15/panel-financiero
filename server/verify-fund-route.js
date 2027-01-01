@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {financialStages} from "../src/etapas.js";
+import {auditPanel} from "../src/financialHealth.js";
+import {bufferHealth} from "../src/panoramaSignals.js";
+import {seedToModel} from "../src/clientStore.js";
+import {initialData} from "./initial.js";
+import {compute} from "./finance.js";
+const now=new Date("2026-12-24T12:00:00-05:00"),m=seedToModel(initialData(now));m.settings.emergencyFund=null;
+const state=compute(m,now);state.settings=m.settings;
+const expected="#/metas/resumen#s-rm-fondo",stages=financialStages(state).stages,protection=stages.find(s=>s.name==="Protección");
+assert.equal(protection.href,expected);assert.equal(protection.criteria[0].href,expected);
+assert.equal(bufferHealth(state).href,expected);
+assert.equal(auditPanel(state).find(r=>r.label==="Fondo sin registrar")?.href,expected);
+console.log("PASS protection and all fund correction links target exact reserve panel");

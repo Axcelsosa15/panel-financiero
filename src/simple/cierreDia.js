@@ -26,6 +26,15 @@ export function cierreDefault(today, now = new Date()) {
   return today;
 }
 
+/**
+ * El día que muestra el Cierre (PF-AUDIT-062): lo escogido a mano, o el día
+ * del enlace, o lo que propone `cierreDefault` con la hora de ahora. Así la
+ * propuesta cambia al pasar el corte de las 5:00 AM con la pantalla abierta.
+ */
+export function cierreDiaPropuesto({ elegido = null, initialDay = null, today, now = new Date() }) {
+  return elegido || initialDay || cierreDefault(today, now);
+}
+
 /** Los últimos 7 días, del más nuevo al más viejo, con su nombre para escoger. */
 export function cierreOpciones(week, today) {
   const ayer = today ? diaAnterior(today) : null;

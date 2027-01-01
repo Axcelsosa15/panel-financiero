@@ -18,6 +18,13 @@ const CAMPOS = {
 
 export function valorChoque({ lista, ruta }, valor, state) {
   const campo = ruta.at(-1);
+  if(lista==="settings.reglas"){
+    return valor==null?"Eliminar regla":`«${valor.texto}» → ${valor.categoria} (${valor.seccion})`;
+  }
+  if(lista==="settings.topes"){
+    if(valor==null)return "Eliminar tope";
+    return [valor.dia!=null?`Día ${money(valor.dia)}`:null,valor.semana!=null?`Semana ${money(valor.semana)}`:null,valor.cuentaId!=null?`Cuenta: ${state?.accounts?.rows?.find(row=>row.id===valor.cuentaId)?.name||"otra cuenta"}`:null].filter(Boolean).join(" · ")||"Sin tope";
+  }
   if (valor == null || valor === "") return campo === "paid" ? "no" : "vacío";
   if (campo === "paid") return valor ? "sí" : "no";
   if (Array.isArray(valor)) {
@@ -55,6 +62,8 @@ export function valorChoque({ lista, ruta }, valor, state) {
 }
 
 export function tituloChoque({ lista, nombre, ruta }) {
+  if(lista==="settings.reglas")return `Regla «${nombre}»`;
+  if(lista==="settings.topes")return `Tope de ${nombre}`;
   if (lista === "journal") return `Cierre del ${fechaCorta(nombre) || "día"}`;
   const campo = CAMPOS[ruta.at(-1)] || CAMPOS[ruta.find((paso) => CAMPOS[paso])] || "dato";
   if (!lista && ruta[0] === "household") return "Nombre del hogar";

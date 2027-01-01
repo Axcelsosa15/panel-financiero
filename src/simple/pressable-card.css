@@ -74,3 +74,26 @@
   color:inherit;
   background:color-mix(in srgb,currentColor 8%,transparent);
 }
+
+
+/* Progressive evidence: all summary groups come first; individual sources
+   are a native disclosure with a stable touch target and visible count. */
+.pf-detail-sources { border-top:1px solid color-mix(in srgb,currentColor 20%,transparent); margin-block:6px; min-width:0; }
+.pf-detail-sources > summary { min-height:44px; padding-block:8px; display:flex; align-items:center; gap:8px; font-weight:650; cursor:pointer; }
+.pf-detail-sources > summary::before { content:"▾"; }
+.pf-detail-sources[open] > summary::before { content:"▴"; }
+.pf-detail-sources > summary span { margin-inline-start:auto; font-variant-numeric:tabular-nums; font-weight:500; }
+.pf-detail-sources > dl { padding-inline-start:10px; border-inline-start:2px solid color-mix(in srgb,currentColor 20%,transparent); }
+.pf-detail-sources > summary:focus-visible { outline:2px solid currentColor; outline-offset:2px; border-radius:6px; }
+
+.pf-detail-source-link { display:inline-flex; min-height:44px; align-items:center; gap:4px; min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.pf-detail-source-link > span { flex:none; }
+
+/* Evidence remains paginated, not permanently truncated. Controls share the
+   card's existing colors and keep focus even at the first/last page. */
+.pf-detail-pager { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-block:8px; min-width:0; }
+.pf-detail-pager > p { flex-basis:100%; margin:0; font-variant-numeric:tabular-nums; }
+.pf-detail-pager > button { min-height:44px; flex:1 1 auto; max-width:100%; white-space:normal; overflow-wrap:anywhere; padding:4px 8px; color:inherit; background:transparent; border:1px solid currentColor; border-radius:8px; font:inherit; }
+.pf-detail-pager > button[aria-disabled=true] { cursor:default; border-style:dashed; }
+.pf-detail-pager > button:not([aria-disabled=true]):is(:hover,:active) { color:inherit; background:color-mix(in srgb,currentColor 8%,transparent); }
+.pf-detail-pager > button:focus-visible { color:inherit; outline:2px solid currentColor; outline-offset:2px; }

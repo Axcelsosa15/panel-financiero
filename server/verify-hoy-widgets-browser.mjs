@@ -275,6 +275,10 @@ try {
      assert.doesNotMatch(await day.innerText(),/fecha futura/);
 
      const monthly=p.locator("section[aria-labelledby='s-topes-mes']");await monthly.waitFor();
+     assert.equal(await day.locator("[data-period-start]").innerText(),"31 dic 2026");
+     assert.equal(await week.locator("[data-period-start]").innerText(),"28 dic 2026 – 3 ene 2027");
+     assert.equal(await monthly.locator("[data-period-start]").innerText(),"1–31 dic 2026");
+     assert.equal(await monthly.locator("[data-period-end]").getAttribute("data-period-end"),"2026-12-31");
      const mComida=monthly.locator("li").filter({hasText:"Comida QA"}),mGas=monthly.locator("li").filter({hasText:"Gas QA"});
      assert.match(await monthly.innerText(),/Margen por confirmar/);
      assert.match(await mComida.innerText(),/Registrado \$91\.01[\s\S]*Movimientos por confirmar/);
@@ -284,6 +288,28 @@ try {
      if(width===390){await monthly.scrollIntoViewIfNeeded();await p.screenshot({path:"qa-screenshots/topes-month-evidence-390.png"});}
 
      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+     const editLink=monthly.getByRole("link",{name:"Cambiar topes →",exact:true});
+     assert.match(await editLink.getAttribute("href"),/#limites-categoria$/);
+     await editLink.click();
+     const target=p.locator("#limites-categoria");await target.waitFor();
+     assert.equal(await target.locator("[data-budget-period]").innerText(),"1–31 dic 2026");
+     await target.getByRole("button",{name:"Editar límites",exact:true}).click();
+     assert.equal(Number(await target.getByLabel("Límite de Gas QA").inputValue()),50);
+     await target.getByRole("button",{name:"Cancelar",exact:true}).click();
+     assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"contextual editing does not write without saving");
+     await p.goBack();await monthly.waitFor();
+     assert.equal(await monthly.locator("[data-period-start]").innerText(),"1–31 dic 2026");
+     if(width===390){
+       // Explicitly select a different existing book month. Today's day/week
+       // remain in December and the monthly card follows January exactly.
+       await p.evaluate(({key,jan})=>{const model=JSON.parse(localStorage.getItem(key));model.settings.monthChoice=model.months.find(m=>m.id===jan).label;localStorage.setItem(key,JSON.stringify(model));},{key,jan});
+       await p.reload();await monthly.waitFor();
+       assert.equal(await monthly.locator("[data-period-start]").innerText(),"1–31 ene 2027");
+       assert.equal(await day.locator("[data-period-start]").innerText(),"31 dic 2026");
+       assert.equal(await week.locator("[data-period-start]").innerText(),"28 dic 2026 – 3 ene 2027");
+       assert.match(await monthly.locator("li").filter({hasText:"Gas QA"}).innerText(),/Quedan \$44\.95/);
+     }
+     assert.deepEqual(errors,[]);
      console.log("PASS category caps exact and provisional scoped cross-year",width,daily);
     }finally{await cx.close();}
   }
