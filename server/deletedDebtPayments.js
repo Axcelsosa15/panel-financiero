@@ -51,7 +51,14 @@ export function deletedDebtPaymentLookup(settings) {
   // viejos, y siguen sin contarle.
   const txn = new Set(Object.values(saved).flatMap((entry) => entry.txn));
   const pay = new Set(Object.values(saved).flatMap((entry) => entry.pay));
-  return (row, kind) => deletedPaymentKeys(row).some((key) => (kind === "pay" ? pay : txn).has(key));
+  return (row, kind) => {
+    const savedKeys = kind === "pay" ? pay : txn;
+    // A modern creation identity is authoritative. Comparing its recycled
+    // numeric id/date/amount as well can hide a different, later payment.
+    // The v2 fingerprint remains necessary for rows that lack creationId.
+    const [key] = deletedPaymentKeys(row);
+    return savedKeys.has(key);
+  };
 }
 
 /** Los previstos de una deuda que aún no se pagaron se van con ella. */
