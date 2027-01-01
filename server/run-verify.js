@@ -69,6 +69,7 @@ const SUITES = [
   "server/verify-bloque2-pago-deuda-fijo.js",
   "server/verify-renombrar-deuda-fijo.js",
   "server/verify-ledger-confirm.js",
+  "server/verify-bloque2-excel-formatos.js",
   "server/verify-panorama.js",
   "server/verify-fase2-foco-estrategia.js",
   "server/verify-etapas.js",
