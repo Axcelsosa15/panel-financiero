@@ -7,19 +7,22 @@ export function roundHalfAway(value, digits = 0) {
   return (sign * Math.floor(Math.abs(number) * factor + 0.5 + 1e-8)) / factor || 0;
 }
 
+// Intl formatting is expensive on long ledgers in mobile browsers. The two
+// ordinary USD displays use fixed locale/options; reuse only these formatters.
+let usdWhole, usdCents;
+/** @returns {Intl.NumberFormatOptions} */
+const currencyOptions=places=>({style:"currency",currency:"USD",minimumFractionDigits:places,maximumFractionDigits:places});
+
 export function money(value, { dashZero = false, digits } = {}) {
   if (value == null || value === "" || Number.isNaN(Number(value))) return "—";
   const number = Number(value);
   const autoDigits = Math.abs(number - Math.round(number)) > 0.001 ? 2 : 0;
   const places = digits ?? autoDigits;
   const rounded = roundHalfAway(number, places);
-  if (dashZero && rounded === 0) return "—";
-  return rounded.toLocaleString("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: places,
-    maximumFractionDigits: places,
-  });
+  if (!Number.isFinite(rounded) || (dashZero && rounded === 0)) return "—";
+  if (places === 0) return (usdWhole ??= new Intl.NumberFormat("en-US",currencyOptions(0))).format(rounded);
+  if (places === 2) return (usdCents ??= new Intl.NumberFormat("en-US",currencyOptions(2))).format(rounded);
+  return rounded.toLocaleString("en-US", currencyOptions(places));
 }
 
 export function moneyWhole(value, dashZero = false) {
