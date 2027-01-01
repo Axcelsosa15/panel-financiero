@@ -276,7 +276,10 @@ export function buildPlans(plans, today, txns = []) {
     // «Previsto» y «Falta apartar», con lo apartado acotado al monto de cada
     // uno: Previsto − Ya apartado = Falta apartar. Lo de más y lo apartado
     // para previstos sin fecha van aparte.
-    totalSaved: sum(dated.map(row => ({ saved: row.saved != null && row.amount != null ? Math.min(row.saved, row.amount) : row.saved })), "saved"),
+    totalSaved: sum(dated.map(row => ({ saved: row.saved != null && row.amount != null ? Math.min(row.saved, row.amount) : null })), "saved"),
+    // Lo apartado sin monto objetivo demuestra reserva, no cobertura.
+    savedUnallocated: sum(dated.filter(row => row.amount == null), "saved"),
+    unknownSavedCoverage: dated.filter(row => row.amount == null && row.saved > 0).length,
     savedExtra: sum(dated.map(row => ({ extra: row.saved != null && row.amount != null ? Math.max(0, row.saved - row.amount) : 0 })), "extra"),
     savedUndated: sum(undated, "saved"),
     totalMissing: sum(dated, "missing"),

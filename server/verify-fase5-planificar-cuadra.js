@@ -21,6 +21,19 @@ assert.equal(Math.round((block.totalPlanned - block.totalSaved) * 100), Math.rou
 assert.equal(block.savedExtra, 50, "lo apartado de más en Regalos");
 assert.equal(block.savedUndated, 200, "lo apartado para el viaje sin fecha");
 
+// Una reserva real sin objetivo cuantificado no certifica cobertura.
+const provisional = buildPlans([...raw,
+  { id: 4, name: "Sin cotizar", amount: null, saved: 31.07, dueDate: "2027-01-11", section: "variable" },
+  { id: 5, name: "Sin fecha", amount: 50, saved: 5.02, dueDate: null, section: "variable" },
+], new Date(2026, 11, 20));
+assert.equal(provisional.totalSaved, 150, "solo cobertura demostrable");
+assert.equal(provisional.savedUnallocated, 31.07, "la reserva real no se pierde");
+assert.equal(provisional.unknownSavedCoverage, 1);
+assert.equal(provisional.savedUndated, 205.02);
+assert.equal(provisional.unknownDatedAmounts, 1);
+assert.equal(provisional.unknownDatedMissing, 1);
+assert.equal(provisional.rows.find(row=>row.id===4).saved, 31.07);
+
 const futuro = readFileSync(new URL("../src/simple/Futuro.jsx", import.meta.url), "utf8");
 assert.match(futuro, /savedUndated/, "Planificar enseña lo apartado sin fecha");
 assert.match(futuro, /savedExtra/, "Planificar enseña lo apartado de más");
