@@ -9,6 +9,7 @@
  *  - Los dos runtimes (navegador y Node/SQLite) dan el mismo resultado.
  *  - Exportar e importar conserva planes y cierres; respaldos viejos sin ellos entran vacíos.
  */
+import "./test-seed-clock.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -211,7 +212,7 @@ const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "panel-simple-"));
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
 const backupsDir = path.join(root, "data", "backups");
 const backupsExisted = fs.existsSync(backupsDir);
-const server = spawn(process.execPath, [path.join(root, "server", "index.js")], {
+const server = spawn(process.execPath, ["--import", path.join(root, "server", "test-seed-clock.js"), path.join(root, "server", "index.js")], {
   env: { ...process.env, DB_PATH: path.join(workDir, "panel.db"), PORT: String(PORT) },
   stdio: ["ignore", "pipe", "pipe"],
 });
