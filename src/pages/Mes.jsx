@@ -67,7 +67,7 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
         onSave={async (value) => {
           const next = String(value || "").trim();
           if (!(await acciones.current.guard(next, section.id, txn.accountId))) {
-            throw new Error("cancelado");
+            return false;
           }
           await acciones.current.save(() => api.patchTxn(txn.id, { name: value }));
         }}

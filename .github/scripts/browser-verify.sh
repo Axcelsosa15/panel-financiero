@@ -120,6 +120,7 @@ suite node server/verify-estructura-cuentas-browser.mjs
 suite node server/verify-detail-rename-guard-browser.mjs
 suite node server/verify-amount-edit-precision-browser.mjs
 suite node server/verify-inline-edit-feedback-browser.mjs
+suite node server/verify-cancel-rename-browser.mjs
 suite node server/verify-batch-method-browser.mjs
 suite node server/verify-batch-method-concurrency-browser.mjs
 suite node server/verify-motion-polish-browser.mjs

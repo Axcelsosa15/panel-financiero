@@ -304,7 +304,7 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                       onSave={async (value) => {
                         const next = String(value || "").trim();
                         if (!(await guardLedgerName(next, sec.id, txn.accountId))) {
-                          throw new Error("cancelado");
+                          return false;
                         }
                         await save(() => api.patchTxn(txn.id, { name: value }));
                       }}
