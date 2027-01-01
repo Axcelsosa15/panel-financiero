@@ -15,7 +15,7 @@ export default function Anual({ state, inFrame = false }) {
   const annual = state.annual;
   const series = [
     { name: "Ingreso", color: themeColors.primary, values: annual.rows.map((row) => row.ingreso) },
-    { name: "Gastos", color: themeColors.negative, dash: "4 3", values: annual.rows.map((row) => (Number(row.fijo) || 0) + (Number(row.variable) || 0)) },
+    { name: "Gastos", color: themeColors.negative, dash: "4 3", values: annual.rows.map((row) => row.spent) },
     { name: "Flujo neto", color: themeColors.accent, values: annual.rows.map((row) => row.flow) },
   ];
   const activeId = state.activeMonth?.id;

@@ -180,7 +180,7 @@ try {
     });
 
     await page.goto(base + "#/panorama", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1100);
+    await page.locator('svg.chart[aria-label="Flujo por meses con registros"]').waitFor({timeout:15000});
     const panorama = await page.evaluate(salud);
     const flujo = panorama.find((chart) => chart.aria === "Flujo por meses con registros");
     assert.ok(flujo, `@${width}: Panorama patrimonial sin el gráfico de flujo por meses`);
