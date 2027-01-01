@@ -586,6 +586,38 @@ check("el hogar activo sigue en la clave de localStorage (ADR-001)", () => {
   assert.match(storageStatusCopy({ supported: true, canEstimate: true, persisted: false, usage: 73728, quota: 10 * 1024 * 1024 * 1024 }).usage, /72 KB de 10 GB/);
 });
 
+// Capacity is separate from origin-wide quota; tests never use browser data.
+const {panelStorageCapacity, cloudModelSize, LOCAL_ESTIMATE_BYTES, CLOUD_LIMIT_BYTES} = await import("../src/storageCapacity.js");
+const {panelCapacityCopy} = await import("../src/persistentStorage.js");
+check("AUD-088 localStorage: separate estimate, threshold, other keys ignored and no writes",()=>{
+  const values=new Map([
+    [STORAGE_KEY,'{"name":"a,b:c","rows":[1,2],"x":"é"}'],
+    [STORAGE_KEY+".sync","x".repeat(3*1024*1024/2)],
+    ["other-app","x".repeat(3*1024*1024)],
+  ]);
+  const store={get length(){return values.size},key:i=>[...values.keys()][i],getItem:k=>values.get(k)??null,
+    setItem:()=>assert.fail("capacity must not write"),removeItem:()=>assert.fail("capacity must not delete")};
+  const cap=panelStorageCapacity(store);
+  assert.equal(cap.bytes,2*[...values].filter(([k])=>k.startsWith("panel-financiero")).reduce((n,[k,v])=>n+k.length+v.length,0));
+  assert.equal(cap.estimatedLimit,LOCAL_ESTIMATE_BYTES);assert.equal(cap.nearLimit,false);
+  assert.match(panelCapacityCopy(cap).local,/3 MB de ~5 MB/);
+  assert.match(panelCapacityCopy(cap).cloud,/de 4 MB/);
+  values.set(STORAGE_KEY+".sync","x".repeat(3.5*1024*1024/2));
+  const near=panelStorageCapacity(store);assert.equal(near.nearLimit,true);assert.match(panelCapacityCopy(near).warning,/respaldo/);
+  assert.equal(panelStorageCapacity({get length(){throw Error("blocked")}}),null);
+});
+check("AUD-066 cloud size counts UTF-8, only structural separators, advisory estimate",()=>{
+  const compact=JSON.stringify({text:"a,b:c"+String.fromCharCode(92,34)+"é",rows:[1,2]});
+  const info=cloudModelSize(compact);
+  assert.equal(info.bytes,new TextEncoder().encode(compact).length);
+  assert.equal(info.estimatedJsonbBytes-info.bytes,4);
+  const max='{"note":"'+'x'.repeat(CLOUD_LIMIT_BYTES-11)+'"}';
+  assert.equal(cloudModelSize(max).bytes,CLOUD_LIMIT_BYTES);
+  assert.equal(cloudModelSize(max).definitelyOversized,false);
+  assert.equal(cloudModelSize(max+" ").definitelyOversized,true);
+  assert.equal(cloudModelSize(max).nearLimit,true);
+  assert.equal(cloudModelSize("null").nearLimit,false);
+});
 await Promise.all(asyncChecks);
 
 for (const line of checks) console.log(line);
