@@ -8,10 +8,14 @@ const dollars = (value) => value / 100;
 const idOf = (id) => id == null ? null : String(id);
 const OUT = new Set(["fijo", "variable", "deuda", "ahorro"]);
 
+const MONTH_LENGTHS=[31,28,31,30,31,30,31,31,30,31,30,31];
 export function validDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(value + "T00:00:00Z");
-  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+  // Pure civil Gregorian validation: no Date allocation or UTC normalization.
+  const year=Number(value.slice(0,4)),month=Number(value.slice(5,7)),day=Number(value.slice(8,10));
+  if(month<1||month>12||day<1)return false;
+  const leap=year%4===0&&(year%100!==0||year%400===0);
+  return day<=MONTH_LENGTHS[month-1]+(month===2&&leap?1:0);
 }
 
 export function shiftDay(date, offset) {
