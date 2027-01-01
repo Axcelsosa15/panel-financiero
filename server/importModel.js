@@ -268,7 +268,7 @@ export function normalizeImportModel(raw) {
     return {
       id: requireId(item.id, index + 1),
       ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
-      name: String(item.name || "").trim(),
+      name: (importText(item.name, `Cuenta ${index + 1}`, "el nombre") ?? "").trim(),
       kind: String(item.kind || "otro"),
       openingBalance: money(item.openingBalance, `Cuenta «${item.name || index + 1}»`, { allowNegative: true }),
       sortOrder: Number(item.sortOrder ?? index + 1),
@@ -306,7 +306,7 @@ export function normalizeImportModel(raw) {
     return {
       id: requireId(item.id, index + 1),
       ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
-      name: String(item.name || "").trim(),
+      name: (importText(item.name, `Cuenta de inversión ${index + 1}`, "el nombre") ?? "").trim(),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
