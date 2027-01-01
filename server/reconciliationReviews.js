@@ -42,7 +42,7 @@ export const bankDistinct = (a, b) => Boolean(a.bank && b.bank && a.accountId ==
  * nada se enlaza ni se excluye sin que la persona lo decida.
  */
 export const DIAS_BANCO_MANUAL = 7;
-const diaNum = iso => typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? Date.UTC(+iso.slice(0,4), +iso.slice(5,7)-1, +iso.slice(8,10)) / 86400000 : null;
+const diaNum = iso => validDate(iso) ? Date.parse(iso + "T00:00:00Z") / 86400000 : null;
 export function isBankManualPair(a, b, accountIds) {
   if (!a || !b || a.id === b.id || Boolean(a.bank) === Boolean(b.bank)) return false;
   if (isTransfer(a) || isTransfer(b) || !hasAmount(a) || !hasAmount(b)) return false;
@@ -63,18 +63,29 @@ export function isBankManualPair(a, b, accountIds) {
 export function bankManualPairs(rows, accountIds) {
   const manual = new Map(), bank = [];
   for (const t of rows || []) {
-    if (isTransfer(t) || !hasAmount(t) || diaNum(t.date) == null) continue;
-    const cents = exactTransferCents(t.amount);
-    if (cents == null || cents <= 0) continue;
-    if (t.bank) bank.push(t);
-    else { if (!manual.has(cents)) manual.set(cents, []); manual.get(cents).push(t); }
+    if (isTransfer(t) || !hasAmount(t)) continue;
+    const day=diaNum(t.date), cents=exactTransferCents(t.amount);
+    if (day == null || cents == null || cents <= 0) continue;
+    const entry={row:t,day,cents};
+    if (t.bank) bank.push(entry);
+    else { if (!manual.has(cents)) manual.set(cents, []); manual.get(cents).push(entry); }
   }
+  // Busca solamente la ventana civil de +/-7 días por importe. Antes se
+  // cruzaban años enteros de compras del mismo precio en cada render.
+  for (const list of manual.values()) list.sort((a,b)=>a.day-b.day);
+  const lowerBound=(list,day)=>{
+    let lo=0,hi=list.length;
+    while(lo<hi){const mid=(lo+hi)>>>1;if(list[mid].day<day)lo=mid+1;else hi=mid;}
+    return lo;
+  };
   const candidates = [], best = new Map();
   const keep = (id, d) => { if (!best.has(id) || d < best.get(id)) best.set(id, d); };
-  for (const t of bank) {
-    for (const m of manual.get(exactTransferCents(t.amount)) || []) {
+  for (const {row:t,day,cents} of bank) {
+    const list=manual.get(cents)||[];
+    for(let i=lowerBound(list,day-DIAS_BANCO_MANUAL);i<list.length&&list[i].day<=day+DIAS_BANCO_MANUAL;i++){
+      const {row:m,day:manualDay}=list[i];
       if (!isBankManualPair(t, m, accountIds)) continue;
-      const d = Math.abs(diaNum(t.date) - diaNum(m.date));
+      const d = Math.abs(day-manualDay);
       candidates.push({ t, m, d });
       keep("b" + t.id, d); keep("m" + m.id, d);
     }
@@ -197,7 +208,7 @@ export function exclusionBlocker(keep, exclude, accounts, plans = []) {
       [keep,exclude].some(t => t.accountId != null && (!validId(t.accountId) || (counts.get(identityKey(t.accountId))||0)>1)))
     return "La identidad de un movimiento o cuenta no está confirmada.";
   if (!isCandidate(keep,exclude,accountIds)) return isBankManualPair(keep,exclude,accountIds)
-    ? "El cargo del banco y el anotado a mano tienen otra fecha o concepto. Iguálalos antes de excluir, o borra el que sobra."
+    ? "El cargo del banco y el anotado a mano tienen otra fecha o concepto. Revísalos antes de excluir."
     : "Ya no son movimientos comparables.";
   if (keep.name !== exclude.name) return "Iguala exactamente el concepto antes de excluir; el presupuesto y las deudas usan ese nombre.";
   if ([keep,exclude].some(t=>t.paid!=null && ![0,1,true,false].includes(t.paid))) return "La marca de pago requiere confirmación.";
