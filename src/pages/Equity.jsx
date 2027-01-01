@@ -1,4 +1,4 @@
-import { ExpandableCard } from "../simple/PressableCard.jsx";
+import { DetailChevron, ExpandableCard } from "../simple/PressableCard.jsx";
 import KpiRows from "../simple/KpiRows.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
@@ -13,6 +13,7 @@ import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
 import { goalsOfDeletedAccountMessage } from "../../server/validation.js";
 import "./patrimonio.css";
+import "./capital-accounts.css";
 import "../simple/goal-progress.css";
 
 const CLASSES = [
@@ -26,6 +27,74 @@ const CLASSES = [
 function formatPct(value) {
   if (value == null || !Number.isFinite(value)) return "—";
   return `${Math.round(value * 1000) / 10}%`;
+}
+
+function holdingValue(value,count,unknown=0,identityProvisional=false){
+  const noEvidence=identityProvisional||(count>0&&unknown===count&&value===0);
+  return <>{money(noEvidence?null:value)}{identityProvisional?<small className="muted"> · Identidad por confirmar</small>:unknown>0?<small className="muted"> · {unknown} por confirmar</small>:null}</>;
+}
+
+function InvestmentAccountRow({account,goals,save}){
+  const [open,setOpen]=useState(false);
+  const rowRef=useRef(null),id=useId();
+  const toggle=()=>{
+    if(open&&rowRef.current?.querySelector('[data-inline-draft="saving"],[data-inline-draft="dirty"]'))return;
+    setOpen(value=>!value);
+  };
+  return (
+    <tr ref={rowRef} className="investment-account-row" data-open={open?"true":"false"}
+        onFocusCapture={event=>{if(event.target.matches?.("input,textarea,select"))setOpen(true);}}>
+      <td className="investment-mobile-row" colSpan={5}>
+        <button type="button" className="investment-account-toggle ghost" aria-label={`Cuenta de inversión ${account.name||"sin nombre"}`} aria-expanded={open}
+          aria-controls={`${id}-name ${id}-value ${id}-count ${id}-notes ${id}-actions`}
+          onClick={toggle} onKeyDown={event=>{if(event.key==="Escape"&&open){event.preventDefault();toggle();}}}>
+          <span className="investment-account-title"><strong>{account.name||"Cuenta sin nombre"}</strong><small>{account.identityProvisional?"Vínculo por confirmar":cuenta(account.count,"posición","posiciones")}</small></span>
+          <span className="investment-account-value">{holdingValue(account.totalValue,account.count,account.withoutValue,account.identityProvisional)}</span>
+          <DetailChevron/>
+        </button>
+      </td>
+      <td id={`${id}-name`} className="name" data-label="Cuenta">
+        {account.identityProvisional?<span>{account.name||"Cuenta por confirmar"}</span>:<Edit
+          label={`Nombre de ${account.name}`}
+          value={account.name}
+          onSave={(value) => save(() => api.patchInvestmentAccount(account.id, { name: value }))}
+        />}
+      </td>
+      <td id={`${id}-value`} className="num calc" data-label="Valor">{holdingValue(account.totalValue,account.count,account.withoutValue,account.identityProvisional)}</td>
+      <td id={`${id}-count`} className="num" data-label="Posiciones">{account.identityProvisional?"—":account.count}</td>
+      <td id={`${id}-notes`} data-label="Notas">
+        {account.identityProvisional?<span>{account.notes||"—"}</span>:<Edit
+          label={`Notas de ${account.name}`}
+          value={account.notes}
+          placeholder="Notas"
+          onSave={(value) => save(() => api.patchInvestmentAccount(account.id, { notes: value }))}
+        />}
+      </td>
+      <td id={`${id}-actions`} data-label="">
+        {!account.identityProvisional?<button
+          className="danger"
+          type="button"
+          onClick={() => {
+            const goalNames = goals.filter((goal) => goal.investmentAccountId === account.id).map((goal) => goal.name);
+            if (goalNames.length) {
+              window.alert(`No puedo quitar ${account.name}. ${goalsOfDeletedAccountMessage(goalNames)}.`);
+              return;
+            }
+            const note = account.count === 1
+              ? "Su posición queda sin cuenta."
+              : account.count
+                ? `Sus ${account.count} posiciones quedan sin cuenta.`
+                : "No tiene posiciones.";
+            if (window.confirm(`¿Eliminar ${account.name}? ${note}`)) {
+              save(() => api.deleteInvestmentAccount(account.id));
+            }
+          }}
+        >
+          Quitar
+        </button>:null}
+      </td>
+    </tr>
+  );
 }
 
 export default function Equity({ state, save }) {
@@ -69,6 +138,8 @@ export default function Equity({ state, save }) {
   }, [goals]);
   const withoutAccount = inv.rows.filter((row) => !row.investmentAccountId).length;
 
+  const unassigned = inv.accounts?.unassigned || {count:withoutAccount,totalValue:null,withoutValue:0,orphanCount:0};
+  const selectableAccounts=accounts.filter(account=>!account.identityProvisional);
   const [accountName, setAccountName] = useState("");
   const [name, setName] = useState("");
   const [assetClass, setAssetClass] = useState("acciones");
@@ -111,7 +182,7 @@ export default function Equity({ state, save }) {
         <ExpandableCard as="article" className="ops-cell" label="Inversiones" summary={<>
           <div className="ops-label">Inversiones</div>
           <div className="ops-value">{money(equity.investments)}</div>
-          <div className="ops-meta">{cuenta(inv.count, "posición", "posiciones")}</div>
+          <div className="ops-meta">{cuenta(inv.count, "posición", "posiciones")}{inv.withoutValue>0?` · ${inv.withoutValue} por confirmar`:""}</div>
         </>} details={<KpiRows rows={(inv.rows||[]).map(r=>[r.name,r.currentValue==null?null:money(r.currentValue)])} note="Valor registrado por posición; una valoración ausente queda por confirmar."/>} />
         <ExpandableCard as="article" className="ops-cell" label="Ahorros" summary={<>
           <div className="ops-label">Ahorros</div>
@@ -289,8 +360,7 @@ export default function Equity({ state, save }) {
       )}
         </WorkspacePanel>
         <WorkspacePanel id="accounts" label="Cuentas de inversión" minSpan={6}>
-      <h2>Cuentas</h2>
-      <p className="hint">Tu bróker o la cuenta donde guardas cada inversión.</p>
+      <h2>Cuentas de inversión</h2>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -312,7 +382,7 @@ export default function Equity({ state, save }) {
         <button type="submit">Agregar cuenta</button>
       </form>
 
-      {accounts.length === 0 ? (
+      {accounts.length === 0 && !unassigned.count ? (
         <p className="hint">Sin cuentas de inversión.</p>
       ) : (
         <div className="table-wrap table-cards">
@@ -327,58 +397,35 @@ export default function Equity({ state, save }) {
               </tr>
             </thead>
             <tbody>
-              {accounts.map((account) => (
-                <tr key={account.id}>
-                  <td className="name" data-label="Cuenta">
-                    <Edit
-                      label={`Nombre de ${account.name}`}
-                      value={account.name}
-                      onSave={(value) => save(() => api.patchInvestmentAccount(account.id, { name: value }))}
-                    />
+              {accounts.map((account,index)=><InvestmentAccountRow key={account.identityProvisional?`por-confirmar-${account.id}-${index}`:account.id} {...{account,goals,save}}/>)}
+              {unassigned.count>0?<tr className="investment-allocation-row">
+                <td className="investment-mobile-row" colSpan={5}>
+                  <div className="investment-allocation-summary">
+                    <span className="investment-account-title"><strong>Sin cuenta</strong><small>{cuenta(unassigned.count,"posición","posiciones")}{unassigned.orphanCount>0?` · ${cuenta(unassigned.orphanCount,"vínculo","vínculos")} por confirmar`:""}</small></span>
+                    <span className="investment-account-value">{holdingValue(unassigned.totalValue,unassigned.count,unassigned.withoutValue)}</span>
+                    <a className="s-link investment-assign" href="#/equity#posiciones" aria-label="Asignar posiciones">Asignar →</a>
+                  </div>
+                </td>
+                <td className="name" data-label="Cuenta"><strong>Sin cuenta</strong></td>
+                <td className="num calc" data-label="Valor">{holdingValue(unassigned.totalValue,unassigned.count,unassigned.withoutValue)}</td>
+                <td className="num" data-label="Posiciones">{unassigned.count}</td>
+                <td data-label="Acción">
+                  {unassigned.orphanCount>0?<small className="muted">{cuenta(unassigned.orphanCount,"vínculo","vínculos")} por confirmar · </small>:null}
+                  <a className="s-link" href="#/equity#posiciones">Asignar posiciones →</a>
+                </td>
+                <td data-label=""></td>
+              </tr>:null}
+              {accounts.length+Number(unassigned.count>0)>1 ? (
+                <tr className="table-total investment-allocation-row">
+                  <td className="investment-mobile-row" colSpan={5}>
+                    <div className="investment-allocation-summary">
+                      <span className="investment-account-title"><strong>Total</strong><small>{cuenta(inv.count,"posición","posiciones")}</small></span>
+                      <span className="investment-account-value">{holdingValue(inv.totalValue,inv.count,inv.withoutValue)}</span>
+                    </div>
                   </td>
-                  <td className="num calc" data-label="Valor">{money(account.totalValue)}</td>
-                  <td className="num" data-label="Posiciones">{account.count}</td>
-                  <td data-label="Notas">
-                    <Edit
-                      label={`Notas de ${account.name}`}
-                      value={account.notes}
-                      placeholder="Notas"
-                      onSave={(value) => save(() => api.patchInvestmentAccount(account.id, { notes: value }))}
-                    />
-                  </td>
-                  <td data-label="">
-                    <button
-                      className="danger"
-                      type="button"
-                      onClick={() => {
-                        const goalNames = goals.filter((goal) => goal.investmentAccountId === account.id).map((goal) => goal.name);
-                        if (goalNames.length) {
-                          window.alert(`No puedo quitar ${account.name}. ${goalsOfDeletedAccountMessage(goalNames)}.`);
-                          return;
-                        }
-                        const note = account.count === 1
-                          ? "Su posición queda sin cuenta."
-                          : account.count
-                            ? `Sus ${account.count} posiciones quedan sin cuenta.`
-                            : "No tiene posiciones.";
-                        if (window.confirm(`¿Eliminar ${account.name}? ${note}`)) {
-                          save(() => api.deleteInvestmentAccount(account.id));
-                        }
-                      }}
-                    >
-                      Quitar
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {accounts.length > 1 || withoutAccount ? (
-                <tr className="table-total">
                   <td data-label=""><strong>Total</strong></td>
-                  <td className="num" data-label="Valor">{money(accounts.reduce((sum, account) => sum + (Number(account.totalValue) || 0), 0))}</td>
-                  <td className="num" data-label="Posiciones">
-                    {accounts.reduce((sum, account) => sum + (Number(account.count) || 0), 0)}
-                    {withoutAccount ? <span className="muted"> · {withoutAccount} sin cuenta</span> : null}
-                  </td>
+                  <td className="num" data-label="Valor">{holdingValue(inv.totalValue,inv.count,inv.withoutValue)}</td>
+                  <td className="num" data-label="Posiciones">{inv.count}</td>
                   <td data-label=""></td>
                   <td data-label=""></td>
                 </tr>
@@ -420,7 +467,7 @@ export default function Equity({ state, save }) {
           onChange={(event) => setInvestmentAccountId(event.target.value)}
         >
           <option value="">Sin cuenta</option>
-          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+          {selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
         </select>
         <input className="edit" aria-label="Valor actual" placeholder="Valor actual" inputMode="decimal" value={currentValue} onChange={(event) => setCurrentValue(event.target.value)} />
         <input className="edit" aria-label="Costo base" placeholder="Costo base" inputMode="decimal" value={costBasis} onChange={(event) => setCostBasis(event.target.value)} />
@@ -460,7 +507,8 @@ export default function Equity({ state, save }) {
                       }))}
                     >
                       <option value="">Sin cuenta</option>
-                      {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+                      {row.investmentAccountId!=null&&!selectableAccounts.some(account=>account.id===row.investmentAccountId)?<option value={row.investmentAccountId} disabled>Cuenta no disponible</option>:null}
+                      {selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
                     </select>
                   </td>
                   <td data-label="Clase">
@@ -500,7 +548,7 @@ export default function Equity({ state, save }) {
               ))}
               <tr className="table-total">
                 <td data-label=""><strong>Total</strong></td>
-                <td data-label="">{withoutAccount ? <span className="muted">{withoutAccount} sin cuenta</span> : null}</td>
+                <td data-label="">{unassigned.count ? <span className="muted">{unassigned.count} sin cuenta</span> : null}</td>
                 <td data-label=""></td>
                 <td className="num" data-label="Valor">{money(inv.totalValue)}</td>
                 <td className="num" data-label="Costo">{inv.totalCost == null ? "—" : money(inv.totalCost)}{inv.withoutCost > 0 ? <div className="muted">{cuenta(inv.withoutCost, "costo", "costos")} por confirmar</div> : null}</td>
