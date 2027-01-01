@@ -32,7 +32,10 @@ for (let i = 1; i <= 300; i += 1) {
   assert.equal(debts.totalOriginal, suma(original) / 100, "saldo original");
   assert.equal(debts.paymentThisMonth, suma(pagado) / 100, "pagado este mes");
   assert.equal(debts.totalPaid, (suma(pagado) + 2 * suma(suelto)) / 100, "pagado total");
-  assert.equal(debts.collections.balance, cobranza(saldo) / 100, "en cobranza");
+  // «En cobranza» con lo que se debe tras los pagos ya anotados, la misma
+  // cifra que el total de Pasivos y el patrimonio (PF-AUDIT-116).
+  assert.equal(debts.collections.balance, cobranza(saldo.map((c, j) => c - pagado[j])) / 100, "en cobranza");
+  assert.equal(debts.collections.balance, Math.round(debts.rows.filter((_, j) => j % 2).reduce((t, row) => t + Math.round(row.owedAfterPayments * 100), 0)) / 100, "en cobranza = suma de lo que se debe de esas filas");
   assert.equal(debts.collections.offers, cobranza(oferta) / 100, "ofertas");
   const atrasadas = debts.rows.filter((row) => row.overdue);
   assert.ok(atrasadas.length > 0, "el caso trae atrasos");

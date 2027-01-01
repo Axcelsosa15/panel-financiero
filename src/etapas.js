@@ -105,7 +105,8 @@ export function financialStages(state, cash = null) {
   const debts = state.debts || {};
   const rows = debts.rows || [];
   // A blank or malformed balance is not evidence of being debt free.
-  const balances = rows.map(d => moneyValue(d?.currentBalance,{single:true}));
+  // Lo que se debe tras los pagos ya anotados, como Pasivos (PF-AUDIT-122).
+  const balances = rows.map(d => moneyValue(d?.owedAfterPayments != null && d?.currentBalance != null ? d.owedAfterPayments : d?.currentBalance,{single:true}));
   const debtCents = balances.reduce((sum, amount) => sum + Math.round(Math.max(0, amount ?? 0) * 100), 0);
   const debtKnown = rows.length > 0 && balances.every(amount => amount != null) && Number.isSafeInteger(debtCents);
   const incomplete = rows.filter((d,i) => d?.incomplete && balances[i] !== 0).length;
