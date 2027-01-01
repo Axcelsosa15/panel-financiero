@@ -357,9 +357,12 @@ export function liquidez14(state, { incomplete = false, floor = state?.settings?
     ["unassigned", "unknownAmount", "undated", "overdue", "due", "dueUnknown", "incompleteTransfer"].some(key => Number(excluded[key]) > 0);
   const belowFloor = finite(floor) != null && minimum < Number(floor);
   const day = minimum < 0 ? isoDay(line?.firstDeficit) || isoDay(line?.minimumDate) : isoDay(line?.minimumDate);
+  // PF-AUDIT-042: si el punto es hoy se dice «hoy». Con la fecha, el mismo
+  // aviso cambiaba de texto a medianoche y perdía «Ocultar 24 h» y «Leído».
+  const esHoy = day && day === state.today;
   let status = minimum < 0
-    ? `Te quedarías en negativo${day ? ` el ${fechaCorta(day)}` : ""} si no entra dinero antes`
-    : `Mínimo proyectado: ${dinero(minimum)}${day ? ` el ${fechaCorta(day)}` : ""}`;
+    ? (esHoy ? "Te quedas en negativo hoy si no entra dinero" : `Te quedarías en negativo${day ? ` el ${fechaCorta(day)}` : ""} si no entra dinero antes`)
+    : `Mínimo proyectado: ${dinero(minimum)}${esHoy ? " hoy" : day ? ` el ${fechaCorta(day)}` : ""}`;
   if (provisional) status += " · Proyección parcial de cuentas (vencimientos o datos pendientes)";
   if (belowFloor && minimum >= 0) status += " · Bajo el mínimo protegido de Cheque";
   return {

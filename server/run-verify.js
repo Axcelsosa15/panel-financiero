@@ -84,6 +84,7 @@ const SUITES = [
   "server/verify-notice-adversarial.mjs",
   "server/verify-payday-notice-context.mjs",
   "server/verify-sprint1-avisos-medianoche.js",
+  "server/verify-fase5-liquidez-medianoche.js",
   "server/verify-errores-visibles.js",
   "server/verify-sprint1-error-guardado.js",
   "server/verify-registro-errores.js",
