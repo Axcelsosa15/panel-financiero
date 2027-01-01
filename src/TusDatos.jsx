@@ -1,3 +1,4 @@
+import { panelStorageCapacity } from "./storageCapacity.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isClientStore } from "./api";
 import { clientApi, isBlankHousehold } from "./clientStore";
@@ -7,7 +8,7 @@ import useSyncStatus from "./sync/useSyncStatus.js";
 import { prepareReplace } from "./sync/cloud.js";
 import { amPm, cuenta } from "./format";
 import { cloudOnFor, destructiveConfirm, importBlocker } from "./ayudaStats";
-import { storageStatusCopy } from "./persistentStorage.js";
+import { panelCapacityCopy, storageStatusCopy } from "./persistentStorage.js";
 import { useSubmitLock } from "./useSubmitLock.js";
 import { useDraftGuard } from "./draftGuard.js";
 import "./tusDatos.css";
@@ -85,7 +86,8 @@ export default function TusDatos({ state, save, resetHref = "" }) {
     const accept = (status) => {
       // A previous mount or slower earlier query must not replace newer evidence.
       if (request !== storageStatusRequest) return;
-      storageStatusSnapshot = status && typeof status === "object" ? status : empty;
+      const current = status && typeof status === "object" ? status : empty;
+      storageStatusSnapshot = { ...current, ...(isClientStore ? { panelCapacity: panelStorageCapacity() } : {}) };
       setStorageStatus(storageStatusSnapshot);
     };
     return Promise.resolve().then(() => api.storageStatus?.()).then(accept, () => accept(empty));
@@ -123,6 +125,7 @@ export default function TusDatos({ state, save, resetHref = "" }) {
   }, [refreshBackup, refreshCopies, refreshStorage, state]);
   const blocker = importBlocker({ replaceAll, fileName });
   const storageCopy = storageStatusCopy(storageStatus);
+  const localCapacity = isClientStore ? panelCapacityCopy(storageStatus?.panelCapacity) : null;
   // Un hogar vacío no pisa el respaldo que ya hay (clientStore), así que solo
   // se avisa de reemplazarlo cuando lo de ahora tiene algo anotado.
   const confirmText = (kind) => destructiveConfirm(kind, {
@@ -197,8 +200,14 @@ export default function TusDatos({ state, save, resetHref = "" }) {
         <h2 id="almacen-navegador">Almacenamiento de este navegador</h2>
         <p className="hint" role="status">{storageCopy.persist}</p>
         {storageCopy.usage ? (
-          <p className="hint">{storageCopy.usage}</p>
+          <div className="hint" aria-label="Cuota general del sitio: caché y bases del navegador">
+            <span className="muted">Cuota general del sitio</span>
+            <p className="hint">{storageCopy.usage}</p>
+          </div>
         ) : null}
+        {localCapacity?.local ? <p className="hint" data-local-capacity>{localCapacity.local}</p> : null}
+        {localCapacity?.cloud ? <p className="hint" data-cloud-capacity>{localCapacity.cloud}</p> : null}
+        {localCapacity?.warning ? <p className="s-problem" role="status">{localCapacity.warning}</p> : null}
         {storageStatus?.canPersist && storageStatus.persisted !== true ? (
           <div className="gap">
             <button

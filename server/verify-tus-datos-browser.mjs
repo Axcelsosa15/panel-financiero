@@ -83,4 +83,31 @@ async function run(mode,startInGuide){
  console.log("PASS",mode.surface,mode.daily,mode.full,startInGuide?"Guide":"Settings","import cancel, backup, restore, phrase reset, reset cancel, restore, preference preserved; dialogs",dialogs.length);
  await context.close();
 }
-try{for(const mode of modes)for(const fromGuide of [false,true])await run(mode,fromGuide);console.log("PASS TusDatos 8 entry/layout scenarios");}finally{await browser.close();}
+async function runCapacity(){
+ const context=await browser.newContext({viewport:{width:320,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await context.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await context.newPage();p.setDefaultTimeout(12000);
+  await p.addInitScript(({key,model})=>{
+    if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));
+      localStorage.setItem("panel-financiero-qa-capacity","x".repeat(Math.floor(3.6*1024*1024/2)));}
+    const api=navigator.storage;
+    Object.defineProperty(api,"estimate",{configurable:true,value:async()=>({usage:73728,quota:10*1024*1024*1024})});
+  },{key,model});
+  const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.clock.setFixedTime(new Date(today+"T12:00:00"));await p.goto(base+"/herramientas/ajustes#ajustes-datos");
+  const data=p.locator(".tus-datos");await data.waitFor();
+  const snapshot=await p.evaluate(k=>[localStorage.getItem(k),localStorage.getItem("panel-financiero-qa-capacity")],key);
+  await data.getByText("Espacio usado: 72 KB de 10 GB.",{exact:true}).waitFor();
+  assert.match(await data.locator("[data-local-capacity]").innerText(),/3,6 MB de ~5 MB/);
+  assert.match(await data.locator("[data-cloud-capacity]").innerText(),/de 4 MB/);
+  await data.getByText("Espacio local justo; descarga un respaldo.",{exact:true}).waitFor();
+  assert.deepEqual(await p.evaluate(k=>[localStorage.getItem(k),localStorage.getItem("panel-financiero-qa-capacity")],key),snapshot);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  console.log("PASS AUD-088 capacity: quota origin 10GB independent from local 3.6MB, truthful cloud estimate, no writes");
+ }finally{await context.close()}
+}
+try{
+ if(process.env.QA_CAPACITY_ONLY!=="1"){for(const mode of modes)for(const fromGuide of [false,true])await run(mode,fromGuide);console.log("PASS TusDatos 8 entry/layout scenarios");}
+ await runCapacity();
+}finally{await browser.close();}
