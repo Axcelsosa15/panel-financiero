@@ -1,3 +1,4 @@
+import { accountKindChangeEvidence } from "../../server/accountKindChange.js";
 import { isTransfer } from "../../server/ledgerRules.js";
 import { CardDetailRows, LedgerCardDetail, moneyRecorded } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
@@ -311,7 +312,18 @@ export default function Cuentas({ state, save }) {
                       className="edit"
                       aria-label={`Tipo de ${account.name}`}
                       value={account.kind}
-                      onChange={({ target: { value } }) => save(() => api.patchAccount(account.id, { kind: value }))}
+                      onChange={async event => {
+                        const select=event.currentTarget,value=select.value;
+                        const evidence=accountKindChangeEvidence(account,value,state.debts?.rows||[]);
+                        if(evidence){
+                          const names=evidence.debtLinks.map(([,name])=>name||"un acreedor").join(", ");
+                          const direction=value==="tarjeta"?"Su saldo y movimientos pasarán a interpretarse como tarjeta, no como efectivo.":"Su saldo y movimientos pasarán a interpretarse como dinero de cuenta, no como tarjeta.";
+                          const linked=names?value==="tarjeta"?` Se conserva el vínculo con ${names}.`:` Quedará sin tarjeta la deuda de ${names}. La deuda no se borra.`:"";
+                          if(!window.confirm(`Cambiar «${account.name}». ${direction}${linked} ¿Cambiar tipo?`)){select.value=account.kind;return;}
+                        }
+                        try{await save(() => api.patchAccount(account.id,{kind:value,...(evidence?{kindChangeConfirmation:evidence}:{})}));}
+                        catch{select.value=account.kind;}
+                      }}
                     >
                       {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>}

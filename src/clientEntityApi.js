@@ -1,3 +1,4 @@
+import { assertAccountKindChange } from "../server/accountKindChange.js";
 /** Browser entity operations, separated by domain. All writes still pass
  * through the original clientStore transaction/undo/persistence functions;
  * this module never opens localStorage or writes to the cloud itself.
@@ -298,20 +299,27 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
       },
 
       patchAccount(id, body = {}) {
-        return Promise.resolve(mutate((model) => {
+        const confirmation = body.kindChangeConfirmation;
+        const confirmed = confirmation != null;
+        const apply = model => {
           const account = model.accounts.find((row) => row.id === Number(id));
           if (!account) fail("No encontré esa cuenta");
+          if (confirmed && !("kind" in body)) fail("La confirmación no corresponde a un cambio de tipo.");
+          if ("kind" in body) {
+            if (typeof body.kind !== "string" || !ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
+            assertAccountKindChange(account,body.kind,model.debts,confirmation,fail);
+          }
           if ("name" in body) {
             account.name = parseAccountName(body.name, model.accounts, fail, account);
           }
           if ("kind" in body) {
-            if (typeof body.kind !== "string" || !ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
             // Una deuda solo se liga a una tarjeta: si deja de serlo, la deuda queda sin tarjeta.
             if (body.kind !== "tarjeta") unlinkDebtsFromAccount(model.debts, account.id);
             account.kind = body.kind;
           }
           if ("openingBalance" in body) account.openingBalance = optionalAmount(body.openingBalance, { allowNegative: true });
-        }));
+        };
+        return Promise.resolve(confirmed ? mutateDestructive("accountKind",apply) : mutate(apply));
       },
 
       deleteAccount(id) {
