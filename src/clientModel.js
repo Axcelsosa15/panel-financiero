@@ -3,6 +3,8 @@
  */
 import { normalizeBankDirectory, bankDirectorySignature } from "../server/bankDirectory.js";
 import { cleanDebtAccountLinks } from "../server/debtAccountLink.js";
+import { AMOUNT_MAX } from "../server/fieldParsers.js";
+import { APR_MAX } from "../server/validation.js";
 import { hasBalanceAnchor, sanitizeBalanceAnchor } from "./debtBalanceAnchor.js";
 import { bankDistinct } from "../server/reconciliationReviews.js";
 import { initialData } from "../server/initial.js";
@@ -127,6 +129,25 @@ export function seedToModel(data) {
   };
 }
 
+/** AUD-050: only canonical, in-range decimal strings from older households.
+ * Do not interpret separators, percentages, whitespace or invalid values.
+ * Retain ambiguous historical evidence for review rather than guessing zero.
+ */
+function normalizeLegacyDebtNumbers(debt) {
+  if (!debt || typeof debt !== "object" || Array.isArray(debt)) return;
+  for (const key of ["originalBalance", "currentBalance", "minPayment"]) {
+    const value = debt[key];
+    if (typeof value === "string" && /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value)) {
+      const amount = Number(value);
+      if (Number.isFinite(amount) && amount <= AMOUNT_MAX) debt[key] = amount;
+    }
+  }
+  const apr = debt.apr;
+  if (typeof apr === "string" && /^(?:0|1)(?:\.\d{1,12})?$/.test(apr) && Number(apr) <= APR_MAX) debt.apr = Number(apr);
+  const day = debt.dueDay;
+  if (typeof day === "string" && /^(?:[1-9]|[12][0-9]|3[01])$/.test(day)) debt.dueDay = Number(day);
+}
+
 export function migrateModel(model) {
   if (!Array.isArray(model.accounts)) model.accounts = [];
   if (!Array.isArray(model.propEvals)) model.propEvals = [];
@@ -145,6 +166,7 @@ export function migrateModel(model) {
   if (!Array.isArray(model.recurringDrafts)) model.recurringDrafts = [];
   if (model.settings?.bankDirectory != null) model.settings.bankDirectory=normalizeBankDirectory(model.settings.bankDirectory,model.accounts);
   if (Array.isArray(model.debts)) {
+    for (const debt of model.debts) normalizeLegacyDebtNumbers(debt);
     cleanDebtAccountLinks(model.debts, model.accounts);
     if (model.debts.some(hasBalanceAnchor)) model.debts = model.debts.map(sanitizeBalanceAnchor);
   }
