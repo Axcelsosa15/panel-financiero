@@ -3,7 +3,7 @@ name: iPhone (WebKit) en cada PR
 # en cada PR a main. Lo pidió Axcel el 31 dic 2026. No es parte de `verify`
 # ni la espera Pages: sale en rojo solo con lo que en un iPhone se ve roto
 # (desborde, texto cortado, zoom en campos, errores, toques de menos de 44 px
-# en el modo simple a 390 y 430 px). Las capturas van en el artefacto y en el
+# en el modo simple de 375 a 440 px). Las capturas van en el artefacto y en el
 # log. El job «hoy» y la revisión en ramas claude/iphone-* siguen en
 # iphone-webkit.yml.
 on:
