@@ -53,4 +53,29 @@ assert.equal(estado({ renta: "2026-12-28", apertura: 1199.99 }).alcanza, false, 
 }
 // Un gasto de hoy no es «a futuro»: ya está en el saldo de hoy.
 assert.equal(estado({ apertura: 300, comida: { monto: 100, fecha: "2026-12-16" } }).comprometido, undefined);
+// AUD-125: a category split into weekly lines has the same monthly cash
+// commitment as one line. Distinct sections with the same name stay distinct.
+function semanal({partes=4,apertura=500,doble=false}={}){
+  const model={household:{id:1,name:"QA"},settings:{monthChoice:"AUTO",windowDays:30,topes:[
+    {categoria:"QA Comida",seccion:"variable",cuentaId:1},
+    ...(doble?[{categoria:"QA Comida",seccion:"fijo",cuentaId:1}]:[]),
+  ]},months:[{id:1,year:2026,month:12,kind:"plan",label:"Dic-2026",sortOrder:1}],
+    accounts:[{id:1,kind:"banco",name:"Banco QA",openingBalance:apertura,sortOrder:1}],
+    debts:[],categories:[],plans:[],manualPayments:[],debtPayments:[]};
+  model.budgetLines=Array.from({length:partes},(_,i)=>({id:i+1,group:"variable",name:"QA Comida",monthlyAmount:400/partes,week:partes===1?null:i+1,sortOrder:i+1}));
+  if(doble)model.budgetLines.push({id:10,group:"fijo",name:"QA Comida",monthlyAmount:100,week:null,sortOrder:10});
+  model.txns=[{id:1,monthId:1,week:4,section:"variable",name:"QA Comida",amount:100,date:"2026-12-27",accountId:1,sortOrder:1}];
+  if(doble)model.txns.push({id:2,monthId:1,week:4,section:"fijo",name:"QA Comida",amount:50.01,date:"2026-12-27",accountId:1,sortOrder:2});
+  return presupuestoPorCuenta({...compute(model,today),settings:model.settings}).find(r=>r.cuentaId===1);
+}
+const una=semanal({partes:1}),cuatro=semanal();
+assert.equal(una.comprometido,100);
+assert.equal(cuatro.comprometido,100,"no multiplicar los $100 por cuatro líneas semanales");
+assert.equal(cuatro.limite,400);assert.equal(cuatro.gastado,100);assert.equal(cuatro.queda,300);assert.equal(cuatro.alcanza,true);
+assert.equal(cuatro.alcanza,una.alcanza);
+assert.equal(semanal({apertura:399.99}).alcanza,false,"un centavo menos no alcanza");
+assert.equal(semanal({apertura:400}).alcanza,true,"el umbral exacto sí alcanza");
+const dosSecciones=semanal({doble:true,apertura:500});
+assert.equal(dosSecciones.comprometido,150.01,"no deduplicar fijo y variable solo por nombre");
+assert.equal(dosSecciones.alcanza,true);
 console.log("PASS sprint1 ¿alcanza el saldo?: lo anotado a futuro en la cuenta se descuenta del saldo de hoy");
