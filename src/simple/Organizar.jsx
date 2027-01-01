@@ -253,23 +253,23 @@ function VariosAMano({ state, save, onBanco }) {
           </div>
           {rows.map((row, index) => (
             <div className="s-tr" role="row" key={row.key}>
-              <input disabled={busy} aria-label={`Concepto, fila ${index + 1}`} value={row.notes} placeholder="Súper" onChange={(event) => update(row.key, { notes: event.target.value })} />
-              <input disabled={busy} aria-label={`Monto, fila ${index + 1}`} inputMode="decimal" value={row.amount} placeholder="0.00" aria-invalid={invalidAmountKey===row.key} aria-describedby={invalidAmountKey===row.key?problemId:undefined} onChange={(event) => update(row.key, { amount: event.target.value })} />
-              <select disabled={busy} aria-label={`Categoría, fila ${index + 1}`} value={row.category} onChange={(event) => update(row.key, { category: event.target.value })}>
+              <div role="cell"><input disabled={busy} aria-label={`Concepto, fila ${index + 1}`} value={row.notes} placeholder="Súper" onChange={(event) => update(row.key, { notes: event.target.value })} /></div>
+              <div role="cell"><input disabled={busy} aria-label={`Monto, fila ${index + 1}`} inputMode="decimal" value={row.amount} placeholder="0.00" aria-invalid={invalidAmountKey===row.key} aria-describedby={invalidAmountKey===row.key?problemId:undefined} onChange={(event) => update(row.key, { amount: event.target.value })} /></div>
+              <div role="cell"><select disabled={busy} aria-label={`Categoría, fila ${index + 1}`} value={row.category} onChange={(event) => update(row.key, { category: event.target.value })}>
                 <option value="">Sin categoría</option>
                 {categories.map((option) => (
                   <option key={`${option.group}:${option.name}`} value={`${option.group}:${option.name}`}>
                     {option.name}{option.group === "fijo" ? " (fijo)" : ""}
                   </option>
                 ))}
-              </select>
-              <input disabled={busy} aria-label={`Fecha, fila ${index + 1}`} type="date" max={state.today} value={row.date} onChange={(event) => update(row.key, { date: event.target.value })} />
-              <select disabled={busy} aria-label={`Cuenta, fila ${index + 1}`} value={row.accountId} onChange={event => update(row.key, { accountId: event.target.value })}>
+              </select></div>
+              <div role="cell"><input disabled={busy} aria-label={`Fecha, fila ${index + 1}`} type="date" max={state.today} value={row.date} onChange={(event) => update(row.key, { date: event.target.value })} /></div>
+              <div role="cell"><select disabled={busy} aria-label={`Cuenta, fila ${index + 1}`} value={row.accountId} onChange={event => update(row.key, { accountId: event.target.value })}>
                 <option value="">Sin cuenta · pendiente</option>
                 {row.accountId && !accounts.some(a => String(a.id) === row.accountId) ? <option value={row.accountId}>Cuenta no disponible</option> : null}
                 {accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {accountKindLabels[a.kind] || a.kind}</option>)}
-              </select>
-              <button
+              </select></div>
+              <div role="cell"><button
                 type="button"
                 className="s-icon"
                 aria-label={`Quitar fila ${index + 1}`}
@@ -277,7 +277,7 @@ function VariosAMano({ state, save, onBanco }) {
                 onClick={() => {setProblem("");setInvalidAmountKey(null);setDone("");setRows((current) => current.filter((item) => item.key !== row.key));}}
               >
                 ×
-              </button>
+              </button></div>
             </div>
           ))}
         </div>
