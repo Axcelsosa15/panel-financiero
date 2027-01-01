@@ -114,6 +114,7 @@ const SUITES = [
   "server/verify-relieve.js",
   "server/verify-txn-capture.js",
   "server/verify-fase4-hora-al-guardar.js",
+  "server/verify-fase4-fecha-medianoche.js",
   "server/verify-financial-map.js",
   "server/verify-patrimonio-hoy.js",
   "server/verify-calendar-move.js",
