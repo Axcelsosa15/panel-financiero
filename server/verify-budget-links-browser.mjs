@@ -8,7 +8,7 @@ const today=new Date("2026-12-22T12:00:00");
 const raw=initialData(today);raw.settings.householdName="QA presupuesto";
 raw.budget.push({group:"variable",name:"Comida",monthlyAmount:10,week:1,sortOrder:1});
 raw.transactions.push({monthLabel:raw.months[0].label,week:1,section:"variable",name:"Comida",date:"2026-12-03",amount:90,sortOrder:1});
-const model=seedToModel(raw),key="panel-financiero-model-v1",origin=`http://127.0.0.1:${process.env.BUDGET_LINKS_PORT||"4173"}/`,base=origin+"panel-financiero/#";
+const model=seedToModel(raw),worstId=model.budgetLines.find(line=>line.name==="Comida"&&line.week===1).id,key="panel-financiero-model-v1",origin=`http://127.0.0.1:${process.env.BUDGET_LINKS_PORT||"4173"}/`,base=origin+"panel-financiero/#";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try{
 for(const mode of [{daily:"actual",full:"actual",embedded:false},{daily:"v3",full:"patrimonial",embedded:true}]){
@@ -31,8 +31,8 @@ for(const mode of [{daily:"actual",full:"actual",embedded:false},{daily:"v3",ful
    await p.getByRole("button",{name:/Semana 1/}).first().click();
    await p.waitForURL(url=>url.hash==="#"+path+"/1",{timeout:10000});
    const worst=p.locator(".ops-cell").filter({hasText:"Lo que más se pasó"}).getByRole("link");
-   await worst.waitFor();assert.equal(await worst.getAttribute("href"),"#"+path+"/1#budget-variable");
-   await worst.click();await p.waitForURL(url=>url.hash==="#"+path+"/1#budget-variable",{timeout:10000});
+   await worst.waitFor();assert.equal(await worst.getAttribute("href"),"#"+path+"/1#budget-line-"+worstId);
+   await worst.click();await p.waitForURL(url=>url.hash==="#"+path+"/1#budget-line-"+worstId,{timeout:10000});
    assert.equal(await p.locator(".presupuesto-tower").count(),1,"retains budget page after anchor");
    assert.equal(await p.locator("#budget-variable").count(),1);
    assert.equal(await p.locator("#budget-options-variable").count(),1);

@@ -32,7 +32,10 @@ for (let i = 1; i <= 300; i += 1) {
   assert.equal(debts.totalOriginal, suma(original) / 100, "saldo original");
   assert.equal(debts.paymentThisMonth, suma(pagado) / 100, "pagado este mes");
   assert.equal(debts.totalPaid, (suma(pagado) + 2 * suma(suelto)) / 100, "pagado total");
-  assert.equal(debts.collections.balance, cobranza(saldo) / 100, "en cobranza");
+  // «En cobranza» con lo que se debe tras los pagos ya anotados, la misma
+  // cifra que el total de Pasivos y el patrimonio (PF-AUDIT-116).
+  assert.equal(debts.collections.balance, cobranza(saldo.map((c, j) => c - pagado[j])) / 100, "en cobranza");
+  assert.equal(debts.collections.balance, Math.round(debts.rows.filter((_, j) => j % 2).reduce((t, row) => t + Math.round(row.owedAfterPayments * 100), 0)) / 100, "en cobranza = suma de lo que se debe de esas filas");
   assert.equal(debts.collections.offers, cobranza(oferta) / 100, "ofertas");
   const atrasadas = debts.rows.filter((row) => row.overdue);
   assert.ok(atrasadas.length > 0, "el caso trae atrasos");
@@ -108,6 +111,19 @@ for (let i = 1; i <= 150; i++) {
   assert.equal(h.minimo, expectedMin);
 }
 console.log("PASS Pasivos: 150 mezclas exactas, mínimo del encabezado y base coherentes");
+
+// El formateador de uso intensivo conserva la representación exacta de USD
+// al reutilizar sus formatos comunes: signos, centavos, redondeo y vacíos.
+assert.equal(money(Infinity), "—");
+assert.equal(money(-Infinity), "—");
+for (const digits of [undefined,0,1,2,3]) for(let i=-1000;i<=1000;i++){
+  const value=i/137,places=digits??(Math.abs(value-Math.round(value))>0.001?2:0);
+  const factor=10**places,rounded=(value<0?-1:1)*Math.floor(Math.abs(value)*factor+0.5+1e-8)/factor||0;
+  const expected=rounded.toLocaleString("en-US",{style:"currency",currency:"USD",minimumFractionDigits:places,maximumFractionDigits:places});
+  assert.equal(money(value,{digits}),expected);
+  assert.equal(money(value,{digits,dashZero:true}),rounded===0?"—":expected);
+}
+console.log("PASS 20,010 representaciones del formateador USD sin cambios de centavos ni signo");
 
 assert.equal(money(-4e-17), "$0");
 assert.equal(money(-0.001), "$0");

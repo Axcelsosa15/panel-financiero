@@ -9,6 +9,8 @@ import { api } from "../api";
 import { fecha, money, cuenta } from "../format";
 import { asDate, weekOf, isTransfer, ledgerFlowTotals } from "../../server/finance.js";
 import { validDate } from "../financialMap.js";
+import { dayTransferRows } from "../dayTransferRows.js";
+import "./day-transfer.css";
 import { importesPendientesHoy, importesProvisionalesHoy } from "../simple/hoyResumen.js";
 import { Edit, TimeEdit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
@@ -34,12 +36,10 @@ export default function Dia({ state, save, route }) {
 
   const accounts = state.accounts?.rows || [];
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
-  const dayItems = useMemo(
-    () => allTxns.filter(
-      (txn) => txn.date === day && !isTransfer(txn),
-    ),
-    [allTxns, day],
-  );
+  const dayRecords = useMemo(() => allTxns.filter(txn => txn.date === day), [allTxns, day]);
+  const dayItems = useMemo(() => dayRecords.filter(txn => !isTransfer(txn)), [dayRecords]);
+  const dayTransfers = useMemo(() => dayTransferRows(dayRecords, state.transfers, query, filterSection), [dayRecords, state.transfers, query, filterSection]);
+  const hasTransfers = dayTransfers.confirmed.length > 0 || dayTransfers.uncertain > 0;
   const visible = useMemo(
     () => filterTxns(dayItems, { query, sectionId: filterSection }),
     [dayItems, query, filterSection],
@@ -268,11 +268,11 @@ export default function Dia({ state, save, route }) {
         onBulkMarkPaid={bulkMarkPaid}
         canMarkPaid={canMarkPaid}
       />
-      {dayItems.length === 0 ? (
+      {dayRecords.length === 0 ? (
         <div className="week-empty">
           <p className="week-empty-copy">Día vacío. Agrega un movimiento arriba.</p>
         </div>
-      ) : visible.length === 0 ? (
+      ) : visible.length === 0 && !hasTransfers ? (
         <p className="hint">Sin coincidencias.</p>
       ) : (
         visible.map((txn) => {
@@ -295,7 +295,7 @@ export default function Dia({ state, save, route }) {
                 onSave={async (value) => {
                   const next = String(value || "").trim();
                   if (!(await guardLedgerName(next, txn.section, txn.accountId))) {
-                    throw new Error("cancelado");
+                    return false;
                   }
                   await save(() => api.patchTxn(txn.id, { name: value }));
                 }}
@@ -339,6 +339,29 @@ export default function Dia({ state, save, route }) {
           );
         })
       )}
+      {hasTransfers ? (
+        <section className="block" aria-label="Transferencias del día">
+          <h4>Transferencias</h4>
+          <p className="hint">No suman al flujo neto</p>
+          <ul className="day-transfer-list">
+            {dayTransfers.confirmed.map(transfer => (
+              <li key={transfer.key} data-day-transfer="confirmed">
+                <details>
+                  <summary>
+                    <span className="day-transfer-route">{typeof transfer.fromName === "string" && transfer.fromName.trim() ? transfer.fromName : "Cuenta sin nombre"} → {typeof transfer.toName === "string" && transfer.toName.trim() ? transfer.toName : "Cuenta sin nombre"}</span>
+                    <span className="day-transfer-amount">{money(transfer.amount)} <span className="day-transfer-chevron" aria-hidden="true">›</span></span>
+                  </summary>
+                  <div className="day-transfer-body">
+                    {typeof transfer.notes === "string" && transfer.notes.trim() ? <span>{transfer.notes}</span> : null}
+                    <a href={`#/mes/${transfer.monthId}#mov-${transfer.outId}`}>Movimiento original</a>
+                  </div>
+                </details>
+              </li>
+            ))}
+            {dayTransfers.uncertain ? <li className="day-transfer-pending" data-day-transfer="uncertain"><span>{cuenta(dayTransfers.uncertain, "apunte por confirmar", "apuntes por confirmar")}</span><a href="#/mapa-bancario">Mapa bancario</a></li> : null}
+          </ul>
+        </section>
+      ) : null}
       {filtering ? (
         <p className="hint">
           <button type="button" className="ghost" onClick={() => { setQuery(""); setFilterSection("all"); }}>Quitar filtros</button>

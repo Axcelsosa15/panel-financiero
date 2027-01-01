@@ -1,5 +1,5 @@
 import {useState,useRef} from "react";
-import {capture,restore,readViewRecovery,recoverView,discardViewRecovery,leerLedgerViews,leerLedgerFilter,ledgerViewAnchor,nextLedgerViewId,newLedgerViewCreationId} from "./views";
+import {captureSavedView,restore,readViewRecovery,recoverView,discardViewRecovery,leerLedgerViews,leerLedgerFilter,ledgerViewAnchor,nextLedgerViewId,newLedgerViewCreationId} from "./views";
 import {useMaster} from "./master/Master.jsx";
 import {api} from "./api";
 import {getHouseholdGeneration} from "./clientStore.js";
@@ -25,9 +25,9 @@ function SavedViews({scope}){
     try{const text=JSON.stringify(next);localStorage.setItem(key,text);if(localStorage.getItem(key)!==text)throw Error("No confirmado");setViews(next);setError("")}
     catch{setError("No se pudo guardar la vista.")}
   }
-  function apply(view){
+  function apply(view,resetAccountPresentation=false){
     if(!confirm("¿Reemplazar la presentación actual y recargar? Guarda primero tu vista si deseas conservarla."))return;
-    try{restore(localStorage,view,scope);location.reload()}
+    try{restore(localStorage,view,scope,{resetAccountPresentation});location.reload()}
     catch{
       const pending=recoveryFor(scope);setRecovery(pending);
       setError(pending?"No se pudo completar el cambio. Conservamos una copia de la presentación anterior para recuperarla.":"No se pudo aplicar la vista. Revisa el almacenamiento del navegador.");
@@ -43,7 +43,7 @@ function SavedViews({scope}){
     catch{setError("No se pudo descartar la copia anterior.")}
   }
   return <details className="pay-box"><summary>Vistas guardadas · {mobile?"Móvil":"Escritorio"}</summary>
-    <p>En este navegador y diseño. Incluye paneles, columnas, colores y densidad. Para duplicar, aplica una vista y guárdala con otro nombre.</p>
+    <p>En este navegador y diseño: paneles, columnas, colores, densidad y grupos de cuentas. Duplica una vista aplicándola y guardándola con otro nombre.</p>
     {recovery?<div className="hint" role="status">
       <p>{recovery.data?"Hay una copia de la presentación anterior. Recupérala antes de aplicar otra vista o conserva la actual.":"Hay una copia anterior que no se pudo leer. Puedes conservar la presentación actual y descartar esa copia."}</p>
       {recovery.data?<button type="button" onClick={recover}>Recuperar presentación anterior</button>:null}
@@ -53,11 +53,11 @@ function SavedViews({scope}){
     <button disabled={!name.trim()} onClick={()=>{
       const rest=views.filter(v=>v.name!==name.trim());
       if(rest.length!==views.length&&!confirm("¿Reemplazar la vista guardada?"))return;
-      try{update([...rest,{name:name.trim(),data:capture(localStorage,scope)}])}catch{setError("Almacenamiento inaccesible.")}
+      try{update([...rest,{name:name.trim(),data:captureSavedView(localStorage,scope)}])}catch{setError("Almacenamiento inaccesible.")}
     }}>Guardar vista actual</button>
     {views.map(v=><p key={v.name}><button disabled={Boolean(recovery)} onClick={()=>apply(v.data)}>Aplicar · {v.name}</button>
       <button onClick={()=>{if(confirm("¿Quitar "+v.name+"?"))update(views.filter(t=>t!==v))}}>Quitar</button></p>)}
-    <button disabled={Boolean(recovery)} onClick={()=>apply({})}>Restablecer presentación actual</button>
+    <button disabled={Boolean(recovery)} onClick={()=>apply({},true)}>Restablecer presentación actual</button>
     {error && <p role="alert">{error}</p>}
   </details>;
 }

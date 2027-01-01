@@ -1,3 +1,4 @@
+import { accountKindChangeEvidence } from "./accountKindChange.js";
 /** Ligar una deuda de Pasivos con su tarjeta en Cuentas (`debt.accountId`), en los dos almacenes.
  * Las deudas sin liga (formato de antes) siguen exactamente igual. Datos inventados. */
 import assert from "node:assert/strict";
@@ -99,8 +100,20 @@ await clientApi.importModel(fixture(), { replace: true });
   assert.equal(saved().debts.find(d => d.id === 2).accountId, null);
   // Si la tarjeta deja de ser tarjeta, la deuda queda sin tarjeta.
   await clientApi.patchDebt(2, { accountId: 3 });
-  await clientApi.patchAccount(3, { kind: "banco" });
-  assert.equal(saved().debts.find(d => d.id === 2).accountId, null);
+  const beforeKind = saved();
+  await assert.rejects(async()=>clientApi.patchAccount(3,{kind:"banco"}),/confirma/i,"a linked account kind cannot be changed silently");
+  assert.deepEqual(saved(),beforeKind);
+  const kindProof=accountKindChangeEvidence(beforeKind.accounts.find(a=>a.id===3),"banco",beforeKind.debts);
+  const stale=structuredClone(kindProof);stale.debtLinks[0][1]="Otro acreedor";
+  await assert.rejects(async()=>clientApi.patchAccount(3,{kind:"banco",kindChangeConfirmation:stale}),/confirma/i);
+  assert.deepEqual(saved(),beforeKind,"rejecting stale confirmation does not unlink anything");
+  const changedKind=await clientApi.patchAccount(3,{kind:"banco",kindChangeConfirmation:kindProof});
+  assert.equal(saved().debts.find(d=>d.id===2).accountId,null);
+  assert.equal(saved().accounts.find(a=>a.id===3).kind,"banco");
+  assert.equal(changedKind.undo?.alta,true);
+  await clientApi.undo();
+  assert.equal(saved().accounts.find(a=>a.id===3).kind,"tarjeta");
+  assert.equal(saved().debts.find(d=>d.id===2).accountId,3,"undo restores the card type and its creditor link");
   // Borrar la tarjeta conserva la deuda, sin tarjeta.
   await clientApi.deleteAccount(2);
   const after = saved();
@@ -169,9 +182,22 @@ await clientApi.importModel(fixture(), { replace: true });
     assert.equal((await call("PATCH", "/api/debts/3", { accountId: 1 })).status, 400, "solo tarjetas");
     const exported = await call("GET", "/api/export.json");
     assert.equal(exported.data.debts.find(d => d.id === 1).accountId, 2, "el respaldo lleva la liga");
-    await call("PATCH", "/api/accounts/2", { kind: "banco" });
-    assert.equal((await call("GET", "/api/export.json")).data.debts.find(d => d.id === 1).accountId, null);
-    await call("PATCH", "/api/accounts/2", { kind: "tarjeta" });
+    assert.equal((await call("PATCH","/api/accounts/2",{kind:"banco"})).status,400);
+    assert.equal((await call("GET","/api/export.json")).data.debts.find(d=>d.id===1).accountId,2);
+    const cardProof=accountKindChangeEvidence(exported.data.accounts.find(a=>a.id===2),"banco",exported.data.debts);
+    const result=await call("PATCH","/api/accounts/2",{kind:"banco",kindChangeConfirmation:cardProof});
+    assert.equal(result.status,200,JSON.stringify(result.data));
+    assert.equal(result.data.undo?.alta,true);
+    assert.equal((await call("GET","/api/export.json")).data.debts.find(d=>d.id===1).accountId,null);
+    const restored=await call("POST","/api/undo");
+    assert.equal(restored.status,200);
+    assert.equal(restored.data.accounts.rows.find(a=>a.id===2).kind,"tarjeta");
+    assert.equal(restored.data.debts.rows.find(d=>d.id===1).accountId,2);
+    assert.equal((await call("PATCH","/api/accounts/2",{kind:"banco",kindChangeConfirmation:cardProof})).status,200);
+    assert.equal((await call("PATCH","/api/accounts/2",{kind:"tarjeta"})).status,400);
+    const afterCard=await call("GET","/api/export.json");
+    const bankProof=accountKindChangeEvidence(afterCard.data.accounts.find(a=>a.id===2),"tarjeta",afterCard.data.debts);
+    assert.equal((await call("PATCH","/api/accounts/2",{kind:"tarjeta",kindChangeConfirmation:bankProof})).status,200);
     await call("PATCH", "/api/debts/1", { accountId: 2 });
     const deleted = await call("DELETE", "/api/accounts/2");
     assert.equal(deleted.status, 200, JSON.stringify(deleted.data));

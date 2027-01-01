@@ -3,7 +3,7 @@ import { ExpandableCard, PressableSurface } from "./PressableCard.jsx";
 import UnassignedNotice from "../UnassignedNotice.jsx";
 import { useMemo, useRef, useState } from "react";
 import { Weekly, Purchase } from "../Weekly";
-import { Audit, Emergency } from "../FinancialHealth";
+import { Audit, Emergency, ReserveProtectionHint } from "../FinancialHealth";
 import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import DebtComparison from "../DebtComparison";
 import { fechaCorta, fecha, money } from "../format";
@@ -170,7 +170,7 @@ export default function Cheque({ state, save }) {
             <fieldset key={group.title} className="s-cheque-group">
               <legend>{group.title}</legend>
               {group.fields.map(([key, title, hint]) => (
-                <label key={key} className="s-field">
+                <label key={key} className="s-field" id={key==="floor"?"saldo-protegido":undefined}>
                   <span>{title}</span>
                   <input
                     type={key === "payday" ? "date" : "number"}
@@ -178,9 +178,11 @@ export default function Cheque({ state, save }) {
                     step={key === "payday" ? 1 : "0.01"}
                     placeholder="0.00"
                     value={input[key]}
+                    aria-label={key==="floor"?title:undefined}
                     onChange={(event) => setInput({ ...input, [key]: event.target.value })}
                   />
                   {hint ? <small className="s-hint">{hint}</small> : null}
+                  {key==="floor"?<ReserveProtectionHint state={state} floor={input.floor} className="s-hint"/>:null}
                 </label>
               ))}
             </fieldset>

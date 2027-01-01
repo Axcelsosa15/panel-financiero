@@ -4,7 +4,8 @@ import { useId, useMemo, useRef, useState } from "react";
 import SemanaSinLinea from "../SemanaSinLinea.jsx";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
-import { horaParaGuardar, localTime } from "../txnCapture.js";
+import { fechaParaGuardar, horaParaGuardar, localTime } from "../txnCapture.js";
+import { dayKey } from "../dayClock.js";
 import BotonAccion from "../BotonAccion.jsx";
 import { useDraftGuard } from "../draftGuard.js";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -184,6 +185,11 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
   const [time, setTime] = useState(() => startDate === state.today ? localTime() : "");
   // La hora por defecto sigue al reloj hasta que la persona la escribe.
   const [horaTocada, setHoraTocada] = useState(false);
+  // La fecha que el formulario puso por ser «hoy» también sigue al reloj
+  // pasada la medianoche, hasta que la persona elige otra.
+  const [fechaTocada, setFechaTocada] = useState(false);
+  const [hoyAlAbrir] = useState(() => (!fixedDate && startDate === state.today ? startDate : ""));
+  const cabeEnSemana = (iso) => { const d = asDate(iso); return Boolean(d) && weekOf(d, current.year, current.month) === week; };
   const [accountId, setAccountId] = useState("");
   const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
   const listId = `s-add-${current.id}`;
@@ -217,21 +223,24 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
             const next = name.trim();
             const nextAccountId = accountId === "" ? null : Number(accountId);
             if (!(await guard(next, sectionId, nextAccountId))) return;
+            const ahora = new Date();
+            const fechaAlta = fixedDate || fechaParaGuardar({ date, fechaTocada, hoyAlAbrir, now: ahora, cabe: cabeEnSemana });
             await save(() => api.createTxn({
               monthId: current.id,
               week,
               section: sectionId,
               name: next || null,
               amount: parsed.value,
-              date: (fixedDate || date) || null,
-              time: horaParaGuardar({ time, horaTocada, date: fixedDate || date, today: state.today }) || null,
+              date: fechaAlta || null,
+              time: horaParaGuardar({ time, horaTocada, date: fechaAlta, today: dayKey(ahora), now: ahora }) || null,
               accountId: nextAccountId,
             })).then(() => {
               const monto = parsed.value;
               setHecho(`Agregado: ${next || section.name}${monto == null ? " · sin monto" : ` por ${money(monto, { cents: !Number.isInteger(monto) })}`}`);
               setName("");
               setAmount("");
-              if (!horaTocada) setTime((fixedDate || date) === state.today ? localTime() : "");
+              if (!fixedDate && !fechaTocada && fechaAlta !== date) setDate(fechaAlta);
+              if (!horaTocada) setTime(fechaAlta === dayKey() ? localTime() : "");
             }).catch(() => { /* save() enseña el error; se queda lo escrito. */ });
           });
         }}
@@ -254,7 +263,7 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
         {fixedDate ? null : (
           <label className="s-field">
             <span>Fecha</span>
-            <input type="date" aria-label="Fecha" value={date} disabled={lock.busy} onChange={(event) => { setDate(event.target.value); setHoraTocada(false); setTime(event.target.value === state.today ? localTime() : ""); }} />
+            <input type="date" aria-label="Fecha" value={date} disabled={lock.busy} onChange={(event) => { setDate(event.target.value); setFechaTocada(true); setHoraTocada(false); setTime(event.target.value === state.today ? localTime() : ""); }} />
           </label>
         )}
         <label className="s-field"><span>Hora</span><input type="time" step="1" aria-label="Hora" value={time} disabled={lock.busy} onChange={(e) => { setHoraTocada(true); setTime(e.target.value); }} /></label>

@@ -8,6 +8,7 @@
  * Solo datos sintéticos. Los diálogos de confirmar se cancelan, así que nada se borra.
  */
 import "./browserFailureAnnotation.mjs";
+import { observeBootNetwork } from "./browserBootTrace.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
@@ -48,6 +49,7 @@ const findings = [];
 const note = (kind, route, detail) => findings.push(`${kind.padEnd(10)} ${route}  ${detail}`);
 
 const fixtureResetPages = new WeakSet();
+const bootTraces = new WeakMap();
 let acceptedFixtureUnloads = 0;
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 
@@ -56,6 +58,7 @@ async function open(width, height) {
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
+  bootTraces.set(page,observeBootNetwork(page,new URL(base).origin));
   page.on("pageerror", (error) => errors.push(String(error).slice(0, 200)));
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;
@@ -103,6 +106,7 @@ async function reset(page, route, errors) {
       await page.goto("about:blank");
       assert.equal(page.url(), "about:blank", "the synthetic unload must finish before the next fixture");
     } finally { fixtureResetPages.delete(page); }
+    bootTraces.get(page)?.clear();
     await page.goto(destination);
     assert.equal(page.url(), destination, "the intended route must actually load");
     await page.locator("main").first().waitFor();
@@ -115,10 +119,13 @@ async function reset(page, route, errors) {
     const boot = await page.evaluate(() => ({
       readyState: document.readyState,
       serviceWorker: Boolean(navigator.serviceWorker?.controller),
+      workerState: navigator.serviceWorker?.controller?.state||null,
+      scripts: [...document.scripts].filter(s=>s.src).map(s=>({path:new URL(s.src).pathname,type:s.type||"classic"})),
       root: document.getElementById("root")?.innerHTML.slice(0, 300) ?? "sin #root",
       assets: performance.getEntriesByType("resource").map((r) => `${r.name.split("/").pop()} ${r.responseStatus} ${r.decodedBodySize}b ${Math.round(r.duration)}ms`),
     })).catch((reason) => String(reason));
     console.error("Arranque:", JSON.stringify(boot));
+    console.error("Recursos del arranque:",JSON.stringify(bootTraces.get(page)?.snapshot()||[]));
     throw new Error(`fixture reset failed for ${route}; actual URL=${page.url()}; page errors=${JSON.stringify(errors)}; body=${body}`, { cause: error });
   }
 }

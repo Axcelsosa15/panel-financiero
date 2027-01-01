@@ -52,7 +52,8 @@ export function accountAmount(text) {
     }
     clean = clean.replace(/[ \u00a0\u202f]/g, "");
   }
-  if (/^-?\d{1,3}(\.\d{3})+$/.test(clean)) return { value: null, error: `«${clean}» no queda claro. Escríbelo sin punto de miles: ${clean.replace(/\./g, "")}.` };
+  // «0.005» is a decimal with too many places, not a thousands dot (PF-AUDIT-063).
+  if (/^-?(?!0\.)\d{1,3}(\.\d{3})+$/.test(clean)) return { value: null, error: `«${clean}» no queda claro. Escríbelo sin punto de miles: ${clean.replace(/\./g, "")}.` };
   if (!/^-?(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2}|\d{1,3}(?:,\d{3})+(?:\.\d{0,2})?)$/.test(clean)) {
     return { value: null, error: "Usa un monto con máximo 2 decimales, por ejemplo 1,250.50." };
   }

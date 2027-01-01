@@ -24,28 +24,35 @@ const ESTADO_RETO = {
   logrado: { label: "Logrado", tone: "is-good" },
   roto: { label: "Se rompió", tone: "is-bad" },
   dejado: { label: "Dejado", tone: "" },
-  "sin-datos": { label: "Terminado", tone: "" },
+  "sin-datos": { label: "Por confirmar", tone: "is-warn" },
 };
 
 function plural(n, one, many) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+function categoriaPendiente(p) {
+  if(!p.sinCategoria)return "";
+  if(p.sinCategoriaMonto>0)return `${p.sinCategoriaImportesPendientes?"Al menos ":""}${money(p.sinCategoriaMonto)} sin categoría`;
+  return plural(p.sinCategoria,"gasto sin categoría","gastos sin categoría");
+}
+
 function detalleReto(reto, p) {
-  if(reto.tipo==="manual"&&p.dia!=null)return `Día ${p.dia} de ${p.dias} · ${p.cumplidos} de ${p.objetivoDias||p.dias} cumplidos · ${p.noCumplidos} no cumplidos · ${p.sinMarca} sin marca · ${p.faltan} pendientes`;
-  if (p.estado === "dejado") return `Lo dejaste. Empezó el ${shortDate(reto.inicio)}.`;
-  if (p.estado === "sin-datos") {
-    if (p.motivo === "gastos-incompletos") return `Terminó el ${shortDate(p.fin)}. Al menos ${money(p.gastado)} registrados; faltan datos de gasto para confirmar el resultado.`;
-    if (p.motivo === "cierres-incompletos") return `Terminó el ${shortDate(p.fin)}. ${plural(p.sinMarca, "día sin cerrar", "días sin cerrar")}; resultado por confirmar.`;
-    return `Terminó el ${shortDate(p.fin)}.`;
+  if(reto.tipo==="manual"&&p.dia!=null)return `Día ${p.dia}/${p.dias} · ${p.cumplidos}/${p.objetivoDias||p.dias} cumplidos${p.sinMarca?` · ${p.sinMarca} sin marca`:""}`;
+  if (p.estado === "dejado") return `Desde el ${shortDate(reto.inicio)}`;
+  if (p.estado === "por-empezar") return `Empieza en ${plural(p.empiezaEn, "día", "días")}`;
+  if (reto.tipo === "categoria" && p.gastado!=null) {
+    const base = `${reto.nombre?`${reto.categoria} · `:""}${money(p.gastado)}/${money(p.limite)}`;
+    const pendiente=categoriaPendiente(p);
+    const evidence=pendiente || (p.incompletos?"Datos de gasto pendientes":"");
+    if (p.estado === "roto") return [base,`Exceso ${money((Math.round(p.gastado*100)-Math.round(p.limite*100))/100)}`,evidence].filter(Boolean).join(" · ");
+    if (p.estado === "logrado") return `${base} · ${shortDate(p.fin)}`;
+    if (p.estado === "sin-datos") return [base,evidence].filter(Boolean).join(" · ");
+    return [base,p.incompletos?"restante por confirmar":`quedan ${money(p.restante)}`,evidence,plural(p.faltan,"día","días")].filter(Boolean).join(" · ");
   }
-  if (p.estado === "por-empezar") return `Empieza en ${plural(p.empiezaEn, "día", "días")}.`;
-  if (reto.tipo === "categoria") {
-    const base = `${p.incompletos ? "Al menos " : ""}${money(p.gastado)} de ${money(p.limite)} en ${reto.categoria}`;
-    if (p.estado === "roto") return `${base}. Te pasaste del tope.`;
-    if (p.estado === "logrado") return `${base}. Terminó el ${shortDate(p.fin)}.`;
-    if (p.incompletos) return `${base} · restante por confirmar; faltan datos de gasto · ${plural(p.faltan, "día", "días")}.`;
-    return `${base} · te quedan ${money(p.restante)} y ${plural(p.faltan, "día", "días")}.`;
+  if (p.estado === "sin-datos") {
+    if (p.motivo === "cierres-incompletos") return `${shortDate(p.fin)} · ${plural(p.sinMarca, "día sin cerrar", "días sin cerrar")}`;
+    return `Terminó el ${shortDate(p.fin)}`;
   }
   const sinMarca = p.sinMarca ? ` · ${plural(p.sinMarca, "día", "días")} sin cerrar` : "";
   if (p.estado === "roto") return `Se rompió el ${shortDate(p.rotoEl)} (día impulsivo en Cierre)${sinMarca}.`;
@@ -67,22 +74,28 @@ function RetoRow({reto,progreso,state,busy,guardar,edit}) {
   const days=open?detalleDiasReto(reto,state):[];
   const ordered=[...days.filter(d=>d.status!=="futuro").reverse(),...days.filter(d=>d.status==="futuro")];
   const visible=ordered.slice(0,limit);
+  const refs=progreso.sinCategoriaRefs||[];
+  const planIds=new Set((state.months?.plan||[]).map(month=>month.id));
+  const canAssign=refs.some(ref=>ref.canAssign&&planIds.has(ref.monthId));
+  const reviewRef=refs[0];
   return <li className="s-reto19-row">
     <button type="button" className="s-reto19-main" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>
-      <strong>{tituloReto(reto)} {open?"⌃":"⌄"}</strong>
+      <strong>{tituloReto(reto)} <span aria-hidden="true">{open?"⌃":"⌄"}</span></strong>
       <small>{detalleReto(reto,progreso)}</small>
       <span className={`s-pill ${ESTADO_RETO[progreso.estado]?.tone||""}`}>{ESTADO_RETO[progreso.estado]?.label}</span>
       {progreso.dia!=null?<span className="s-bar is-thin" role="img" aria-label={`Día ${progreso.dia} de ${progreso.dias}`}><span style={{"--llena":`${Math.round(progreso.dia/progreso.dias*100)}%`}}/></span>:null}
     </button>
+    {open?<div className="s-reto19-days">
     <span className="s-reto19-actions">
       <button type="button" className="s-ghost s-small" disabled={busy} onClick={()=>edit(reto)}>Editar</button>
       <button type="button" className="s-ghost s-small" disabled={busy} onClick={()=>{if(window.confirm(`¿Eliminar el reto «${tituloReto(reto)}» y su historial? Los movimientos financieros se conservan.`))guardar(()=>eliminarReto(state,reto.id));}}>Eliminar</button>
       {progreso.estado==="en-curso"||progreso.estado==="por-empezar"?<button type="button" className="s-ghost s-small" disabled={busy} onClick={()=>guardar(()=>dejarReto(state,reto.id))}>Dejar</button>:null}
     </span>
-    {open?<div className="s-reto19-days">
       {reto.regla?<p>{reto.regla}</p>:null}
+      {reto.tipo==="manual"&&progreso.dia!=null?<p className="s-muted">{plural(progreso.noCumplidos||0,"día no cumplido","días no cumplidos")} · {plural(progreso.faltan||0,"día pendiente","días pendientes")}</p>:null}
+      {reto.tipo==="categoria"&&progreso.incompletos?<p className="s-muted">Faltan datos de gasto para confirmar el resultado.{canAssign?<> <a className="s-link" href={hrefOf("/plan/pendientes")}>Clasificar gastos →</a></>:reviewRef?<> <a className="s-link" href={hrefOf(`/mes/${reviewRef.monthId}#mov-${reviewRef.id}`)}>Revisar gasto →</a></>:null}</p>:null}
       <p className="s-muted">{reto.tipo==="manual"?"Marca cada día según tu regla. Nada se registra sin tu acción.":reto.tipo==="categoria"?"Gastos registrados de la categoría; el tope aplica al reto completo.": "Se mide con la marca del Cierre; sin cierre no significa cumplido."}</p>
-      <ul className="s-list">{visible.map(row=><li key={row.date}><span><strong>{shortDate(row.date)}</strong><small>{dayLabels[row.status]}{row.amount!=null&&row.status!=="sin-movimientos"?` · ${row.incompletos?"Registrado ":""}${money(row.amount)}`:""}</small></span>
+      <ul className="s-list">{visible.map(row=><li key={row.date}><span><strong>{shortDate(row.date)}</strong><small>{dayLabels[row.status]}{row.amount!=null&&row.status!=="sin-movimientos"&&(!row.incompletos||row.amount>0)?` · ${row.incompletos?"Registrado ":""}${money(row.amount)}`:""}{row.sinCategoria?` · ${categoriaPendiente(row)}`:""}</small></span>
         {reto.tipo==="manual"&&row.status!=="futuro"&&!reto.dejado?<span className="s-reto19-actions">
           <button type="button" className="s-ghost s-small" aria-label={`Cumplido ${row.date}`} aria-pressed={row.status==="cumplido"} disabled={busy} onClick={()=>guardar(()=>marcarReto(state,reto.id,row.date,row.status==="cumplido"?null:true))}>Sí</button>
           <button type="button" className="s-ghost s-small" aria-label={`No cumplido ${row.date}`} aria-pressed={row.status==="no-cumplido"} disabled={busy} onClick={()=>guardar(()=>marcarReto(state,reto.id,row.date,row.status==="no-cumplido"?null:false))}>No</button>
@@ -184,7 +197,7 @@ export default function Retos({ state, save, onQuickAdd }) {
   return (
     <div className="s-stack s-retos">
       <div className="s-page-actions s-reto19-cta">
-        <p className="s-muted">Retos cortos y una lista de espera de 48 horas antes de comprar. Nada de aquí es gasto hasta que lo anotas en Anotar.</p>
+        <p className="s-muted">Retos y espera de 48 h. No registran gastos automáticamente.</p>
         <button type="button" className="s-primary" disabled={busy||editId!=null} onClick={focusForm}>Crear el mío</button>
         {editId!=null?<small className="s-muted">Guarda o cancela la edición para crear otro reto.</small>:null}
       </div>

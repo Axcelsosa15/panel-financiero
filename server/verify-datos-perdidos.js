@@ -172,7 +172,9 @@ await check("ajustes, topes, fecha y cierre del día también se recuperan", asy
     m.journal = [{ id: 1, date: dia, mood: "planeado", note: nota }];
   };
   const choques = unir(comun, cambiar(comun, lado(20, 6, dia.replace(/10$/, "02"), 1, "aquí")), cambiar(comun, lado(30, 7, dia.replace(/10$/, "25"), 4, "allá")));
-  assert.deepEqual(choques.map((c) => [c.lista, ...c.ruta].join("/")).sort(), ["/settings/extraPayment", "/settings/topes", "journal", "txns/date"]);
+  assert.deepEqual(choques.map((c) => [c.lista, ...c.ruta].join("/")).sort(), ["/settings/extraPayment", "journal", "settings.topes/variable:café", "txns/date"]);
+  const tope=choques.find(c=>c.lista==="settings.topes");
+  assert.equal(tope.queda.dia,20);assert.equal(tope.descartado.dia,30);
   for (const choque of choques) await clientApi.resolveSyncConflict(choque.id, { usar: true });
   const m = clientApi.exportModel();
   assert.equal(m.settings.extraPayment, 7);

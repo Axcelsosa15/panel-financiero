@@ -1,3 +1,4 @@
+import { assertAccountKindChange } from "./accountKindChange.js";
 import { localApiGuard } from "./localApiGuard.js";
 import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks, assistedRecordsUsingAccount } from "./assistedMetadata.js";
 import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "./partialPlanLinks.js";
@@ -753,14 +754,19 @@ app.patch("/api/accounts/:id", (req, res) => {
   let name = account.name;
   let kind = account.kind;
   let opening = account.opening_balance;
+  let kindEvidence = null;
+  if (body.kindChangeConfirmation!=null&&!("kind" in body))fail("La confirmación no corresponde a un cambio de tipo.");
   if ("name" in body) {
     name = parseAccountName(body.name, db.prepare("SELECT id, name FROM account WHERE household_id = ?").all(HOUSEHOLD_ID), fail, account);
   }
   if ("kind" in body) {
     if (!ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
     kind = body.kind;
+    const linked = db.prepare("SELECT id,name,current_balance AS currentBalance,account_id AS accountId FROM debt WHERE household_id=? AND account_id=?").all(HOUSEHOLD_ID,id);
+    kindEvidence=assertAccountKindChange({id,name:account.name,kind:account.kind,openingBalance:account.opening_balance},kind,linked,body.kindChangeConfirmation,fail);
   }
   if ("openingBalance" in body) opening = optionalAmount(body.openingBalance, { allowNegative: true });
+  if(kindEvidence)recordUndo("accountKind");
   tx(db, () => {
     db.prepare("UPDATE account SET name=?, kind=?, opening_balance=? WHERE id=?").run(name, kind, opening, id);
     // Una deuda solo se liga a una tarjeta: si deja de serlo, la deuda queda sin tarjeta.

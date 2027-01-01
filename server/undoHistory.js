@@ -30,6 +30,7 @@ const LABELS = {
   budget: ["la línea de presupuesto", "%d líneas de presupuesto"],
   month: ["el mes", "%d meses"],
   account: ["la cuenta", "%d cuentas"],
+  accountKind: ["el cambio de tipo", "%d cambios de tipo"],
   propEval: ["la evaluación", "%d evaluaciones"],
   investment: ["la inversión", "%d inversiones"],
   investmentAccount: ["la cuenta de inversión", "%d cuentas de inversión"],
@@ -43,7 +44,7 @@ const LABELS = {
 };
 
 /** Lo que se puede deshacer sin ser una baja: el aviso no dice «Se quitó». */
-const ALTAS = new Set(["bankImport"]);
+const ALTAS = new Set(["bankImport","accountKind"]);
 
 /** Tipos de baja que este historial sabe nombrar. */
 export const UNDO_KINDS = Object.freeze(Object.keys(LABELS));
