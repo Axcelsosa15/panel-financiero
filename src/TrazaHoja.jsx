@@ -156,6 +156,10 @@ function Hoja({ traza, val, conSigno, onClose, oculto = false, origenRef = null 
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </header>
+        {sinDatos ? null : traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} alIr={onClose} oculto={oculto} /> : <Filas filas={traza.filas || []} val={val} conSigno={conSigno} alIr={onClose} oculto={oculto} />}
+        {traza.manana != null && ok ? (
+          <p className="disp-nota disp-traza-manana" data-traza-manana="">{`Mañana, si hoy no gastas más y nada cambia: ${val(traza.manana)} para el día.`}</p>
+        ) : null}
         <p id={estadoId} className={sinDatos || registroProvisional ? "disp-nota" : `disp-traza-cuadra${ok ? "" : " is-falla"}`} data-traza-cuadra={ok ? "si" : "no"} data-traza-registro={registroProvisional ? "provisional" : undefined} role={ok ? undefined : "status"}>
           {sinDatos ? "Faltan datos para confirmar esta cifra. No se muestra un saldo de cero." : ok
             ? "✓ Cuadra al centavo"
@@ -169,10 +173,6 @@ function Hoja({ traza, val, conSigno, onClose, oculto = false, origenRef = null 
             <p>{sinDatos ? "Datos pendientes:" : registroProvisional ? "Saldo registrado provisional:" : ok ? "Cuadra con lo que hay, pero la cifra es provisional:" : "Además, la cifra es provisional:"}</p>
             <ul>{traza.provisional.map((motivo) => <li key={motivo}>{textoSinImportes(motivo, oculto)}</li>)}</ul>
           </div>
-        ) : null}
-        {sinDatos ? null : traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} alIr={onClose} oculto={oculto} /> : <Filas filas={traza.filas || []} val={val} conSigno={conSigno} alIr={onClose} oculto={oculto} />}
-        {traza.manana != null && ok ? (
-          <p className="disp-nota disp-traza-manana" data-traza-manana="">{`Mañana, si hoy no gastas más y nada cambia: ${val(traza.manana)} para el día.`}</p>
         ) : null}
         {sinDatos ? null : <p className="disp-nota">Las flechas abren la cuenta, deuda, gasto fijo o movimiento de donde sale cada parte.</p>}
       </div>

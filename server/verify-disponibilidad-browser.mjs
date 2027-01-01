@@ -565,8 +565,10 @@ try {
   // Con movimiento, la hoja sale (baja en el teléfono, se encoge en escritorio)
   // antes de desmontarse, por la X, Esc o el dedo; mientras sale no se toca.
   await enParalelo(async ([ruta, prefs, nombre]) => {
+    // Measure actual CSS lifecycle against native timers, with only Date fixed.
+    // A mocked timer may advance ahead of a contended render frame.
     for (const width of [390, 1280]) {
-      const t = await abrir(ruta, hogar(), { ...prefs, width, movimiento: "no-preference" });
+      const t = await abrir(ruta, hogar(), { ...prefs, width, movimiento: "no-preference", relojReal: true });
       const abrirHoja = async () => {
         await t.card.locator('.disp-cifra-boton:has([data-disp="semana"])').click();
         const hoja = t.p.locator('dialog.disp-traza[data-traza="semana"]');
