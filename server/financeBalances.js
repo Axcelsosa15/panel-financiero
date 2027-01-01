@@ -1,7 +1,7 @@
 /** Account, transfer and patrimonial projections (read-only). */
 import { isTransfer, isCardAccount } from "./ledgerRules.js";
 import { centsOf, num, isBlank, sumCents } from "./financePrimitives.js";
-import { propCashEvidence } from "../src/propFirmsStats.js";
+import { propCashEvidence, countsAsPassed, propFinished } from "../src/propFirmsStats.js";
 import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair, duplicateCreationIdentity } from "../src/transferEvidence.js";
 import { validDate } from "../src/financialMap.js";
 import { AMOUNT_MAX } from "./fieldParsers.js";
@@ -283,7 +283,8 @@ export function buildPropFirms(model,today=null) {
     aprobada,
     pagada,
     quemada,
-    passed: aprobada + pagada,
+    passed: rows.filter(row=>countsAsPassed(row,today)).length,
+    finished: rows.filter(propFinished).length,
     count: rows.length,
   };
 }

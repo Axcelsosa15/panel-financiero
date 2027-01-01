@@ -1,4 +1,4 @@
-import { propCashEvidence, propDateState } from "../propFirmsStats.js";
+import { propCashEvidence, propDateState, propPayoutCandidate } from "../propFirmsStats.js";
 /**
  * Conexiones de solo lectura entre pestañas (mapa de pestañas, 18 dic 2026).
  *
@@ -246,15 +246,15 @@ export function rachaFlujo(state) {
   };
 }
 
-/** Ingreso de trading que sí cuenta: solo evaluaciones «pagada» de Fondeo. */
+/** Cobros registrados de Fondeo, incluso tras quemar la cuenta. */
 export function pagosFondeo(state) {
-  const rows = rowsOf(state?.propFirms).filter((row) => row.status === "pagada");
+  const rows = rowsOf(state?.propFirms).filter(propPayoutCandidate);
   const { payouts: total, missingPayouts: unknown, payoutDates, payoutsKnown } = propCashEvidence(rows,state?.today);
   return {
     id: "fondeo",
     label: "Pagos de fondeo",
     value: rows.length && payoutsKnown ? dinero(total) : "—",
-    status: rows.length ? `${plural(rows.length, "pago registrado", "pagos registrados")} como «Pagada»${unknown ? " · importes por confirmar" : ""}${payoutDates ? " · fechas por confirmar" : ""}` : "Sin pagos cobrados registrados",
+    status: rows.length ? `${plural(rows.length, "pago registrado", "pagos registrados")}${unknown ? " · importes por confirmar" : ""}${payoutDates ? " · fechas por confirmar" : ""}` : "Sin pagos cobrados registrados",
     level: unknown || payoutDates ? "caution" : total > 0 ? "ok" : "neutral",
     href: `#${SENAL_LINKS.fondeo}`,
     total,

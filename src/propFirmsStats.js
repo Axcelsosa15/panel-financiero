@@ -1,8 +1,8 @@
 /**
  * Números de Fondeo que no da el servidor: por firma, tasa de aprobación de
  * las evaluaciones que ya terminaron y pagos anotados que todavía no cuentan.
- * Igual que buildPropFirms (server/finance.js): un pago solo cuenta cuando la
- * evaluación está «Pagada».
+ * Tanto el motor como las pantallas comparten la evidencia de cobro: Pagada
+ * o Quemada con pago positivo y fecha confirmada no futura.
  */
 /** An omitted amount is not a confirmed zero. Accept legacy decimal strings
  * only if they represent a nonnegative exact number of cents. */
@@ -35,6 +35,31 @@ export function propDateState(iso,today) {
   return a>b ? "future" : a===b ? "today" : "past";
 }
 
+/** PF-AUDIT-007: final account status does not revoke a dated recorded
+ * payout. Neither a date alone nor an amount alone certifies a burned account. */
+export function burnedWithRecordedPayout(row,today) {
+  return row?.status === "quemada" && (propAmountCents(row.payoutAmount) ?? 0) > 0 &&
+    ["past","today"].includes(propDateState(row.payoutDate,today));
+}
+
+export function propPayoutCandidate(row) {
+  return row?.status === "pagada" || (row?.status === "quemada" &&
+    ((row.payoutDate != null && row.payoutDate !== "") ||
+      (row.payoutAmount != null && row.payoutAmount !== "" && propAmountCents(row.payoutAmount) !== 0)));
+}
+
+export function propPayoutRecorded(row,today) {
+  return row?.status === "pagada" || burnedWithRecordedPayout(row,today);
+}
+
+export function countsAsPassed(row,today) {
+  return row?.status === "aprobada" || propPayoutRecorded(row,today);
+}
+
+export function propFinished(row) {
+  return ["aprobada","pagada","quemada"].includes(row?.status);
+}
+
 export function propCashEvidence(rows,today=null) {
   let spent = 0, payouts = 0, missingCosts = 0, missingPayouts = 0, knownCosts = 0, knownPayouts = 0, costDates = 0, payoutDates = 0;
   const unresolved = date => today != null && ["future","invalid","unknown"].includes(propDateState(date,today));
@@ -43,9 +68,14 @@ export function propCashEvidence(rows,today=null) {
     if (unresolved(row.purchaseDate)) costDates++;
     else if (cost == null) missingCosts++;
     else { spent += cost; knownCosts++; }
-    if (row.status === "pagada") {
+    if (propPayoutCandidate(row)) {
       const payout = propAmountCents(row.payoutAmount);
-      if (unresolved(row.payoutDate)) payoutDates++;
+      if (row.status === "quemada" && !burnedWithRecordedPayout(row,today)) {
+        // Explicit but unverified payout evidence is not a confirmed receipt.
+        if (payout == null) missingPayouts++;
+        if (payout !== 0 && !["past","today"].includes(propDateState(row.payoutDate,today))) payoutDates++;
+        if (payout === 0) knownPayouts++;
+      } else if (unresolved(row.payoutDate)) payoutDates++;
       else if (payout == null) missingPayouts++;
       else { payouts += payout; knownPayouts++; }
     }
@@ -64,19 +94,19 @@ export function propEvidenceReason(evidence) {
 }
 
 /** Aprobadas ÷ terminadas (aprobada, pagada o quemada). null si ninguna terminó. */
-export function passRate(rows) {
+export function passRate(rows,today=null) {
   let passed = 0;
   let done = 0;
   for (const row of rows || []) {
-    if (row.status === "aprobada" || row.status === "pagada") { passed += 1; done += 1; }
-    else if (row.status === "quemada") done += 1;
+    if (countsAsPassed(row,today)) passed += 1;
+    if (propFinished(row)) done += 1;
   }
   return done ? passed / done : null;
 }
 
-/** Evaluaciones con pago anotado que no cuenta porque no están marcadas «Pagada». */
-export function unpaidPayouts(rows) {
-  return (rows || []).filter((row) => row.status !== "pagada" && (propAmountCents(row.payoutAmount) ?? 0) > 0);
+/** Evaluaciones con un importe anotado sin evidencia de cobro suficiente. */
+export function unpaidPayouts(rows,today=null) {
+  return (rows || []).filter((row) => !propPayoutRecorded(row,today) && (propAmountCents(row.payoutAmount) ?? 0) > 0);
 }
 
 /** Resumen por firma, de más gastada a menos. */
@@ -85,16 +115,17 @@ export function byFirm(rows,today=null) {
   for (const row of rows || []) {
     const name = String(row.firmName || "").trim() || "Sin nombre";
     const key = name.toLowerCase();
-    const item = map.get(key) || { name, count: 0, activa: 0, passed: 0, quemada: 0, rows: [] };
+    const item = map.get(key) || { name, count: 0, activa: 0, passed: 0, quemada: 0, finished: 0, rows: [] };
     item.count += 1;
     if (row.status === "activa") item.activa += 1;
-    if (row.status === "aprobada" || row.status === "pagada") item.passed += 1;
+    if (countsAsPassed(row,today)) item.passed += 1;
+    if (propFinished(row)) item.finished += 1;
     if (row.status === "quemada") item.quemada += 1;
     item.rows.push(row);
     map.set(key, item);
   }
   return [...map.values()]
-    .map(({ rows: firmRows, ...item }) => ({ ...item, ...propCashEvidence(firmRows,today), rate: passRate(firmRows) }))
+    .map(({ rows: firmRows, ...item }) => ({ ...item, ...propCashEvidence(firmRows,today), rate: passRate(firmRows,today) }))
     .sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
 }
 

@@ -112,6 +112,7 @@ suite node server/verify-draft-navigation-browser.mjs
 suite node server/verify-ajustes-continuity-browser.mjs
 suite node server/verify-workspace-continuity-browser.mjs
 suite node server/verify-gasto-rapido-inline-browser.mjs
+suite node server/verify-prop-payout-history-browser.mjs
 suite node server/verify-quick-error-visibility-browser.mjs
 suite node server/verify-transfer-detail-browser.mjs
 suite node server/verify-account-guards-browser.mjs
