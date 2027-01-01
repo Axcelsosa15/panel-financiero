@@ -123,6 +123,24 @@ function baseRitmo(state, prefs) {
   return { datos, dias, ritmo, diasSemana, presupuestoSemana, gastadoSemana, semanaIncompleta:semana.incompleta };
 }
 
+/**
+ * La semana del ritmo que ve Hoy (PF-AUDIT-031): la misma cifra que usa Gasto
+ * rápido, según el ajuste «Semana» (próximos 7 días o lunes a domingo).
+ */
+export function semanaRitmo(state, prefsCrudas) {
+  const prefs = normalizarPrefsControl(prefsCrudas);
+  const { ritmo, diasSemana, presupuestoSemana, gastadoSemana, semanaIncompleta } = baseRitmo(state, prefs);
+  if (!ritmo) return null;
+  return {
+    modo: prefs.semana,
+    etiqueta: prefs.semana === "lunes-domingo" ? "Presupuesto de la semana (lun–dom)" : "Presupuesto por semana",
+    presupuesto: presupuestoSemana,
+    gastado: gastadoSemana,
+    dias: diasSemana,
+    incompleta: Boolean(semanaIncompleta),
+  };
+}
+
 const pct = (parte, total) => (total > 0 ? Math.round((parte / total) * 100) : null);
 
 /**

@@ -49,7 +49,7 @@ import {
   ritmoDisponible,
   textoRitmoPorConfirmar,
 } from "./hoyResumen.js";
-import { cargarPrefsControl, guardarPrefsControl, sobranteHoy } from "./controlDiario.js";
+import { cargarPrefsControl, guardarPrefsControl, semanaRitmo, sobranteHoy } from "./controlDiario.js";
 import {
   TODOS_HOY_WIDGETS,
   bloquesHoy,
@@ -153,6 +153,9 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const [prefsControl, setPrefsControl] = useState(() => cargarPrefsControl());
   const cambiarPrefsControl = (cambio) => setPrefsControl(guardarPrefsControl({ ...prefsControl, ...cambio }));
   const sobrante = sobranteHoy(state, prefsControl);
+  // PF-AUDIT-031: la cifra de la semana sigue el ajuste «Semana» de abajo,
+  // la misma que usa Gasto rápido.
+  const semana = ritmo ? semanaRitmo(state, prefsControl) : null;
   const destino = destinoProximo(nextItem);
   // Sin eco: con el héroe a la vista, «Ritmo del presupuesto» repetía su
   // cifra en «Necesita atención» y empujaba Movimientos fuera de la primera
@@ -299,8 +302,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
                 <strong>{money(ritmo.porDia)}</strong>
               </p>
               <p className="s-hero-ritmo-cifra">
-                <span>Presupuesto por semana</span>
-                <strong>{money(ritmo.porSemana)}</strong>
+                <span>{semana?.etiqueta ?? "Presupuesto por semana"}</span>
+                <strong>{semana?.incompleta ? "Por confirmar" : money(semana?.presupuesto ?? ritmo.porSemana)}</strong>
               </p>
               <p className="s-hero-ritmo-nota">
                 {ritmo.exceso > 0
