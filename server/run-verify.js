@@ -251,6 +251,7 @@ const SUITES = [
   "server/verify-deudas-centavos.js",
   "server/verify-layout-prefs.js",
   "server/verify-presentation-scope.js",
+  "server/verify-view-account-prefs.js",
   "server/verify-patrimonial-theme.js",
   "server/verify-patrimonial-nav.js",
   "server/verify-immersive-routes.js",

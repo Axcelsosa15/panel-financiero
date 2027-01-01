@@ -36,7 +36,7 @@ const enfocar = selector => requestAnimationFrame(() => document.querySelector(s
  * Solo lee lo que ya guardas. Lo único que escribe es el banco de una cuenta,
  * por el mismo camino que usa el Mapa bancario.
  */
-export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
+export default function EstructuraCuentas({ state, save, onAdd, onJump, scope = "actual" }) {
   const saldoCalidad = useMemo(()=>calidadSaldos(state),[state]);
   const fullTree = useMemo(() => buildAccountTree(state), [state]);
   const [query, setQuery] = useState("");
@@ -49,11 +49,12 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
     return [group.id, banks];
   })), [fullTree, saldoCalidad]);
   // Grupos cerrados a mano: se recuerdan en este aparato. Un grupo vacío siempre empieza cerrado.
-  const [cerrados, setCerrados] = useState(() => new Set(leerCerrados()));
+  const [cerrados, setCerrados] = useState(() => new Set(leerCerrados(undefined,scope)));
   const toggleGroup = (id, open) => setCerrados(prev => {
+    if (prev.has(id) === !open) return prev;
     const next = new Set(prev);
     if (open) next.delete(id); else next.add(id);
-    guardarCerrados([...next]);
+    guardarCerrados([...next],undefined,scope);
     return next;
   });
   const [status, setStatus] = useState("");
