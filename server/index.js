@@ -60,7 +60,7 @@ import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinke
 import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
 import { forgetLedgerViewRefs, normalizeLedgerViewUpdate } from "./ledgerViewsSettings.js";
 import { DELETED_DEBT_PAYMENTS_KEY, withDeletedDebtPayments } from "./deletedDebtPayments.js";
-import { accountsById, countsTowardDebtPaid, debtPaymentView } from "./ledgerRules.js";
+import { DEBT_PAYMENT_SECTIONS, accountsById, countsTowardDebtPaid, debtPaymentView } from "./ledgerRules.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -491,8 +491,8 @@ app.patch("/api/debts/:id", (req, res) => {
   // Renombrar toca deuda + movimientos + pagos sueltos + presupuesto + categorías:
   // a medias dejaría pagos huérfanos que ya no suman al total pagado.
   tx(db, () => {
-    // Solo la sección de deudas (igual que el almacén del navegador).
-    if (renameFrom) renameUses(renameFrom, next.name, { section: "deuda" });
+    // Solo las secciones que pagan la deuda, igual que el almacén del navegador.
+    if (renameFrom) for (const section of DEBT_PAYMENT_SECTIONS) renameUses(renameFrom, next.name, { section });
     db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
       status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
       overdue_override=?, overdue_months=?, account_id=?, plan=?,
