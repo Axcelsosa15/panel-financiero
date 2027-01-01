@@ -365,6 +365,7 @@ export function presupuestoPorCuenta(state) {
     aFuturo.set(k, (aFuturo.get(k) || 0) + c);
   }
   const groups = new Map();
+  const futureCounted = new Set();
   for (const bar of bars) {
     const cuentaId = cuentaPara(bar);
     const account = cuentaId != null ? byId.get(cuentaId) : null;
@@ -381,9 +382,14 @@ export function presupuestoPorCuenta(state) {
       gastado: 0,
       categorias: [],
     };
-    const futuro = cuentaId != null ? aFuturo.get(`${cuentaId}|${bar.group}:${key(bar.name)}`) || 0 : 0;
-    // Solo aparece cuando hay algo anotado a futuro.
-    if (futuro > 0) row.comprometido = cents((row.comprometido || 0) + futuro / 100);
+    const claveFuturo = cuentaId != null ? `${cuentaId}|${bar.group}:${key(bar.name)}` : null;
+    const futuro = claveFuturo != null && !futureCounted.has(claveFuturo) ? aFuturo.get(claveFuturo) || 0 : 0;
+    // Una categoría puede tener cuatro barras semanales; sus movimientos
+    // anotados a futuro pertenecen a la cuenta/sección/categoría una sola vez.
+    if (futuro > 0) {
+      row.comprometido = cents((row.comprometido || 0) + futuro / 100);
+      futureCounted.add(claveFuturo);
+    }
     row.limite = cents(row.limite + bar.limit);
     row.gastado = cents(row.gastado + bar.spent);
     if (bar.limitProvisional) row.limitProvisional = true;
