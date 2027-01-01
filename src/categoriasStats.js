@@ -2,6 +2,7 @@
 import { leerTopes } from "../server/topesSettings.js";
 import { leerReglas } from "../server/reglasSettings.js";
 import { leerRetos } from "../server/retosSettings.js";
+import { leerLedgerViews } from "../server/ledgerViewsSettings.js";
 export const CATEGORY_GROUPS = ["fijo", "variable", "ahorro", "ingreso", "metodo"];
 
 // El uso se cuenta por nombre exacto, como empareja Presupuesto (PF-AUDIT-100):
@@ -58,4 +59,23 @@ export function categoryUsage(state) {
 export function isDuplicateName(categories, group, name, exceptId = null) {
   const key = sameKey(group, name);
   return (categories || []).some((category) => category.id !== exceptId && sameKey(category.group, category.name) === key);
+}
+
+/**
+ * Vistas guardadas de Movimientos que filtran por este método de pago
+ * (PF-AUDIT-103). Borrar el método de la lista no las cambia (siguen leyendo
+ * el método de cada movimiento), pero el aviso de borrar las nombra para que
+ * nadie crea que se quedan vacías.
+ * @returns {string[]} nombres de las vistas
+ */
+export function vistasConMetodo(state, name) {
+  const clean = String(name || "").trim();
+  if (!clean) return [];
+  const literal = clean === "all" || clean === "none";
+  return (leerLedgerViews(state?.settings?.ledgerViews) || [])
+    .filter((view) => {
+      const filter = /** @type {any} */ (view.filter);
+      return filter.method === clean && (literal ? filter.methodLiteral === true : !filter.methodLiteral);
+    })
+    .map((view) => view.name);
 }

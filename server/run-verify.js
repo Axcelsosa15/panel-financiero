@@ -239,6 +239,7 @@ const SUITES = [
   "server/verify-proyeccion-anual.js",
   "server/verify-categorias.js",
   "server/verify-fase4-categoria-mayusculas.js",
+  "server/verify-fase4-aviso-metodo-vista.js",
   "server/verify-categorias-centavos.js",
   "server/verify-bloque2-umbral-aviso.js",
   "server/verify-sprint1-renombrar.js",

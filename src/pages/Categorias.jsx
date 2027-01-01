@@ -9,7 +9,7 @@ import EmptyState from "../EmptyState";
 import { Edit } from "../ui";
 import { NAV_GROUPS } from "../navGroups";
 import { cuenta } from "../format";
-import { categoryUsage, categoryUseCount, isDuplicateName } from "../categoriasStats";
+import { categoryUsage, categoryUseCount, isDuplicateName, vistasConMetodo } from "../categoriasStats";
 import "./categorias.css";
 
 const GROUPS = [
@@ -21,7 +21,7 @@ const GROUPS = [
 ];
 const TITLE = Object.fromEntries(GROUPS);
 
-function usageText(use) {
+function usageText(use, vistas = []) {
   const parts = [];
   if (use.txns) parts.push(cuenta(use.txns, "movimiento", "movimientos"));
   if (use.budget) parts.push(cuenta(use.budget, "línea de presupuesto", "líneas de presupuesto"));
@@ -29,6 +29,7 @@ function usageText(use) {
   if (use.limits) parts.push(cuenta(use.limits, "límite o cuenta vinculada", "límites o cuentas vinculadas"));
   if (use.rules) parts.push(cuenta(use.rules, "regla", "reglas"));
   if (use.challenges) parts.push(cuenta(use.challenges, "reto", "retos"));
+  if (vistas.length) parts.push(cuenta(vistas.length, "vista guardada", "vistas guardadas"));
   return parts.length ? `Usada en ${new Intl.ListFormat("es", { type: "conjunction" }).format(parts)}` : "Sin usar todavía";
 }
 
@@ -38,7 +39,7 @@ export default function Categorias({ state, save }) {
     const rows = state.categories.filter((category) => category.group === group);
     const unused = rows.filter((category) => {
       const use = usage.of(group, category.name);
-      return categoryUseCount(use) === 0;
+      return categoryUseCount(use) === 0 && !(group === "metodo" && vistasConMetodo(state, category.name).length);
     }).length;
     return { group, title, count: rows.length, unused };
   });
@@ -172,7 +173,8 @@ function Column({ group, title, state, save, usage }) {
         <div className="stack">
           {rows.map((category) => {
             const use = usage.of(group, category.name);
-            const used = categoryUseCount(use) > 0;
+            const vistas = group === "metodo" ? vistasConMetodo(state, category.name) : [];
+            const used = categoryUseCount(use) > 0 || vistas.length > 0;
             return (
               <div className="cat-row" key={category.id} id={`cat-item-${category.id}`}>
                 <div className="inline">
@@ -183,12 +185,13 @@ function Column({ group, title, state, save, usage }) {
                     aria-label={`Borrar ${category.name}`}
                     title={`Borrar ${category.name}`}
                     onClick={() => {
-                      if (!window.confirm(used ? `«${category.name}»: ${usageText(use)}. Borrarla no borra estas referencias, pero ya no podrás elegir la categoría al anotar. Puedes volver a agregarla desde los nombres usados fuera de la lista. ¿Borrarla?` : `¿Borrar la categoría «${category.name}»? No se encontraron referencias en tus datos.`)) return;
+                      const enVistas = vistas.length ? ` ${vistas.length === 1 ? "La vista guardada" : "Las vistas guardadas"} ${new Intl.ListFormat("es", { type: "conjunction" }).format(vistas.map((nombre) => `«${nombre}»`))} ${vistas.length === 1 ? "sigue" : "siguen"} filtrando por este método: borrarlo de la lista no ${vistas.length === 1 ? "la cambia" : "las cambia"}.` : "";
+                      if (!window.confirm(used ? `«${category.name}»: ${usageText(use, vistas)}. Borrarla no borra estas referencias, pero ya no podrás elegir la categoría al anotar.${enVistas} Puedes volver a agregarla desde los nombres usados fuera de la lista. ¿Borrarla?` : `¿Borrar la categoría «${category.name}»? No se encontraron referencias en tus datos.`)) return;
                       save(() => api.deleteCategory(category.id));
                     }}
                   >×</button>
                 </div>
-                <span className={`cat-use ${used ? "" : "cat-unused"}`}>{usageText(use)}</span>
+                <span className={`cat-use ${used ? "" : "cat-unused"}`}>{usageText(use, vistas)}</span>
               </div>
             );
           })}
