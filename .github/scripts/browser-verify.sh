@@ -177,6 +177,7 @@ suite node server/verify-payday-notice-context-browser.mjs
 suite node server/verify-notice-menu-browser.mjs
 suite node server/verify-pasivos-browser.mjs
 suite node server/verify-ruta-tras-recargar-browser.mjs
+suite node server/verify-aviso-otra-seccion-browser.mjs
 suite node server/verify-menu-tras-navegar-browser.mjs
 suite node server/verify-dia-a-dia-browser.mjs
 

@@ -512,6 +512,11 @@ export default function Deudas({ state, save }) {
           Transferencia a la tarjeta y además pago de deuda: {(debts.transferPayoffRisks || []).map((row) => row.name).join(", ")}. Puede ser el mismo pago anotado dos veces. <a href="#/cuentas">Revisar Cuentas</a>
         </p>
       ) : null}
+      {(debts.outsideSectionRisks || []).length > 0 ? (
+        <p className="hint guard-hint" role="status">
+          Gastos variables o de ahorro con el nombre de una deuda: {(debts.outsideSectionRisks || []).map((row) => row.name).join(", ")}. No cuentan como pago: si lo fueron, pásalos a «Deuda» o «Fijo». <a href="#/mes">Revisar Mes</a>
+        </p>
+      ) : null}
       <button type="button" disabled={addLock.busy} onClick={() => addLock.run(() => save(() => api.createPayment({})))}>Agregar pago suelto</button>
       {state.manualPayments.length > 0 && <TableWorkspace id="manual-payments" title="Historial de pagos sueltos" columns={COL_MANUAL_PAYMENTS}>
             {state.manualPayments.map((payment) => (
