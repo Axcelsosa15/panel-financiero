@@ -238,6 +238,7 @@ export function patrones(state, today) {
     .filter((row) => row.count > 0)
     .sort((a, b) => b.total - a.total || TXN_MOODS.indexOf(a.id) - TXN_MOODS.indexOf(b.id));
 
+  /** @param {Set<string>} set @param {(row: (typeof enRango)[number]) => boolean} [filtro] */
   const total = (set, filtro = () => true) => cents(enRango.filter((row) => set.has(row.date) && filtro(row)).reduce((sum, row) => sum + row.amount, 0));
   // PF-AUDIT-051: un gasto con emoción es impulso aunque su día esté marcado
   // «planeado»; no entra en el promedio de los días planeados.
