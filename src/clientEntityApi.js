@@ -19,13 +19,13 @@ import { assistedRecordsUsingAccount } from "../server/assistedMetadata.js";
 import { forgetLedgerViewRefs } from "../server/ledgerViewsSettings.js";
 import { normalizeOverdueApplied } from "./overdueApplied.js";
 import { DELETED_DEBT_PAYMENTS_KEY, pendingPlansOfDebt, withDeletedDebtPayments } from "../server/deletedDebtPayments.js";
-import { accountsById, countsTowardDebtPaid, debtPaymentView } from "../server/ledgerRules.js";
+import { DEBT_PAYMENT_SECTIONS, accountsById, countsTowardDebtPaid, debtPaymentView } from "../server/ledgerRules.js";
 
 /**
  * Renombrar un renglón arrastra sus gastos, su categoría, topes y reglas del
  * mismo grupo (como renombrar la categoría), solo cuando el cambio no es
  * ambiguo: es el único renglón con ese nombre en su grupo, el nombre nuevo no
- * existe ya en el grupo, y en «deuda» no es el nombre de una deuda (sus pagos
+ * existe ya en el grupo, y en «deuda» o «fijo» no es el nombre de una deuda (sus pagos
  * son de la deuda). Si no, solo cambia el renglón, como antes.
  */
 export function budgetRenameCascades(model, line, name, allowDuplicate) {
@@ -34,7 +34,7 @@ export function budgetRenameCascades(model, line, name, allowDuplicate) {
   if (model.budgetLines.some((row) => row.id !== line.id && row.group === group && row.name === line.name)) return false;
   if (model.budgetLines.some((row) => row.id !== line.id && row.group === group && row.name === name)) return false;
   if ((model.categories || []).some((row) => row.group === group && row.name === name)) return false;
-  if (group === "deuda" && (model.debts || []).some((debt) => debt.name === line.name || debt.name === name)) return false;
+  if (DEBT_PAYMENT_SECTIONS.has(group) && (model.debts || []).some((debt) => debt.name === line.name || debt.name === name)) return false;
   return true;
 }
 
@@ -101,9 +101,10 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
             const name = String(body.name || "").trim();
             if (!name) fail("El nombre no puede quedar vacío");
             if (model.debts.some((row) => row.name === name && row.id !== debt.id)) fail("Ya existe una deuda con ese nombre");
-            // Solo la sección de deudas: una categoría, renglón o gasto de otra
-            // sección con el mismo nombre no es esta deuda.
-            if (name !== debt.name) renameUses(model, debt.name, name, { section: "deuda" });
+            // Solo las secciones que pagan la deuda («Deuda» y «Fijo», #797): una
+            // categoría, renglón o gasto variable o de ahorro con el mismo
+            // nombre no es esta deuda (PF-AUDIT-115).
+            if (name !== debt.name) for (const section of DEBT_PAYMENT_SECTIONS) renameUses(model, debt.name, name, { section });
             debt.name = name;
           }
           if ("debtType" in body) debt.debtType = optionalText(body.debtType);
