@@ -63,14 +63,16 @@ try {
   // 2. Metas › Resumen de metas: el fondo de emergencia se edita ahí.
   state = await clientApi.patchSettings({ emergencyFund: 1234 });
   html = renderToString(createElement(ResumenMetas, { state, save }));
-  assert.match(html, /Cuánto tienes hoy en el fondo/, "Resumen de metas ofrece editar el fondo");
+  assert.match(html, /<details class="s-reserve-editor"><summary[^>]*data-reserve-state="recorded"/, "Resumen de metas ofrece editar tocando la reserva");
+  assert.match(html, /Editar importe del fondo/, "la acción contextual es accesible");
+  assert.match(html, /Actualizar importe/, "el editor conserva su etiqueta");
   assert.match(html, /aria-label="Fondo de emergencia"[^>]*value="1234"|value="1234"[^>]*aria-label="Fondo de emergencia"/, "el campo muestra el fondo guardado");
   assert.equal(resumenMetas(state).fondo.reserve, 1234, "Resumen de metas lee el mismo número");
   assert.equal(state.kpis.emergencyFund, 1234, "los ratios de Movimientos leen el mismo número");
   ok("el fondo de emergencia se edita en Resumen de metas y es el mismo de Movimientos");
 
   html = renderToString(createElement(ResumenMetas, { state }));
-  assert.doesNotMatch(html, /Cuánto tienes hoy en el fondo/, "sin save, Resumen de metas solo lee");
+  assert.doesNotMatch(html, /s-reserve-editor|Editar importe del fondo|aria-label="Fondo de emergencia"/, "sin save, Resumen de metas solo lee");
   ok("sin save, Resumen de metas sigue siendo solo lectura");
 
   console.log("PASS ajustes-junto");

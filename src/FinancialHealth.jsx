@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { fecha, money, pct } from "./format";
-import { auditPanel, emergencyPlan } from "./financialHealth";
+import { auditPanel, emergencyPlan, reserveProtection } from "./financialHealth";
 
 function coverage(days) {
   if (days==null) return "Sin registrar";
@@ -21,6 +21,13 @@ export function Audit({state}) {
   </section>;
 }
 
+/** Context next to the existing floor field in both Cheque layouts. */
+export function ReserveProtectionHint({state,floor,className}) {
+  const reserve=reserveProtection(state,floor);
+  if(!reserve?.review)return null;
+  return <small className={className} data-reserve-floor-hint>Fondo registrado: {money(reserve.fund,{digits:2})}. Si está dentro del efectivo, ajusta el saldo protegido sin duplicarlo.</small>;
+}
+
 export function Emergency({state,input,plan,weeks,setWeeks}) {
   const data = emergencyPlan(state,input,plan,weeks);
   if (!data) return null;
@@ -31,7 +38,7 @@ export function Emergency({state,input,plan,weeks,setWeeks}) {
       <div className="pay-line"><span>Banco y efectivo tras el pago extra</span><b>{coverage(data.cashDays)}</b></div>
       {data.gap && <p>Primer día sin dinero suficiente <strong>{fecha(data.gap)}</strong>.</p>}
       <div className="pay-line"><span>Solo el fondo de emergencia</span><b>{coverage(data.fundDays)}</b></div>
-      <p>Se puede usar el saldo protegido en esta emergencia. El fondo se evalúa por separado para evitar contarlo dos veces.</p>
+      <p>El fondo registrado se evalúa aparte: podría estar dentro del saldo bancario. No se bloquea dinero.</p>
       <h3>Meta del fondo</h3>
       <div className="pay-terms">{[4,8,13,26].map(n=><button type="button" key={n} aria-pressed={n===weeks} onClick={()=>setWeeks(n)}>{n} semanas</button>)}</div>
       <div className="pay-line"><span>Gastos previstos en {weeks} semanas</span><b>{money(data.target)}</b></div>

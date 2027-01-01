@@ -41,14 +41,15 @@ function hogar({ paycheck = { net: 900, hourlyNet: 0, essentials: 120, weekly: 2
 }
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
-async function abrir(ruta, model, { full = "actual", daily = "actual", width = 390, height = 900, scale = 1, letra = null, widgets = null, movimiento = "reduce" } = {}) {
+async function abrir(ruta, model, { full = "actual", daily = "actual", width = 390, height = 900, scale = 1, letra = null, widgets = null, movimiento = "reduce", relojReal = false } = {}) {
   const cx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: "block", reducedMotion: movimiento, timezoneId: "America/New_York" });
   await cx.route("**/*", (r) => (r.request().url().startsWith(ORIGIN + "/") ? r.continue() : r.abort()));
   const p = await cx.newPage();
   const errores = [];
   p.on("pageerror", (e) => errores.push(String(e)));
   p.setDefaultTimeout(10000);
-  await p.clock.install({ time: new Date(HOY) });
+  if (relojReal) await p.clock.setFixedTime(new Date(HOY));
+  else await p.clock.install({ time: new Date(HOY) });
   await p.addInitScript(({ KEY, model, full, daily, letra, widgets }) => {
     if (letra) addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = letra; });
     if (localStorage.getItem(KEY)) return;
@@ -193,6 +194,9 @@ try {
     assert.equal((await cifras(t.card)).length, 0, nombre);
     assert.doesNotMatch(await t.card.innerText(), /\$/, nombre);
     assert.match(await t.card.innerText(), /Faltan datos[\s\S]*tus gastos hasta cobrar, tu cheque neto y tus gastos por semana/);
+    const copia = await t.card.innerText();
+    assert.ok(copia.trim().split(/\s+/).length <= 38, `${nombre}: resumen de datos faltantes sin texto redundante`);
+    assert.match(copia, /No es tu presupuesto ni confirma el saldo disponible del banco/);
     assert.equal(await t.card.locator("a").getAttribute("href"), cheque);
     await t.cx.close();
     t = await abrir(ruta, hogar({ cuentas: false }), { ...prefs, width: 320 });
@@ -561,8 +565,10 @@ try {
   // Con movimiento, la hoja sale (baja en el teléfono, se encoge en escritorio)
   // antes de desmontarse, por la X, Esc o el dedo; mientras sale no se toca.
   await enParalelo(async ([ruta, prefs, nombre]) => {
+    // Measure actual CSS lifecycle against native timers, with only Date fixed.
+    // A mocked timer may advance ahead of a contended render frame.
     for (const width of [390, 1280]) {
-      const t = await abrir(ruta, hogar(), { ...prefs, width, movimiento: "no-preference" });
+      const t = await abrir(ruta, hogar(), { ...prefs, width, movimiento: "no-preference", relojReal: true });
       const abrirHoja = async () => {
         await t.card.locator('.disp-cifra-boton:has([data-disp="semana"])').click();
         const hoja = t.p.locator('dialog.disp-traza[data-traza="semana"]');
@@ -607,6 +613,87 @@ try {
     }
   });
   console.log("ok  la hoja sale con movimiento y luego se va");
+  // An exit can wait for rendering before its own first frame. The old
+  // wall-clock-only fallback removed a dialog mid-animation after 400ms.
+  // A delayed CSS animation models that timing deterministically without
+  // altering the original 170ms animation duration or the real-event check.
+  const t = await abrir("/hoy", hogar(), { daily: "actual", width: 390, movimiento: "no-preference", relojReal: true });
+  const closeDelayed = async (property, value, expected) => {
+    await t.card.locator('.disp-cifra-boton:has([data-disp="semana"])').click();
+    const hoja = t.p.locator('dialog.disp-traza[data-traza="semana"]');
+    await hoja.waitFor();
+    await t.p.waitForTimeout(260);
+    await hoja.evaluate((el, [property, value]) => {
+      el.style.setProperty(property, value, "important");
+      window.__qaDelayedExit = [];
+      for (const tipo of ["animationstart", "animationend"]) el.addEventListener(tipo, event => {
+        if (event.isTrusted && event.target === el && !event.pseudoElement && event.animationName === "disp-traza-baja")
+          window.__qaDelayedExit.push({ tipo, inert: el.inert, connected: el.isConnected });
+      });
+    }, [property, value]);
+    await t.p.keyboard.press("Escape");
+    await hoja.waitFor({ state: "detached", timeout: 2000 });
+    assert.deepEqual(await t.p.evaluate(() => window.__qaDelayedExit),
+      expected.map(tipo => ({ tipo, inert: true, connected: true })));
+    assert.equal(await t.p.evaluate(() => document.activeElement?.closest?.(".disp-cifra-boton") != null), true);
+  };
+  try {
+    await closeDelayed("animation-delay", "300ms", ["animationstart", "animationend"]);
+    // A truly absent exit animation still closes via the original fallback.
+    await closeDelayed("animation", "none", []);
+    assert.deepEqual(t.errores, []);
+  } finally { await t.cx.close(); }
+  console.log("ok  salida con primer cuadro tardío y fallback sin animación");
+  // A manually recorded emergency fund and the applied protected floor are
+  // different inputs. Nothing is deducted merely because the fund was entered.
+  for (const [ruta,prefs,width,letra] of [
+    ["/hoy",{daily:"v3"},320,"200%"],["/hoy",{daily:"actual"},390,null],
+    ["/panorama",{full:"actual"},1280,null],
+  ]) {
+    const fixture=hogar();fixture.settings.emergencyFund=300.01;
+    const {cx,p,card,modelo,errores}=await abrir(ruta,fixture,{...prefs,width,letra});
+    try {
+      const antes=await modelo();
+      assert.deepEqual(await cifras(card),ESPERADO,"manual fund does not deduct cash");
+      assert.match(await card.locator("[data-reserve-review]").innerText(),/confirma si está incluido en el efectivo/);
+      await card.locator("summary").click();
+      const evidence=card.locator("[data-reserve-evidence]");
+      assert.match(await evidence.innerText(),/Fondo registrado: \$300\.01.*Saldo protegido aplicado: \$100\.00.*No se resta el fondo automáticamente/);
+      const eye=card.getByRole("button",{name:"Ocultar importes de Para gastar"});
+      await eye.click();
+      assert.equal(await card.locator("[data-reserve-review],[data-reserve-evidence]").count(),0,"hidden amounts cannot leak the fund discrepancy");
+      await eye.click();
+      assert.equal(await modelo(),antes,"opening detail and changing privacy do not write the financial model");
+      const enlace=card.getByRole("link",{name:"Revisar saldo protegido →",exact:true});
+      assert.match(await enlace.getAttribute("href"),/#saldo-protegido$/);
+      await enlace.click();
+      const target=p.locator("#saldo-protegido");
+      await target.waitFor();
+      assert.equal(Number(await target.locator("input").inputValue()),100);
+      assert.match(await p.locator("[data-reserve-floor-hint]").innerText(),/\$300\.01.*sin duplicarlo/);
+      for(let i=0;i<20&&!(await target.evaluate(el=>document.activeElement===el||el.contains(document.activeElement)));i++)await p.waitForTimeout(100);
+      assert.ok(await target.evaluate(el=>document.activeElement===el||el.contains(document.activeElement)),"anchor retains focus at the protected floor");
+      const geometry=await target.evaluate(el=>{
+        const sticky=Math.max(0,...Array.from(document.querySelectorAll(".s-top,.shell-top"),node=>node.getBoundingClientRect().bottom));
+        return {top:el.getBoundingClientRect().top,sticky,viewport:innerHeight};
+      });
+      assert.ok(geometry.top>=geometry.sticky-2 && geometry.top<geometry.viewport,JSON.stringify(geometry));
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      const actual=JSON.parse(await modelo()), original=JSON.parse(antes);
+      assert.equal(actual.settings.emergencyFund,original.settings.emergencyFund);
+      assert.deepEqual(actual.accounts,original.accounts);assert.deepEqual(actual.txns,original.txns);
+      await p.goBack();await card.waitFor();
+      assert.deepEqual(await cifras(card),ESPERADO);
+      assert.deepEqual(errores,[]);
+      console.log("PASS fund review: contextual anchor, unchanged margin and books, privacy",ruta,width);
+    }finally {await cx.close();}
+  }
+  {
+    const fixture=hogar();fixture.settings.emergencyFund=100;
+    const {cx,card}=await abrir("/hoy",fixture);
+    try {assert.equal(await card.locator("[data-reserve-review]").count(),0,"matching protected floor does not add a redundant alert");}
+    finally {await cx.close();}
+  }
   console.log("PASS Para gastar: hoy, semana y mes en los cuatro diseños");
 } finally {
   await browser.close();
