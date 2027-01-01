@@ -691,7 +691,11 @@ export function compute(model, todayInput) {
     const monthsToPayoff = payoff && typeof payoff === "object" ? payoff.months : payoff;
     // Interés del mismo calendario de pagos que el Simulador, en centavos.
     const projectedInterest = payoff && typeof payoff === "object" ? (num(debt.apr) === 0 ? 0 : payoff.interest) : null;
-    const incomplete = paymentAllocationAmbiguous || (Boolean(debt.name) && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank));
+    // PF-AUDIT-107: una deuda con saldo anotado en 0 o a favor ya está saldada;
+    // no le faltan datos por no tener APR, mínimo o día (misma regla que
+    // «Por completar», obligacionesIncompletas.js). La ambigüedad sí cuenta.
+    const settled = !isBlank(debt.currentBalance) && Number.isFinite(Number(debt.currentBalance)) && Number(debt.currentBalance) <= 0;
+    const incomplete = paymentAllocationAmbiguous || (Boolean(debt.name) && !settled && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank));
     const cycle = debt.name ? cycleDue(today, debt.dueDay) : null;
     const cycleMonth = cycle ? months.find(month => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1) : null;
     // Evidencia de la atribución que ya calcula el motor: solo pagos efectivos,
