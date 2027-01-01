@@ -64,6 +64,7 @@ const SUITES = [
   "server/verify-sprint1-topes-huerfanos.js",
   "server/verify-batch-method.js",
   "server/verify-reconciliation-reviews.js",
+  "server/verify-fase4-conciliacion-banco.js",
   "server/verify-reconciliation-exclusions.js",
   "server/verify-ledger-rules.js",
   "server/verify-bloque2-pago-deuda-fijo.js",

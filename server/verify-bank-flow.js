@@ -46,8 +46,11 @@ const distinct1=txn(1,"variable",0.22,day(23),{name:"Distintos QA"});
 const distinct2=txn(1,"variable",0.22,day(23),{name:"Distintos QA"});
 const same1=txn(1,"variable",0.16,day(23),{name:"Candidato QA"});
 const same2=txn(1,"variable",0.16,day(23),{name:"Candidato QA"});
-const bank1=txn(3,"variable",0.02,day(23),{name:"Banco QA",bank:{ref:"b1:a:1",text:"x"}});
-const bank2=txn(3,"variable",0.02,day(23),{name:"Banco QA",bank:{ref:"b1:b:1",text:"x"}});
+// Importe que no repite ningún movimiento de relleno (-3 a 27 centavos): desde
+// PF-AUDIT-085 un cargo del banco y un anotado a mano del mismo importe a pocos
+// días son posible duplicado, y aquí solo se prueban dos filas del banco.
+const bank1=txn(3,"variable",0.98,day(23),{name:"Banco QA",bank:{ref:"b1:a:1",text:"x"}});
+const bank2=txn(3,"variable",0.98,day(23),{name:"Banco QA",bank:{ref:"b1:b:1",text:"x"}});
 const evt=(id,action,a,b,more={})=>["00000000-0000-4000-8000-"+String(id).padStart(12,"0"),{action,ids:[a.id,b.id],key:pairKey(a,b),at:"2026-12-24T12:00:00Z",...more}];
 model.settings.reconciliationReviews=Object.fromEntries([evt(1,"exclude",keep,excluded,{keepId:keep.id,excludeId:excluded.id,reason:"QA"}),evt(2,"distinct",distinct1,distinct2)]);
 ordinary.push(keep,excluded,distinct1,distinct2,same1,same2,bank1,bank2);
