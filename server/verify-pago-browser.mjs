@@ -13,6 +13,7 @@
  *  - Una fecha sin mes en el libro no se guarda a ciegas: el botón se bloquea.
  */
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
@@ -24,8 +25,11 @@ const key = "panel-financiero-model-v1";
 const NOMBRE = "Tarjeta con atraso";
 const MIN = 150;
 const MESES = 4;
+// At this local evening UTC is already tomorrow. Payment dates are civil.
+const CIVIL_TODAY = "2026-12-16";
+const FIXED_TIME = new Date("2026-12-16T20:00:00-05:00");
 
-const model = seedToModel(initialData());
+const model = seedToModel(initialData(new Date(2026,11,16,12)));
 model.debts.push({
   id: 1 + model.debts.reduce((top, debt) => Math.max(top, debt.id), 0),
   name: NOMBRE,
@@ -51,12 +55,13 @@ model.debts.push({
 });
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce", timezoneId: "America/New_York" });
 const page = await context.newPage();
+await page.clock.setFixedTime(FIXED_TIME);
 const pageErrors = [];
 page.on("pageerror", (error) => pageErrors.push(String(error)));
 await page.addInitScript(({ storageKey, payload }) => {
-  localStorage.setItem(storageKey, JSON.stringify(payload));
+  if(!localStorage.getItem(storageKey))localStorage.setItem(storageKey, JSON.stringify(payload));
 }, { storageKey: key, payload: model });
 
 /** Lo que el almacén guarda de verdad, no lo que se ve en pantalla. */
@@ -66,8 +71,8 @@ const stored = () => page.evaluate(({ storageKey, name }) => {
   return {
     meses: debt ? debt.overdueMonths : "no-está",
     balance: debt ? debt.currentBalance : null,
-    txns: data.txns.filter((txn) => txn.name === name).map((txn) => ({ section: txn.section, amount: txn.amount })),
-    sueltos: (data.manualPayments || []).filter((row) => row.name === name).length,
+    txns: data.txns.filter((txn) => txn.name === name).map((txn) => ({ section: txn.section, amount: txn.amount, date: txn.date })),
+    sueltos: (data.manualPayments || []).filter((row) => row.debtName === name || row.name === name).length,
   };
 }, { storageKey: key, name: NOMBRE });
 
@@ -97,10 +102,18 @@ try {
   assert.match(aviso, /No hay un mes del libro/, `falta el aviso de la fecha: «${aviso}»`);
 
   // --- el pago, por un solo camino -----------------------------------------
-  const hoy = await page.evaluate((storageKey) => JSON.parse(localStorage.getItem(storageKey)).settings.today
-    || new Date().toISOString().slice(0, 10), key);
-  await page.fill('.pago-sheet input[aria-label="Fecha del pago"]', hoy);
-  await page.waitForTimeout(150);
+  // Deliberately exercise the UTC-vs-local boundary: tomorrow's movement
+  // may be recorded, but it must not reduce the arrears until its civil date.
+  assert.equal(await page.evaluate(()=>new Date().toISOString().slice(0,10)),"2026-12-17");
+  const beforeFuture=await page.evaluate(k=>localStorage.getItem(k),key);
+  await page.fill('.pago-sheet input[aria-label="Fecha del pago"]', "2026-12-17");
+  await waitForPageState(page,()=>!document.querySelector(".pago-sheet button[type=submit]")?.disabled&&document.querySelector(".pago-sheet")?.textContent.includes("Se guarda como movimiento de deuda"),undefined,5000).catch(async error=>{console.error("Civil date QA",await page.locator(".pago-sheet").innerText(),await page.inputValue('.pago-sheet input[aria-label="Fecha del pago"]'),await page.isDisabled(".pago-sheet button[type=submit]"));throw error;});
+  assert.doesNotMatch(clean(await page.locator(".pago-sheet").innerText()),/El atraso baja/);
+  assert.equal((await stored()).meses,MESES,"reviewing a future date does not change overdue months");
+  assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),beforeFuture,"reviewing tomorrow performs no local model write");
+  await page.fill('.pago-sheet input[aria-label="Fecha del pago"]', CIVIL_TODAY);
+  await waitForPageState(page,()=>document.querySelector(".pago-sheet")?.textContent.includes("El atraso baja de 4 meses a 0 meses"),undefined,5000).catch(async error=>{console.error("Local date QA",await page.locator(".pago-sheet").innerText(),await page.inputValue('.pago-sheet input[aria-label="Fecha del pago"]'));throw error;});
+  assert.match(clean(await page.locator(".pago-sheet").innerText()),/El atraso baja de 4 meses a 0 meses/);
   await page.click(".pago-sheet button[type=submit]");
   await page.waitForSelector(".pago-sheet", { state: "detached" });
   await page.waitForTimeout(400);
@@ -108,7 +121,7 @@ try {
   const after = await stored();
   assert.deepEqual(
     after.txns,
-    [{ section: "deuda", amount: MIN * MESES }],
+    [{ section: "deuda", amount: MIN * MESES, date: CIVIL_TODAY }],
     `tiene que quedar UN movimiento de deuda: ${JSON.stringify(after.txns)}`,
   );
   assert.equal(after.sueltos, 0, "un pago suelto además sería doble conteo");
