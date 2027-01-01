@@ -65,6 +65,8 @@ const txn = (row) => ({ id: ++id, sortOrder: id, week: 1, name: "x", section: "v
   assert.equal(card.efectivo.value, 1940);
   assert.equal(card.neto.value, 1940);
   assert.match(card.efectivo.note, /\$1,615.* con 2 movimientos futuros/);
+  assert.equal(card.efectivo.compactNote, "Provisional · Previsto $1,615", "la tarjeta conserva cifra de futuro sin repetir el recuento");
+  assert.match(card.efectivo.note, /2 movimientos futuros/, "el detalle conserva el recuento exacto");
 }
 {
   const state = compute(model({ txns: [txn({ monthId: DIC, amount: 50, date: "2026-12-01" })] }), today);

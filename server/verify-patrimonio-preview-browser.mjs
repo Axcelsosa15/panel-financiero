@@ -60,6 +60,24 @@ try{
  }
  if(mode==="after"&&name==="cuentas"&&(width===390||width===1280))await el.locator(".aw-action-area").screenshot({path:`qa-screenshots/patrimonio19-after-cuentas-actions-${width}.png`});
  const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);console.log(mode,width,daily,name,"overflow",overflow);if(mode==="after")assert.ok(overflow<=2);
+ if(mode==="after"&&name==="cuentas"&&!classic){
+   const cards=p.locator(".s-patrimonio-head .s-stat"),rawBefore=await p.evaluate(key=>localStorage.getItem(key),key);
+   assert.equal(await cards.count(),5);
+   const geometry=await cards.evaluateAll(items=>items.map(e=>{
+     const b=e.getBoundingClientRect(),t=e.querySelector(".pf-card-detail-toggle").getBoundingClientRect(),a=e.querySelector(":scope > small a")?.getBoundingClientRect();
+     const overlap=a?Math.max(0,Math.min(a.right,t.right)-Math.max(a.left,t.left))*Math.max(0,Math.min(a.bottom,t.bottom)-Math.max(a.top,t.top)):0;
+     return {name:e.querySelector("span")?.textContent,right:b.right,left:b.left,screen:innerWidth,touch:[t.width,t.height],link:a?[a.width,a.height]:null,overlap};
+   }));
+   for(const x of geometry){assert.ok(x.left>=-1&&x.right<=x.screen+1,JSON.stringify(x));assert.ok(x.touch.every(n=>n>=43.5),JSON.stringify(x));if(x.link)assert.ok(x.link.every(n=>n>=43.5),JSON.stringify(x));assert.equal(x.overlap,0,JSON.stringify(x));}
+   const cash=cards.filter({hasText:"Saldo sin tarjetas"}),toggle=cash.locator(".pf-card-detail-toggle"),detail=cash.locator(".pf-card-detail");
+   assert.match(await cash.locator(":scope > small").innerText(),/Provisional/);
+   assert.doesNotMatch(await cash.locator(":scope > small").innerText(),/revisa registros/);
+   await toggle.click();await detail.waitFor();assert.match(await detail.innerText(),/Provisional · revisa registros/);
+   assert.ok(await cash.evaluate(e=>e.getBoundingClientRect().right<=innerWidth+1),"detalle de patrimonio cabe");
+   await toggle.click();assert.equal(await toggle.getAttribute("aria-expanded"),"false");
+   assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),rawBefore);
+   console.log("PASS patrimonio compacto, acciones independientes y evidencia intacta",width,font||"100%");
+ }
  if(mode==="after"&&name==="cuentas"){const nav=el.locator(".aw-quick-links");const heights=await nav.locator(":scope > button,:scope > a").evaluateAll(items=>items.map(el=>Math.round(el.getBoundingClientRect().height)));assert.ok(heights.every(h=>h>=44&&(font||h<96)),String(heights));
    await el.locator(".account-widget-controls summary").click();
    const collapsed=await nav.locator(":scope > button,:scope > a").evaluateAll(items=>items.map(el=>Math.round(el.getBoundingClientRect().height)));
