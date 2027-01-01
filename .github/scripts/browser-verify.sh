@@ -86,6 +86,7 @@ suite node server/verify-cierre-patrimonio-browser.mjs
 # El barrido entero, en dos mitades independientes.
 suite env SWEEP_STRICT=1 SWEEP_PART=1 node server/verify-classic-sweep-browser.mjs
 suite env SWEEP_STRICT=1 SWEEP_PART=2 node server/verify-classic-sweep-browser.mjs
+suite node server/verify-browser-boot-trace-browser.mjs
 suite node server/verify-sync-browser.mjs
 suite node server/verify-retained-owner-browser.mjs
 suite node server/verify-retained-cross-tab-browser.mjs
