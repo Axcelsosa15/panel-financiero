@@ -189,6 +189,7 @@ const SUITES = [
   "server/verify-ensayo-restauracion.js",
   "server/verify-anotar-reglas.js",
   "server/verify-cierre-noche.js",
+  "server/verify-fase5-cierre-corte.js",
   "server/verify-atajos-mas.js",
   "server/verify-herramientas.js",
   "server/verify-por-dentro-evidence.js",
