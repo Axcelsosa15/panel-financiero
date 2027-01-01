@@ -2,6 +2,7 @@
  * Automated computed-color screening (not a WCAG certification). */
 import "./browserFailureAnnotation.mjs";
 import {chromium} from "playwright";
+import assert from "node:assert/strict";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 import {COLOR_PALETTES,PATRIMONIAL_PALETTE_ID,resolvePaletteTokens} from "../src/colorPalettes.js";
@@ -23,6 +24,13 @@ const modes=[
  {full:"patrimonial",daily:"v3",routes:["/hoy","/plan/cheque","/plan/pasivos","/plan/mes","/herramientas/ajustes","/metas"]}
 ];
 const palettes=[...COLOR_PALETTES.map(p=>p.id)];
+const widths=[390,1440];
+assert.equal(new Set(palettes).size,palettes.length,"built-in palette ids must be unique");
+assert.ok(!palettes.includes(PATRIMONIAL_PALETTE_ID),"the special palette must not duplicate a built-in");
+const expectedCases=new Set(modes.flatMap((mode,index)=>widths.flatMap(width=>
+ (index===1?[PATRIMONIAL_PALETTE_ID,...palettes]:palettes).flatMap(palette=>
+ mode.routes.map(route=>JSON.stringify([index,width,palette,route]))))));
+const visited=new Set();
 const findings=new Map();let cases=0,critical=0;
 function inspect(){
  const parse=value=>{const m=value.match(/^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/);return m?[+m[1],+m[2],+m[3],m[4]===undefined?1:+m[4]]:null;};
@@ -49,7 +57,7 @@ function inspect(){
  return {overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,issues:out};
 }
 try{
- for(const [index,mode] of modes.entries())for(const width of [390,1440])for(const palette of index===1?[PATRIMONIAL_PALETTE_ID,...palettes]:palettes){
+ for(const [index,mode] of modes.entries())for(const width of widths)for(const palette of index===1?[PATRIMONIAL_PALETTE_ID,...palettes]:palettes){
   const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
   await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(now);const errors=[];p.on("pageerror",e=>errors.push(e.message));
@@ -63,6 +71,9 @@ try{
    const expected=resolvePaletteTokens({paletteId:palette}).tokens.primary;
    if(applied!==expected){critical++;console.log("PALETTE_NOT_APPLIED",index,width,palette,route,applied,expected);}
    const d=await p.evaluate(inspect);cases++;
+   const signature=JSON.stringify([index,width,palette,route]);
+   assert.ok(expectedCases.has(signature)&&!visited.has(signature),"case must be expected and unique: "+signature);
+   visited.add(signature);
    if(d.overflow>2||errors.length){critical++;console.log("CRITICAL",index,width,palette,route,d.overflow,errors);}
    for(const issue of d.issues){const sig=JSON.stringify([index,palette,issue.cls,issue.fg,issue.bg,issue.ratio]);if(!findings.has(sig))findings.set(sig,{index,width,palette,route,...issue});}
    errors.length=0;
@@ -72,5 +83,7 @@ try{
  }
  console.log("FINDINGS",JSON.stringify([...findings.values()]));
  console.log("SUMMARY",JSON.stringify({cases,critical,uniqueContrast:findings.size}));
- if(critical||findings.size||cases!==444)process.exitCode=1;
+ assert.equal(cases,expectedCases.size,"all palette/mode/width/route cases must run");
+ assert.deepEqual([...expectedCases].filter(signature=>!visited.has(signature)),[],"no missing contrast cases");
+ if(critical||findings.size)process.exitCode=1;
 }finally{await browser.close();}
