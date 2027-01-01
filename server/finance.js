@@ -705,11 +705,20 @@ export function compute(model, todayInput) {
     // PF-AUDIT-106: la parte de un pago que ya bajó los meses no vuelve a restarse.
     const appliedCents = isBlank(debt.overdueMonths) ? 0 : appliedCentsIn(debt, [...cycleTxns, ...cycleEarly]);
     const paidForArrears = Math.max(0, centsOf(paidInCycle) - appliedCents) / 100;
+    // AUD-118: the remaining confirmed balance is a final cap, not an input
+    // to the formula that already subtracts payments. Doing the latter would
+    // subtract an unmarked payment twice. Don't cap against an uncertain
+    // balance (historical payments without a dated statement or ambiguity).
+    const civilMonth = months.find(row=>row.year===today.getFullYear()&&row.month===today.getMonth()+1);
+    const civilCycle = todayIso.slice(0,7);
+    const arrearsBalanceKnown = balanceAfter != null && Number.isFinite(balanceAfter) && !paymentAllocationAmbiguous
+      && (Boolean(anchor.date) || (!doubleCountRisk && confirmedTxns.every(row=>row.monthId===civilMonth?.id&&row.date.slice(0,7)===civilCycle)
+        && (manualByDebt.get(debt.id)||[]).every(row=>row.date?.slice(0,7)===civilCycle)));
     const overdueInfo = debt.name
       ? debtOverdue({
           today,
           dueDay: debt.dueDay,
-          balance: debt.currentBalance,
+          balance: arrearsBalanceKnown && balanceAfter<=0 ? 0 : debt.currentBalance,
           minPayment: debt.minPayment,
           paidInCycle: paidForArrears,
           overdueMonths: debt.overdueMonths,
@@ -732,6 +741,8 @@ export function compute(model, todayInput) {
       overdueAmount = Math.max(0, Number(debt.overdueOverride));
     } else if (overdueInfo.overdue && paymentAllocationAmbiguous) {
       overdueAmount = null;
+    } else if (overdueAmount != null && arrearsBalanceKnown) {
+      overdueAmount = Math.min(centsOf(overdueAmount), centsOf(Math.max(0,balanceAfter))) / 100;
     }
     return {
       ...debt,
