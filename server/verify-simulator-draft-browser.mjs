@@ -95,4 +95,33 @@ try {
     await p.reload();await compact.waitFor();assert.match(await compact.innerText(),/Resultado provisional por datos faltantes/);
     assert.deepEqual(errors,[]);await cx.close();console.log("PASS escenario provisional, cancelar, comparación exacta, reintento y guardado único",width,route);
   }
+  // Long creditor names belong to the user: the timeline and table must keep
+  // every character, while the compact plan stays within the mobile screen.
+  for(const [daily,width,zoom] of [["actual",320,100],["v3",390,100],["v3",430,100],["actual",320,200],["v3",390,200]]){
+    const m=seedToModel(initialData(now));m.settings.extraPayment=0;
+    const longName="Acreedor QA — "+"CuentaConNombreExcesivamenteLargo".repeat(3);
+    m.debts=[{id:1,name:longName,currentBalance:987654.32,originalBalance:987654.32,apr:.18,minPayment:35,dueDay:15,sortOrder:1}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(now);
+    const errors=[];p.on("pageerror",e=>errors.push(e.message));
+    await p.addInitScript(({key,m,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily}));}},{key,m,daily});
+    await p.goto(root+"#/metas/resumen");
+    const plan=p.locator(".debt-exit.is-compact");await plan.waitFor();
+    await p.evaluate(zoom=>document.documentElement.style.fontSize=zoom+"%",zoom);
+    const before=await p.evaluate(k=>localStorage.getItem(k),key);
+    const bounds=await plan.evaluate(el=>{
+      const root=document.documentElement,box=el.getBoundingClientRect();
+      const outside=[...el.querySelectorAll("h2,h3,.hint,.debt-exit-timeline strong,.debt-exit-timeline span,.table-wrap")].filter(n=>n.getBoundingClientRect().right>box.right+2||n.scrollWidth>n.clientWidth+2).map(n=>({tag:n.tagName,text:n.textContent?.slice(0,40)}));
+      return {width:root.clientWidth,scroll:root.scrollWidth,card:box.right,outside};
+    });
+    assert.ok(bounds.scroll<=bounds.width+2&&bounds.card<=bounds.width+2&&bounds.outside.length===0,JSON.stringify({daily,width,zoom,...bounds}));
+    assert.equal(await plan.locator(".debt-exit-timeline strong").first().textContent(),longName);
+    assert.equal(await plan.locator(".table-wrap td.name").first().textContent(),longName);
+    await plan.getByRole("button",{name:"Híbrida",exact:true}).click();
+    assert.equal(await plan.getByRole("button",{name:"Híbrida",exact:true}).getAttribute("aria-pressed"),"true");
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"strategy preview never writes");
+    assert.deepEqual(errors,[]);
+    await cx.close();console.log("PASS long creditor compact plan",daily,width,zoom);
+  }
 } finally { await browser.close(); }
