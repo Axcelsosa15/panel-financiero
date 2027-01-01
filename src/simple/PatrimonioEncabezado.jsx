@@ -34,8 +34,9 @@ function DesglosePatrimonio({ state, card }) {
   }
   let trace = null;
   try { trace = TRAZAS[card.id]?.[0](state,card) || null; } catch { /* The main card and its original trace control remain unchanged. */ }
-  if (!trace || trace.sinDatos) return <div className="pf-inline-trace"><p className="s-muted">Sin datos suficientes para confirmar un desglose.</p>{trace?.provisional?.map(reason=><p key={reason} className="s-muted">{reason}</p>)}</div>;
+  if (!trace || trace.sinDatos) return <div className="pf-inline-trace"><p className="s-muted">{card.note||"Sin datos suficientes para confirmar un desglose."}</p>{trace?.provisional?.map(reason=><p key={reason} className="s-muted">{reason}</p>)}</div>;
   return <div className="pf-inline-trace">
+    {card.note&&card.note!==card.compactNote?<p className="pf-detail-note">{card.note}</p>:null}
     <dl>{(trace.filas || []).map(row=><div key={row.clave}><dt>{row.label}</dt><dd>{row.monto == null ? "Sin confirmar" : money(row.monto)}</dd></div>)}</dl>
     {trace.provisional?.length ? <ul>{trace.provisional.map(reason=><li key={reason}>{reason}</li>)}</ul> : null}
     <p className="s-muted">{trace.cuadra && trace.partesCompletas !== false ? "Cuadra al centavo." : "Desglose registrado por confirmar."} Toca el importe para ver sus partes completas.</p>
@@ -53,15 +54,15 @@ export default function PatrimonioEncabezado({ state }) {
             <strong>{TRAZAS[card.id] && (card.value != null || card.inspectable)
               ? <CifraTraza traza={() => TRAZAS[card.id][0](state, card)} nombre={TRAZAS[card.id][1]}>{card.value == null ? "Sin datos" : money(card.value)}</CifraTraza>
               : card.value == null ? "Sin datos" : money(card.value)}</strong>
-            <small>
-              {card.note}
+            {(card.compactNote||card.link)?<small>
+              {card.compactNote}
               {card.link ? (
                 <>
-                  {" · "}
-                  <a className="s-link" href={hrefOf(card.link)}>{card.linkLabel} →</a>
+                  {card.compactNote?" · ":null}
+                  <a className="s-link" href={hrefOf(card.link)} aria-label={card.linkLabel}>{card.linkLabel.replace(/^Ver /,"")} →</a>
                 </>
               ) : null}
-            </small>
+            </small>:null}
           </>} details={<DesglosePatrimonio state={state} card={card} />}/>
         ))}
       </div>
