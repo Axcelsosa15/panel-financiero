@@ -148,4 +148,46 @@ try {
   console.log("ok  navegador: transferencia nueva, ancla, fijo homónimo e ida y vuelta por SQLite");
 }
 
+// AUD-120: a recycled numeric id is not the same payment if both records
+// have independent creation identities. Verify via actual local CRUD.
+{
+  const { deletedDebtPaymentLookup, withDeletedDebtPayments } = await import("./deletedDebtPayments.js");
+  const m=clientApi.exportModel();
+  const monthId=m.months.find(x=>x.year===today.getFullYear()&&x.month===today.getMonth()+1)?.id??m.months.at(-1).id;
+  await clientApi.createDebt({name:"QA Carro ID"});
+  const oldDebt=clientApi.exportModel().debts.find(d=>d.name==="QA Carro ID");
+  await clientApi.createTxn({monthId,week:1,section:"deuda",name:oldDebt.name,amount:300,date:hoy});
+  const oldRow=clientApi.exportModel().txns.find(r=>r.name===oldDebt.name);
+  await clientApi.deleteDebt(oldDebt.id);
+  const marked=clientApi.exportModel().settings;
+  assert.equal(deletedDebtPaymentLookup(marked)({...oldRow,id:oldRow.id+1000},"txn"),true,"same creationId after remap stays historical");
+  await clientApi.deleteTxn(oldRow.id);
+  await clientApi.createDebt({name:"QA Moto ID"});
+  const freshDebt=clientApi.exportModel().debts.find(d=>d.name==="QA Moto ID");
+  await clientApi.patchDebt(freshDebt.id,{originalBalance:2000,currentBalance:2000,minPayment:100,dueDay:28});
+  await clientApi.createTxn({monthId,week:1,section:"deuda",name:freshDebt.name,amount:300,date:hoy});
+  const after=clientApi.exportModel(),fresh=after.txns.find(r=>r.name===freshDebt.name);
+  assert.equal(fresh.id,oldRow.id,"fixture reuses numeric id offline");
+  assert.match(oldRow.creationId,/^[a-f0-9]{32}$/);assert.match(fresh.creationId,/^[a-f0-9]{32}$/);
+  assert.notEqual(fresh.creationId,oldRow.creationId);
+  assert.equal(deletedDebtPaymentLookup(after.settings)(fresh,"txn"),false,"a distinct modern payment must never match the old numeric fingerprint");
+  const row=compute(after,today).debts.rows.find(d=>d.id===freshDebt.id);
+  assert.equal(row.totalPaid,300);assert.equal(row.owedAfterPayments,1700);
+  const {openDb,replaceModel,loadModel}=await import("./db.js");
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"panel-identidad-pago-"));
+  try{
+    const db=openDb(path.join(dir,"panel.db"));replaceModel(db,after);
+    const vuelta=loadModel(db);db.close();
+    assert.equal(vuelta.txns.find(t=>t.id===fresh.id).creationId,fresh.creationId);
+    assert.equal(compute(vuelta,today).debts.rows.find(d=>d.id===freshDebt.id).totalPaid,300);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+  // Legacy rows (including SQLite manual payments without creation identity)
+  // still match their historical fingerprint; do not infer a new identity.
+  const legacy={id:71,date:hoy,amount:40,name:"QA Legacy",section:"deuda"};
+  const oldKeys=withDeletedDebtPayments(null,legacy.name,{txns:[legacy]});
+  assert.equal(deletedDebtPaymentLookup({pagosDeudasBorradas:oldKeys})(legacy,"txn"),true);
+  assert.equal(deletedDebtPaymentLookup({pagosDeudasBorradas:oldKeys})({...legacy,amount:40.01},"txn"),false);
+  console.log("ok  identidad moderna independiente de id reusado; huella histórica intacta");
+}
+
 console.log("PASS fase 3 borrar deuda: sus previstos se van, los pagos quedan y una deuda nueva con su nombre empieza de cero, en los dos almacenes");
