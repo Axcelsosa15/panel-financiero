@@ -105,6 +105,19 @@ function impulsivo(mood) {
   return mood === "impulsivo" || mood === "ambos";
 }
 
+/**
+ * Estado de cada día registrado, el mismo para Patrones y Hábito (PF-AUDIT-051).
+ * La marca de Cierre manda sobre su día. Un día sin marca con algún gasto con
+ * emoción anotada (Feliz incluida, regla del 18 dic 2026) cuenta como impulsivo.
+ */
+function estadoDias(state, rows, desde, hasta) {
+  const estado = new Map([...marcas(state)].filter(([date]) => date >= desde && date <= hasta));
+  for (const row of rows) {
+    if (row.mood && row.date >= desde && row.date <= hasta && !estado.has(row.date)) estado.set(row.date, "impulsivo");
+  }
+  return estado;
+}
+
 /** Positive, exact-cent records with valid dates/identity. Unknown rows
  * remain visible as incomplete evidence and cannot support a financial tip. */
 function gastos(state, desde, hasta) {
@@ -155,7 +168,7 @@ function hora(time) {
  * tiene, la marca de Cierre de su día hace de respaldo (impulsivo o ambos).
  * La marca del día manda sobre el día entero porque es la única que puede
  * decir «planeado»; un día sin marca pero con emociones anotadas cuenta como
- * impulsivo.
+ * impulsivo. El estado sale de `estadoDias`, la misma regla que usa Hábito.
  */
 export function patrones(state, today) {
   const hoy = hoyDe(state, today);
@@ -163,10 +176,7 @@ export function patrones(state, today) {
   if (!hoy) return vacio;
   const desde = sumaDias(hoy, -89);
   const {rows:enRango,pendientes}=gastos(state,desde,hoy);
-  const estado = new Map([...marcas(state)].filter(([date]) => date >= desde && date <= hoy));
-  for (const row of enRango) {
-    if (row.mood && !estado.has(row.date)) estado.set(row.date, "impulsivo");
-  }
+  const estado = estadoDias(state, enRango, desde, hoy);
   const dias = [...estado].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const registrados = dias.length;
   if (registrados < MIN_DIAS_PATRONES) return { ...vacio, dias: registrados, faltan: MIN_DIAS_PATRONES - registrados, gastosIncompletos:pendientes.length };
@@ -228,10 +238,12 @@ export function patrones(state, today) {
     .filter((row) => row.count > 0)
     .sort((a, b) => b.total - a.total || TXN_MOODS.indexOf(a.id) - TXN_MOODS.indexOf(b.id));
 
-  const total = (set) => cents(enRango.filter((row) => set.has(row.date)).reduce((sum, row) => sum + row.amount, 0));
+  const total = (set, filtro = () => true) => cents(enRango.filter((row) => set.has(row.date) && filtro(row)).reduce((sum, row) => sum + row.amount, 0));
+  // PF-AUDIT-051: un gasto con emoción es impulso aunque su día esté marcado
+  // «planeado»; no entra en el promedio de los días planeados.
   const promedio = {
     impulsivo: impulsivos.size ? cents(total(impulsivos) / impulsivos.size) : null,
-    planeado: planeados.size ? cents(total(planeados) / planeados.size) : null,
+    planeado: planeados.size ? cents(total(planeados, (row) => !row.mood) / planeados.size) : null,
   };
 
   return {
@@ -258,8 +270,7 @@ export function habito(state, today) {
   const desde = sumaDias(hoy, -29);
   let registrados = 0;
   let impulsivos = 0;
-  for (const [date, mood] of marcas(state)) {
-    if (date < desde || date > hoy) continue;
+  for (const [, mood] of estadoDias(state, gastos(state, desde, hoy).rows, desde, hoy)) {
     registrados += 1;
     if (impulsivo(mood)) impulsivos += 1;
   }
