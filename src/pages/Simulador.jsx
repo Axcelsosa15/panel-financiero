@@ -97,7 +97,7 @@ export default function Simulador({ state, save }) {
     }
   }
   const calidad=simulationDataQuality(state);
-  const {noMinimum,noApr,unknownBalance,closed,minimumBelowInterest,provisional: datosProvisionales}=calidad;
+  const {noMinimum,noApr,unknownBalance,unconfirmedBalance,closed,minimumBelowInterest,provisional: datosProvisionales}=calidad;
   const provisional = datosProvisionales || sim.centPrecisionLimited;
   const hasProjection=sim.count>0;
   const [open, setOpen] = useState(false);
@@ -201,6 +201,7 @@ export default function Simulador({ state, save }) {
       <p className="hint">{cuenta(sim.count, "deuda", "deudas")} en la simulación. Supone APR y pagos constantes, sin cargos nuevos; no es una fecha garantizada.</p>
       {sim.centPrecisionLimited ? <p className="hint warn-text" role="status">Por importes extremos, la proyección puede perder precisión de centavos. Lee los resultados como aproximaciones.</p> : null}
       {unknownBalance.length?<p className="hint warn-text" role="status">Saldos por completar: {listaNombres(unknownBalance)}. No entran en el cálculo. <a href="#/deudas">Completar en Acreedores</a></p>:null}
+      {unconfirmedBalance.length?<p className="hint warn-text" role="status">Saldos por confirmar: {listaNombres(unconfirmedBalance)}. <a href="#/deudas">Revisar en Acreedores</a></p>:null}
       {closed.length?<p className="hint">Saldos en cero, sin pago proyectado: {listaNombres(closed)}.</p>:null}
       {noMinimum.length?<p className="hint warn-text">Sin pago mínimo positivo: {listaNombres(noMinimum)}. El plan usa $0 como mínimo hasta que lo completes, sin garantizar un pago real.</p>:null}
       {noApr.length > 0 && (

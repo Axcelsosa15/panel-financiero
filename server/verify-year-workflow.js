@@ -5,16 +5,27 @@ import {initialData} from "./initial.js";
 import {seedToModel,clientApi as api} from "../src/clientStore.js";
 import {ensayarRestauracion} from "./ensayo-restauracion.js";
 import {STORAGE_KEY} from "../src/storageSafety.js";
-const count=Number(process.env.QA_HOUSEHOLDS||2),start=Date.now(),sections=["ingreso","fijo","variable","ahorro","deuda"];
+const count=Number(process.env.QA_HOUSEHOLDS||2),start=performance.now(),sections=["ingreso","fijo","variable","ahorro","deuda"];
 const format=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
 const cents=n=>Math.round(Number(n)*100),fromCents=n=>n/100;
 assert.ok(Number.isSafeInteger(count)&&count>0,"QA_HOUSEHOLDS positivo");
 let allActions=0;
+// Each synthetic household lives in its own civil year. The real execution
+// date must not decide whether its recorded debt payments are future or after
+// the opening statement. Use a clock only in this standalone verification.
+const RealDate=Date;
+let clock=RealDate.now();
+globalThis.Date=class extends RealDate {
+ constructor(...args){super(...(args.length?args:[clock]));}
+ static now(){return clock;}
+};
+const setClock=(day)=>{clock=new RealDate(day.getFullYear(),day.getMonth(),day.getDate(),12).getTime();};
 function memory(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)};}
 for(let household=1;household<=count;household++){
  let rng=(household*104729)>>>0;
  function rand(max){rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng%max;}
  const initialDate=new Date(2026+(household%3),household%12,1);
+ setClock(initialDate);
  const m=seedToModel(initialData(initialDate));
  m.household.name="QA anual "+household;
  globalThis.localStorage=memory();localStorage.setItem(STORAGE_KEY,JSON.stringify(m));await api.clearUndo();
@@ -36,7 +47,9 @@ for(let household=1;household<=count;household++){
   for(const [id,expected] of account)assert.equal(cents(state.accounts.rows.find(a=>a.id===id).balance),expected,label+" account "+id);
   const liquid=account.get(ids[0])+account.get(ids[1]);
   assert.equal(cents(state.balance.liquid),liquid,label+" liquid excludes card");
-  assert.equal(cents(state.balance.netWorth),liquid-debtBalance,label+" net debt stated once");
+  const remainingDebt=Math.max(0,debtBalance-paidDebt);
+  assert.equal(cents(state.debts.rows[0].owedAfterPayments),remainingDebt,label+" actual balance after recorded payments");
+  assert.equal(cents(state.balance.netWorth),liquid-remainingDebt,label+" outstanding debt stated once");
   assert.equal(cents(state.debts.rows[0].totalPaid),paidDebt,label+" debt paid ledger");
   assert.equal(state.transfers.length,transferCount,label+" paired transfers");
   for(const [mid,t] of totals){
@@ -53,6 +66,7 @@ for(let household=1;household<=count;household++){
  for(let w=0;w<52;w++){
   const day=new Date(initialDate.getFullYear(),initialDate.getMonth(),1+w*7+household%4),date=format(day),month=m.months.find(x=>x.year===day.getFullYear()&&x.month===day.getMonth()+1);
   assert.ok(month,"52-week scenario remains within 12-month ledger");
+  setClock(day);
   const week=day.getDate()<=7?1:day.getDate()<=14?2:day.getDate()<=21?3:4;
   const common={monthId:month.id,week,date};
   async function record(section,id,amount,name){await api.createTxn({...common,section,accountId:id,amount:fromCents(amount),name});updateLedger(month.id,section,id,amount);txCount++;allActions++;}
@@ -82,6 +96,6 @@ for(let household=1;household<=count;household++){
  verify(await api.state(),"household "+household+" final");
  const serialized=api.exportModel(),trial=await ensayarRestauracion({formatVersion:1,...serialized});
  assert.equal(trial.ok,true,JSON.stringify(trial.fallas));
- console.log("PASS household",household,"of",count,"52 weeks",txCount,"txns",transferCount,"transfers",planCount,"plans","actions",allActions,"elapsed",Math.round((Date.now()-start)/1000)+"s");
+ console.log("PASS household",household,"of",count,"52 weeks",txCount,"txns",transferCount,"transfers",planCount,"plans","actions",allActions,"elapsed",Math.round((performance.now()-start)/1000)+"s");
 }
 console.log("PASS",count,"annual households",count*52,"weekly cycles",allActions,"actual CRUD actions; independent cent oracle and backup drill");

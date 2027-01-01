@@ -57,6 +57,18 @@ check("sin cambios es tu plan: la deuda del Simulador y Cheque con tu pago extra
   assert.equal(evaluar(sinExtra.state, sinExtra.cheque).bajo, planPaycheck(sinExtra.state, sinExtra.cheque).horizons.at(-1).low);
 });
 
+check("Escenarios: misma deuda efectiva después de un pago anotado en el mes",()=>{
+  const model=hogar({debts:[{id:1,name:"Visa QA",currentBalance:1000,apr:.2,minPayment:50,dueDay:20,sortOrder:1}],
+    settings:{...hogar().settings,strategy:"Avalancha",extraPayment:0},
+    txns:[{id:1,monthId:1,week:1,section:"deuda",name:"Visa QA",amount:900,date:"2026-12-01",sortOrder:1}]});
+  const {state,cheque}=leer(model);
+  assert.equal(state.debts.rows[0].owedAfterPayments,100);
+  assert.equal(state.simulator.months,3);
+  const r=evaluar(state,cheque);
+  assert.equal(r.deuda.meses,state.simulator.months);assert.equal(r.deuda.interes,state.simulator.interest);
+  assert.equal(model.debts[0].currentBalance,1000);
+});
+
 check("pagar más: el mismo motor, y el extra sale el día 1 mientras quede deuda", () => {
   const { state, cheque } = leer();
   for (const [estrategia, monto] of [["Avalancha", 200], ["Bola de nieve", 0]]) {

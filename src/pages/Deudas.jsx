@@ -109,7 +109,7 @@ function CreditorDetail({ debt, save, today, state }) {
       <dl className="credit-facts">
         <div><dt>Próximo vencimiento</dt><dd>{fecha(debt.nextDue)}</dd></div>
         <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "Por confirmar" : money(debt.monthlyInterest)}</dd></div>
-        <div><dt>Saldo tras pago</dt><dd>{money(debt.balanceAfter)}</dd></div>
+        <div><dt>Saldo tras pagos</dt><dd>{money(debt.balanceAfter)}{debt.balanceProvisional ? <small className="muted"> · Por confirmar</small> : null}</dd></div>
         <div><dt>Pagado efectivo</dt><dd>{money(actualTotal(debt))}{actualPercent(debt) != null ? ` · ${pct(actualPercent(debt), 1)}` : ""}</dd></div>
         <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : debt.payoffBasis === "pago del mes" ? "Plazo con el pago del mes" : "Plazo por confirmar"}</dt><dd>{formatPayoff(debt.monthsToPayoff)}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
         <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "Por confirmar" : money(debt.projectedInterest)}</dd></div>
@@ -286,7 +286,7 @@ export default function Deudas({ state, save }) {
       <PanelWorkspace page="pasivos" title="Vista de pasivos">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
           <div role="group" className="liability-stats" aria-label="Indicadores de pasivos">
-            <ExpandableCard as="div" label="saldo total" summary={<dl><dt>Saldo total{missingBalances ? ` · faltan ${cuenta(missingBalances, "saldo", "saldos")}` : ""}</dt><dd>{money(debts.totalBalance)}</dd></dl>} details={<CardDetailRows rows={debts.rows.map(row=>[row.name,moneyRecorded(row.owedAfterPayments ?? row.currentBalance)])} note="Lo que se debe tras los pagos ya anotados."/>}/>
+            <ExpandableCard as="div" label="saldo total" summary={<dl><dt>Saldo total{debts.rows.some(row=>row.balanceProvisional) ? " · provisional" : ""}{missingBalances ? ` · faltan ${cuenta(missingBalances, "saldo", "saldos")}` : ""}</dt><dd>{money(debts.totalBalance)}</dd></dl>} details={<CardDetailRows rows={debts.rows.map(row=>[row.name,`${moneyRecorded(row.owedAfterPayments ?? row.currentBalance)}${row.balanceProvisional?" · Por confirmar":""}`])} note="Lo que se debe tras los pagos ya anotados."/>}/>
             {/* Mismo mínimo que el encabezado (L2-23): solo deudas con saldo; las saldadas no piden pago. */}
             <ExpandableCard as="div" label="mínimos al mes" summary={<dl><dt>Mínimos al mes{debts.activeTotalMin != null && debts.activeTotalMin !== debts.totalMin ? " · solo deudas con saldo" : ""}</dt><dd>{money(debts.activeTotalMin ?? debts.totalMin)}</dd></dl>} details={<CardDetailRows rows={debts.rows.filter(row=>row.currentBalance>0).map(row=>[row.name,moneyRecorded(row.minPayment)])} note="Mínimos de deudas con saldo, como el encabezado."/>}/>
             <ExpandableCard as="div" label="pagado este mes" summary={<dl><dt>Pagado este mes</dt><dd>{money(actualMonth(debts))}</dd>{recordedGap(debts, "month") > 0 ? <small className="muted">{money(recordedGap(debts, "month"))} registrado sin confirmar</small> : null}</dl>} details={<CardDetailRows rows={debts.rows.map(row=>[row.name,`${moneyRecorded(actualMonth(row))}${recordedGap(row,"month")>0?" · pagos por confirmar":""}`])} note="Pagos confirmados del mes, separados de registros pendientes."/>}/>

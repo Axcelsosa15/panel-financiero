@@ -1,5 +1,6 @@
 import { addMonths, asDate, isoDate, monthLabel, orderDebts, roundHalfAway, simulate } from "../server/finance.js";
 import { centsOf, num } from "../server/financePrimitives.js";
+import { projectionDebtRows } from "./simuladorScenarios.js";
 
 const toCents = n => Math.round(roundHalfAway(n,2)*100);
 
@@ -14,6 +15,7 @@ import { DEBT_STRATEGIES } from "../server/debtStrategy.js";
 const strategies = DEBT_STRATEGIES;
 
 export function compareDebts(rows, today, payment) {
+  rows = projectionDebtRows(rows);
   const missing = rows.filter(d => d.currentBalance == null || (d.currentBalance > 0 &&
     (!d.name || !Number.isFinite(d.apr) || d.apr < 0 || !(d.minPayment > 0))));
   if (missing.length) return {missing:missing.map(d=>d.name || "Sin nombre")};
@@ -95,6 +97,7 @@ function feeCents(balance, rate) {
  * @param {{ strategy?: string, extra?: number, today?: Date | string, start?: Date }} [options]
  */
 export function payoffCalendar(debts, { strategy = "Avalancha", extra = 0, today, start } = {}) {
+  debts = projectionDebtRows(debts);
   const begin = start || startAfter(today);
   const sim = simulate({ debts: debts || [], strategy, extra, start: begin });
   const ordered = orderDebts([...(debts || [])], strategy);

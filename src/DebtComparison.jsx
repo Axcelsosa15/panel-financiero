@@ -14,6 +14,7 @@ export default function DebtComparison({ state, payment, margin, incomplete }) {
       <p>{count} deudas · {money(payment)} una sola vez hoy · {money(budget)} al mes desde el mes siguiente.</p>
       {margin<0 && <p className="pay-alert">Con este escenario faltarían {money(-margin)} para mantener tu reserva durante los próximos 30 días.</p>}
       {incomplete && <p>Hay gastos sin verificar. El ahorro calculado no garantiza que el pago sea viable.</p>}
+      {state.debts.rows.some(row=>row.balanceProvisional===true) && <p className="hint warn-text">Proyección provisional: hay saldos de deuda por confirmar.</p>}
       <div className="debt-options">
         {options.map(option=><article key={option.strategy}>
           <h3>{option.strategy}</h3>

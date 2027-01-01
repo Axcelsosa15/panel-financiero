@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { Edit } from "../ui";
 import { activeDebtSummary, asDate, simulate } from "../../server/finance.js";
+import { projectionDebtRows } from "../simuladorScenarios.js";
 import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
 import { encabezadoDeudas, ESTRATEGIAS } from "./deudasEncabezado.js";
@@ -52,7 +53,7 @@ export function impactoExtra(state, h) {
     const start = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
     const elegida = h.opciones.find((o) => o.elegida);
     const prueba = h.extra > 0 ? 0 : EXTRA_DE_PRUEBA;
-    const otra = simulate({ debts, strategy: h.estrategia, extra: prueba, start });
+    const otra = simulate({ debts: projectionDebtRows(debts), strategy: h.estrategia, extra: prueba, start });
     if (!otra.months || !Number.isFinite(otra.interest) || elegida?.interes == null) return null;
     if (h.extra > 0) {
       const adelanto = otra.months - h.meses;
@@ -174,7 +175,7 @@ export default function DeudasEncabezado({ state, save }) {
     <section className="s-hero s-deudas-hero" aria-label="Resumen de deudas">
       <ExpandableCard as="div" label="resumen de deudas" summary={<dl className="s-deudas-cifras">
         <div className="is-total">
-          <dt className="s-eyebrow">Deuda registrada</dt>
+          <dt className="s-eyebrow">{h.saldoProvisional?"Deuda provisional":"Deuda registrada"}</dt>
           <Cifra valor={h.total}>{money(h.total)}</Cifra>
           <dd className="s-deudas-sub">{h.count === 1 ? "1 deuda" : `${h.count} deudas`}</dd>
         </div>
@@ -188,7 +189,7 @@ export default function DeudasEncabezado({ state, save }) {
           <Cifra valor={h.libre}>{h.libre || "—"}</Cifra>
           <dd className="s-deudas-sub">{h.estrategia}{h.meses ? ` · ${h.meses} meses` : ""}</dd>
         </div>
-      </dl>} details={<CardDetailRows rows={(state.debts?.rows||[]).filter(row=>row.currentBalance>0||row.currentBalance==null).map(row=>[row.name,`Saldo: ${moneyRecorded(row.currentBalance)} · Mínimo: ${moneyRecorded(row.minPayment)}`])} note={h.provisional?"Saldos o plazo por confirmar; el plazo es estimado.":"Deudas del escenario, con plazo estimado de la estrategia elegida."}/>}/>
+      </dl>} details={<CardDetailRows rows={(state.debts?.rows||[]).filter(row=>row.currentBalance>0||row.currentBalance==null).map(row=>[row.name,`Saldo: ${moneyRecorded(row.owedAfterPayments ?? row.currentBalance)}${row.balanceProvisional?" · Por confirmar":""} · Mínimo: ${moneyRecorded(row.minPayment)}`])} note={h.provisional?"Saldos o plazo por confirmar; el plazo es estimado.":"Deudas del escenario, con plazo estimado de la estrategia elegida."}/>}/>
 
       {h.opciones.length && h.libre == null ? (
         <p className="s-hero-foot">Con los datos y pagos introducidos, el escenario no termina dentro de 30 años. Compara otros pagos en el Simulador.</p>
