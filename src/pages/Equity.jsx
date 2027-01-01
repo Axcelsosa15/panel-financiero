@@ -2,13 +2,12 @@ import { ExpandableCard } from "../simple/PressableCard.jsx";
 import KpiRows from "../simple/KpiRows.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useEffect, useState, useRef, useId } from "react";
+import { useState, useRef, useId } from "react";
 import { useDraftGuard } from "../draftGuard.js";
 import { leerAprPorcentaje, aprPorcentaje } from "../../server/fieldParsers.js";
 import { api } from "../api";
 import { aprInput, money, pct, cuenta } from "../format";
 import { DateEdit, Edit } from "../ui";
-import { anchorRecordId } from "../hashRoute.js";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
 import { goalsOfDeletedAccountMessage } from "../../server/validation.js";
@@ -59,14 +58,6 @@ export default function Equity({ state, save }) {
   };
   const accounts = inv.accounts?.rows || [];
   const goals = inv.goals?.rows || [];
-  useEffect(() => {
-    const id = anchorRecordId("goal");
-    if (id == null) return undefined;
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById(`goal-${id}`)?.scrollIntoView({ block: "center" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [goals]);
   const withoutAccount = inv.rows.filter((row) => !row.investmentAccountId).length;
 
   const [accountName, setAccountName] = useState("");

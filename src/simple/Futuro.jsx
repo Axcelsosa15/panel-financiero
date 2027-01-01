@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { leerMonto, optionalUserAmount } from "../../server/fieldParsers.js";
 import { anchorRecordId } from "../hashRoute.js";
+import { useRecordArrival } from "../useRecordArrival.js";
 import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody, localTime } from "../txnCapture.js";
@@ -33,21 +34,14 @@ function usePlanFocus(plans) {
     const id = anchorRecordId("plan");
     return id != null && (plans?.paid || []).some((plan) => plan.id === id);
   });
-  useEffect(() => {
-    const openFromHash = () => {
-      const id = anchorRecordId("plan");
-      if (id == null) return;
-      setEditId(id);
-      if ((plans?.paid || []).some((plan) => plan.id === id)) setShowPaid(true);
-      window.requestAnimationFrame(() => {
-        document.getElementById(`plan-${id}`)?.scrollIntoView({ block: "center" });
-      });
-    };
-    openFromHash();
-    // Ya estando en /metas, elegir otro plan solo cambia el ancla.
-    window.addEventListener("hashchange", openFromHash);
-    return () => window.removeEventListener("hashchange", openFromHash);
-  }, [plans]);
+  useRecordArrival("plan", id => {
+    const paid = (plans?.paid || []).some(plan => plan.id === id);
+    const visible = paid || (plans?.rows || []).some(plan => plan.id === id);
+    if (!visible) return false;
+    setEditId(id);
+    if (paid) setShowPaid(true);
+    return true;
+  });
   return { editId, setEditId, showPaid, setShowPaid };
 }
 

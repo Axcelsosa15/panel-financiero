@@ -23,6 +23,7 @@ import BatchMethod from "./BatchMethod";
 import CategoriaDetalle from "./CategoriaDetalle";
 import ImportarBanco from "./ImportarBanco";
 import { anchorRecordId } from "../hashRoute.js";
+import { useRecordArrival } from "../useRecordArrival.js";
 import "./presupuesto.css";
 import {
   activeLedger,
@@ -310,12 +311,13 @@ function Movimientos({ state, save }) {
   const [page, setPage] = useState(0);
   const [range, setRange] = useState(() => (focusId != null || location.hash.endsWith("#metodos-grupo") ? "mes" : "semana"));
   const ledger = activeLedger(state);
-  useEffect(() => {
-    const id = anchorRecordId("mov");
-    if (id == null) return;
-    const inMonth = (ledger?.transactions || []).some((txn) => txn.id === id);
-    if (inMonth) setRange("mes");
-  }, [ledger]);
+  useRecordArrival("mov", id => {
+    const inMonth = (ledger?.transactions || []).some(txn => txn.id === id);
+    if (!inMonth) return false;
+    setRange("mes");
+    setPage(0);
+    return true;
+  });
   const rows = useMemo(() => {
     const all = (ledger?.transactions || []).filter((txn) => txn.transferGroupId == null && txn.amount != null);
     const today = parseIso(state.today);
