@@ -574,7 +574,25 @@ export default function App() {
     if (!pageReady || !anchor) return undefined;
     if (historyScroll !== null) return restoreReadingScroll(historyScroll);
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById(anchor)?.scrollIntoView({ behavior: "instant", block: "start" });
+      const section = document.getElementById(anchor);
+      if (!section) return;
+      section.scrollIntoView({ behavior: "instant", block: "start" });
+      // Chromium can ignore scroll-margin on responsive table rows (and
+      // some nested scroll containers). Keep the exact evidence below the
+      // actual sticky chrome in this same frame, never on a later save.
+      if (section.closest(".app-main")) {
+        let covered = 0;
+        for (const selector of [".shell-top", ".nav-toggle"]) {
+          const bar = document.querySelector(selector);
+          if (!bar || !["fixed", "sticky"].includes(getComputedStyle(bar).position)) continue;
+          const bounds = bar.getBoundingClientRect();
+          if (bounds.height > 0 && bounds.top < window.innerHeight) covered = Math.max(covered, bounds.bottom);
+        }
+        const top = section.getBoundingClientRect().top;
+        if (covered > 0 && top < covered + 8 && window.scrollY > 0) {
+          window.scrollBy({ top: top - covered - 8, left: 0, behavior: "instant" });
+        }
+      }
     });
     return () => window.cancelAnimationFrame(frame);
   }, [pageReady, route, anchor, historyScroll]);

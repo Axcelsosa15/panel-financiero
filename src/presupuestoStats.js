@@ -140,7 +140,10 @@ export function biggestOverrun(groups) {
     for (const line of groups?.[group]?.lines || []) {
       if (planPorConfirmar(line) || line.difference == null || line.difference >= 0) continue;
       const over = -line.difference;
-      if (!worst || over > worst.over) worst = { id: line.id, name: line.name, group, over };
+      if (!worst || over > worst.over) {
+        const week = Number(line.week);
+        worst = { id: line.id, name: line.name, group, over, ...([1, 2, 3, 4].includes(week) ? { week } : {}) };
+      }
     }
   }
   return worst;
