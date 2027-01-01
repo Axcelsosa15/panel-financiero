@@ -91,3 +91,46 @@
 .im-metric-arrow { display:grid; place-items:center; min-width:44px; min-height:44px; right:2px; top:0; }
 .im-metric > span:first-child { padding-inline-end:36px; }
 .im-hero .pf-inline-trace a { color:inherit; }
+
+/* En texto ampliado, deja que las acciones del tablero usen su propio ancho
+   de lectura: la anchura intrínseca no debe ensanchar el viewport móvil. */
+@media (max-width:600px) {
+  .patrimonial .im-cockpit .im-hero-actions > :is(a,button) {
+    min-width:0;
+    max-width:100%;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    text-align:center;
+  }
+  .patrimonial .im-cockpit .im-card > header > :is(div,a) {
+    min-width:0;
+    max-width:100%;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+  .patrimonial .im-cockpit .im-workflows a {
+    min-width:0;
+    overflow-wrap:anywhere;
+  }
+}
+@media (max-width:700px) {
+  /* Al tamaño habitual, las cinco columnas conservan su reparto. Cuando la
+     raíz crece de 16 a 32px, la reserva crece de 10 a 88px y permite otra fila
+     antes de superponer las etiquetas. Sin ocultar texto ni forzar zoom. */
+  .patrimonial .im-mobile-dock {
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,max(10px,calc(5.5rem - 88px))),1fr));
+  }
+  .patrimonial .im-mobile-dock > :is(a,button) > span {
+    min-width:0;
+    max-width:100%;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    text-align:center;
+  }
+  .wrap.patrimonial { padding-bottom:calc(max(76px,4.5rem) + env(safe-area-inset-bottom,0px)); }
+  html:has(.wrap.patrimonial) { scroll-padding-bottom:calc(max(72px,4.5rem) + env(safe-area-inset-bottom,0px)); }
+  html[data-vidrio] .wrap.patrimonial.powerhouse-preview .im-mobile-dock {
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,max(10px,calc(5.5rem - 88px))),auto));
+  }
+  html[data-vidrio] .wrap.patrimonial.powerhouse-preview { padding-bottom:calc(max(96px,4.5rem) + env(safe-area-inset-bottom,0px)); }
+}
