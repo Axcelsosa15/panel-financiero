@@ -14,6 +14,7 @@ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"pfinance-http-qa-")),dbPath=pa
 const root=fileURLToPath(new URL("..",import.meta.url)),port=Number(process.env.QA_HTTP_PORT||8797),url="http://127.0.0.1:"+port;
 const model=seedToModel(initialData(new Date(2026,11,16)));model.household.name="HTTP QA";
 model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
+model.investmentAccounts=[{id:1,name:"Broker QA",sortOrder:1}];
 const month=model.months[0];
 model.txns=[{id:1,monthId:month.id,week:3,section:"variable",name:"Previsto QA",amount:100,date:"2026-12-16",accountId:1,sortOrder:1},{id:2,monthId:month.id,week:3,section:"variable",name:"Previsto QA",amount:99.99,date:"2026-12-17",accountId:1,sortOrder:2}];
 model.plans=[{id:1,name:"Previsto QA",section:"variable",amount:100,dueDate:"2026-12-16",paidTxnId:1,paidDate:"2026-12-16",accountId:1,sortOrder:1},{id:2,name:"Pendiente QA",section:"variable",amount:50,dueDate:"2026-12-20",accountId:1,sortOrder:2}];
@@ -53,6 +54,21 @@ try{
  const written=JSON.parse(await fs.readFile(path.resolve(root,good.data.backupPath),"utf8"));assert.deepEqual(written,before);
  const after=(await call("GET","/api/export.json")).data;assert.equal(after.household.name,desired.household.name);
  const partial={...after};delete partial.txns;assert.equal((await call("POST","/api/import",{replace:true,model:partial})).status,400);assert.deepEqual((await call("GET","/api/export.json")).data,after);
+ // A structured account name is not a usable label. Fail before writing
+ // either the household or a new automatic backup.
+ const snapshotBackups=async()=>Promise.all((await fs.readdir(backupDir)).sort().map(async name=>[name,await fs.readFile(path.join(backupDir,name),"utf8")]));
+ const backupFilesBefore=await snapshotBackups();
+ for(const collection of ["accounts","investmentAccounts"]){
+  for(const invalid of [{label:"Cuenta QA"},["Cuenta QA","Otra"]]){
+   const malformed=structuredClone(after);malformed[collection][0].name=invalid;
+   const rejected=await call("POST","/api/import",{replace:true,model:malformed});
+   assert.equal(rejected.status,400);
+   assert.match(rejected.data.error||rejected.data.message,/Cuenta.*1.*nombre.*no es texto/i);
+   assert.deepEqual((await call("GET","/api/export.json")).data,after);
+   assert.deepEqual(await snapshotBackups(),backupFilesBefore);
+  }
+ }
+ console.log("PASS four malformed account names rejected; existing household and backup bytes preserved");
  const move={dueDate:"2026-12-23",expectedDueDate:"2026-12-20",expectedAmount:50};
  assert.equal((await call("PATCH","/api/plans/2",move)).status,200);
  assert.equal((await call("PATCH","/api/plans/2",move)).status,400);
