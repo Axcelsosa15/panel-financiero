@@ -1,6 +1,6 @@
 import { batchAccountEligible, batchIdentityIndex, signature } from "./batch.js";
 import { reconciliationFindings, reconciliationIndex } from "./reconciliation.js";
-import { pairKey, isCandidate } from "../server/reconciliationReviews.js";
+import { pairKey, isCandidate, isBankManualPair } from "../server/reconciliationReviews.js";
 
 // batch.signature protects stored values involved in assignment. Review also
 // captures evidence that can change a duplicate decision without changing it.
@@ -46,7 +46,7 @@ export function verifyAssignmentPreview(state, preview, ids, applied = []) {
       throw Error("El grupo cambió. Cancela y revisa las filas de nuevo.");
     const expectedPairs = preview.pairs.filter(({pair})=>pair.some(t=>t.id===row.id)).flatMap(({pair,confirmationConflict})=>{
       const adjusted=pair.map(t=>changed.has(t.id)?{...t,accountId:account.id}:t);
-      return confirmationConflict || isCandidate(...adjusted,findings.accounts) ? [pairKey(...adjusted)] : [];
+      return confirmationConflict || isCandidate(...adjusted,findings.accounts) || isBankManualPair(...adjusted,findings.accounts) ? [pairKey(...adjusted)] : [];
     }).sort();
     const actualPairs=findings.duplicatePairs.filter(pair=>pair.some(t=>t.id===row.id)).map(pair=>pairKey(...pair)).sort();
     if(JSON.stringify(expectedPairs)!==JSON.stringify(actualPairs))

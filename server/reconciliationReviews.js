@@ -35,6 +35,55 @@ export const eligible = t => !isTransfer(t) && t.date && String(t.name || "").tr
 export const hasKnownAccount = (t, accountIds) => t.accountId != null && accountIds.has(t.accountId);
 /** El banco los trae como dos filas distintas de la misma cuenta: no son un duplicado. */
 export const bankDistinct = (a, b) => Boolean(a.bank && b.bank && a.accountId === b.accountId && a.bank.ref !== b.bank.ref);
+/**
+ * Un cargo que trajo el banco y un gasto anotado a mano con el mismo importe,
+ * a pocos días (PF-AUDIT-085). Suele ser el mismo gasto: el banco lo asienta
+ * días después y con otro concepto. Es solo una sospecha para Conciliación;
+ * nada se enlaza ni se excluye sin que la persona lo decida.
+ */
+export const DIAS_BANCO_MANUAL = 7;
+const diaNum = iso => typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? Date.UTC(+iso.slice(0,4), +iso.slice(5,7)-1, +iso.slice(8,10)) / 86400000 : null;
+export function isBankManualPair(a, b, accountIds) {
+  if (!a || !b || a.id === b.id || Boolean(a.bank) === Boolean(b.bank)) return false;
+  if (isTransfer(a) || isTransfer(b) || !hasAmount(a) || !hasAmount(b)) return false;
+  if (baseKey(a) === baseKey(b)) return false; // ya es una coincidencia normal
+  if ((a.section === "ingreso") !== (b.section === "ingreso")) return false;
+  const ca = exactTransferCents(a.amount), cb = exactTransferCents(b.amount);
+  if (ca == null || ca <= 0 || ca !== cb) return false;
+  const da = diaNum(a.date), db = diaNum(b.date);
+  if (da == null || db == null || Math.abs(da - db) > DIAS_BANCO_MANUAL) return false;
+  return !hasKnownAccount(a, accountIds) || !hasKnownAccount(b, accountIds) || a.accountId === b.accountId;
+}
+/**
+ * Los pares banco contra anotado a mano que se enseñan. Para no llenar la
+ * lista con un café de $5 que se repite cada día, solo se junta cada cargo con
+ * el anotado más cercano en fecha, y al revés (los más cercanos de los dos
+ * lados). Orden: fecha del primero, luego ids. Cada par va [id menor, id mayor].
+ */
+export function bankManualPairs(rows, accountIds) {
+  const manual = new Map(), bank = [];
+  for (const t of rows || []) {
+    if (isTransfer(t) || !hasAmount(t) || diaNum(t.date) == null) continue;
+    const cents = exactTransferCents(t.amount);
+    if (cents == null || cents <= 0) continue;
+    if (t.bank) bank.push(t);
+    else { if (!manual.has(cents)) manual.set(cents, []); manual.get(cents).push(t); }
+  }
+  const candidates = [], best = new Map();
+  const keep = (id, d) => { if (!best.has(id) || d < best.get(id)) best.set(id, d); };
+  for (const t of bank) {
+    for (const m of manual.get(exactTransferCents(t.amount)) || []) {
+      if (!isBankManualPair(t, m, accountIds)) continue;
+      const d = Math.abs(diaNum(t.date) - diaNum(m.date));
+      candidates.push({ t, m, d });
+      keep("b" + t.id, d); keep("m" + m.id, d);
+    }
+  }
+  return candidates
+    .filter(({ t, m, d }) => best.get("b" + t.id) === d && best.get("m" + m.id) === d)
+    .map(({ t, m }) => (m.id < t.id ? [m, t] : [t, m]))
+    .sort((x, y) => String(x[0].date).localeCompare(String(y[0].date)) || x[0].id - y[0].id || x[1].id - y[1].id);
+}
 export function isCandidate(a, b, accountIds) {
   return !bankDistinct(a, b) && a.id !== b.id && eligible(a) && eligible(b) && baseKey(a) === baseKey(b) &&
     (!hasKnownAccount(a, accountIds) || !hasKnownAccount(b, accountIds) || a.accountId === b.accountId);
@@ -147,7 +196,9 @@ export function exclusionBlocker(keep, exclude, accounts, plans = []) {
   if (!validId(keep.id) || !validId(exclude.id) ||
       [keep,exclude].some(t => t.accountId != null && (!validId(t.accountId) || (counts.get(identityKey(t.accountId))||0)>1)))
     return "La identidad de un movimiento o cuenta no está confirmada.";
-  if (!isCandidate(keep,exclude,accountIds)) return "Ya no son movimientos comparables.";
+  if (!isCandidate(keep,exclude,accountIds)) return isBankManualPair(keep,exclude,accountIds)
+    ? "El cargo del banco y el anotado a mano tienen otra fecha o concepto. Iguálalos antes de excluir, o borra el que sobra."
+    : "Ya no son movimientos comparables.";
   if (keep.name !== exclude.name) return "Iguala exactamente el concepto antes de excluir; el presupuesto y las deudas usan ese nombre.";
   if ([keep,exclude].some(t=>t.paid!=null && ![0,1,true,false].includes(t.paid))) return "La marca de pago requiere confirmación.";
   if (exclude.paid && !keep.paid) return "Conserva el registro marcado como pagado o corrige su estado primero.";
@@ -235,7 +286,7 @@ export function applyDuplicateReview(model, body, fail) {
   const a = byId.get(ids[0]);
   const b = byId.get(ids[1]);
   const {unique:accountIds} = identityIndex(model.accounts);
-  if (!a || !b || (!isCandidate(a,b,accountIds)&&!isPlanConfirmationPair(model.settings.planConfirmationConflicts,a,b)) || pairKey(a,b) !== key)
+  if (!a || !b || (!isCandidate(a,b,accountIds)&&!isBankManualPair(a,b,accountIds)&&!isPlanConfirmationPair(model.settings.planConfirmationConflicts,a,b)) || pairKey(a,b) !== key)
     return fail("La coincidencia cambió. Actualiza la revisión antes de decidir.", 409);
   const targets = activeReviewIndex(model.settings.reconciliationReviews).get(key) || [];
   const projection = resolveExclusions(model);
