@@ -21,6 +21,7 @@ const SUITES = [
   "server/verify-bloque2-total-pasivos.js",
   "server/verify-sprint1-deudas.js",
   "server/verify-weekly-ui.js",
+  "server/verify-week-rate.js",
   "server/verify-fallos-recientes.js",
   "server/verify.js",
   "server/verify-nav-prefs.js",
