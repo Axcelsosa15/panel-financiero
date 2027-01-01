@@ -94,7 +94,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
           </svg>
         </button>
       )}
-      <p className="disp-nota">Estimación de banco y efectivo según tus registros y reservas anotadas. No es tu presupuesto ni confirma el saldo disponible del banco.</p>
+      <p className="disp-nota">Banco y efectivo estimados, menos reservas. No es tu presupuesto ni saldo bancario confirmado.</p>
     </header>
   );
   const props = { className: `disp ${diario ? "s-card" : "pay-box"}`, "aria-labelledby": "disp-title" };
@@ -106,7 +106,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
       <PressableSurface {...props} action={()=>{const href=enCuentas?cuentasHref:chequeHref;if(href)window.location.hash=href;}}>
         {titulo}
         <p className="disp-nota">
-          {data.error || `Para saber cuánto puedes gastar hoy, esta semana y este mes falta ${lista(faltan.map((row) => row.label))}.`}
+          {data.error || `${faltan.length === 1 ? "Falta" : "Faltan"} ${lista(faltan.map((row) => row.label))}.`}
         </p>
         <a className={link} href={enCuentas ? cuentasHref : chequeHref}>{enCuentas ? "Poner el saldo en Cuentas →" : "Completar en Cheque →"}</a>
       </PressableSurface>

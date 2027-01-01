@@ -193,6 +193,9 @@ try {
     assert.equal((await cifras(t.card)).length, 0, nombre);
     assert.doesNotMatch(await t.card.innerText(), /\$/, nombre);
     assert.match(await t.card.innerText(), /Faltan datos[\s\S]*tus gastos hasta cobrar, tu cheque neto y tus gastos por semana/);
+    const copia = await t.card.innerText();
+    assert.ok(copia.trim().split(/\s+/).length <= 38, `${nombre}: resumen de datos faltantes sin texto redundante`);
+    assert.match(copia, /No es tu presupuesto ni saldo bancario confirmado/);
     assert.equal(await t.card.locator("a").getAttribute("href"), cheque);
     await t.cx.close();
     t = await abrir(ruta, hogar({ cuentas: false }), { ...prefs, width: 320 });
