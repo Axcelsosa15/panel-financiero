@@ -64,6 +64,38 @@ async function exercise(label,{reset,read,mutate,erase,mark,storage}){
 }
 const localStorageSnapshot=()=>[writes,[...store]];
 await exercise("Pages",{reset:f=>clientApi.applySyncedModel(f),read:()=>clientApi.exportModel(),mutate:f=>clientApi.applySyncedModel(f),erase:(ids,e)=>Promise.resolve().then(()=>clientApi.deleteTxns(ids,e)),mark:(ids,e)=>Promise.resolve().then(()=>clientApi.patchTxns(ids,{paid:true},e)),storage:localStorageSnapshot});
+// A bank confirmation written by another tab changes the selected transaction
+// even if all scalar ledger fields remain byte-for-byte identical. The bank
+// metadata contract is Pages-only (SQLite has no bank import column).
+for(const [action,op] of [["delete",(ids,e)=>clientApi.deleteTxns(ids,e)],["paid",(ids,e)=>clientApi.patchTxns(ids,{paid:true},e)]]){
+ for(const [name,previous,next] of [
+  ["bank confirmation added",null,{ref:"b1:a:1",text:"QA settled"}],
+  ["bank confirmation changed",{ref:"b1:a:1",text:"QA settled"},{ref:"b1:b:1",text:"QA posted"}],
+  ["bank confirmation removed",{ref:"b1:a:1",text:"QA settled"},null],
+ ]){
+  await check("Pages "+name+" "+action,async()=>{
+   const seed=fixture();if(previous)seed.txns[2].bank=previous;await clientApi.applySyncedModel(seed);
+   const base=await clientApi.exportModel(),ids=[1,2,3],expected=proof(base,ids);
+   const newer=structuredClone(base);if(next)newer.txns[2].bank=next;else delete newer.txns[2].bank;
+   await clientApi.applySyncedModel(newer);
+   const before=await clientApi.exportModel(),bytes=localStorageSnapshot();
+   await assert.rejects(()=>Promise.resolve().then(()=>op(ids,expected)),reject);
+   assert.deepEqual(await clientApi.exportModel(),before);assert.deepEqual(localStorageSnapshot(),bytes);
+   await op([1,2],proof(before,[1,2]));assert.deepEqual((await clientApi.exportModel()).txns.find(t=>t.id===3),before.txns.find(t=>t.id===3));
+  });
+ }
+}
+await check("Pages bank confirmation on other transfer leg",async()=>{
+ await clientApi.applySyncedModel(fixture());
+ const base=await clientApi.exportModel(),expected=proof(base,[4]);
+ const newer=structuredClone(base);newer.txns.find(t=>t.id===5).bank={ref:"b1:c:1",text:"QA transfer"};
+ await clientApi.applySyncedModel(newer);
+ const before=await clientApi.exportModel(),bytes=localStorageSnapshot();
+ await assert.rejects(()=>Promise.resolve().then(()=>clientApi.deleteTxns([4],expected)),reject);
+ assert.deepEqual(await clientApi.exportModel(),before);assert.deepEqual(localStorageSnapshot(),bytes);
+ await clientApi.deleteTxns([4],proof(before,[4]));
+ assert.deepEqual((await clientApi.exportModel()).txns.map(t=>t.id),[1,2,3]);
+});
 const dir=mkdtempSync(join(tmpdir(),"pf-stale-batch-")),file=join(dir,"test.db");let child;
 try{
  const sock=createServer();await new Promise(r=>sock.listen(0,"127.0.0.1",r));const port=sock.address().port;await new Promise(r=>sock.close(r));
@@ -80,4 +112,12 @@ assert.deepEqual([...selectionStillCurrent(records,batchSnapshotIndex(changed.tx
 const dup=structuredClone(original);dup.txns.push({...dup.txns[0],id:6,creationId:dup.txns[0].creationId.toUpperCase()});
 assert.equal(selectedTxnEvidence(batchSnapshotIndex(dup.txns),1),null);
 assert.throws(()=>requireBatchTxnEvidence(dup.txns,[1],proof(original,[1])),reject);
-assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 22 directed write cases, no write on stale evidence");
+const bankOriginal=fixture();bankOriginal.txns[0].bank={ref:"b1:a:1",text:"QA"};
+const bankIndex=batchSnapshotIndex(bankOriginal.txns),bankRecords=new Map([[1,selectedTxnEvidence(bankIndex,1)]]);
+const reordered=structuredClone(bankOriginal);reordered.txns[0].bank={text:"QA",ref:"b1:a:1"};
+assert.deepEqual([...selectionStillCurrent(bankRecords,batchSnapshotIndex(reordered.txns)).keys()],[1],"bank field order is irrelevant");
+reordered.txns[0].bank.text="Changed QA";
+assert.deepEqual([...selectionStillCurrent(bankRecords,batchSnapshotIndex(reordered.txns)).keys()],[],"bank evidence changes selection");
+bankOriginal.txns[0].bank.text="Mutated in place QA";
+assert.deepEqual([...selectionStillCurrent(bankRecords,batchSnapshotIndex(bankOriginal.txns)).keys()],[],"snapshot owns immutable bank evidence");
+assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 29 directed write cases, no write on stale evidence");

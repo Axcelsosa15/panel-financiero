@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
-const key="panel-financiero-model-v1",root="http://127.0.0.1:4173/panel-financiero/";
+const key="panel-financiero-model-v1",root=process.env.BATCH_BROWSER_ROOT||"http://127.0.0.1:4173/panel-financiero/";
 const today=new Date("2026-12-22T12:00:00-05:00"),model=seedToModel(initialData(today)),month=model.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
 model.txns=["A","B","C"].map((name,i)=>({id:301+i,creationId:String(i+1).repeat(32),monthId:month.id,week:3,section:"fijo",name:"QA lote "+name,amount:11+i,date:"2026-12-18",sortOrder:i+1}));
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
@@ -13,17 +13,21 @@ try{
  [390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"Marcar pagado","amount"],
  [430,"actual","actual",`/plan/mes/${month.id}/dia/2026-12-18`,"Quitar","reuse"],
  [1280,"actual","actual",`/mes/${month.id}`,"Marcar pagado","amount"],
- [1440,"actual","patrimonial",`/mes/${month.id}/semana/3`,"Quitar","reuse"]
+ [1440,"actual","patrimonial",`/mes/${month.id}/semana/3`,"Quitar","reuse"],
+ [390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"Quitar","bank"],
+ [1440,"actual","patrimonial",`/mes/${month.id}`,"Marcar pagado","bank"]
  ]){
   const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
   try{
    await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
-   await c.addInitScript(({model,key,daily,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{model,key,daily,full});
+   const fixture=structuredClone(model);
+   if(mutation==="bank"){fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:200,sortOrder:1}];for(const row of fixture.txns)row.accountId=1;}
+   await c.addInitScript(({model,key,daily,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{model:fixture,key,daily,full});
    const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);p.on("dialog",d=>d.accept());const errors=[];p.on("pageerror",e=>errors.push(e.message));
    await p.goto(root+"#"+route);const box=n=>p.getByRole("checkbox",{name:"Seleccionar QA lote "+n,exact:true});
    for(const n of ["A","B","C"])await box(n).check();
    const get=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
-   const writes=await p.evaluate(({key,mutation})=>{const m=JSON.parse(localStorage.getItem(key));const t=m.txns.find(row=>row.id===303);if(mutation==="reuse")t.creationId="a".repeat(32);t.amount=99;localStorage.setItem(key,JSON.stringify(m));return window.qaWrites},{key,mutation});
+   const writes=await p.evaluate(({key,mutation})=>{const m=JSON.parse(localStorage.getItem(key));const t=m.txns.find(row=>row.id===303);if(mutation==="bank")t.bank={ref:"b1:a:1",text:"Banco QA conciliado"};else{if(mutation==="reuse")t.creationId="a".repeat(32);t.amount=99;}localStorage.setItem(key,JSON.stringify(m));return window.qaWrites},{key,mutation});
    const before=await get(),btn=p.getByRole("button",{name:new RegExp("^"+action+"(?:\\s|$)","i")}).first();
    await btn.click();
    await p.waitForTimeout(900);

@@ -3,8 +3,12 @@ import { txnDeletionIdentity, txnDeletionPlan } from "./transferEvidence.js";
 // Same persisted fields in both stores. Never compare derived UI summaries.
 const FIELDS=["creationId","monthId","week","section","name","date","time","mood","amount","notes","paid","method","sortOrder","accountId","transferGroupId","transferLeg","transfer_group_id"];
 const changed="Uno o más movimientos cambiaron. Revisa la selección; no se cambió nada.";
+// Reconciliation can update bank evidence without changing any scalar ledger
+// field. Snapshot the JSON value (including legacy shapes), independent of key
+// order and without retaining a mutable reference to the selected row.
+const bankEvidence=bank=>bank==null?null:JSON.stringify(bank,(_key,value)=>value&&typeof value==="object"&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value);
 export function batchTxnSnapshot(row){
-  return [row.id,...FIELDS.map(k=>k==="paid"?Number(row[k]||0):row[k]??null)];
+  return [row.id,...FIELDS.map(k=>k==="paid"?Number(row[k]||0):row[k]??null),bankEvidence(row.bank)];
 }
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const failDefault=(message, status=409)=>{throw Object.assign(Error(message),{status});};
