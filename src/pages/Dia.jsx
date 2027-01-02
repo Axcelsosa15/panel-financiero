@@ -15,7 +15,7 @@ import { importesPendientesHoy, importesProvisionalesHoy } from "../simple/hoyRe
 import { Edit, TimeEdit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { ledgerDayHref, shiftedLedgerDayHref } from "../ledgerDayRoute.js";
-import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
+import { clearSelection, deletableIds, filterTxns, recoverBatchSelection, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 
@@ -101,13 +101,15 @@ export default function Dia({ state, save, route }) {
     );
   }
 
+  const onBatchRejected = (fresh) => setSelected(old => recoverBatchSelection(old, allTxns, fresh));
+
   async function bulkDelete() {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
-      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)));
+      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)), { onBatchRejected });
     } catch {
-      return; // el aviso de error ya se muestra; la selección queda para reintentar
+      return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
     setSelected(clearSelection());
   }
@@ -116,9 +118,9 @@ export default function Dia({ state, save, route }) {
     const fijoIds = selectedVisible.filter((id) => dayItems.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
     try {
-      await save(() => api.patchTxns(fijoIds, { paid: true }));
+      await save(() => api.patchTxns(fijoIds, { paid: true }), { onBatchRejected });
     } catch {
-      return; // el aviso de error ya se muestra; la selección queda para reintentar
+      return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
     setSelected(clearSelection());
   }

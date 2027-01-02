@@ -9,7 +9,7 @@ import { existingMonthForCreation } from "../planMonths.js";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { fechaCorta, cuenta, hora12 } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
-import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
+import { clearSelection, deletableIds, filterTxns, recoverBatchSelection, toggleId } from "../ledgerFilter";
 import { LEDGER_MARK_LABEL, SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
 import { DateEdit, Edit, TimeEdit } from "../ui";
 import { asDate, assignToBudget, isTransfer, monthLabel, sumCents, weekOf } from "../../server/finance.js";
@@ -399,6 +399,8 @@ export default function MesPlan({ state, save, route }) {
 
   acciones.current = { toggle, toggleOpen, save, guard };
 
+  const onBatchRejected = (fresh) => setSelected(old => recoverBatchSelection(old, allTxns, fresh));
+
   async function bulkDelete(event) {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
@@ -406,9 +408,9 @@ export default function MesPlan({ state, save, route }) {
     try {
       const ids = deletableIds(selectedVisible, visible);
       suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
-      await save(() => api.deleteTxns(ids));
+      await save(() => api.deleteTxns(ids), { onBatchRejected });
     } catch {
-      return; // save() ya enseña el error; la selección queda para reintentar
+      return; // save() ya enseña el error; se revisa la selección al recargar
     }
     setSelected(clearSelection());
     restore();
@@ -417,7 +419,11 @@ export default function MesPlan({ state, save, route }) {
   async function bulkMarkPaid() {
     const ids = selectedVisible.filter((id) => allTxns.some(row => row.id === id && row.section === "fijo" && !isTransfer(row)));
     if (!ids.length) return;
-    await save(() => api.patchTxns(ids, { paid: true }));
+    try {
+      await save(() => api.patchTxns(ids, { paid: true }), { onBatchRejected });
+    } catch {
+      return; // save() conserva el aviso y reconcilia la selección.
+    }
     setSelected(clearSelection());
   }
 

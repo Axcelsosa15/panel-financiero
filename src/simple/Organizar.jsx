@@ -1,3 +1,4 @@
+import { expenseLimitPercentText } from "../../server/budgetThreshold.js";
 import { movimientosPeriodo } from "./hoyResumen.js";
 import { isTransfer } from "../../server/ledgerRules.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -617,10 +618,10 @@ function Presupuesto({ state, save }) {
                   {canOpen ? <DetailChevron /> : null}
                 </Header>
                 {!blocked(bar) && invalid(bar.id,"mes") ? <p className="s-problem" id={errorId} role="alert">{amountProblem.message}</p> : null}
-                {!blocked(bar) ? <div
+                {!blocked(bar) && !bar.spendProvisional ? <div
                   className={`s-bar is-thin${nivel ? ` is-${nivel}` : ""}`}
                   role="img"
-                  aria-label={bar.limitProvisional ? `${bar.name}: límite por confirmar` : bar.limit > 0 ? `${bar.name}: usaste ${bar.pct}% del límite` : `${bar.name}: sin límite`}
+                  aria-label={bar.limitProvisional ? `${bar.name}: límite por confirmar` : bar.limit > 0 ? `${bar.name}: usaste ${expenseLimitPercentText(bar.limit,bar.spent)??(bar.pct+"%")} del límite` : `${bar.name}: sin límite`}
                 >
                   <span style={{ "--llena": `${bar.pct}%` }} />
                 </div> : null}

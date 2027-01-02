@@ -1,4 +1,6 @@
+import { expenseLimitLevel } from "./budgetThreshold.js";
 import { projectAssistedTransfers } from "./assistedMetadata.js";
+import { categoriesWithDuplicateEvidence } from "./nombreCategoria.js";
 import { resolveExclusions, activeReviewIndex, pairKey } from "./reconciliationReviews.js";
 import { observedPaymentsIntact, hasBalanceAnchor, leerAncla, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla } from "../src/debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "../src/transferEvidence.js";
@@ -446,11 +448,8 @@ export function activeDebtSummary(rows) {
  * (pagar la renta completa es lo esperado).
  */
 export function budgetStatus(amount, spent, group) {
-  if (isBlank(amount) || Number(amount) === 0) return "";
-  if (centsOf(spent) > centsOf(amount)) return "⚠ Te pasaste";
-  if (group === "fijo") return "OK";
-  if (centsOf(spent) >= Math.round(0.8 * centsOf(amount))) return "Cuidado";
-  return "OK";
+  const level = expenseLimitLevel(amount, spent);
+  return level === "pasado" ? "⚠ Te pasaste" : level === "apretado" ? (group === "fijo" ? "OK" : "Cuidado") : level === "bien" ? "OK" : "";
 }
 
 export function incomeStatus(amount, actual) {
@@ -1448,7 +1447,7 @@ export function compute(model, todayInput) {
     },
     kpis,
     ledger: groupedTxns,
-    categories: model.categories,
+    categories: categoriesWithDuplicateEvidence(model.categories),
     accounts: accountsBlock,
     transfers: buildTransfers(txns, model.accounts),
     propFirms: propBlock,

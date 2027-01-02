@@ -476,7 +476,9 @@ export default function App() {
   } = useMobileDrawer({ route, anchor });
 
   const reload = useCallback(async () => {
-    setState(await api.state());
+    const refreshed = await api.state();
+    setState(refreshed);
+    return refreshed;
   }, []);
 
   // Abrir la app o pasar de día cierra el mes anterior si toca (ADR-004).
@@ -704,7 +706,7 @@ export default function App() {
    * cosa, se recarga como antes.
    */
   const saveNotice=useMemo(()=>createSaveNotice(setError,isInlineError),[]);
-  const save = useCallback((action) => queue.current.run(async () => {
+  const save = useCallback((action, options = {}) => queue.current.run(async () => {
     saveNotice.start();
     // Un identificador por gesto del usuario: todo lo que la acción haga dentro
     // (p. ej. doce bajas de un borrado múltiple) se deshace de una sola vez.
@@ -719,7 +721,16 @@ export default function App() {
     } catch (saveError) {
       // Un editor montado muestra su propio error; los demás fallos se avisan
       // arriba aunque otra acción ya espere en la cola (src/saveNotice.js).
-      saveNotice.fail(saveError);
+      if (typeof options.onBatchRejected === "function") {
+        // No reintentamos automáticamente una acción rechazada o sin ACK.
+        // Primero leemos la evidencia actual, aun si no hubo cambios.
+        let refreshed = null;
+        try { refreshed = await reload(); } catch { /* conservar error original */ }
+        options.onBatchRejected(refreshed);
+        if (!refreshed) {
+          saveNotice.fail(new Error("No se pudo confirmar el lote ni actualizar los movimientos. Recarga antes de reintentar."));
+        } else saveNotice.fail(saveError);
+      } else saveNotice.fail(saveError);
       throw saveError;
     } finally {
       api.beginUndoGroup?.(null);
@@ -788,7 +799,7 @@ export default function App() {
         return;
       }
       if (event.key.toLowerCase() === "f" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        const onLedger = route === "/mes" || route.startsWith("/mes/");
+        const onLedger = route === "/detalle" || route === "/mes" || route.startsWith("/mes/");
         if (!onLedger) return;
         event.preventDefault();
         window.dispatchEvent(new CustomEvent("panel:focus-ledger-search"));

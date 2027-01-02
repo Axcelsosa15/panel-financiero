@@ -9,6 +9,7 @@
  * - Lo gastado son los movimientos de fijo y variable con ese nombre de
  *   categoría, en los meses del plan, sin transferencias. Nada se guarda.
  */
+import { expenseLimitLevel } from "../../server/budgetThreshold.js";
 import { leerTopes, pruneTopesAccounts } from "../../server/topesSettings.js";
 import { categoryBars, monthName } from "./simpleModel.js";
 
@@ -301,10 +302,9 @@ export function topesConCambios(actuales, cambios) {
  * promete nada.
  */
 export function nivelBarra(bar) {
-  if (!bar || bar.limitProvisional || !(num(bar.limit) > 0)) return null;
-  if (bar.over) return "pasado";
-  if (bar.group === "fijo") return "bien";
-  return num(bar.pct) >= 80 ? "apretado" : "bien";
+  if (!bar || bar.limitProvisional || bar.spendProvisional || bar.identityProvisional || bar.nameProvisional) return null;
+  const level = expenseLimitLevel(bar.limit, bar.spent);
+  return bar.group === "fijo" && level === "apretado" ? "bien" : level;
 }
 
 /**

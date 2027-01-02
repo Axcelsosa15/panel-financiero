@@ -375,4 +375,35 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
  }finally{await cx.close();}
 }
 
+// AUD-058: coincident names in the same group are ambiguous. Do not rename
+// their references until the user explicitly removes one redundant row.
+for(const width of [320,390,430]){
+ const duplicateModel=seedToModel(initialData(today));
+ duplicateModel.categories.push({id:801,group:"variable",name:"Cine QA",sortOrder:80},{id:802,group:"variable",name:"Cine QA",sortOrder:81},{id:803,group:"fijo",name:"Cine QA",sortOrder:82});
+ duplicateModel.txns=[{id:1,monthId:duplicateModel.months[0].id,week:4,name:"Cine QA",section:"variable",amount:12.34,date:"2026-12-22",sortOrder:1},{id:2,monthId:duplicateModel.months[0].id,week:4,name:"Cine QA",section:"variable",amount:56.78,date:"2026-12-22",sortOrder:2},{id:3,monthId:duplicateModel.months[0].id,week:4,name:"Cine QA",section:"fijo",amount:9.99,date:"2026-12-22",sortOrder:3}];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[],dialogs=[];let accept=false;p.setDefaultTimeout(12000);p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>{dialogs.push(d.message());return accept?d.accept():d.dismiss()});await p.clock.setFixedTime(today);
+  await p.addInitScript(({key,duplicateModel})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(duplicateModel));localStorage.setItem("panel-financiero-layout-prefs-v1",'{"full":"actual","daily":"actual"}');}addEventListener("DOMContentLoaded",()=>document.documentElement.style.fontSize="200%");},{key,duplicateModel});
+  await p.goto(base+"/categorias");const a=p.locator("#cat-item-801"),b=p.locator("#cat-item-802"),other=p.locator("#cat-item-803");await a.waitFor();await p.evaluate(()=>document.documentElement.style.fontSize="200%");
+  assert.equal(await a.locator("input").getAttribute("readonly"),"");assert.equal(await b.locator("input").getAttribute("readonly"),"");assert.equal(await other.locator("input").getAttribute("readonly"),null);
+  assert.match(await a.innerText(),/Duplicada.*2 movimientos/);assert.doesNotMatch(await other.innerText(),/Duplicada/);
+  const get=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),before=await get();const btn=a.getByRole("button",{name:"Quitar una copia de Cine QA"});
+  await btn.scrollIntoViewIfNeeded();const box=await btn.boundingBox();assert.ok(box.width>=44&&box.height>=44);
+  if(width===390&&process.env.CATEGORY_DUP_SCREENSHOT)await p.screenshot({path:process.env.CATEGORY_DUP_SCREENSHOT});
+  await btn.click();assert.match(dialogs.at(-1),/El nombre seguirá disponible y no cambia ningún movimiento ni referencia/);assert.deepEqual(await get(),before);
+  accept=true;await btn.click();await a.waitFor({state:"detached"});await p.waitForFunction(()=>document.querySelector("#cat-item-802 input")?.readOnly===false);
+  const mid=await get();for(const k of ["txns","budgetLines","accounts","debts","plans","settings"])assert.deepEqual(mid[k],before[k],k);
+  assert.equal(mid.categories.filter(c=>c.name==="Cine QA"&&c.group==="variable").length,1);assert.doesNotMatch(await b.innerText(),/Duplicada/);
+  assert.equal(await p.evaluate(()=>document.activeElement?.closest(".cat-row")?.id),"cat-item-802","focus returns to the surviving category");
+  const edit=b.locator("input");await edit.fill("Cine QA corregida");await edit.press("Enter");
+  await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).categories.some(c=>c.id===802&&c.name==="Cine QA corregida"),key);
+  const after=await get();assert.deepEqual(after.txns.map(t=>[t.id,t.section,t.name,t.amount]),[[1,"variable","Cine QA corregida",12.34],[2,"variable","Cine QA corregida",56.78],[3,"fijo","Cine QA",9.99]]);
+  assert.equal(after.categories.find(c=>c.id===803).name,"Cine QA");assert.deepEqual(errors,[]);
+  assert.deepEqual(await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth,visualViewport.width,visualViewport.scale]),[width,width,width,1]);
+  console.log("PASS AUD-058 duplicate category confirm/cancel, exact amounts, restored focus and scoped rename",width,"200%");
+ }finally{await cx.close();}
+}
+
 }finally{await browser.close();}

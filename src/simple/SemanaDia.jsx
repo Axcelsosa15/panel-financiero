@@ -13,7 +13,7 @@ import { leerMonto } from "../../server/fieldParsers.js";
 import { api } from "../api";
 import { fecha, fechaCorta, cuenta } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
-import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
+import { clearSelection, deletableIds, filterTxns, recoverBatchSelection, toggleId } from "../ledgerFilter";
 import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
 import { ledgerDayHref, shiftedLedgerDayHref, adjacentLedgerWeek } from "../ledgerDayRoute.js";
 import { asDate, weekOf, isTransfer, ledgerFlowTotals, sumCents } from "../../server/finance.js";
@@ -69,22 +69,28 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
   const canMarkPaid = payableIds.length > 0;
   const transfers = showTransfers ? visible.filter(isTransfer) : [];
 
+  const onBatchRejected = (fresh) => setSelected(old => recoverBatchSelection(old, items, fresh));
+
   async function bulkDelete() {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
       const ids = deletableIds(selectedVisible, visible);
       suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
-      await save(() => api.deleteTxns(ids));
+      await save(() => api.deleteTxns(ids), { onBatchRejected });
     } catch {
-      return; // save() ya enseña el error; la selección queda para reintentar
+      return; // save() ya enseña el error; se revisa la selección al recargar
     }
     setSelected(clearSelection());
   }
 
   async function bulkMarkPaid() {
     if (!payableIds.length) return;
-    await save(() => api.patchTxns(payableIds, { paid: true }));
+    try {
+      await save(() => api.patchTxns(payableIds, { paid: true }), { onBatchRejected });
+    } catch {
+      return; // save() conserva el aviso y reconcilia la selección.
+    }
     setSelected(clearSelection());
   }
 

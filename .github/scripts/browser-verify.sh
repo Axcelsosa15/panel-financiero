@@ -77,6 +77,7 @@ suite node server/verify-patrimonial-palette-browser.mjs
 suite node server/verify-tus-datos-browser.mjs
 suite node server/verify-budget-links-browser.mjs
 suite node server/verify-budget-overrun-browser.mjs
+suite node server/verify-budget-threshold-browser.mjs
 suite node server/verify-categoria-detalle-browser.mjs
 suite node server/verify-reglas-browser.mjs
 suite node server/verify-flujo-dinero-browser.mjs
@@ -111,6 +112,8 @@ suite node server/verify-traza-cuentas-browser.mjs
 suite node server/verify-errores-browser.mjs
 suite node server/verify-fallos-browser.mjs
 suite node server/verify-movimiento-browser.mjs
+suite node server/verify-ledger-focus-browser.mjs
+suite node server/verify-batch-recovery-browser.mjs
 suite node server/verify-widgets-movimiento-browser.mjs
 suite node server/verify-detail-mobile-lock-browser.mjs
 suite node server/verify-anchor-history-browser.mjs

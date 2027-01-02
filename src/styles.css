@@ -2624,6 +2624,10 @@ details.block[open] summary { margin-bottom: 8px; }
   flex: 1 1 16rem;
   min-width: 12rem;
 }
+/* Read the system inset without changing layout or page scroll padding. */
+.wrap:not(.patrimonial) .ledger-filter-panel :is(.ledger-search, select[aria-label="Filtrar por cuenta"]) {
+  --ledger-search-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
 .ledger-search-hint {
   margin: 0;
   white-space: nowrap;

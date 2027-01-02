@@ -11,7 +11,7 @@ import { fechaCorta, money, cuenta } from "../format";
 import { weeklySpendComparison } from "../weeklySpendComparison.js";
 import { DateEdit, Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
-import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
+import { clearSelection, deletableIds, filterTxns, recoverBatchSelection, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import SemanaSinLinea from "../SemanaSinLinea.jsx";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -101,13 +101,15 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
     );
   }
 
+  const onBatchRejected = (fresh) => setSelected(old => recoverBatchSelection(old, allTxns, fresh));
+
   async function bulkDelete() {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
-      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)));
+      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)), { onBatchRejected });
     } catch {
-      return; // el aviso de error ya se muestra; la selección queda para reintentar
+      return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
     setSelected(clearSelection());
   }
@@ -116,9 +118,9 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
     const fijoIds = selectedVisible.filter((id) => flowItems.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
     try {
-      await save(() => api.patchTxns(fijoIds, { paid: true }));
+      await save(() => api.patchTxns(fijoIds, { paid: true }), { onBatchRejected });
     } catch {
-      return; // el aviso de error ya se muestra; la selección queda para reintentar
+      return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
     setSelected(clearSelection());
   }

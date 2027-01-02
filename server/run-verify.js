@@ -44,6 +44,7 @@ const SUITES = [
   "server/verify-side-panel.js",
   "server/verify-sprint1-doble-toque.js",
   "server/verify-ledger-filter.js",
+  "server/verify-ledger-focus.js",
   "server/verify-sprint1-vistas-tras-borrar.js",
   "server/verify-fase4-metodo-vistas.js",
   "server/verify-csv.js",

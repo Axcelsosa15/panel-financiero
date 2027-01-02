@@ -11,7 +11,7 @@ import { validatePlan } from "../server/installments.js";
 import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
 import { leerTopes, pruneTopesOfDeletedLine, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
-import { mismoNombre } from "../server/nombreCategoria.js";
+import { mismoNombre, duplicateCategoryIds, duplicateCategoryRenameMessage } from "../server/nombreCategoria.js";
 import { stampBalanceAnchor } from "./debtBalanceAnchor.js";
 import { firmaAhorros } from "./ahorroAnotado.js";
 import { assertSuggestedBalance } from "./deudasStats.js";
@@ -179,6 +179,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const name = String(body.name || "").trim();
           if (!name) fail("El nombre no puede quedar vacío");
           if (name !== category.name) {
+            if (duplicateCategoryIds(model.categories, category.group, category.name).length) fail(duplicateCategoryRenameMessage);
             if (model.categories.some((row) => row.group === category.group && mismoNombre(row.name, name) && row.id !== category.id)) {
               fail("Esa categoría ya existe");
             }

@@ -1,3 +1,4 @@
+import { expenseLimitPercentText } from "../../server/budgetThreshold.js";
 import { ExpandableCard } from "./PressableCard.jsx";
 import { CardDetailRows,moneyRecorded } from "./CardDetails.jsx";
 import { hrefOf } from "./routes.js";
@@ -61,7 +62,7 @@ export default function TopesWidget({ periodo, rows, today, activeMonth, sinCate
           {list.map((row) => {
             const m = row[periodo];
             const esDestacado = !m.limitProvisional && !m.spendProvisional && destacado === `${row.seccion}:${row.categoria}`;
-            const nivel = nivelBarra({ group: row.seccion, limit: m.tope, pct: m.pct, over: m.over }) || "bien";
+            const nivel = nivelBarra({ group: row.seccion, limit: m.tope, spent: m.gastado, limitProvisional:m.limitProvisional, spendProvisional:m.spendProvisional, nameProvisional:row.nameProvisional }) || "bien";
             return (
               <li key={row.nameProvisional ? `sin-categoria:${row.seccion}` : `${row.seccion}:${row.categoria}`} className={`${m.over ? "is-over " : ""}${esDestacado ? "is-destacado" : ""}`}>
                 <div className="s-bars-head">
@@ -77,7 +78,7 @@ export default function TopesWidget({ periodo, rows, today, activeMonth, sinCate
                     </>}
                   </span>
                 </div>
-                {!m.limitProvisional && !m.spendProvisional ? <div className={`s-bar is-thin is-${nivel}`} role="img" aria-label={`${row.categoria}: usaste ${m.pct}% del tope`}>
+                {!m.limitProvisional && !m.spendProvisional ? <div className={`s-bar is-thin is-${nivel}`} role="img" aria-label={`${row.categoria}: usaste ${expenseLimitPercentText(m.tope,m.gastado)??(m.pct+"%")} del tope`}>
                   <span style={{ "--llena": `${m.pct}%` }} />
                 </div> : null}
                 {m.futureRegistered > 0 ? <small className="s-muted">Incluye {money(m.futureRegistered)} con fecha futura.</small> : null}

@@ -81,6 +81,46 @@ n++;
 
 console.log(`PASS fase4 lote entero: ${n} casos (quitar todo o nada, marcar pagado todo o nada, transferencia en el lote, cinco pantallas)`);
 
+// La pantalla no conserva la selección que provocó el rechazo. Sin escritura
+// adicional comprueba el libro actual y deja seleccionados sólo A y C intactos.
+const {recoverBatchSelection} = await import("../src/ledgerFilter.js");
+await hogar();
+const current = await api.state();
+const a = id("QA A"), b = id("QA B"), c = id("QA C");
+const beforeRows = current.ledger.flatMap(row=>row.transactions);
+assert.equal(beforeRows.filter(row=>[a,b,c].includes(row.id)).length,3);
+assert.ok(beforeRows.filter(row=>[a,b,c].includes(row.id)).every(row=>row.creationId));
+await api.deleteTxn(b);
+const after = await api.state();
+assert.deepEqual([...recoverBatchSelection(new Set([a,b,c]),beforeRows,after)],[a,c]);
+const replaceId = structuredClone(after);
+replaceId.ledger.find(row=>row.transactions.some(txn=>txn.id===c)).transactions.find(txn=>txn.id===c).creationId="f".repeat(32);
+assert.deepEqual([...recoverBatchSelection(new Set([a,b,c]),beforeRows,replaceId)],[a]);
+const changed = structuredClone(after);
+changed.ledger.find(row=>row.transactions.some(txn=>txn.id===a)).transactions.find(txn=>txn.id===a).amount=99;
+assert.deepEqual([...recoverBatchSelection(new Set([a,b,c]),beforeRows,changed)],[c]);
+assert.deepEqual([...recoverBatchSelection(new Set([a,b,c]),beforeRows,null)],[]);
+const legacy = beforeRows.map(row=>({...row,creationId:null}));
+assert.deepEqual([...recoverBatchSelection(new Set([a,b,c]),legacy,after)],[]);
+const duplicate = structuredClone(after);
+const block = duplicate.ledger.find(row=>row.transactions.some(txn=>txn.id===c));
+block.transactions.push({...block.transactions.find(txn=>txn.id===c),id:99999});
+assert.deepEqual([...recoverBatchSelection(new Set([a,b,c]),beforeRows,duplicate)],[a]);
+// Ambiguous evidence in the previous UI cannot be rehabilitated merely
+// because a fresh snapshot now contains one of its rows.
+const duplicateBefore=[...beforeRows,{...beforeRows.find(row=>row.id===a),id:99999}];
+assert.deepEqual([...recoverBatchSelection(new Set([a,b,c]),duplicateBefore,after)],[c]);
+const idCollisionBefore=[...beforeRows,{...beforeRows.find(row=>row.id===a),creationId:"e".repeat(32)}];
+assert.deepEqual([...recoverBatchSelection(new Set([a,b,c]),idCollisionBefore,after)],[c]);
+
+await api.deleteTxns([...recoverBatchSelection(new Set([a,b,c]),beforeRows,after)]);
+assert.ok(!id("QA A")&&!id("QA C"));
+for (const archivo of ["src/pages/Mes.jsx","src/pages/Semana.jsx","src/pages/Dia.jsx","src/simple/MesPlan.jsx","src/simple/SemanaDia.jsx"]) {
+  const code = readFileSync(new URL(`../${archivo}`,import.meta.url),"utf8");
+  assert.equal((code.match(/, \{ onBatchRejected \}\);/g)||[]).length,2,archivo);
+}
+console.log("PASS AUD-104: recuperación de selección con evidencia, sin reintento automático");
+
 {
 // La misma implementación HTTP que utiliza api.js (sin Vite en esta suite).
 // Solo se adaptan las rutas relativas de importación y la constante de build.

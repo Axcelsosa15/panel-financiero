@@ -11,6 +11,7 @@ import {createServer as createViteServer} from "vite";
 import {initialData} from "./initial.js";
 import {seedToModel,clientApi} from "../src/clientStore.js";
 import {compute} from "./finance.js";
+import {mergeModels} from "../src/sync/merge.js";
 import {normalizeImportModel} from "./importModel.js";
 import {openDb,replaceModel} from "./db.js";
 import {normalizeTopes} from "./topesSettings.js";
@@ -37,7 +38,8 @@ const fixture=()=>{
  m.settings.topes=[{categoria:cat,seccion:"variable",dia:20,semana:100,cuentaId:2}];
  return m;
 };
-const raw=new Map();globalThis.localStorage={getItem:k=>raw.get(k)??null,setItem:(k,v)=>raw.set(k,String(v)),removeItem:k=>raw.delete(k)};
+const raw=new Map();let storageWrites=0;
+globalThis.localStorage={getItem:k=>raw.get(k)??null,setItem:(k,v)=>{storageWrites++;raw.set(k,String(v));},removeItem:k=>{storageWrites++;raw.delete(k);}};
 const reset=async()=>{raw.clear();await clientApi.importModel(fixture(),{replace:true});};
 const data=()=>JSON.parse(raw.get(key));
 const progress=(m,id=1)=>progresoReto(m.settings.retos.retos.find(r=>r.id===id),compute(m,today),date);
@@ -95,6 +97,116 @@ assert.equal(data().accounts.length,1);assert.equal(data().settings.topes[0].dia
 assert.equal(data().settings.retos.retos.length,2);
 console.log("PASS Pages: rename + payment, linked account guard, "+badPatches.length+" atomic setting rejections, legitimate user updates");
 
+// PF-AUDIT-058: two independently-created categories lack immutable identity.
+const cinema = "Cine QA", gym = "Gym QA", theater = "Teatro QA";
+const cinemas = m => m.categories.filter(row => row.group === "variable" && row.name === cinema);
+const idOf = (m, name, group="variable") => m.categories.find(row=>row.group===group && row.name===name).id;
+const names = m => m.categories.filter(row=>[cinema,gym,theater].includes(row.name)).map(row=>[row.id,row.group,row.name]);
+const refs = m => Object.fromEntries(["txns","budgetLines","plans","recurring","recurringDrafts","settings"].map(k=>[k,m[k]]));
+const newTxn = (name,amount,section="variable") => clientApi.createTxn({monthId:1,week:4,name,section,amount,date,accountId:1});
+await reset();
+const categoryBase = data();
+await clientApi.createCategory({group:"variable",name:gym});
+await clientApi.createCategory({group:"variable",name:cinema});
+await newTxn(cinema,12.34);
+const deviceA = data();
+await clientApi.applySyncedModel(categoryBase);
+await clientApi.createCategory({group:"variable",name:cinema});
+await newTxn(cinema,56.78);
+const deviceB = data();
+assert.notEqual(idOf(deviceA,cinema),idOf(deviceB,cinema));
+assert.equal(idOf(deviceA,gym),idOf(deviceB,cinema),"numeric ID collision");
+const unionA = mergeModels(categoryBase,deviceA,deviceB);
+const unionB = mergeModels(categoryBase,deviceB,deviceA);
+for(const union of [unionA,unionB]){
+ assert.equal(cinemas(union).length,2);
+ assert.equal(union.categories.filter(c=>c.name===gym).length,1);
+ assert.deepEqual(union.txns.filter(t=>t.name===cinema).map(t=>t.amount).sort(),[12.34,56.78]);
+ const affected=compute(union,today).categories.filter(c=>c.duplicateCategoryIds?.length);
+ assert.deepEqual(affected.map(c=>c.id).sort((a,b)=>a-b),cinemas(union).map(c=>c.id).sort((a,b)=>a-b));
+ assert.ok(affected.every(c=>c.duplicateCategoryIds.length===2));
+ assert.equal(union.categories.some(c=>Object.hasOwn(c,"duplicateCategoryIds")),false,"diagnostic is not financial model metadata");
+ const staleDiagnostic=structuredClone(union);
+ const unique=staleDiagnostic.categories.find(c=>c.name===gym);
+ unique.duplicateCategoryIds=[unique.id,999999];
+ const derived=compute(staleDiagnostic,today).categories.find(c=>c.id===unique.id);
+ assert.equal(Object.hasOwn(derived,"duplicateCategoryIds"),false,"derived identity never trusts stored stale diagnostics");
+ assert.deepEqual(unique.duplicateCategoryIds,[unique.id,999999],"read-only diagnostic leaves source untouched");
+}
+// A third device and an unchanged retry must never drop actual records,
+// or turn identical transaction amounts into inferred duplicate operations.
+await clientApi.applySyncedModel(categoryBase);
+await clientApi.createCategory({group:"variable",name:cinema});
+await newTxn(cinema,12.34);
+const deviceC=data();
+for(const union of [unionA,unionB]){
+ const again=mergeModels(categoryBase,deviceB,union);
+ assert.deepEqual(again.txns.filter(t=>t.name===cinema).map(t=>t.amount).sort(),[12.34,56.78]);
+ assert.ok(cinemas(again).length>=2);
+ for(const [l,r] of [[union,deviceC],[deviceC,union]]){
+  const triple=mergeModels(categoryBase,l,r);
+  assert.deepEqual(triple.txns.filter(t=>t.name===cinema).map(t=>t.amount).sort(),[12.34,12.34,56.78]);
+  assert.ok(cinemas(triple).length>=2);
+  const diagnostic=compute(triple,today).categories.filter(c=>c.duplicateCategoryIds);
+  assert.equal(diagnostic.length,cinemas(triple).length);
+  assert.ok(diagnostic.every(c=>c.group==="variable"&&c.name===cinema));
+ }
+}
+const hypotheticalCollapse = model => {
+ const smallest=Math.min(...cinemas(model).map(c=>c.id));
+ return {...model,categories:model.categories.filter(c=>c.group!=="variable"||c.name!==cinema||c.id===smallest)};
+};
+const collapsed = hypotheticalCollapse(unionA);
+const retry = mergeModels(categoryBase,deviceB,collapsed);
+assert.equal(cinemas(retry).length,2,"lost ACK reintroduces same semantic category");
+const retryCollapsed=hypotheticalCollapse(retry);
+assert.notEqual(idOf(collapsed,cinema),idOf(retryCollapsed,cinema),"smallest-ID collapse is not stable across stale-device retry");
+await clientApi.applySyncedModel(deviceB);
+await clientApi.patchCategory(idOf(deviceB,cinema),{name:theater});
+const renamedB=data();
+const afterLostAckRename=mergeModels(categoryBase,renamedB,collapsed);
+assert.deepEqual(afterLostAckRename.txns.filter(t=>[cinema,theater].includes(t.name)).map(t=>[t.name,t.amount]).sort(),[[cinema,12.34],[theater,56.78]]);
+console.log("AUD058: unsafe hypothetical collapse / stale ACK / rename",JSON.stringify({a:names(deviceA),b:names(deviceB),union:names(unionA),canonical:names(collapsed),retry:names(retryCollapsed),rename:names(afterLostAckRename)}));
+
+// No write upon blocked rename, and a deliberate redundant-row removal
+// keeps exact names and all linked financial data, then normal rename works.
+for(const union of [unionA,unionB]){
+ await clientApi.applySyncedModel(union);
+ const before=raw.get(key), duplicateIds=cinemas(data()).map(c=>c.id), beforeWrites=storageWrites;
+ for(const id of duplicateIds){
+  await assert.rejects(async()=>clientApi.patchCategory(id,{name:theater}),/Revisa.*Categorías.*no se movió/i);
+  assert.equal(raw.get(key),before);
+  assert.equal(storageWrites,beforeWrites);
+ }
+ await clientApi.patchCategory(duplicateIds[0],{name:cinema}); // no actual rename
+ const beforeDeletion=data();
+ await clientApi.deleteCategory(duplicateIds[1]); // explicit UI confirmation already precedes this API
+ assert.deepEqual(refs(data()),refs(beforeDeletion),"redundant category removal changes no financial reference");
+ assert.equal(cinemas(data()).length,1);
+ assert.ok(!compute(data(),today).categories.some(c=>c.duplicateCategoryIds));
+ await clientApi.patchCategory(duplicateIds[0],{name:theater});
+ assert.deepEqual(data().txns.filter(t=>t.name===theater).map(t=>t.amount).sort(),[12.34,56.78]);
+}
+const inherited=structuredClone(unionA);
+const extraId=Math.max(...inherited.categories.map(c=>c.id))+1;
+inherited.categories.push({id:extraId,group:"fijo",name:cinema,sortOrder:extraId},
+ {id:extraId+1,group:"variable",name:"cine qa",sortOrder:extraId+1,unknownMetadata:{legacy:true}});
+const inheritedMerged=mergeModels(inherited,structuredClone(inherited),structuredClone(inherited));
+assert.deepEqual(inheritedMerged.categories,inherited.categories);
+const inheritedAffected=compute(inheritedMerged,today).categories.filter(c=>c.duplicateCategoryIds);
+assert.equal(inheritedAffected.length,2);
+assert.ok(inheritedAffected.every(c=>c.group==="variable"&&c.name===cinema));
+await clientApi.applySyncedModel(inherited);
+await newTxn("cine qa",7.89);
+await newTxn(cinema,9.87,"fijo");
+await clientApi.patchCategory(extraId+1,{name:"Cine minúscula QA"});
+await clientApi.patchCategory(extraId,{name:"Cine fijo QA"});
+assert.equal(data().txns.find(t=>t.amount===7.89).name,"Cine minúscula QA");
+assert.deepEqual(data().categories.find(c=>c.id===extraId+1).unknownMetadata,{legacy:true});
+assert.equal(data().txns.find(t=>t.amount===9.87).name,"Cine fijo QA");
+assert.deepEqual(data().txns.filter(t=>t.amount===12.34||t.amount===56.78).map(t=>t.name),[cinema,cinema]);
+console.log("PASS AUD058 Pages: dos órdenes, ACK perdido, legado y variantes preservados, guardia y borrado redundante sin tocar referencias");
+
 const temp=await mkdtemp(join(tmpdir(),"pf-category-integrity-")),dbPath=join(temp,"qa.db"),backups=join(temp,"backups");
 const listener=createTcpServer();await new Promise(r=>listener.listen(0,"127.0.0.1",r));const port=listener.address().port;await new Promise(r=>listener.close(r));
 const url="http://127.0.0.1:"+port,index=fileURLToPath(new URL("./index.js",import.meta.url));let child;
@@ -121,6 +233,22 @@ try {
  assert.equal((await call("PATCH","/api/settings",{topes:[{categoria:cat,dia:20,semana:100,cuentaId:null}],paycheck:{net:"1250.50",essentials:0,weekly:"0"}})).status,200);
  assert.equal((await call("DELETE","/api/accounts/2")).status,200);
  const after=await exp();assert.equal(after.accounts.length,1);assert.equal(after.settings.topes[0].dia,20);assert.equal(after.settings.paycheck.net,1250.5);assert.equal(after.settings.retos.retos.length,2);
+ const duplicateFixture=structuredClone(fixture());
+ duplicateFixture.categories.push({id:cid+2,group:"variable",name:cat,sortOrder:cid+2});
+ assert.equal((await call("POST","/api/import",{replace:true,model:duplicateFixture})).status,200);
+ const duplicateBefore=await exp();
+ const blockedRename=await call("PATCH","/api/categories/"+(cid+2),{name:newCat});
+ assert.equal(blockedRename.status,400);
+ assert.match(blockedRename.data.error||blockedRename.data.message,/Revisa.*Categorías.*no se movió/i);
+ assert.deepEqual(await exp(),duplicateBefore);
+ const diagnostic=await call("GET","/api/state");
+ const issues=diagnostic.data.categories.filter(c=>c.duplicateCategoryIds);
+ assert.deepEqual(issues.map(c=>c.id).sort((a,b)=>a-b),[cid,cid+2]);
+ assert.equal((await call("DELETE","/api/categories/"+(cid+2))).status,200);
+ assert.deepEqual(refs(await exp()),refs(duplicateBefore));
+ assert.equal((await call("PATCH","/api/categories/"+cid,{name:newCat})).status,200);
+ checkRename(await exp());
+ console.log("PASS AUD058 HTTP: renombre ambiguo rechazado sin escribir, borrado de catálogo conserva referencias, renombre explícito permitido");
  console.log("PASS HTTP SQLite: rename + payment, linked account guard, "+badPatches.length+" atomic setting rejections and legitimate updates");
 }finally{if(child&&child.exitCode==null){child.kill();await new Promise(r=>child.once("exit",r));}await rm(temp,{recursive:true,force:true});}
 

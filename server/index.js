@@ -17,7 +17,7 @@ import { applyBatchMethod } from "../src/batchMethod.js";
 import { budgetRenameCascades } from "../src/clientEntityApi.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
-import { mismoNombre } from "./nombreCategoria.js";
+import { mismoNombre, duplicateCategoryRenameMessage } from "./nombreCategoria.js";
 import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage, resolveExclusions } from "./reconciliationReviews.js";
 import express from "express";
 import fs from "node:fs";
@@ -552,6 +552,8 @@ app.patch("/api/categories/:id", (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!name) fail("El nombre no puede quedar vacío");
   if (name !== category.name) {
+    const peer = db.prepare("SELECT id FROM category WHERE household_id = ? AND grp = ? AND name = ? AND id != ?").get(HOUSEHOLD_ID, category.grp, category.name, id);
+    if (peer) fail(duplicateCategoryRenameMessage);
     const exists = db.prepare("SELECT name FROM category WHERE household_id = ? AND grp = ? AND id != ?").all(HOUSEHOLD_ID, category.grp, id).some((row) => mismoNombre(row.name, name));
     if (exists) fail("Esa categoría ya existe");
   }

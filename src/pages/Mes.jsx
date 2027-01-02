@@ -11,7 +11,7 @@ import { existingMonthForCreation } from "../planMonths.js";
 import { fechaCorta, money, cuenta } from "../format";
 import { DateEdit, Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
-import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
+import { clearSelection, deletableIds, filterTxns, recoverBatchSelection, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import TableWorkspace from "../TableWorkspace";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
@@ -259,14 +259,16 @@ export default function Mes({ state, save, route, inFrame = false }) {
   const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
   const filtering = Boolean(busca.trim()) || sectionId !== "all";
 
+  const onBatchRejected = (fresh) => setSelected(old => recoverBatchSelection(old, allTxns, fresh));
+
   async function bulkDelete(event) {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     const restore = focoMovimientoAlQuitar(event?.currentTarget);
     try {
-      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)));
+      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)), { onBatchRejected });
     } catch {
-      return; // el aviso de error ya se muestra; la selección queda para reintentar
+      return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
     setSelected(clearSelection());
     restore();
@@ -276,9 +278,9 @@ export default function Mes({ state, save, route, inFrame = false }) {
     const fijoIds = selectedVisible.filter((id) => allTxns.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
     try {
-      await save(() => api.patchTxns(fijoIds, { paid: true }));
+      await save(() => api.patchTxns(fijoIds, { paid: true }), { onBatchRejected });
     } catch {
-      return; // el aviso de error ya se muestra; la selección queda para reintentar
+      return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
     setSelected(clearSelection());
   }
