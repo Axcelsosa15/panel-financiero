@@ -1269,8 +1269,11 @@ export const clientApi = {
     return Promise.resolve(mutate(model=>recordCycle(model,source,id,before,after,month)));
   },
 
-  patchTxn(id, body = {}) {
-    return Promise.resolve(mutate((model) => aplicarPatchTxn(model, id, body)));
+  patchTxn(id, body = {}, expected) {
+    return Promise.resolve(mutate((model) => {
+      requireBatchTxnEvidence(model.txns,[Number(id)],expected,fail,model.settings,model);
+      aplicarPatchTxn(model, id, body);
+    }));
   },
 
   /**

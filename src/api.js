@@ -59,7 +59,7 @@ const serverApi = {
   deleteMonth: (id) => request(`/api/months/${id}`, { method: "DELETE" }),
   createTxn: (body) => request("/api/txns", { method: "POST", body }),
   batchMethod: (entries, mode = "method") => request("/api/txns/batch-method", { method: "POST", body: { entries, mode } }),
-  patchTxn: (id, body) => request(`/api/txns/${id}`, { method: "PATCH", body }),
+  patchTxn: (id, body, expected) => request(`/api/txns/${id}`, { method: "PATCH", body: expected===undefined?body:{...body,expected} }),
   deleteTxn: (id, expected) => request(`/api/txns/${id}`, { method: "DELETE", body: expected===undefined?undefined:{expected} }),
   // Una sola petición: el servidor valida y aplica el lote completo.
   deleteTxns: async (ids, expected) => ids?.length ? request("/api/txns/batch-delete", { method: "POST", body: { ids, expected } }) : null,

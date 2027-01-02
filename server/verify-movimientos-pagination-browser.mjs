@@ -74,6 +74,42 @@ for(const [width,daily] of [[320,'v3'],[390,'actual'],[430,'v3']]){
  accept=true;await hide.click();assert.equal(await hide.getAttribute('aria-pressed'),'false');assert.equal(await row(8).count(),0);assert.equal(await writes(),wEmotion);
  assert.deepEqual(errors,[]);await cx.close();console.log('PASS account draft identity and Hoy controls',width,daily);
 }
+// A draft can outlive a reused numeric ID after a real peer refresh.
+for(const [width,daily,mutation] of [[320,"v3","modern"],[390,"actual","legacy"],[430,"v3","generation"],[390,"v3","same-modern"]]){
+ const fixture=structuredClone(m);
+ fixture.txns=[{id:303,creationId:mutation==="legacy"?null:"ab".repeat(16),monthId:1,week:4,section:"variable",name:"Gastos QA",amount:12.34,date:"2026-12-24",accountId:1,sortOrder:1,notes:"QA original"}];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  await cx.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{fixture,key,daily});
+  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(root+"#/hoy#mov-303");
+  const row=p.locator("#mov-303"),account=row.getByRole("combobox",{name:"Cuenta",exact:true}),save=row.getByRole("button",{name:"Guardar cuenta"});await account.selectOption("2");
+  const peer=await cx.newPage();await peer.clock.setFixedTime(today);await peer.goto(root+"#/hoy");await peer.locator(".s-hoy-resumen").waitFor();
+  const writes=await p.evaluate(()=>window.qaWrites);
+  const expected=await peer.evaluate(({key,mutation})=>{
+   if(mutation==="generation"){localStorage.setItem(key+".household-generation","qa-account-replaced");return localStorage.getItem(key);}
+   const m=JSON.parse(localStorage.getItem(key));Object.assign(m.txns[0],{notes:"QA nuevo",amount:99.01});
+   if(mutation==="modern")m.txns[0].creationId="ff".repeat(16);
+   const raw=JSON.stringify(m);localStorage.setItem(key,raw);return raw;
+  },{key,mutation});
+  if(mutation!=="generation")await row.getByText("QA nuevo",{exact:true}).waitFor();
+  else await waitForPageState(p,k=>localStorage.getItem(k+".household-generation")==="qa-account-replaced",key);
+  await save.click();
+  if(mutation==="same-modern"){
+   await save.waitFor({state:"detached"});
+  }else{
+   await p.getByText(mutation==="generation"?/El hogar cambió/:/El movimiento cambió/).first().waitFor();
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),expected);
+   assert.equal(await p.evaluate(()=>window.qaWrites),writes);
+   assert.equal(await account.inputValue(),"2","keep recoverable draft");
+   // A new explicit choice reviews the current movement and household.
+   await account.selectOption("1");await account.selectOption("2");await save.click();await save.waitFor({state:"detached"});
+  }
+  const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),before=JSON.parse(expected);
+  assert.deepEqual(after.txns[0],{...before.txns[0],accountId:2});assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);
+  assert.deepEqual(errors,[]);console.log("PASS account stale draft",width,mutation,"one explicit valid write");
+ }finally{await cx.close();}
+}
 // Legacy transfer aliases and a duplicate history book must never appear
 // as ordinary spending in Hoy/Pendientes or the last-7-days review.
 for(const [width,daily] of [[320,"v3"],[390,"actual"],[430,"v3"]]){

@@ -39,7 +39,7 @@ const variants=[
 ];
 const cases=[];
 async function check(label,fn){try{await fn();console.log("PASS",label)}catch(e){cases.push(label);console.error("FAIL",label,e.message)}}
-async function exercise(label,{reset,read,mutate,erase,eraseOne,mark,storage}){
+async function exercise(label,{reset,read,mutate,erase,eraseOne,mark,patchOne,storage}){
  for(const [name,alter] of variants)for(const [action,op] of [["delete",(ids,exp)=>erase(ids,exp)],["paid",(ids,exp)=>mark(ids,exp)]]){
   await check(label+" "+name+" "+action,async()=>{
    await reset(fixture());const base=await read(),ids=[1,2,3],expected=proof(base,ids);
@@ -71,6 +71,18 @@ async function exercise(label,{reset,read,mutate,erase,eraseOne,mark,storage}){
    await reset(fixture());const before=await read(),bytes=storage();
    await assert.rejects(()=>eraseOne(3,null),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
    await eraseOne(3,undefined);assert.deepEqual((await read()).txns,before.txns.filter(t=>t.id!==3));
+ });
+ // A reviewed PATCH must validate within its own write, not only on the UI.
+ for(const [name,alter] of variants)await check(label+" single patch "+name,async()=>{
+   await reset(fixture());const base=await read(),expected=proof(base,[3]),newer=structuredClone(base);alter(newer);await mutate(newer);
+   const before=await read(),bytes=storage();await assert.rejects(()=>patchOne(3,{method:"QA reviewed"},expected),reject);
+   assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+   await patchOne(3,{method:"QA reviewed"},proof(before,[3]));assert.equal((await read()).txns.find(t=>t.id===3).method,"QA reviewed");
+ });
+ await check(label+" single patch malformed expected and old client",async()=>{
+   await reset(fixture());const before=await read(),bytes=storage();await assert.rejects(()=>patchOne(3,{method:"QA"},null),reject);
+   assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+   await patchOne(3,{method:"QA old"},undefined);assert.equal((await read()).txns.find(t=>t.id===3).method,"QA old");
  });
  const reviewId="12345678-1234-4321-8765-123456789abc",reopenId="12345678-1234-4321-8765-123456789abd";
  const decision=m=>({action:"distinct",ids:[2,3],key:pairKey(m.txns[1],m.txns[2]),at:"2026-12-29T12:00:00Z"});
@@ -193,7 +205,7 @@ async function exercise(label,{reset,read,mutate,erase,eraseOne,mark,storage}){
  });
 }
 const localStorageSnapshot=()=>[writes,[...store]];
-await exercise("Pages",{reset:f=>clientApi.applySyncedModel(f),read:()=>clientApi.exportModel(),mutate:f=>clientApi.applySyncedModel(f),erase:(ids,e)=>Promise.resolve().then(()=>clientApi.deleteTxns(ids,e)),eraseOne:(id,e)=>Promise.resolve().then(()=>clientApi.deleteTxn(id,e)),mark:(ids,e)=>Promise.resolve().then(()=>clientApi.patchTxns(ids,{paid:true},e)),storage:localStorageSnapshot});
+await exercise("Pages",{reset:f=>clientApi.applySyncedModel(f),read:()=>clientApi.exportModel(),mutate:f=>clientApi.applySyncedModel(f),erase:(ids,e)=>Promise.resolve().then(()=>clientApi.deleteTxns(ids,e)),eraseOne:(id,e)=>Promise.resolve().then(()=>clientApi.deleteTxn(id,e)),mark:(ids,e)=>Promise.resolve().then(()=>clientApi.patchTxns(ids,{paid:true},e)),patchOne:(id,body,e)=>Promise.resolve().then(()=>clientApi.patchTxn(id,body,e)),storage:localStorageSnapshot});
 // A bank confirmation written by another tab changes the selected transaction
 // even if all scalar ledger fields remain byte-for-byte identical. The bank
 // metadata contract is Pages-only (SQLite has no bank import column).
@@ -234,7 +246,7 @@ try{
  async function call(method,route,body){const res=await fetch(root+route,{method,headers:{"Content-Type":"application/json"},body:body==null?undefined:JSON.stringify(body)});const value=await res.json();if(!res.ok)throw Error(value.error||String(res.status));return value;}
  let ready=false;for(let i=0;i<60;i++){try{await call("GET","/api/health");ready=true;break;}catch{/* wait local */}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
  const reset=async f=>{const db=openDb(file);replaceModel(db,f);db.close();await call("POST","/api/undo/clear",{});};
- await exercise("HTTP SQLite",{reset,read:()=>call("GET","/api/export.json"),mutate:reset,erase:(ids,e)=>call("POST","/api/txns/batch-delete",{ids,expected:e}),eraseOne:(id,e)=>call("DELETE","/api/txns/"+id,e===undefined?undefined:{expected:e}),mark:(ids,e)=>call("POST","/api/txns/batch-patch",{ids,patch:{paid:true},expected:e}),storage:()=>[readFileSync(file),existsSync(join(dir,"backups"))?readdirSync(join(dir,"backups")).sort().map(n=>[n,readFileSync(join(dir,"backups",n))]):[]]});
+ await exercise("HTTP SQLite",{reset,read:()=>call("GET","/api/export.json"),mutate:reset,erase:(ids,e)=>call("POST","/api/txns/batch-delete",{ids,expected:e}),eraseOne:(id,e)=>call("DELETE","/api/txns/"+id,e===undefined?undefined:{expected:e}),mark:(ids,e)=>call("POST","/api/txns/batch-patch",{ids,patch:{paid:true},expected:e}),patchOne:(id,body,e)=>call("PATCH","/api/txns/"+id,e===undefined?body:{...body,expected:e}),storage:()=>[readFileSync(file),existsSync(join(dir,"backups"))?readdirSync(join(dir,"backups")).sort().map(n=>[n,readFileSync(join(dir,"backups",n))]):[]]});
 }finally{if(child?.exitCode===null){child.kill();await once(child,"exit");}rmSync(dir,{recursive:true,force:true});}
 const original=fixture(),index=batchSnapshotIndex(original.txns),records=new Map([[1,selectedTxnEvidence(index,1)],[2,selectedTxnEvidence(index,2)]]);
 const changed=structuredClone(original);changed.txns[1].creationId="b".repeat(32);
@@ -342,4 +354,4 @@ await assert.rejects(captured,/El hogar cambió/);
 if(priorGeneration===null)localStorage.removeItem(HOUSEHOLD_GENERATION_KEY);else localStorage.setItem(HOUSEHOLD_GENERATION_KEY,priorGeneration);
 assert.deepEqual(clientApi.exportModel(),rawBefore);
 console.log("PASS single gesture captures displayed identity and rejects changed household");
-assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 67 batch and 14 single directed write cases, no write on stale evidence");
+assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 67 batch, 14 single deletion and 10 single patch directed write cases, no write on stale evidence");

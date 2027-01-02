@@ -1287,7 +1287,10 @@ app.post("/api/txns/batch-patch", (req, res) => {
 
 app.patch("/api/txns/:id", (req, res) => {
   const id = Number(req.params.id);
-  tx(db, () => { prepareTxnPatch(requireTxn(id), req.body || {})(); });
+  tx(db, () => {
+    if(req.body?.expected!==undefined){const model=loadModel(db);requireBatchTxnEvidence(model.txns,[id],req.body.expected,fail,model.settings,model);}
+    prepareTxnPatch(requireTxn(id), req.body || {})();
+  });
   sendState(req, res);
 });
 

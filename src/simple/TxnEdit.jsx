@@ -1,4 +1,6 @@
 import {captureTxnDeletion} from "../singleTxnDeletion.js";
+import {getHouseholdGeneration} from "../clientStore.js";
+import {yieldReviewedWriteTurn} from "../batchTxnEvidence.js";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
@@ -26,6 +28,13 @@ function monthRange(month) {
   return { min: `${month.year}-${pad(month.month)}-01`, max: `${month.year}-${pad(month.month)}-${pad(last)}` };
 }
 
+// Modern creation IDs survive ordinary edits. A legacy row has no stable
+// creation proof, so a changed visible financial identity needs reselection.
+const accountDraftIdentity = (txn) => JSON.stringify(
+  typeof txn.creationId === "string" && /^[a-f0-9]{32}$/i.test(txn.creationId)
+    ? [txn.id, txn.creationId.toLowerCase()]
+    : [txn.id, txn.creationId ?? null, txn.monthId, txn.date, txn.section, txn.name ?? null, txn.amount ?? null, txn.notes ?? null]
+);
 const cents = (amount) => ({ cents: !Number.isInteger(Number(amount)) });
 
 // Match the application's route aliases so canonicalizing an existing URL
@@ -169,10 +178,17 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
             try {
               if (!(await confirmLedgerName({ next: txn.name, section: txn.section, accountId: choice.accountId, accounts, txns: (state.ledger || []).flatMap((m) => m.transactions || []), manualPayments: state.manualPayments }))) return;
               await save(async () => {
-                const fresh = (await api.state()).ledger.flatMap(m => m.transactions || []).find(row => row.id === draft.id);
-                if (!fresh || String(fresh.accountId ?? "") !== draft.before) throw Error("La cuenta del movimiento cambió. Revisa la selección antes de guardar.");
-                return api.patchTxn(draft.id, accountBody(choice));
-              });
+                await yieldReviewedWriteTurn();
+                if (getHouseholdGeneration() !== draft.generation) throw Error("El hogar cambió. Revisa el movimiento antes de guardar.");
+                const current = await api.state();
+                const fresh = current.ledger.flatMap(m => m.transactions || []).find(row => row.id === draft.id);
+                if (!fresh || accountDraftIdentity(fresh) !== draft.identity) throw Error("El movimiento cambió. Revisa la selección antes de guardar.");
+                if (String(fresh.accountId ?? "") !== draft.before) throw Error("La cuenta del movimiento cambió. Revisa la selección antes de guardar.");
+                const proof = captureTxnDeletion(current, fresh);
+                const expected = await proof();
+                if (getHouseholdGeneration() !== draft.generation) throw Error("El hogar cambió. Revisa el movimiento antes de guardar.");
+                return api.patchTxn(draft.id, accountBody(choice), expected);
+              }, {refreshOnRejected:true});
               setAccountDraft(current => current?.id === draft.id ? null : current);
             } catch { /* save() ya enseña el error arriba y conserva el borrador. */ }
           });
@@ -249,7 +265,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                   </div>
                 ) : null}
                 <div className="is-wide">
-                  <TxnAccountField accounts={accounts} value={choice} onChange={value => setAccountDraft(!value.newAccount && String(value.accountId ?? "") === originalAccount ? null : { id: txn.id, before: originalAccount, choice: value })} disabled={savingAccount} />
+                  <TxnAccountField accounts={accounts} value={choice} onChange={value => setAccountDraft(!value.newAccount && String(value.accountId ?? "") === originalAccount ? null : { id: txn.id, before: originalAccount, identity: accountDraftIdentity(txn), generation: getHouseholdGeneration(), choice: value })} disabled={savingAccount} />
                   {draft ? <BotonAccion className="s-primary s-small" ocupado={savingAccount} disabled={Boolean(choice.newAccount && !choice.newAccount.name.trim())} onClick={commitAccount}>Guardar cuenta</BotonAccion> : null}
                 </div>
                 <label className="is-wide"><span>Método</span><Edit label="Método de pago" value={txn.method} placeholder="ACH, débito…" onSave={(value) => patch({ method: value })} /></label>
