@@ -7,6 +7,7 @@ import {spawn} from "node:child_process";
 import {createServer} from "node:net";
 import {once} from "node:events";
 import {batchSnapshotIndex,selectedTxnEvidence,expectedTxnEvidence,selectionStillCurrent,requireBatchTxnEvidence} from "../src/batchTxnEvidence.js";
+import {txnDeletionIdentity,txnDeletionPlan} from "../src/transferEvidence.js";
 import {pairKey} from "./reconciliationReviews.js";
 import {overdueKey} from "../src/overdueApplied.js";
 import {linkAssistedTransfer,unlinkAssistedTransfer} from "./assistedMetadata.js";
@@ -232,4 +233,75 @@ const viewLegacy={...rawLegacy,debts:rawLegacy.debts.map(d=>({...d,overdueMonths
 assert.doesNotThrow(()=>requireBatchTxnEvidence(rawLegacy.txns,[marked.id],legacyProof,undefined,rawLegacy.settings,rawLegacy));
 const alias=structuredClone(rawLegacy);alias.debts[0].overdueApplied=[{key:`i:${marked.id}|${marked.date}`,amount:10}];
 assert.throws(()=>requireBatchTxnEvidence(alias.txns,[marked.id],legacyProof,undefined,alias.settings,alias),reject);
+// Preflight must retain the standalone identity contract, including malformed
+// aliases, exact object membership and ambiguous creations. The original
+// single-target resolver remains the independent oracle.
+const resolveFailure=(message,status)=>{throw Object.assign(Error(message),{status});};
+const resultOf=fn=>{try{return {result:fn()};}catch(error){return {message:error.message,status:error.status};}};
+const oraclePlan=(rows,selected)=>{
+ const unique=new Map();
+ for(const row of selected){
+  const result=txnDeletionIdentity(rows,row,resolveFailure),key=JSON.stringify(result.ids.slice().sort((a,b)=>a-b));
+  if(!unique.has(key))unique.set(key,result);
+ }
+ return [...unique.values()];
+};
+const seedRows=()=>fixture().txns.map(t=>({...t}));
+const transforms=[
+ rows=>rows,
+ rows=>{rows[4].transfer_group_id="1";return rows;},
+ rows=>{rows[4].transfer_group_id=2;return rows;},
+ rows=>{rows.push({...rows[4],id:9,transferGroupId:2,transfer_group_id:3});return rows;},
+ rows=>{rows.push({...rows[4],id:"5",transferGroupId:1});return rows;},
+ rows=>{rows.push({...rows[0],id:"4",creationId:"ef".repeat(16)});return rows;},
+ rows=>{rows[1].id="4";return rows;},
+ rows=>{rows[1].transfer_group_id=1;return rows;},
+ rows=>{rows[1].creationId=rows[4].creationId.toUpperCase();return rows;},
+ rows=>{rows[4].transferGroupId="1";return rows;},
+ rows=>{rows[4].transferGroupId=[1];return rows;},
+ rows=>{rows[4].transferGroupId=null;return rows;},
+ rows=>{rows[4].transferLeg="out";return rows;},
+ rows=>{rows[4].id=rows[3].id;return rows;},
+ rows=>{rows.splice(4,1);return rows;},
+ rows=>{rows.push(rows[4]);return rows;},
+ rows=>{rows.push({...rows[4],id:8,transferGroupId:2,transfer_group_id:3,creationId:"ff".repeat(16)});rows.push({...rows[3],id:10,transferGroupId:3,transfer_group_id:1,creationId:"ee".repeat(16)});return rows;},
+];
+let equivalence=0;
+for(const [mode,alter] of transforms.entries()){
+ const input=alter(seedRows());
+ for(const rows of [input,input.slice().reverse()]){
+  const before=JSON.stringify(rows);
+  for(const a of rows)for(const b of rows){
+   const selected=[a,b,a];
+   assert.deepEqual(resultOf(()=>txnDeletionPlan(rows,selected,resolveFailure)),resultOf(()=>oraclePlan(rows,selected)),"identity parity "+mode);
+   equivalence++;
+  }
+  assert.equal(JSON.stringify(rows),before);
+ }
+}
+console.log("PASS batch resolver equivalence",equivalence,"ordered selections including aliases/orphans/duplicate identities");
+// Count actual indexed reads, rather than use a timing threshold dependent on
+// CPU/network conditions. 80 selected transfers should reuse one ledger
+// scan instead of repeatedly traversing every row for each selection.
+const large=Array.from({length:2000},(_,i)=>({id:i+1,creationId:(i+1).toString(16).padStart(32,"0"),section:i<160?"transferencia":"fijo",transferGroupId:i<160?1+Math.floor(i/2):null,transferLeg:i<160?(i%2?"in":"out"):null,amount:10,accountId:1+i%2,date:"2026-12-28"}));
+let indexedReads=0;
+const tracked=new Proxy(large,{get(target,key,receiver){if(typeof key==="string"&&/^\d+$/.test(key))indexedReads++;return Reflect.get(target,key,receiver);}});
+const picked=large.filter((_,i)=>i<160&&i%2===0);
+const plan=txnDeletionPlan(tracked,picked,resolveFailure);
+assert.equal(plan.length,80);assert.deepEqual(plan.flatMap(p=>p.ids),large.slice(0,160).map(t=>t.id));
+const preflightReads=indexedReads;indexedReads=0;
+const largeIndex=batchSnapshotIndex(tracked);
+const largeRecords=new Map(picked.map(row=>[row.id,selectedTxnEvidence(largeIndex,row.id)]));
+assert.equal(selectionStillCurrent(largeRecords,largeIndex),largeRecords);
+assert.equal(expectedTxnEvidence(largeRecords,picked.map(row=>row.id)).length,160);
+console.log("batch ledger indexed reads",JSON.stringify({rows:large.length,selected:picked.length,preflightReads,selectionReads:indexedReads}));
+assert.ok(preflightReads<=large.length*8,"preflight repeatedly scans whole ledger");
+assert.ok(indexedReads<=large.length*8,"selection repeatedly scans whole ledger");
+const reversed=large.slice().reverse();
+let writeReads=0;
+const writeRows=new Proxy(reversed,{get(target,key,receiver){if(typeof key==="string"&&/^\d+$/.test(key))writeReads++;return Reflect.get(target,key,receiver);}});
+const ids=picked.map(row=>row.id),expected=expectedTxnEvidence(largeRecords,ids);
+assert.doesNotThrow(()=>requireBatchTxnEvidence(writeRows,ids,expected));
+console.log("batch write proof indexed reads",writeReads);
+assert.ok(writeReads<=large.length*8,"write proof repeatedly searches whole ledger");
 assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 67 directed write cases, no write on stale evidence");

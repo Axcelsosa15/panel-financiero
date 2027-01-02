@@ -1,4 +1,4 @@
-import { txnDeletionIdentity, txnDeletionPlan } from "./transferEvidence.js";
+import { txnDeletionResolver, txnDeletionPlan } from "./transferEvidence.js";
 import { normalizeReviewEvents } from "../server/reconciliationReviews.js";
 import { partialEntries } from "../server/partialPlanLinks.js";
 import { normalizeOverdueApplied, overdueKey } from "./overdueApplied.js";
@@ -85,7 +85,7 @@ export function batchSnapshotIndex(rows,settings={},relations={}){
     byId.set(row.id,row);
     const key=modernKey(row);if(key)creations.set(key,(creations.get(key)||0)+1);
   }
-  return {rows,byId,duplicate,creations,reviews:reviewEvidenceIndex(settings),links:linkEvidenceIndex(relations,rows,settings)};
+  return {rows,byId,duplicate,creations,resolveDeletion:txnDeletionResolver(rows),reviews:reviewEvidenceIndex(settings),links:linkEvidenceIndex(relations,rows,settings)};
 }
 function uniqueTarget(index,id){
   const row=index.byId.get(id),key=modernKey(row);
@@ -99,7 +99,7 @@ export function selectedTxnEvidence(index,id){
   const txn=index.byId.get(id);
   let targets=[id];
   if(txn.transferGroupId!=null||txn.transfer_group_id!=null||txn.section==="transferencia"){
-    try{targets=txnDeletionIdentity(index.rows,txn,failDefault).ids;}catch{ /* existing write guard rejects ambiguity */ }
+    try{targets=index.resolveDeletion(txn,failDefault).ids;}catch{ /* existing write guard rejects ambiguity */ }
   }
   if(targets.some(target=>!uniqueTarget(index,target)))return null;
   return targets.slice().sort((a,b)=>a-b).map(target=>batchTxnSnapshot(index.byId.get(target),index.reviews.get(target)??null,index.links.get(target)??null));
@@ -130,7 +130,11 @@ export function expectedTxnEvidence(records,ids){
 export function requireBatchTxnEvidence(txns,ids,expected,fail=failDefault,settings={},relations={}){
   if(expected===undefined)return;
   if(!Array.isArray(expected))return fail(changed,409);
-  const rows=ids.map(id=>txns.find(row=>row.id===id));
+  // Preserve the first exact ID match (including duplicate rejection below)
+  // without one complete ledger search per requested movement.
+  const requested=new Set(ids),first=new Map();
+  for(const row of txns)if(requested.has(row.id)&&!first.has(row.id)&&!Number.isNaN(row.id))first.set(row.id,row);
+  const rows=ids.map(id=>first.get(id));
   if(rows.some(row=>!row))return fail(changed,409);
   const plan=txnDeletionPlan(txns,rows,(message,status)=>fail(message.replace("no se borró nada","no se cambió nada"),status));
   const targets=[...new Set(plan.flatMap(item=>item.ids))].sort((a,b)=>a-b);

@@ -120,7 +120,10 @@ export function transferDeletionIds(txns, selection = {}, fail) {
   const legs = [...groups.values()].find(parts=>txn ? parts.includes(txn) : parts.some(t=>
     [t.transferGroupId,t.transfer_group_id].some(ref=>ref!=null && transferIdentityKey(ref)===wanted)));
   if (!legs) return [];
-  const lookup = transferEvidenceLookups([],rows);
+  return deletionIdsForLegs(legs,id,txn,transferEvidenceLookups([],rows),fail);
+}
+
+function deletionIdsForLegs(legs,id,txn,lookup,fail) {
   if (legs.length===1 && !lookup.duplicateTxn(legs[0]) && (txn===legs[0] ||
       (legs[0].section==="transferencia" && legs[0].transferGroupId===id &&
         (legs[0].transfer_group_id==null || legs[0].transfer_group_id===id)))) return [legs[0].id];
@@ -134,24 +137,50 @@ const transferRelated = row => row?.section === "transferencia" || row?.transfer
  * selected ID also denotes a transfer leg, an ordinary row cannot bypass the
  * transfer identity fence. The only removal targets are these exact IDs. */
 export function txnDeletionIdentity(txns, txn, fail) {
+  return resolveTxnDeletion(txn,fail,
+    key=>txns.some(row=>row!==txn && transferRelated(row) && transferIdentityKey(row.id)===key),
+    ()=>transferDeletionIds(txns,{txn},fail));
+}
+
+function resolveTxnDeletion(txn,fail,hasRelatedAlias,idsFor) {
   const grouped = txn.transferGroupId != null || txn.transfer_group_id != null;
   if (!transferRelated(txn)) {
-    const key = transferIdentityKey(txn.id);
-    if (txns.some(row=>row!==txn && transferRelated(row) && transferIdentityKey(row.id)===key))
+    if (hasRelatedAlias(transferIdentityKey(txn.id)))
       fail("La identidad de la transferencia es ambigua. Revisa sus movimientos; no se borró nada.");
     return { txn, grouped:false, ids:[txn.id] };
   }
-  const ids = transferDeletionIds(txns,{txn},fail);
+  const ids = idsFor();
   if (!ids.length) fail("No encontré esa transferencia",404);
   return { txn, grouped, ids };
+}
+
+/** One lazy identity index for one unchanged ledger snapshot. Every selected
+ * row still uses the same alias-connected group and strict pair predicate
+ * as single deletion. Never reuse the resolver across ledger mutations. */
+export function txnDeletionResolver(txns) {
+  let relatedIds,byRow,lookup;
+  return (txn,fail)=>resolveTxnDeletion(txn,fail,key=>{
+    if(!relatedIds)relatedIds=new Set(txns.filter(transferRelated).map(row=>transferIdentityKey(row.id)));
+    return relatedIds.has(key);
+  },()=>{
+    if(!byRow){
+      const rows=(Array.isArray(txns)?txns:[]).filter(Boolean);
+      const groups=transferEvidenceGroups(rows,transferRelated);
+      byRow=new Map();
+      for(const legs of groups.values())for(const row of legs)if(!byRow.has(row))byRow.set(row,legs);
+      lookup=transferEvidenceLookups([],rows);
+    }
+    const legs=byRow.get(txn);
+    return legs?deletionIdsForLegs(legs,txn.transferGroupId,txn,lookup,fail):[];
+  });
 }
 
 /** Preflight against the unchanged ledger, then dedupe only identical
  * resolved sets. Both explicit legs of one valid pair count as one removal. */
 export function txnDeletionPlan(txns, selectedRows, fail) {
-  const unique = new Map();
+  const unique = new Map(), resolve=txnDeletionResolver(txns);
   for (const row of selectedRows) {
-    const resolved = txnDeletionIdentity(txns,row,fail);
+    const resolved = resolve(row,fail);
     const key = JSON.stringify(resolved.ids.slice().sort((a,b)=>a-b));
     if (!unique.has(key)) unique.set(key,resolved);
   }
