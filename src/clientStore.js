@@ -390,7 +390,9 @@ function exigirRespaldo(result) {
 
 /** Deshacer de la última acción destructiva (profundidad 1). */
 // Con el mes ya cerrado: deshacer la primera baja de enero no se lleva diciembre.
-const undoMemory = createUndoHistory(() => clone(cerrarMeses(loadModel())));
+// loadModel parses fresh bytes for each call; this private snapshot is
+// disjoint from the model that mutate will load and edit.
+const undoMemory = createUndoHistory(() => cerrarMeses(loadModel()));
 const undoHistory = {
   ...undoMemory,
   clear() {
@@ -700,7 +702,9 @@ export const clientApi = {
   isClientStore: true,
 
   exportModel() {
-    return clone(loadModel());
+    // loadModel owns a fresh parse (or a new empty seed), never a shared
+    // object. Exporting it needs no second full-household clone.
+    return loadModel();
   },
 
   /** Pone en este aparato el hogar que llegó de la nube (sin volver a subirlo). */
