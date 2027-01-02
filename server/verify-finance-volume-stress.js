@@ -1,6 +1,6 @@
 import {performance} from "node:perf_hooks";
 import assert from "node:assert/strict";
-import {compute} from "./finance.js";
+import {compute,allocateNamedPayments,controlMessage} from "./finance.js";
 import {countsTowardDebtPaid} from "./ledgerRules.js";
 import {fixture,today} from "./finance-volume-fixture.mjs";
 const cents=n=>Math.round(Number(n)*100);
@@ -31,3 +31,28 @@ for(const [r,d,b] of [[360,12,24],[3600,24,80],[14400,80,200]]){
  }
  console.log(JSON.stringify({rows:r,debts:d,budget:b,accounts:m.accounts.length,computedMs:ms,correct:true}));
 }
+
+// Names absent from every bill can never receive a credit. They should not
+// enter the sort; no skipped-account callback, allocation or balance changes.
+const bills=[{key:"qa",name:"Factura QA",date:"2026-12-12",amount:10.01,kind:"fijo"}];
+let unlinkedDateReads=0;
+const irrelevant=Array.from({length:5000},(_,i)=>({id:i+1,name:"Otro QA "+i,section:"fijo",amount:1,get date(){unlinkedDateReads++;return "2026-12-"+String(i%28+1).padStart(2,"0");},accountId:1}));
+const relevant={id:6000,name:"Factura QA",date:"2026-12-12",amount:10.01,section:"fijo",accountId:1};
+const credited=[];
+assert.deepEqual([...allocateNamedPayments(bills,[...irrelevant,relevant],{onApplied:(row,bill)=>credited.push([row.id,bill.key])})],[["qa",10.01]]);
+assert.deepEqual(credited,[[6000,"qa"]]);
+console.log("unrelated allocation date reads",unlinkedDateReads);
+assert.ok(unlinkedDateReads<=irrelevant.length*2,"sorting unrelated movements wastes work");
+
+// Control labels maintain the standalone date/civil-week contract even for
+// old malformed values, blanks, alternate books and repeated dates.
+const labels=fixture(0,0,0),months=labels.months.slice(0,3);
+const dates=["2026-12-01","2026-12-08","2026-12-15","2026-12-22","2026-12-31","2026-12-32","2026-02-31","2026-11-30","2026-12-08T15:00:00Z",null,"","not-a-date","2027-01-01","2027-02-28"];
+let id=1;
+for(const month of months)for(const date of dates)for(const week of [1,2,3,4,"2"]){
+ labels.txns.push({id:id++,monthId:month.id,week,section:"variable",name:id%6===0?"":"QA",amount:id%7===0?null:10.01,date,sortOrder:id});
+}
+const rawLabels=JSON.stringify(labels),state=compute(labels,today);
+for(const block of state.ledger)for(const row of block.transactions)assert.equal(row.control,controlMessage(row,block.month));
+assert.equal(JSON.stringify(labels),rawLabels);
+console.log("PASS",labels.txns.length,"civil control labels, exact standalone parity");

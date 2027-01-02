@@ -49,20 +49,38 @@ export { accountEffect, orderDebts, simulate };
 
 export { isTransfer, isCardPurchase, isDebtPayoff, ledgerMark } from "./ledgerRules.js";
 
-export function controlMessage(txn, month) {
+function controlWeek(value, month, start, end) {
+  const date = asDate(value);
+  return !date || date < start || date > end ? null : weekOf(date,month.year,month.month);
+}
+
+function controlWithWeek(txn, weekFor) {
   const name = txn.name || "";
   const amountBlank = isBlank(txn.amount);
   if (!name && amountBlank) return "";
   if (!name) return "Falta nombre";
   if (amountBlank) return "Falta monto";
   if (!txn.date) return "Falta fecha";
-  const date = asDate(txn.date);
-  const monthStart = new Date(month.year, month.month - 1, 1);
-  const monthEnd = new Date(month.year, month.month, 0);
-  if (!date || date < monthStart || date > monthEnd) return "Fecha de otro mes";
-  const actual = weekOf(date, month.year, month.month);
+  const actual = weekFor(txn.date);
+  if (actual === null) return "Fecha de otro mes";
   if (actual !== txn.week) return `Va en Semana ${actual}`;
   return `Semana ${txn.week}`;
+}
+
+export function controlMessage(txn, month) {
+  return controlWithWeek(txn, value=>controlWeek(value,month,new Date(month.year,month.month-1,1),new Date(month.year,month.month,0)));
+}
+
+// Only one computed book, one civil month and one synchronous compute call.
+// Exact legacy date behavior stays in controlWeek; never cache across edits,
+// time zones or month boundaries.
+function monthControl(month) {
+  const start=new Date(month.year,month.month-1,1),end=new Date(month.year,month.month,0),weeks=new Map();
+  return txn=>controlWithWeek(txn,value=>{
+    if(typeof value!=="string")return controlWeek(value,month,start,end);
+    if(!weeks.has(value))weeks.set(value,controlWeek(value,month,start,end));
+    return weeks.get(value);
+  });
 }
 
 /**
@@ -265,7 +283,7 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
   }
   const candidates = (txns || [])
     .filter((t) => {
-      if (!t || t.id == null || !t.name || !t.date || isBlank(t.amount) || isTransfer(t)) return false;
+      if (!t || t.id == null || !t.name || !billsByName.has(t.name) || !t.date || isBlank(t.amount) || isTransfer(t)) return false;
       // Debt status / totalPaid path: card purchases are spend, not payoff.
       if (forDebtPaid && byId && !countsTowardDebtPaid(t, byId)) return false;
       return true;
@@ -522,7 +540,12 @@ export function compute(model, todayInput) {
     debtsByName.get(debt.name).push(debt);
   }
   const todayIso = isoDate(today);
-  const validDate = (date) => typeof date === "string" && date.length === 10 && isoDate(asDate(date)) === date;
+  const civilValidity=new Map();
+  const validDate = date => {
+    if(typeof date!=="string"||date.length!==10)return false;
+    if(!civilValidity.has(date))civilValidity.set(date,isoDate(asDate(date))===date);
+    return civilValidity.get(date);
+  };
   const actualDate = (date) => validDate(date) && date <= todayIso;
   // Misma prioridad que allocateNamedPayments: vencimiento más cercano,
   // después importe más cercano. Un empate real no inventa asociación.
@@ -1250,11 +1273,12 @@ export function compute(model, todayInput) {
   const outsideSectionRisks = outsideDebtSectionRisks({ debts: model.debts, accounts: model.accounts, txns });
 
   const groupedTxns = months.map((month) => {
+    const control=monthControl(month);
     const rows = [...(txnsByMonth.get(month.id)||[])]
       .sort((a, b) => a.week - b.week || a.sortOrder - b.sortOrder || a.id - b.id)
       .map((txn) => ({
         ...txn,
-        control: controlMessage(txn, month),
+        control: control(txn),
         ledgerMark: ledgerMark(txn, accountIndex),
       }));
     const weeks = [1, 2, 3, 4].map((week) => {
