@@ -320,4 +320,54 @@ try{
    console.log("PASS native stale inline",width,mutation,"peer preserved; reviewed retry once");
   }finally{await c.close();}
  }
+ // The classic month/week/day use the same reviewed edit proof. An
+ // already-dirty field can survive a refresh even when a numeric ID is reused.
+ for(const [width,daily,route,mutation] of [
+  [1280,"actual",`/mes/${month.id}`,"modern"],
+  [1440,"actual",`/mes/${month.id}/semana/3`,"modern"],
+  [430,"actual",`/mes/${month.id}/dia/2026-12-18`,"legacy"],
+  [390,"actual",`/mes/${month.id}`,"transfer-confirm"]
+ ]){
+  const fixture=structuredClone(model),t=fixture.txns.find(row=>row.id===303);
+  fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:200,sortOrder:1},{id:2,name:"Ahorro QA",kind:"banco",openingBalance:100,sortOrder:2}];
+  Object.assign(t,{notes:"QA original",accountId:1});
+  if(mutation==="legacy")t.creationId=null;
+  if(mutation==="transfer-confirm"){
+   Object.assign(t,{section:"transferencia",transferGroupId:7,transferLeg:"out"});
+   fixture.txns.push({...t,id:304,creationId:"4".repeat(32),transferLeg:"in",accountId:2,sortOrder:4});
+  }
+  const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+   await c.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{fixture,key,daily});
+   const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(root+"#"+route);
+   const row=route.includes("/semana/")||route.includes("/dia/")?p.getByRole("checkbox",{name:"Seleccionar QA lote C",exact:true}).locator("xpath=ancestor::div[contains(concat(' ',normalize-space(@class),' '),' txn ')][1]"):p.locator("#mov-303");
+   const amount=row.getByLabel("Monto",{exact:true});await amount.fill("44.55");
+   const peer=await c.newPage();await peer.clock.setFixedTime(today);await peer.goto(root+"#/hoy");await peer.locator(".s-hoy-resumen").waitFor();
+   const writes=await p.evaluate(()=>window.qaWrites);
+   let expected=await peer.evaluate(({key,mutation})=>{const m=JSON.parse(localStorage.getItem(key)),r=m.txns.find(t=>t.id===303);r.notes="QA nuevo";
+    if(mutation==="modern")r.creationId="ff".repeat(16);
+    if(mutation==="transfer-confirm"){r.amount=22.33;m.txns.find(t=>t.id===304).amount=22.33;}
+    const raw=JSON.stringify(m);localStorage.setItem(key,raw);return raw;},{key,mutation});
+   const notes=row.getByLabel("Notas",{exact:true});
+   for(let attempt=0;attempt<50&&await notes.inputValue()!=="QA nuevo";attempt++)await new Promise(resolve=>setTimeout(resolve,100));
+   assert.equal(await notes.inputValue(),"QA nuevo");
+   let prompts=0,peerError;
+   p.on("dialog",async d=>{prompts++;try{
+    if(mutation==="transfer-confirm")expected=await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.txns.find(t=>t.id===304).notes="QA nueva otra pata";const raw=JSON.stringify(m);localStorage.setItem(k,raw);return raw;},key);
+   }catch(e){peerError=e;}finally{await d.accept();}});
+   await amount.press("Enter");await row.getByText(/No guardado\./).waitFor();
+   if(peerError)throw peerError;assert.equal(prompts,mutation==="transfer-confirm"?1:0);
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),expected);assert.equal(await p.evaluate(()=>window.qaWrites),writes);assert.equal(await amount.inputValue(),"44.55");
+   await row.getByRole("button",{name:"Descartar",exact:true}).click();
+   await amount.fill("44.55");await amount.press("Enter");
+   await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===303).amount===44.55,key);
+   const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),before=JSON.parse(expected),target=after.txns.find(t=>t.id===303);
+   assert.equal(target.creationId,before.txns.find(t=>t.id===303).creationId);assert.equal(target.notes,before.txns.find(t=>t.id===303).notes);
+   assert.deepEqual(after.txns.filter(t=>[301,302].includes(t.id)),before.txns.filter(t=>[301,302].includes(t.id)));
+   if(mutation==="transfer-confirm"){const other=after.txns.find(t=>t.id===304);assert.equal(other.amount,44.55);assert.equal(other.notes,"QA nueva otra pata");}
+   assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);assert.deepEqual(errors,[]);
+   console.log("PASS classic stale inline",width,mutation,"peer preserved; reviewed retry once");
+  }finally{await c.close();}
+ }
 }finally{await browser.close();}

@@ -1,4 +1,4 @@
-import {captureTxnDeletion} from "../singleTxnDeletion.js";
+import {captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
@@ -280,6 +280,8 @@ export default function Dia({ state, save, route }) {
         <p className="hint">Sin coincidencias.</p>
       ) : (
         visible.map((txn) => {
+          const getDraftIdentity=()=>txnDraftIdentity(txn);
+          const patch=(body,proof=captureTxnDeletion(state,txn))=>save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
           const sec = SECTIONS.find((item) => item.id === txn.section) || SECTIONS[0];
           return (
             <div className={txn.section === "fijo" ? "txn fijo has-select" : "txn has-select"} key={txn.id}>
@@ -292,22 +294,23 @@ export default function Dia({ state, save, route }) {
                 />
               </label>
               <span className="muted">{sec.title}</span>
-              <Edit
+              <Edit getDraftIdentity={getDraftIdentity}
                 label={sec.name}
                 placeholder={sec.name}
                 value={txn.name}
                 onSave={async (value) => {
                   const next = String(value || "").trim();
+                        const proof=captureTxnDeletion(state,txn);
                   if (!(await guardLedgerName(next, txn.section, txn.accountId))) {
                     return false;
                   }
-                  await save(() => api.patchTxn(txn.id, { name: value }));
+                  await patch({ name:value },proof);
                 }}
               />
-              <label>Hora <TimeEdit label="Hora" value={txn.time || ""} onSave={(value) => save(() => api.patchTxn(txn.id, { time: value || null }))} /></label>
-              <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
+              <label>Hora <TimeEdit getDraftIdentity={getDraftIdentity} label="Hora" value={txn.time || ""} onSave={(value) => patch({time:value||null})} /></label>
+              <Edit getDraftIdentity={getDraftIdentity} kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => patch({ amount:value })} />
               {txn.section === "fijo" ? (
-                <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={({ target: { checked } }) => save(() => api.patchTxn(txn.id, { paid: checked }))} /> Pagado</label>
+                <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={({ target: { checked } }) => patch({paid:checked}).catch(()=>{})} /> Pagado</label>
               ) : null}
               <select
                 className="edit txn-account"
@@ -315,11 +318,12 @@ export default function Dia({ state, save, route }) {
                 value={txn.accountId ?? ""}
                 onChange={async (event) => {
                   const nextAccountId = event.target.value === "" ? null : Number(event.target.value);
+                        const proof=captureTxnDeletion(state,txn);
                   if (txn.name && !(await guardLedgerName(txn.name, txn.section, nextAccountId))) {
                     event.target.value = txn.accountId ?? "";
                     return;
                   }
-                  save(() => api.patchTxn(txn.id, { accountId: nextAccountId }));
+                  patch({ accountId:nextAccountId },proof).catch(()=>{});
                 }}
               >
                 <option value="">Sin cuenta</option>
@@ -329,7 +333,7 @@ export default function Dia({ state, save, route }) {
                   </option>
                 ))}
               </select>
-              <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
+              <Edit getDraftIdentity={getDraftIdentity} label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => patch({ notes:value })} />
               <button
                 className="danger"
                 type="button"

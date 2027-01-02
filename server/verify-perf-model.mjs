@@ -1,3 +1,4 @@
+import {waitForPageState} from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
@@ -101,13 +102,13 @@ export async function measureSave(page, { storageKey, saveMs }) {
   await field.fill(String(next));
   const started = Date.now();
   await field.press("Enter");
-  await page.waitForFunction(({ storageKey, id, amount }) => {
+  await waitForPageState(page, ({ storageKey, id, amount }) => {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return false;
     const txn = JSON.parse(raw).txns.find((entry) => entry.id === id);
     if (!txn || Number(txn.amount) !== amount) return false;
     const input = document.querySelector(`#mov-${id} input[aria-label="Monto"]`);
     return Boolean(input) && Number(String(input.value).replace(",", ".")) === amount;
-  }, { storageKey, id: txnId, amount: next }, { timeout: saveMs + 1500 });
+  }, { storageKey, id: txnId, amount: next }, saveMs + 1500);
   return Date.now() - started;
 }

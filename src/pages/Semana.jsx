@@ -1,4 +1,4 @@
-import {captureTxnDeletion} from "../singleTxnDeletion.js";
+import {captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
@@ -291,7 +291,10 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
             return (
               <div className="block" key={sec.id}>
                 <h4>{sec.title}</h4>
-                {rows.map((txn) => (
+                {rows.map((txn) => {
+                  const getDraftIdentity=()=>txnDraftIdentity(txn);
+                  const patch=(body,proof=captureTxnDeletion(state,txn))=>save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
+                  return (
                   <div className={sec.id === "fijo" ? "txn fijo has-select" : "txn has-select"} key={txn.id}>
                     <label className="txn-select check">
                       <input
@@ -301,23 +304,24 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                         onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
                       />
                     </label>
-                    <Edit
+                    <Edit getDraftIdentity={getDraftIdentity}
                       label={sec.name}
                       list={listId}
                       placeholder={sec.name}
                       value={txn.name}
                       onSave={async (value) => {
                         const next = String(value || "").trim();
+                        const proof=captureTxnDeletion(state,txn);
                         if (!(await guardLedgerName(next, sec.id, txn.accountId))) {
                           return false;
                         }
-                        await save(() => api.patchTxn(txn.id, { name: value }));
+                        await patch({ name:value },proof);
                       }}
                     />
-                    <DateEdit label="Fecha" value={txn.date} onSave={(value) => save(() => api.patchTxn(txn.id, { date: value }))} />
-                    <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
+                    <DateEdit getDraftIdentity={getDraftIdentity} label="Fecha" value={txn.date} onSave={(value) => patch({ date:value })} />
+                    <Edit getDraftIdentity={getDraftIdentity} kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => patch({ amount:value })} />
                     {sec.id === "fijo" ? (
-                      <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={({ target: { checked } }) => save(() => api.patchTxn(txn.id, { paid: checked }))} /> Pagado</label>
+                      <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={({ target: { checked } }) => patch({paid:checked}).catch(()=>{})} /> Pagado</label>
                     ) : null}
                     <select
                       className="edit txn-account"
@@ -325,11 +329,12 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                       value={txn.accountId ?? ""}
                       onChange={async (event) => {
                         const nextAccountId = event.target.value === "" ? null : Number(event.target.value);
+                        const proof=captureTxnDeletion(state,txn);
                         if (txn.name && !(await guardLedgerName(txn.name, sec.id, nextAccountId))) {
                           event.target.value = txn.accountId ?? "";
                           return;
                         }
-                        save(() => api.patchTxn(txn.id, { accountId: nextAccountId }));
+                        patch({ accountId:nextAccountId },proof).catch(()=>{});
                       }}
                     >
                       <option value="">Sin cuenta</option>
@@ -339,8 +344,8 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                         </option>
                       ))}
                     </select>
-                    <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
-                    <Edit label="Método" list="pay-methods-semana" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
+                    <Edit getDraftIdentity={getDraftIdentity} label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => patch({ notes:value })} />
+                    <Edit getDraftIdentity={getDraftIdentity} label="Método" list="pay-methods-semana" placeholder="Método" value={txn.method} onSave={(value) => patch({ method:value })} />
                     {txn.ledgerMark && LEDGER_MARK_LABEL[txn.ledgerMark] ? (
                       <span className={`pill mark mark-${txn.ledgerMark}`}>{LEDGER_MARK_LABEL[txn.ledgerMark]}</span>
                     ) : null}
@@ -353,7 +358,7 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                       <button
                         className="ghost txn-action"
                         type="button"
-                        onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}
+                        onClick={() => patch({week:Number(txn.control.slice(-1))}).catch(()=>{})}
                       >
                         Mover
                       </button>
@@ -369,7 +374,7 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                       Quitar
                     </button>
                   </div>
-                ))}
+                );})}
                 <datalist id={listId}>{sectionOptions(state, sec).map((option) => <option key={option} value={option} />)}</datalist>
               </div>
             );

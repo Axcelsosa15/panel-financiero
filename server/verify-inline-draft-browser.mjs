@@ -9,7 +9,7 @@ try{
 for(const [full,width] of [["actual",1440],["patrimonial",390]]){
  const time=new Date("2026-12-18T23:59:40-05:00"),model=seedToModel(initialData(time)),month=model.months[0];
  model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
- model.txns=[{id:1,monthId:month.id,week:3,section:"variable",name:"Movimiento nocturno QA",date:"2026-12-18",amount:10,accountId:1,time:null,mood:null,transferGroupId:null,transferLeg:null,sortOrder:1}];
+ model.txns=[{id:1,creationId:"ab".repeat(16),monthId:month.id,week:3,section:"variable",name:"Movimiento nocturno QA",date:"2026-12-18",amount:10,accountId:1,time:null,mood:null,transferGroupId:null,transferLeg:null,sortOrder:1}];
  const cx=await browser.newContext({viewport:{width,height:900},timezoneId:"America/New_York",serviceWorkers:"block",reducedMotion:"reduce"});
  await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(8000);const errors=[];p.on("pageerror",e=>errors.push(e.message));

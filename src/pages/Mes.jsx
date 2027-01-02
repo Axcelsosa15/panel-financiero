@@ -1,4 +1,4 @@
-import {captureTxnDeletion} from "../singleTxnDeletion.js";
+import {captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
@@ -52,6 +52,8 @@ function MarkPill({ mark }) {
  * siempre llama a la versión de ahora sin que cada función nueva la repinte.
  */
 const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected, acciones }) {
+  const getDraftIdentity=()=>txnDraftIdentity(txn);
+  const patch=(body,proof=acciones.current.captureDelete(txn))=>acciones.current.save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
   return (
     <div className={section.id === "fijo" ? "txn txn-workspace fijo has-select" : "txn txn-workspace has-select"} id={"mov-"+txn.id}>
       <label className="txn-select check">
@@ -62,23 +64,24 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
           onChange={() => acciones.current.toggle(txn.id)}
         />
       </label>
-      <TxnField field="name" label={section.name}><Edit
+      <TxnField field="name" label={section.name}><Edit getDraftIdentity={getDraftIdentity}
         label={section.name}
         list={listId}
         placeholder={section.name}
         value={txn.name}
         onSave={async (value) => {
           const next = String(value || "").trim();
+          const proof=acciones.current.captureDelete(txn);
           if (!(await acciones.current.guard(next, section.id, txn.accountId))) {
             return false;
           }
-          await acciones.current.save(() => api.patchTxn(txn.id, { name: value }));
+          await patch({ name:value },proof);
         }}
       /></TxnField>
-      <TxnField field="date" label="Fecha"><DateEdit label="Fecha" value={txn.date} onSave={(value) => acciones.current.save(() => api.patchTxn(txn.id, { date: value }))} /></TxnField>
-      <TxnField field="amount" label="Monto"><Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => acciones.current.save(() => api.patchTxn(txn.id, { amount: value }))} /></TxnField>
+      <TxnField field="date" label="Fecha"><DateEdit getDraftIdentity={getDraftIdentity} label="Fecha" value={txn.date} onSave={(value) => patch({ date:value })} /></TxnField>
+      <TxnField field="amount" label="Monto"><Edit getDraftIdentity={getDraftIdentity} kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => patch({ amount:value })} /></TxnField>
       {section.id === "fijo" ? (
-        <label className="check txn-field-paid"><input type="checkbox" checked={txn.paid === 1} onChange={({ target: { checked } }) => acciones.current.save(() => api.patchTxn(txn.id, { paid: checked }))} /> Pagado</label>
+        <label className="check txn-field-paid"><input type="checkbox" checked={txn.paid === 1} onChange={({ target: { checked } }) => patch({ paid:checked }).catch(()=>{})} /> Pagado</label>
       ) : null}
       <TxnField field="account" label="Cuenta"><select
         className="edit txn-account"
@@ -86,11 +89,12 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
         value={txn.accountId ?? ""}
         onChange={async (event) => {
           const accountId = event.target.value === "" ? null : Number(event.target.value);
+          const proof=acciones.current.captureDelete(txn);
           if (txn.name && !(await acciones.current.guard(txn.name, section.id, accountId))) {
             event.target.value = txn.accountId ?? "";
             return;
           }
-          acciones.current.save(() => api.patchTxn(txn.id, { accountId }));
+          patch({ accountId },proof).catch(()=>{});
         }}
       >
         <option value="">Sin cuenta</option>
@@ -100,8 +104,8 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
           </option>
         ))}
       </select></TxnField>
-      <TxnField field="notes" label="Notas"><Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => acciones.current.save(() => api.patchTxn(txn.id, { notes: value }))} /></TxnField>
-      <TxnField field="method" label="Método"><Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => acciones.current.save(() => api.patchTxn(txn.id, { method: value }))} /></TxnField>
+      <TxnField field="notes" label="Notas"><Edit getDraftIdentity={getDraftIdentity} label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => patch({ notes:value })} /></TxnField>
+      <TxnField field="method" label="Método"><Edit getDraftIdentity={getDraftIdentity} label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => patch({ method:value })} /></TxnField>
       <div className="txn-workspace-actions"><MarkPill mark={txn.ledgerMark} />
       {txn.control ? (
         <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
@@ -109,7 +113,7 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
         </span>
       ) : null}
       {txn.control?.startsWith("Va en Semana") ? (
-        <button className="ghost txn-action" type="button" onClick={() => acciones.current.save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
+        <button className="ghost txn-action" type="button" onClick={() => patch({week:Number(txn.control.slice(-1))}).catch(()=>{})}>Mover</button>
       ) : null}
       <button
         className="danger txn-action"
@@ -194,6 +198,7 @@ export default function Mes({ state, save, route, inFrame = false }) {
   }
 
   acciones.current = { save, captureDelete:txn=>captureTxnDeletion(state,txn), guard: guardLedgerName, toggle: (id) => setSelected((prev) => toggleId(prev, id)) };
+  const patchTransfer=(txn,body,proof=captureTxnDeletion(state,txn))=>save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
   const primeras = (rows) => {
     const ahora = rows.slice(0, quedan);
     quedan -= ahora.length;
@@ -492,10 +497,10 @@ export default function Mes({ state, save, route, inFrame = false }) {
                           />
                         </label>
                         <TxnField field="name" label="Transferencia"><span className="txn-name">{txn.name || "Transferencia"}</span></TxnField>
-                        <TxnField field="date" label="Fecha"><DateEdit label="Fecha" value={txn.date} onSave={(value) => save(() => api.patchTxn(txn.id, { date: value }))} /></TxnField>
-                        <TxnField field="amount" label="Monto"><Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} /></TxnField>
+                        <TxnField field="date" label="Fecha"><DateEdit getDraftIdentity={()=>txnDraftIdentity(txn)} label="Fecha" value={txn.date} onSave={(value) => patchTransfer(txn,{ date:value })} /></TxnField>
+                        <TxnField field="amount" label="Monto"><Edit getDraftIdentity={()=>txnDraftIdentity(txn)} kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => patchTransfer(txn,{ amount:value })} /></TxnField>
                         <TxnField field="account" label="Cuenta"><span className="muted">{accounts.find((row) => row.id === txn.accountId)?.name || "Cuenta"}</span></TxnField>
-                        <TxnField field="notes" label="Notas"><Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} /></TxnField>
+                        <TxnField field="notes" label="Notas"><Edit getDraftIdentity={()=>txnDraftIdentity(txn)} label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => patchTransfer(txn,{ notes:value })} /></TxnField>
                         <div className="txn-workspace-actions"><MarkPill mark="transferencia" />
                         <button
                           className="danger txn-action"
