@@ -325,7 +325,7 @@ export function estadoRitmoHoy(ritmo, salioHoy) {
   if (!ritmo) return null;
   const salio = cents(salioHoy);
   if (ritmo.exceso > 0) {
-    return { nivel: "pasado", etiqueta: "Pasado este mes", salio, quedaHoy: 0, pct: 100 };
+    return { nivel: "pasado", etiqueta: "Sin margen variable", salio, quedaHoy: 0, pct: 100 };
   }
   // No room today is not proof of overspending this month. The daily ratio
   // has no denominator; an actual expense can exceed $0 without inventing

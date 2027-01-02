@@ -311,7 +311,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
               {avisoAlcanceSemana?<p className="s-hero-ritmo-nota" data-semana-alcance>{avisoAlcanceSemana}</p>:null}
               <p className="s-hero-ritmo-nota">
                 {ritmo.exceso > 0
-                  ? "Ya te pasaste del mes: tu ritmo es $0."
+                  ? `Exceso tras reservas: ${money(ritmo.exceso)}.`
                   : "Solo gastos variables. Fijo, deuda y ahorro reservados."}
               </p>
               {sobrante && sobrante.sobrante > 0 ? (

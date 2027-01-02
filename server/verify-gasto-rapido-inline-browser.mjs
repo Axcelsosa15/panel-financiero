@@ -143,7 +143,7 @@ for(const width of [320,390,430])for(const daily of ["actual","v3"]){
  await p.evaluate(k=>{const v=JSON.parse(localStorage.getItem(k));v.budgetLines[0].monthlyAmount=.01;localStorage.setItem(k,JSON.stringify(v));},key);
  await p.reload();
  await p.getByText(/Sin margen hoy/).waitFor();
- assert.equal(await p.getByText(/Pasado este mes/).count(),0);
+ assert.equal(await p.getByText(/Pasado este mes|Sin margen variable/).count(),0);
  await p.goto(root+"#/hoy/anotar");await hoja.waitFor();
  await monto.fill("0.01");await hoja.locator(".s-veredicto.is-pasado").waitFor();
  await hoja.locator(".s-veredicto-titulo").click();
@@ -381,6 +381,32 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
   assert.deepEqual(errors,[]);
   console.log("PASS AUD031 missing previous plan, local preference & fixed widget window",width,daily);
+ }finally{await cx.close();}
+}
+// Income and total budget can look positive while commitments reserve the
+// entire remaining balance. Label the shortfall as variable margin, not a
+// fictitious monthly overspend, and retain exact cents and unchanged books.
+for(const [width,daily,zoom] of [[320,"actual",100],[390,"v3",200],[430,"actual",100]]){
+ const date=new Date("2027-01-15T12:00:00-05:00"),key="panel-financiero-model-v1",fixture=seedToModel(initialData(date));
+ fixture.months=[{id:1,year:2027,month:1,kind:"plan",label:"Ene 2027",sortOrder:1}];fixture.settings.monthChoice="Ene 2027";
+ fixture.budgetLines=[{id:1,group:"fijo",name:"Renta QA",monthlyAmount:600,sortOrder:1}];
+ fixture.txns=[{id:1,creationId:"ab".repeat(16),monthId:1,week:1,section:"variable",name:"Comida QA",amount:25.01,date:"2027-01-03",sortOrder:1}];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(date);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,fixture,daily});
+  await p.goto(root+"#/hoy");const hero=p.locator(".s-hoy-hero");await hero.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  if(zoom===200)await p.evaluate(()=>document.documentElement.style.fontSize="200%");
+  const text=await hero.innerText();assert.match(text,/\$574\.99 de \$600/);
+  assert.match(text,/Sin margen variable · ritmo \$0/);
+  assert.match(text,/Exceso tras reservas: \$25\.01\./);
+  assert.match(text,/Presupuesto por día\s+\$0/i);
+  assert.ok(!/Ya te pasaste del mes|Pasado este mes/.test(text));
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+  console.log("PASS total budget and variable margin distinct",width,daily,zoom);
  }finally{await cx.close();}
 }
 }finally{await browser.close();}
