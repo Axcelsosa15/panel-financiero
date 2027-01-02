@@ -1,6 +1,7 @@
 import { txnDeletionIdentity, txnDeletionPlan } from "./transferEvidence.js";
 import { normalizeReviewEvents } from "../server/reconciliationReviews.js";
 import { partialEntries } from "../server/partialPlanLinks.js";
+import { normalizeOverdueApplied, overdueKey } from "./overdueApplied.js";
 
 // Same persisted fields in both stores. Never compare derived UI summaries.
 const FIELDS=["creationId","monthId","week","section","name","date","time","mood","amount","notes","paid","method","sortOrder","accountId","transferGroupId","transferLeg","transfer_group_id"];
@@ -33,7 +34,7 @@ const modernKey=row=>typeof row?.creationId==="string"&&/^[a-f0-9]{32}$/i.test(r
 // Paying a planned obligation or confirming a recurring occurrence may only
 // change its linked record. A stale delete must not reopen that obligation.
 // Keep the link and its financial context, not unrelated plan/recurrence rows.
-function linkEvidenceIndex(relations){
+function linkEvidenceIndex(relations,rows){
   const index=new Map();
   const add=(id,evidence)=>{
     const key=Number(id);
@@ -47,6 +48,22 @@ function linkEvidenceIndex(relations){
     for(const [eventId,event] of partialEntries(plan))if(event?.txnId!=null)add(event.txnId,["partial",context,eventId,event]);
   }
   for(const draft of relations?.recurringDrafts||[])if(draft?.txnId!=null)add(draft.txnId,["recurring",draft]);
+  // A peer may reduce overdue months and attach the evidence to a ledger
+  // payment after its selection. Preserve both modern and possible legacy
+  // keys as evidence only, never infer or reconstruct months.
+  const marks=new Map();
+  for(const debt of relations?.debts||[]){
+    const months=debt.overdueMonths==null||debt.overdueMonths===""?null:Math.trunc(Number(debt.overdueMonths));
+    const context=[debt.id,debt.creationId??null,debt.name??null,debt.minPayment??null,months];
+    for(const mark of normalizeOverdueApplied(debt.overdueApplied)||[]){
+      if(!marks.has(mark.key))marks.set(mark.key,[]);
+      marks.get(mark.key).push(["overdue",context,mark]);
+    }
+  }
+  if(marks.size)for(const row of rows||[]){
+    const legacy=Number.isSafeInteger(row.id)&&typeof row.date==="string"&&row.date? `i:${row.id}|${row.date}`:null;
+    for(const key of new Set([overdueKey(row),legacy]))if(key)for(const entry of marks.get(key)||[])add(row.id,entry);
+  }
   for(const entries of index.values())entries.sort((a,b)=>jsonEvidence(a).localeCompare(jsonEvidence(b)));
   return index;
 }
@@ -57,7 +74,7 @@ export function batchSnapshotIndex(rows,settings={},relations={}){
     byId.set(row.id,row);
     const key=modernKey(row);if(key)creations.set(key,(creations.get(key)||0)+1);
   }
-  return {rows,byId,duplicate,creations,reviews:reviewEvidenceIndex(settings),links:linkEvidenceIndex(relations)};
+  return {rows,byId,duplicate,creations,reviews:reviewEvidenceIndex(settings),links:linkEvidenceIndex(relations,rows)};
 }
 function uniqueTarget(index,id){
   const row=index.byId.get(id),key=modernKey(row);

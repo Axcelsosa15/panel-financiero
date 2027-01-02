@@ -8,6 +8,7 @@ import {createServer} from "node:net";
 import {once} from "node:events";
 import {batchSnapshotIndex,selectedTxnEvidence,expectedTxnEvidence,selectionStillCurrent,requireBatchTxnEvidence} from "../src/batchTxnEvidence.js";
 import {pairKey} from "./reconciliationReviews.js";
+import {overdueKey} from "../src/overdueApplied.js";
 const store=new Map();let writes=0;
 globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>{writes++;store.set(k,String(v))},removeItem:k=>{writes++;store.delete(k)},key:i=>[...store.keys()][i]??null,get length(){return store.size}};
 globalThis.sessionStorage=globalThis.localStorage;
@@ -102,6 +103,26 @@ async function exercise(label,{reset,read,mutate,erase,mark,storage}){
   const before=await read();await mark([1],expected);const after=await read();
   assert.deepEqual(after.plans,before.plans);assert.equal(after.txns.find(t=>t.id===1).paid,1);
  });
+ // A debt payment can gain evidence of overdue months applied without any
+ // ledger-row edit. Keep that evidence until the person reselects knowingly.
+ for(const legacy of [false,true]){
+  await check(label+" newly marked overdue payment "+(legacy?"legacy":"modern"),async()=>{
+   const seed=fixture(),t=seed.txns[2];t.section="deuda";t.name="Deuda QA marcada";if(legacy)delete t.creationId;
+   seed.debts=[{id:1,name:t.name,currentBalance:1000,minPayment:10,apr:.24,dueDay:28,overdueMonths:2,sortOrder:1}];
+   await reset(normalizeImportModel(seed));const base=await read(),expected=proof(base,[1,2,3]),changed=structuredClone(base),actual=changed.txns.find(t=>t.id===3);
+   changed.debts[0].overdueMonths=1;changed.debts[0].overdueApplied=[{key:overdueKey(actual),amount:10}];await mutate(changed);
+   const before=await read(),bytes=storage();assert.equal(before.debts[0].overdueApplied[0].key,overdueKey(actual));assert.equal(before.debts[0].overdueMonths,1);
+   await assert.rejects(()=>erase([1,2,3],expected),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+   await erase([1,2],proof(before,[1,2]));const after=await read();assert.deepEqual(after.debts,before.debts);assert.deepEqual(after.txns.find(t=>t.id===3),before.txns.find(t=>t.id===3));
+  });
+ }
+ await check(label+" unrelated overdue evidence does not invalidate selection",async()=>{
+  const seed=fixture(),t=seed.txns[2];t.section="deuda";t.name="Deuda QA marcada";
+  seed.debts=[{id:1,name:t.name,currentBalance:1000,minPayment:10,apr:.24,dueDay:28,overdueMonths:2,sortOrder:1}];
+  await reset(normalizeImportModel(seed));const base=await read(),expected=proof(base,[1]),changed=structuredClone(base);
+  changed.debts[0].overdueMonths=1;changed.debts[0].overdueApplied=[{key:overdueKey(changed.txns[2]),amount:10}];await mutate(changed);
+  const before=await read();await erase([1],expected);assert.deepEqual((await read()).debts,before.debts);
+ });
  await check(label+" other transfer leg changed",async()=>{
   await reset(fixture());const base=await read(),expected=proof(base,[4]);assert.deepEqual(expected.map(x=>x[0]),[4,5]);
   const changed=structuredClone(base);changed.txns.find(t=>t.id===5).notes="Otro dispositivo";await mutate(changed);
@@ -179,4 +200,12 @@ reordered.txns[0].bank.text="Changed QA";
 assert.deepEqual([...selectionStillCurrent(bankRecords,batchSnapshotIndex(reordered.txns)).keys()],[],"bank evidence changes selection");
 bankOriginal.txns[0].bank.text="Mutated in place QA";
 assert.deepEqual([...selectionStillCurrent(bankRecords,batchSnapshotIndex(bankOriginal.txns)).keys()],[],"snapshot owns immutable bank evidence");
-assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 55 directed write cases, no write on stale evidence");
+// Legacy textual months are displayed canonically by compute. The proof must
+// be identical to the raw household and must not make the row impossible to delete.
+const rawLegacy=fixture(),marked=rawLegacy.txns[2];marked.section="deuda";marked.name="Deuda QA";
+rawLegacy.debts=[{id:1,name:marked.name,overdueMonths:"2",minPayment:10,overdueApplied:[{key:overdueKey(marked),amount:10}]}];
+const viewLegacy={...rawLegacy,debts:rawLegacy.debts.map(d=>({...d,overdueMonths:2}))},legacyProof=proof(viewLegacy,[marked.id]);
+assert.doesNotThrow(()=>requireBatchTxnEvidence(rawLegacy.txns,[marked.id],legacyProof,undefined,rawLegacy.settings,rawLegacy));
+const alias=structuredClone(rawLegacy);alias.debts[0].overdueApplied=[{key:`i:${marked.id}|${marked.date}`,amount:10}];
+assert.throws(()=>requireBatchTxnEvidence(alias.txns,[marked.id],legacyProof,undefined,alias.settings,alias),reject);
+assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 61 directed write cases, no write on stale evidence");
