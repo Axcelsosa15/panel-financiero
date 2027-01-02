@@ -45,7 +45,7 @@ async function crearWidget() {
   const w = baseWidget();
   const s = await snapshotDeHoy();
   if (!s || s.fecha !== hoyLocal() || s.hoy?.queda == null) { aviso(w, s); return w; }
-  const t = w.addText(`Hoy ${dinero(s.hoy.queda)} · Semana ${dinero(s.semana.queda)}`);
+  const t = w.addText(`Hoy ${dinero(s.hoy.queda)} · 7 días ${dinero(s.semana.queda)}`);
   t.font = Font.boldSystemFont(15); t.textColor = VERDE; t.minimumScaleFactor = 0.7;
   const e = w.addText(`${TITULOS[s.estado] || s.estado} · ${s.hoy.pctUsado ?? 0}% del presupuesto de hoy`);
   e.font = Font.mediumSystemFont(12); e.textColor = colorEstado(s.estado); e.lineLimit = 1; e.minimumScaleFactor = 0.7;

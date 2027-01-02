@@ -128,7 +128,7 @@ check("el mes: cobros uno a uno y el gasto semanal por cada cobro", () => {
   const cobros = t.filas.find((row) => row.clave === "porCobrar").hijos;
   assert.deepEqual(cobros.map((h) => [h.fecha, h.monto]), [["2026-12-04", 500], ["2026-12-11", 500], ["2026-12-18", 500], ["2026-12-25", 500]]);
   const gastos = t.filas.find((row) => row.clave === "gastos").hijos;
-  assert.deepEqual(gastos.map((h) => [h.label, h.monto]), [["Gastos hasta cobrar", -100], ["Gasto por semana × 4 cobros", -600]]);
+  assert.deepEqual(gastos.map((h) => [h.label, h.monto]), [["Gastos por registrar", -100], ["Gasto por semana × 4 cobros", -600]]);
 });
 
 check("saldo cambiado a mano en Cheque: la cifra usa el tuyo y se dice cuánto", () => {

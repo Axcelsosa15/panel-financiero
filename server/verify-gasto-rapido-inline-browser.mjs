@@ -342,4 +342,45 @@ for(const [width,daily,font] of [[320,"v3","200%"],[390,"actual",null],[430,"v3"
   console.log("PASS selected category cap, truthful budget, no write before save, real save once",width,daily);
  }finally{await cx.close();}
 }
+// AUD-031: a missing previous plan is not evidence of zero spending.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+ const date=new Date("2027-01-01T12:00:00-05:00"),key="panel-financiero-model-v1",fixture=seedToModel(initialData(date));
+ fixture.months=[{id:1,year:2027,month:1,kind:"plan",label:"Ene 2027",sortOrder:1}];
+ fixture.settings.monthChoice="Ene 2027";fixture.debts=[];fixture.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:310,sortOrder:1}];
+ fixture.txns=[{id:1,monthId:1,week:1,section:"variable",name:"Comida QA",amount:2,date:"2027-01-01",sortOrder:1}];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(date);
+  const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));localStorage.setItem("panel-control-diario",JSON.stringify({semana:"lunes-domingo"}));},{key,fixture,daily});
+  await p.goto(root+"#/hoy");
+  const hero=p.locator(".s-hero-ritmo");await hero.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await p.evaluate(()=>document.documentElement.style.fontSize="200%");
+  await hero.locator("[data-semana-alcance]").waitFor();
+  assert.match(await hero.innerText(),/Presupuesto lun–dom[\s\S]*Por confirmar/i);
+  assert.equal(await hero.locator("[data-semana-alcance]").innerText(),"Semana local · widget: próximos 7 días.");
+  assert.match(await hero.innerText(),/Solo gastos variables\. Fijo, deuda y ahorro reservados\./i);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await hero.locator("summary").click();
+  const choice=hero.getByLabel("Semana en este dispositivo",{exact:true});await choice.waitFor();
+  await choice.selectOption("proximos7");
+  assert.equal(await hero.locator("[data-semana-alcance]").count(),0);
+  assert.match(await hero.innerText(),/Presupuesto · 7 días/i);
+  await choice.selectOption("lunes-domingo");
+  assert.match(await hero.innerText(),/Por confirmar/);
+  if(width===390&&process.env.WEEK_SCOPE_SCREENSHOT){await hero.locator("summary").click();await hero.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.WEEK_SCOPE_SCREENSHOT});}
+  await p.goto(root+"#/hoy/anotar");const sheet=p.getByRole("dialog",{name:"Gasto rápido"});await sheet.waitFor();
+  await sheet.locator("#s-quick-amount").fill("1");await sheet.locator(".s-veredicto-titulo").click();
+  await sheet.getByRole("img",{name:"Semana (lun–dom): movimientos por confirmar"}).waitFor();
+  const result=await sheet.locator(".s-veredicto").innerText();
+  assert.match(result,/quedan \$27 hasta el domingo/);
+  assert.match(result,/quedan \$307 en el mes/);
+  assert.match(result,/Semana local · widget: próximos 7 días/);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  assert.deepEqual(errors,[]);
+  console.log("PASS AUD031 missing previous plan, local preference & fixed widget window",width,daily);
+ }finally{await cx.close();}
+}
 }finally{await browser.close();}

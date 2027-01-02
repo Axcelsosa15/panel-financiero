@@ -51,6 +51,12 @@ export function guardarPrefsControl(prefs, storage = globalThis.localStorage) {
   return limpias;
 }
 
+/** Keep the scope explicit while snapshot v2 and installed widgets mean
+ * the fixed forward seven-day window, not the device's calendar preference. */
+export function avisoSemanaWidget(prefs) {
+  return normalizarPrefsControl(prefs).semana==="lunes-domingo"?"Semana local · widget: próximos 7 días.":null;
+}
+
 /** Días del mes contando hoy; null si la fecha no es válida. */
 export function diasRestantesMes(today) {
   const [y, m, d] = String(today || "").slice(0, 10).split("-").map(Number);
@@ -81,7 +87,14 @@ function gastadoSemanaCalendario(state) {
   const ledger=Array.isArray(state?.ledger)?state.ledger:[];
   const all=ledger.flatMap(row=>Array.isArray(row?.transactions)?row.transactions:[]);
   const {duplicateTxn}=transferEvidenceLookups([],all);
-  let total=0,incompleta=false;
+  const mesLunes=desde.slice(0,7),mesHoy=today.slice(0,7);
+  // A calendar week crossing a month needs the previous plan's book to
+  // certify its spent percentage. An existing empty plan is known zero;
+  // an absent plan or historical-only closing is not a zero-spend proof.
+  const libroAnterior=ledger.some(row=>row?.month?.kind==="plan"&&
+    Number.isInteger(row.month.year)&&Number.isInteger(row.month.month)&&
+    `${row.month.year}-${String(row.month.month).padStart(2,"0")}`===mesLunes&&Array.isArray(row.transactions));
+  let total=0,incompleta=mesLunes!==mesHoy&&!libroAnterior;
   for(const row of ledger){
     if(row?.month?.kind!=="plan")continue;
     const {year,month}=row.month;

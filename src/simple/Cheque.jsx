@@ -45,7 +45,7 @@ const GROUPS = [
   {
     title: "Gastos",
     fields: [
-      ["essentials", "Gastos hasta cobrar", "Comida, transporte y otros gastos aún sin registrar. Pagos fechados, fijos y mínimos se reservan aparte."],
+      ["essentials", "Gastos por registrar", "Hasta cobrar: excluye lo ya registrado o reservado. Ajusta el importe al anotar gastos."],
       ["weekly", "Gastos por semana después", ""],
       ["floor", "Saldo mínimo protegido", ""],
     ],
@@ -123,7 +123,7 @@ export default function Cheque({ state, save }) {
           <dl className="s-cheque-lines">
             <div><dt>{manualCash ? "Saldo manual de simulación" : cashConfidence.provisional?"Banco y efectivo registrado · provisional":"Banco y efectivo"}</dt><dd>{usd(input.cash)}</dd></div>
             <div><dt>Pagos y vencimientos hasta cobrar</dt><dd>− {usd(plan.due)}</dd></div>
-            <div><dt>Gastos y pago extra</dt><dd>− {usd(Number(input.essentials) + Number(input.extra))}</dd></div>
+            <div><dt>Gastos por registrar y extra</dt><dd>− {usd(Number(input.essentials) + Number(input.extra))}</dd></div>
             <div><dt>Saldo protegido</dt><dd>− {usd(input.floor)}</dd></div>
             <div><dt>Próximo cheque{plan.overtime > 0 ? ` · incluye ${usd(plan.overtime)} de horas extra` : ""}</dt><dd>{usd(plan.nextDeposit)}</dd></div>
           </dl>

@@ -16,7 +16,7 @@ import "../paycheck.css";
 const fields = [
   ["cash","Banco y efectivo hoy"],["payday","Próximo cobro"],
   ["net","Cheque neto habitual"],["hours","Horas extra del próximo cheque"],
-  ["hourlyNet","Neto por hora extra"],["essentials","Gastos hasta cobrar"],
+  ["hourlyNet","Neto por hora extra"],["essentials","Gastos por registrar"],
   ["weekly","Gastos por semana después"],["floor","Saldo mínimo protegido"],
   ["extra","Pago extra hoy"]
 ];
@@ -56,9 +56,8 @@ export default function Paycheck({state, save}) {
         {fields.map(([key,title])=><Fragment key={key}><label id={key==="floor"?"saldo-protegido":undefined}>{title}
           <input type={key==="payday"?"date":"number"} inputMode={key==="payday"?undefined:"decimal"} step={key==="payday"?1:"0.01"} placeholder="0.00" value={input[key]}
             onChange={e=>setInput({...input,[key]:e.target.value})}/>
-        </label>{key==="floor"?<ReserveProtectionHint state={state} floor={input.floor} className="hint"/>:null}</Fragment>)}
+        {key==="essentials"?<small className="hint">Hasta cobrar: excluye lo ya registrado o reservado. Ajusta el importe al anotar gastos.</small>:null}</label>{key==="floor"?<ReserveProtectionHint state={state} floor={input.floor} className="hint"/>:null}</Fragment>)}
         <p>Las horas extra solo se suman al próximo depósito. Usa la tarifa neta después de descuentos.</p>
-        <p>Incluye comida, transporte y otros gastos aún sin registrar. No repitas los pagos, atrasos o mínimos ya reservados por el sistema.</p>
         <p>El cheque, el neto por hora, los gastos y el saldo mínimo se guardan y se comparten con el diseño nuevo y tus otros aparatos.</p>
         {hayGuardado && <p><button type="button" className="button ghost" style={{minHeight:44}} onClick={borrar}>Borrar lo guardado</button></p>}
         <p className="pay-links"><a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a></p>
@@ -81,7 +80,7 @@ export default function Paycheck({state, save}) {
             {manualCash ? <p className="hint">Solo simulación. {accountCash === "" ? "Tus cuentas están sin saldo confirmado." : `Tus cuentas muestran ${usd(accountCash)}.`} No es dinero confirmado para gastar.</p> : null}
             <div className="pay-line"><span>{manualCash ? "Saldo manual de simulación" : cashConfidence.provisional?"Banco y efectivo registrado · provisional":"Banco y efectivo"}</span><b>{usd(input.cash)}</b></div>
             <div className="pay-line"><span>Pagos y vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
-            <div className="pay-line"><span>Gastos y pago extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>
+            <div className="pay-line"><span>Gastos por registrar y extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>
             <div className="pay-line"><span>Saldo protegido</span><b>− {usd(input.floor)}</b></div>
             <div className="pay-line"><span>Próximo cheque{plan.overtime > 0 ? ` · incluye ${usd(plan.overtime)} de horas extra` : ""}</span><b>{usd(plan.nextDeposit)}</b></div>
             <p>Los pagos se reservan antes del depósito, por su fecha prevista o vencimiento si es anterior.</p>

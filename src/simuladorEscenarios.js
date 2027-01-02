@@ -127,7 +127,7 @@ const inicioDeuda = inicioDelExtra;
 export { salidasDelExtra };
 
 function queFaltaEnCheque(cheque) {
-  return [["cash", "tu saldo de banco y efectivo"], ["net", "tu cheque neto"], ["weekly", "tus gastos por semana"], ["essentials", "tus gastos hasta cobrar"]]
+  return [["cash", "tu saldo de banco y efectivo"], ["net", "tu cheque neto"], ["weekly", "tus gastos por semana"], ["essentials", "tus gastos por registrar"]]
     .filter(([key]) => !known(cheque?.[key])).map(([, label]) => label);
 }
 
@@ -268,7 +268,7 @@ export function trazaFalta(state, cheque, r) {
     pruebas("entradas", "Dinero que entra", entradas.map((row) => ({ nombre: "Entrada que pruebas", monto: row.entrada, fecha: row.date })), 1),
     pruebas("prueba", "Lo que pruebas", deprueba, -1),
     tuyos.length ? salidas(sumar(tuyos, (row) => row.monto), { salidas: tuyos }) : null,
-    gastos ? fila("gastos", "Gastos hasta cobrar", gastos / 100, -1, "escrito") : null,
+    gastos ? fila("gastos", "Gastos por registrar y extra", gastos / 100, -1, "escrito") : null,
     semanas && cents(cheque.weekly) ? fila("semanal", `Gasto por semana × ${semanas}`, (cents(cheque.weekly) * semanas) / 100, -1, "escrito") : null,
   ].filter(Boolean), centsOf(total));
 }

@@ -50,7 +50,7 @@ import {
   ritmoDisponible,
   textoRitmoPorConfirmar,
 } from "./hoyResumen.js";
-import { cargarPrefsControl, guardarPrefsControl, semanaRitmo, sobranteHoy } from "./controlDiario.js";
+import { cargarPrefsControl, guardarPrefsControl, semanaRitmo, sobranteHoy, avisoSemanaWidget } from "./controlDiario.js";
 import {
   TODOS_HOY_WIDGETS,
   bloquesHoy,
@@ -157,6 +157,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // PF-AUDIT-031: la cifra de la semana sigue el ajuste «Semana» de abajo,
   // la misma que usa Gasto rápido.
   const semana = ritmo ? semanaRitmo(state, prefsControl) : null;
+  const avisoAlcanceSemana=avisoSemanaWidget(prefsControl);
   const destino = destinoProximo(nextItem);
   // Sin eco: con el héroe a la vista, «Ritmo del presupuesto» repetía su
   // cifra en «Necesita atención» y empujaba Movimientos fuera de la primera
@@ -275,7 +276,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p>
             Todavía no tienes límites de presupuesto, así que no puedo decirte cuánto te queda.
-            {summary.spent > 0 ? ` Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.` : ""}
+            {summary.spent > 0 ? ` Gastado en ${summary.monthLabel}: ${money(summary.spent)}.` : ""}
           </p>
           {ritmoPorConfirmar ? <p className="s-hint">Presupuesto por confirmar: {textoRitmoPorConfirmar(datosRitmo).toLowerCase()} antes de calcular tu ritmo.</p> : null}
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner mis límites →</a>
@@ -298,25 +299,26 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             </p>
           ) : null}
           {ritmo ? (
-            <div className="s-hero-ritmo">
+            <div className="s-hero-ritmo" style={{gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,max(7rem,calc(50% - 8px))),1fr))"}}>
               <p className="s-hero-ritmo-cifra">
                 <span>Presupuesto por día</span>
                 <strong>{money(ritmo.porDia)}</strong>
               </p>
               <p className="s-hero-ritmo-cifra">
-                <span>{semana?.etiqueta ?? "Presupuesto por semana"}</span>
+                <span>{semana?.modo === "lunes-domingo" ? "Presupuesto lun–dom" : Number.isInteger(semana?.dias) ? "Presupuesto · "+semana.dias+(semana.dias===1?" día":" días") : "Presupuesto por semana"}</span>
                 <strong>{semana?.incompleta ? "Por confirmar" : money(semana?.presupuesto ?? ritmo.porSemana)}</strong>
               </p>
+              {avisoAlcanceSemana?<p className="s-hero-ritmo-nota" data-semana-alcance>{avisoAlcanceSemana}</p>:null}
               <p className="s-hero-ritmo-nota">
                 {ritmo.exceso > 0
                   ? "Ya te pasaste del mes: tu ritmo es $0."
-                  : "Ritmo para llegar a fin de mes. Cuenta solo tu gasto variable: renta, deuda y ahorro ya están apartados."}
+                  : "Solo gastos variables. Fijo, deuda y ahorro reservados."}
               </p>
               {sobrante && sobrante.sobrante > 0 ? (
                 <p className="s-hero-sobrante">
                   {sobrante.destino === "meta" && sobrante.meta
-                    ? `Si hoy no gastas más, sobran ${money(sobrante.sobrante)} para tu meta ${sobrante.meta.nombre} (${sobrante.meta.pct}%).`
-                    : `Si hoy no gastas más, sobran ${money(sobrante.sobrante)} y se reparten: cada día que queda gana ${money(sobrante.extraPorDia)}.`}
+                    ? `Sin más gastos hoy: ${money(sobrante.sobrante)} para ${sobrante.meta.nombre} (${sobrante.meta.pct}%).`
+                    : `Sin más gastos hoy: ${money(sobrante.sobrante)} a repartir (+${money(sobrante.extraPorDia)}/día).`}
                 </p>
               ) : null}
               <details className="s-control-ajustes">
@@ -327,8 +329,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
                     <option value="meta">A mi meta principal</option>
                   </select>
                 </label>
-                <label>Semana
-                  <select value={prefsControl.semana} onChange={(e) => cambiarPrefsControl({ semana: e.target.value })}>
+                <label>Semana en este dispositivo
+                  <select aria-label="Semana en este dispositivo" value={prefsControl.semana} onChange={(e) => cambiarPrefsControl({ semana: e.target.value })}>
                     <option value="proximos7">Próximos 7 días</option>
                     <option value="lunes-domingo">Lunes a domingo</option>
                   </select>
@@ -345,8 +347,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           <p className="s-hero-foot">
             {summary.over && !ritmoPorConfirmar
               ? `Te pasaste por ${money(-summary.left)}.${worst ? ` Donde más: ${worst.name}, ${money(worst.spent - worst.limit)} por encima.` : ""}`
-              : `Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.`}
-            {" "}<a className="s-hero-foot-link" href={hrefOf("/plan/presupuesto")}>Ver presupuesto →</a>
+              : `Gastado en ${summary.monthLabel}: ${money(summary.spent)}.`}
+            {" "}<a className="s-hero-foot-link" href={hrefOf("/plan/presupuesto")}>Presupuesto →</a>
           </p>
         </>} details={<CanonicalCardDetail trace={()=>trazaPresupuesto(state)} href={hrefOf("/plan/presupuesto")}/>}/>
       ) : (

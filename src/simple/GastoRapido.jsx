@@ -18,7 +18,7 @@ import { cuentaDeCategoria, topesHoy } from "./topes.js";
 import { previewCategorySpend } from "./gastoCategoryPreview.js";
 import "./gasto-category-preview.css";
 import { dayKey, isPastPanelDay } from "../dayClock.js";
-import { cargarPrefsControl, veredictoGasto } from "./controlDiario.js";
+import { cargarPrefsControl, veredictoGasto, avisoSemanaWidget } from "./controlDiario.js";
 import { gastoCashProjection, gastoCashRisk } from "./gastoLiquidity.js";
 import { fechaCorta } from "../format.js";
 
@@ -613,8 +613,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
               <p className="s-muted">
                 Tras este gasto: {margenTras(veredicto.despuesHoy, "hoy")} · {margenTras(veredicto.despuesSemana, semanalTexto)} · {margenTras(veredicto.despuesMes, "en el mes")}.
               </p>
-              {veredicto.semanaIncompleta ? <p className="s-muted">Porcentaje semanal por confirmar: hay movimientos de la semana con fecha, importe o identidad incierta. El disponible desde hoy sigue siendo el del presupuesto de este mes.</p>
-                : prefsControl.semana === "lunes-domingo" ? <p className="s-muted">La barra semanal incluye lo gastado desde el lunes; el disponible es lo que queda desde hoy, sin restar dos veces lo anterior.</p> : null}
+              {veredicto.semanaIncompleta ? <p className="s-muted">Porcentaje semanal por confirmar: hay movimientos de la semana con fecha, importe o identidad incierta. El disponible desde hoy sigue siendo el del presupuesto de este mes. {avisoSemanaWidget(prefsControl)}</p>
+                : prefsControl.semana === "lunes-domingo" ? <p className="s-muted">La barra semanal incluye lo gastado desde el lunes; el disponible es lo que queda desde hoy. {avisoSemanaWidget(prefsControl)}</p> : null}
               {veredicto.alternativa ? (
                 <p className="s-muted">Si gastas {money(monto)} hoy, mañana tu presupuesto sería {money(veredicto.alternativa.manana)} por día.</p>
               ) : null}

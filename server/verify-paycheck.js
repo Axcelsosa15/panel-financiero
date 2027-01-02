@@ -73,7 +73,7 @@ assert.deepEqual(weeklyGap.horizons[0].gapDetail,{date:"2026-12-18",stage:"weekl
 assert.equal(weeklyGap.horizons[1].gapDetail.shortfall,0.01);
 assert.ok(weeklyGap.horizons[1].low < weeklyGap.horizons[0].low);
 const initialGap = planPaycheck(gapState,{...gapInput,essentials:"0.02"});
-assert.deepEqual(initialGap.horizons[0].gapDetail,{date:"2026-12-16",stage:"initial",before:100.01,balance:99.99,shortfall:0.01,items:[{name:"Gastos hasta cobrar",amount:0.02}]});
+assert.deepEqual(initialGap.horizons[0].gapDetail,{date:"2026-12-16",stage:"initial",before:100.01,balance:99.99,shortfall:0.01,items:[{name:"Gastos por registrar",amount:0.02}]});
 assert.equal(planPaycheck(gapState,{...gapInput,cash:"99.99",weekly:"0"}).horizons[0].gapDetail.items.length,0);
 assert.equal(planPaycheck(gapState,{...gapInput,weekly:"0.01"}).horizons[0].gapDetail,null,"touching the floor is not a breach");
 const twoPayments = planPaycheck(gapState,{...gapInput,weekly:"0",net:"500",extraOutflows:[{date:"2026-12-18",name:"A",amount:"0.01"},{date:"2026-12-18",name:"B",amount:"0.01"}]});
@@ -432,7 +432,7 @@ function blankModel(over = {}) {
   assert.equal(alta4.upcoming.rows.find((r) => r.name === "Renta")?.status, "Pendiente");
 }
 
-// Media · past-due fijo after due day stays reserved / warned into Gastos hasta cobrar.
+// Media · past-due fijo after due day stays reserved / warned into Gastos por registrar.
 {
   const media = compute(
     blankModel({
@@ -452,7 +452,7 @@ function blankModel(over = {}) {
   });
   assert.equal(p.due, 1000);
   assert.equal(p.available, 0);
-  assert.ok(p.warnings.some((w) => w.includes("venció el") && w.includes("Gastos hasta cobrar")));
+  assert.ok(p.warnings.some((w) => w.includes("venció el") && w.includes("Gastos por registrar")));
 }
 
 // Confirm exact registered cash but withhold certainty for ambiguous

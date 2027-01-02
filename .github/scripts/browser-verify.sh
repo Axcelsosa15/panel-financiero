@@ -140,6 +140,7 @@ suite node server/verify-cash-forecast-browser.mjs
 suite node server/verify-graficos-browser.mjs
 suite node server/verify-annual-spent-chart-browser.mjs
 suite node server/verify-payment-sheet-validation-browser.mjs
+suite node server/verify-safe-touch-browser.mjs
 suite node server/verify-r6-budget-total-detail-browser.mjs
 suite node server/verify-retina-strokes-browser.mjs
 suite node server/verify-patrimonial-table-detail-browser.mjs

@@ -519,7 +519,7 @@ export function paycheckCashSchedule(state, { replayIndependentIncome = false, p
       if (!part.remaining) continue;
       if (!events.has(date)) events.set(date, []);
       events.get(date).push(slot.ref ? { name: slot.name, amount: cents(part.remaining), ref: { ...slot.ref, date: part.date } } : { name: slot.name, amount: cents(part.remaining) });
-      if(slot.overdueWarning){const message=slot.overdueWarning+"; ya reservado, no lo repitas en Gastos hasta cobrar";if(!warnings.includes(message))warnings.push(message);}
+      if(slot.overdueWarning){const message=slot.overdueWarning+"; ya reservado, no lo repitas en Gastos por registrar";if(!warnings.includes(message))warnings.push(message);}
     }
   }
 
@@ -662,7 +662,7 @@ export function planPaycheck(state, input) {
     };
   }
   captureGap(state.today, "initial", cash, cash < floor ? [] : [
-    { name: "Gastos hasta cobrar", amount: essentials }, { name: "Pago extra hoy", amount: extra },
+    { name: "Gastos por registrar", amount: essentials }, { name: "Pago extra hoy", amount: extra },
   ]);
   let next = input.payday;
   let due = 0;

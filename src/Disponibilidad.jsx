@@ -148,7 +148,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
       <details className="disp-detalle" ref={desgloseRef} data-no-card-action="">
         <summary>Cómo sale</summary>
         <div className="disp-desgloses">
-          <Desglose titulo="Esta semana" gastos="Reservado: gastos hasta cobrar" margen="Margen hasta el cobro" datos={semana.desglose} val={val} conSigno={conSigno} oculto={oculto} />
+          <Desglose titulo="Esta semana" gastos="Reservado: gastos por registrar y extra" margen="Margen hasta el cobro" datos={semana.desglose} val={val} conSigno={conSigno} oculto={oculto} />
           {mes.desglose ? <Desglose titulo="Este mes" gastos="Reservado: gastos del mes" margen="Margen a fin de mes" datos={mes.desglose} val={val} conSigno={conSigno} oculto={oculto} /> : null}
         </div>
         {revisarFondo ? <p className="disp-nota" data-reserve-evidence>Fondo registrado: {val(reserve.fund)}. Saldo protegido aplicado: {val(reserve.floor)}. No se resta el fondo automáticamente; revisa la reserva sin duplicarla.</p> : null}

@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { compute } from "./finance.js";
 import { paycheckDefaults, planPaycheck } from "../src/paycheck.js";
 import { disponibilidad } from "../src/disponibilidad.js";
+import { trazar } from "../src/trazabilidad.js";
 
 const c = (n) => Math.round(n * 100);
 const MIE = new Date(2026, 11, 2); // miércoles 2 dic 2026; cobro sugerido el viernes 4
@@ -369,6 +370,34 @@ check("previsto en tarjeta: compra no es una salida de caja ni duplica el pago r
   const unknownAmount=leer(hogar({accounts,plans:[{...card,amount:null}]}),scenario).d;
   assert.deepEqual(unknownAmount.previstos.tarjeta,{count:1,monto:0,sinMonto:1});
   assert.equal(unknownAmount.previstos.si,null);
+});
+
+check("AUD018: importe pendiente manual, no base histórica; mismo libro no identifica intención", () => {
+  for (const [opening, anotado, pendiente] of [[1100,100,300],[1100.01,100.01,300.01]]) {
+    const model = hogar({
+      settings: { ...hogar().settings, paycheck: { net:800, essentials:pendiente, weekly:0, floor:0, hourlyNet:0 } },
+      accounts: [{ id:1, kind:"banco", openingBalance:opening, name:"Banco", sortOrder:1 }],
+      txns: [txn(1,"2026-12-02","variable","Comida QA",anotado,1)],
+    });
+    const bytes=JSON.stringify(model);
+    const otro=JSON.parse(bytes); // misma evidencia si el usuario pretendía un presupuesto inicial
+    const scenario={...model.settings.paycheck};
+    const {state,input,d}=leer(model,scenario);
+    const b=leer(otro,scenario);
+    const p=planPaycheck(state,input);
+    assert.equal(c(input.cash),100000);
+    assert.equal(c(p.nextDeposit),80000);
+    assert.equal(c(p.available),100000-c(pendiente));
+    assert.equal(c(d.semana.desglose.gastos),c(pendiente));
+    assert.equal(c(d.semana.monto),c(p.available));
+    assert.deepEqual(b.d,d,"la intención no está serializada");
+    const supuestoBase=100000-c(pendiente)+c(anotado);
+    assert.notEqual(supuestoBase,c(p.available),"liberar reserva automáticamente adivina una intención");
+    const t=trazar(d,"semana");
+    assert.match(t.filas.find(row=>row.clave==="gastos")?.label||"",/gastos por registrar/);
+    assert.equal(JSON.stringify(model),bytes,"sin escrituras");
+    assert.equal(JSON.stringify(otro),bytes);
+  }
 });
 
 console.log(checks.join("\n"));
