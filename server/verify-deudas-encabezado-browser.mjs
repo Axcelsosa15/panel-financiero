@@ -254,9 +254,11 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
   const old=p.getByRole("group",{name:"Saldo sugerido de Sin ancla QA"});
   await old.waitFor();
   assert.match(await old.innerText(),/sin fecha confirmada/);
+  assert.match(await old.getByText("Ajuste sugerido",{exact:true}).locator("..").innerText(),/[-−]\$100\.00/);
+  await old.getByText("El saldo guardado no cambia al consultar.",{exact:true}).waitFor();
   assert.equal(await old.getByRole("button",{name:"Usar este saldo"}).count(),0);
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"visualizar nunca guarda");
-  const confirm=old.getByRole("button",{name:"El saldo guardado coincide con mi estado de cuenta"});
+  const confirm=old.getByRole("button",{name:"Confirmar saldo del estado de cuenta"});
   assert.ok((await confirm.boundingBox()).height>=43.5);
   await confirm.tap();
   await confirm.waitFor({state:"detached"});
@@ -279,7 +281,7 @@ for (const daily of ["actual","v3"]) for (const width of [320,390,430]) {
   const retro=p.getByRole("group",{name:"Detalle de Retroactiva QA"});
   await retro.getByText(/No se puede confirmar el cálculo/).waitFor();
   assert.equal(await retro.getByRole("button",{name:"Usar este saldo"}).count(),0);
-  const reconfirm=retro.getByRole("button",{name:"El saldo guardado coincide con mi estado de cuenta"});
+  const reconfirm=retro.getByRole("button",{name:"Confirmar saldo del estado de cuenta"});
   assert.ok((await reconfirm.boundingBox()).height>=43.5);
   const retroSaldo=retro.locator("dl > div").filter({hasText:"Saldo tras pagos"});
   assert.match(await retroSaldo.innerText(),/Saldo tras pagos[\s\S]*—/);

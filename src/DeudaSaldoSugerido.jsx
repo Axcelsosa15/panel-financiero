@@ -3,12 +3,6 @@ import { api } from "./api";
 import { money } from "./format";
 import { cubreInteres, interesesDeudas, saldoSugerido } from "./deudasStats.js";
 
-function diferenciaTexto(diff) {
-  if (diff == null || !Number.isFinite(diff) || Math.abs(diff) < 0.005) return "Coincide con el saldo guardado.";
-  if (diff < 0) return `El saldo guardado está ${money(Math.abs(diff), { digits: 2 })} por encima de lo sugerido.`;
-  return `El saldo guardado está ${money(diff, { digits: 2 })} por debajo de lo sugerido.`;
-}
-
 /** Saldo sugerido de una deuda. El saldo guardado solo cambia al tocar el botón. */
 export function DeudaSaldoSugerido({ debt, state, save, simple = false }) {
   const [busy, setBusy] = useState(false);
@@ -28,13 +22,13 @@ export function DeudaSaldoSugerido({ debt, state, save, simple = false }) {
     }
   };
   const confirmButton = typeof debt.currentBalance === "number" && Number.isFinite(debt.currentBalance) && debt.currentBalance >= 0
-    ? <button type="button" className={simple ? "s-primary" : undefined} disabled={busy} onClick={() => { confirmar().catch(() => {}); }}>El saldo guardado coincide con mi estado de cuenta</button> : null;
+    ? <button type="button" className={simple ? "s-primary" : undefined} disabled={busy} onClick={() => { confirmar().catch(() => {}); }}>Confirmar saldo del estado de cuenta</button> : null;
 
   if (info.reason === "sin-saldo") {
-    return <p className={hint}>Anota el saldo del estado de cuenta para sugerir una actualización.</p>;
+    return <p className={hint}>Anota el saldo del estado de cuenta para calcular la sugerencia.</p>;
   }
   if (info.reason === "ambiguo") {
-    return <div className={box}><p className={alert} role="status">No se puede confirmar el cálculo con estos datos. Revisa el saldo y los movimientos antes de sugerir un saldo.</p>{cover.ok === null ? <p className={hint}>Cobertura del interés por confirmar: revisa los pagos registrados.</p> : null}{confirmButton}</div>;
+    return <div className={box}><p className={alert} role="status">No se puede confirmar el cálculo. Revisa saldo y movimientos.</p>{cover.ok === null ? <p className={hint}>Cobertura del interés por confirmar.</p> : null}{confirmButton ? <><p className={hint}>Confirma solo si el saldo coincide con tu estado de cuenta.</p>{confirmButton}</> : null}</div>;
   }
 
   const aplicar = async () => {
@@ -54,13 +48,13 @@ export function DeudaSaldoSugerido({ debt, state, save, simple = false }) {
       <dl>
         <div><dt>Saldo sugerido</dt><dd>{money(info.suggested, { digits: 2 })}</dd></div>
         <div><dt>Saldo guardado</dt><dd>{money(info.current, { digits: 2 })}</dd></div>
-        <div><dt>Diferencia</dt><dd>{info.difference == null ? "—" : money(info.difference, { digits: 2 })}</dd></div>
-        <div><dt>Pagos desde el saldo confirmado</dt><dd>{money(info.payments, { digits: 2 })}</dd></div>
+        <div><dt>Ajuste sugerido</dt><dd>{info.difference == null ? "—" : money(info.difference, { digits: 2 })}</dd></div>
+        <div><dt>Pagos desde saldo confirmado</dt><dd>{money(info.payments, { digits: 2 })}</dd></div>
         <div><dt>Interés estimado del periodo</dt><dd>{info.interest == null ? "Por confirmar" : money(info.interest, { digits: 2 })}</dd></div>
       </dl>
-      <p className={hint}>{diferenciaTexto(info.difference)} El saldo guardado no cambia hasta que uses este saldo.</p>
-      {info.implicitAnchor ? <><p className={hint}>Estimación desde el mes anterior, sin fecha confirmada. Confirma primero que el saldo guardado coincide con tu estado de cuenta, o edítalo si es distinto.</p>{confirmButton}</> : null}
-      {info.reason === "sin-apr" ? <p className={hint}>Sin APR anotado el interés no entra en la sugerencia. Anota el APR para usar este saldo.</p> : null}
+      <p className={hint}>El saldo guardado no cambia al consultar.</p>
+      {info.implicitAnchor ? <><p className={hint}>Desde el mes anterior, sin fecha confirmada. Confirma si coincide con el estado de cuenta; si no, edítalo.</p>{confirmButton}</> : null}
+      {info.reason === "sin-apr" ? <p className={hint}>Sin APR, la sugerencia no incluye interés. Anótalo para aplicar el saldo.</p> : null}
       {cover.ok === false ? (
         <p className={alert} role="status">
           {cover.paid > 0 ? "El pago registrado" : "El mínimo mensual"} ({money(cover.expected, { digits: 2 })}) no cubre el interés del periodo ({money(cover.interest, { digits: 2 })}). Faltan {money(cover.shortfall, { digits: 2 })}.
@@ -68,7 +62,7 @@ export function DeudaSaldoSugerido({ debt, state, save, simple = false }) {
       ) : null}
       {cover.ok === null ? <p className={hint}>Cobertura del interés por confirmar.</p> : null}
       {cover.minimumOk === false && cover.ok === true && cover.paid > 0 ? (
-        <p className={alert} role="status">Mínimo mensual insuficiente: faltan {money(cover.minimumShortfall, { digits: 2 })} para cubrir el interés estimado.</p>
+        <p className={alert} role="status">Mínimo mensual insuficiente: faltan {money(cover.minimumShortfall, { digits: 2 })} para cubrir el interés.</p>
       ) : null}
       {puedeUsar ? (
         <button type="button" className={simple ? "s-primary" : undefined} disabled={busy} onClick={() => { aplicar().catch(() => {}); }}>
