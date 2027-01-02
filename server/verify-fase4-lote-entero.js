@@ -121,6 +121,39 @@ for (const archivo of ["src/pages/Mes.jsx","src/pages/Semana.jsx","src/pages/Dia
 }
 console.log("PASS AUD-104: recuperación de selección con evidencia, sin reintento automático");
 
+
+{
+ const {initialData}=await import("./initial.js"),{seedToModel}=await import("../src/clientStore.js");
+ const {batchSnapshotIndex,selectedTxnEvidence,expectedTxnEvidence}=await import("../src/batchTxnEvidence.js");
+ const {pairKey}=await import("./reconciliationReviews.js");
+ const large=seedToModel(initialData(new Date(2026,11,30))),book=large.months[0];
+ const cid=i=>i.toString(16).padStart(32,"0");
+ large.accounts=[{id:1,name:"QA banco",kind:"banco",openingBalance:50000,sortOrder:1},{id:2,name:"QA efectivo",kind:"efectivo",openingBalance:50000,sortOrder:2}];
+ large.txns=Array.from({length:5000},(_,i)=>({id:i+1,creationId:cid(i+1),monthId:book.id,week:4,section:"variable",name:"QA bulk",amount:10.01,date:"2026-12-28",accountId:1,sortOrder:i+1}));
+ Object.assign(large.txns[4998],{section:"transferencia",transferGroupId:1,transferLeg:"out"});
+ Object.assign(large.txns[4999],{section:"transferencia",transferGroupId:1,transferLeg:"in",accountId:2});
+ const plan=(id,paidTxnId)=>({id,creationId:cid(6000+id),name:"QA bulk",amount:10.01,section:"variable",dueDate:"2026-12-28",accountId:1,paidTxnId,paidDate:paidTxnId?"2026-12-28":null,saved:0,sortOrder:id});
+ const partial=(i)=>({txnId:i,txnCreationId:cid(i),cents:1001,date:"2026-12-28",section:"variable",accountId:1,name:"QA bulk",notes:"",paid:null,reviewedRemaining:2000,acceptExcess:false});
+ large.plans=[plan(1,4901),plan(2,1),{...plan(3,null),amount:20,partialLinks:{[cid(7001)]:partial(4902)}},{...plan(4,null),amount:20,partialLinks:{[cid(7002)]:partial(2)}}];
+ large.recurring=[{id:1,creationId:cid(7100),name:"QA bulk",section:"variable",amount:10.01,cadence:"monthly",kind:"recurring",startDate:"2026-12-28",dayOfMonth:28,accountId:1,active:true,sortOrder:1}];
+ large.recurringDrafts=[{id:1,creationId:cid(7101),recurringId:1,monthId:book.id,name:"QA bulk",section:"variable",amount:10.01,date:"2026-12-28",accountId:1,status:"confirmed",txnId:4903,sortOrder:1},{id:2,creationId:cid(7102),recurringId:1,monthId:book.id,name:"QA bulk",section:"variable",amount:10.01,date:"2026-12-28",accountId:1,status:"confirmed",txnId:3,sortOrder:2}];
+ const r1="12345678-1234-4234-8234-123456789001",r2="12345678-1234-4234-8234-123456789002",r3="12345678-1234-4234-8234-123456789003";
+ const decision=(a,b)=>({action:"distinct",ids:[a,b],key:pairKey(large.txns[a-1],large.txns[b-1]),at:"2026-12-29T12:00:00Z"});
+ large.settings.reconciliationReviews={[r1]:decision(4,4904),[r2]:decision(4905,4906),[r3]:decision(5,6)};
+ large.settings.assistedPlanning={version:1,transfers:{[cid(7200)]:{name:"QA transferencia",section:"transferencia",amount:10.01,accountId:1,toAccountId:2,dueDate:"2026-12-28",links:{[cid(7201)]:{outId:4999,inId:5000,outCreationId:cid(4999),inCreationId:cid(5000),cents:1001,date:"2026-12-28",accountId:1,toAccountId:2}}}},templates:{}};
+ await api.applySyncedModel(large);const base=api.exportModel(),ids=Array.from({length:100},(_,i)=>4901+i),index=batchSnapshotIndex(base.txns,base.settings,base),records=new Map(ids.map(id=>[id,selectedTxnEvidence(index,id)])),proof=expectedTxnEvidence(records,ids);
+ const nativeFilter=Array.prototype.filter;let scanned=0;Array.prototype.filter=function(...args){if(this.length>1000&&this[0]?.name==="QA bulk"&&this[0]?.monthId!=null)scanned+=this.length;return nativeFilter.apply(this,args);};
+ let state;try{state=await api.deleteTxns(ids,proof);}finally{Array.prototype.filter=nativeFilter;}
+ const after=api.exportModel();assert.equal(after.txns.length,4900);assert.deepEqual(after.txns,base.txns.slice(0,4900));assert.equal(state.undo.count,99);
+ assert.equal(after.plans[0].paidTxnId,null);assert.equal(after.plans[1].paidTxnId,1);assert.equal(after.plans[2].partialLinks[cid(7001)].invalidated,true);assert.deepEqual(after.plans[3],base.plans[3]);
+ assert.equal(after.recurringDrafts[0].txnId,null);assert.equal(after.recurringDrafts[0].status,"skipped");assert.deepEqual(after.recurringDrafts[1],base.recurringDrafts[1]);
+ assert.equal(after.settings.assistedPlanning.transfers[cid(7200)].links[cid(7201)].invalidated,true);
+ assert.deepEqual(Object.values(after.settings.reconciliationReviews).filter(e=>e.action==="reopen").map(e=>e.targets),[[r1],[r2]]);
+ await api.undo();assert.deepEqual(api.exportModel().txns,base.txns);assert.deepEqual(api.exportModel().plans,base.plans);assert.deepEqual(api.exportModel().recurringDrafts,base.recurringDrafts);assert.deepEqual(api.exportModel().settings.reconciliationReviews,base.settings.reconciliationReviews);assert.deepEqual(api.exportModel().settings.assistedPlanning,base.settings.assistedPlanning);
+ console.log("large Pages batch deletion scanned rows",scanned);
+ assert.ok(scanned<=5000*35,"batch deletion repeatedly filters the whole ledger");
+}
+
 {
 // La misma implementación HTTP que utiliza api.js (sin Vite en esta suite).
 // Solo se adaptan las rutas relativas de importación y la constante de build.

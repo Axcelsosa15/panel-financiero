@@ -679,23 +679,28 @@ function aplicarPatchTxn(model, id, body) {
   if ("accountId" in body || body.newAccount != null) txn.accountId = txnAccount(model, body);
 }
 
-/** Quita un movimiento dentro de una mutación (uno o en lote). */
-function aplicarDeleteTxn(model, selection) {
-  const { txn, grouped, ids } = selection;
-  if (grouped) {
-    invalidateAssistedLinks(model,ids);
-    model.txns = model.txns.filter(row=>!ids.includes(row.id));
-  } else {
-    invalidateDeletedReviews(model, ids);invalidateAssistedLinks(model,ids);
-    model.txns = model.txns.filter(row=>!ids.includes(row.id));
-    // La baja explícita no vuelve a proponer el mismo cargo ni deja ID reutilizable.
-    for (const draft of model.recurringDrafts || []) {
-      if (draft.txnId === txn.id) { draft.txnId = null; draft.status = "skipped"; }
+/** The deletion plan was resolved against the unchanged book. Preserve
+ * reconciliation event order, then invalidate links and filter the ledger
+ * once for the same exact IDs (also for the single-movement operation). */
+function aplicarDeleteTxns(model, selections) {
+  if (!selections.length) return;
+  const removed=new Set(),skipped=new Set();
+  for(const {txn,grouped,ids} of selections){
+    if(!grouped){
+      invalidateDeletedReviews(model,ids);
+      skipped.add(txn.id);
     }
+    for(const id of ids)removed.add(id);
   }
-  // El previsto pagado con este movimiento vuelve a pendiente y queda así:
-  // el siguiente movimiento puede recibir el mismo id y no debe «pagarlo».
-  model.plans = livePlans(model);
+  invalidateAssistedLinks(model,[...removed]);
+  model.txns=model.txns.filter(row=>!removed.has(row.id));
+  // The ordinary deletion skips its recurring occurrence; transfer groups
+  // retain the previous distinction and never infer a recurring relationship.
+  for(const draft of model.recurringDrafts||[])if(skipped.has(draft.txnId)){
+    draft.txnId=null;draft.status="skipped";
+  }
+  // Direct plan links are unlinked against the final surviving exact IDs.
+  model.plans=livePlans(model);
 }
 
 export const clientApi = {
@@ -1283,7 +1288,7 @@ export const clientApi = {
     return Promise.resolve(mutateDestructive("txn", (model) => {
       const txn=model.txns.find(row=>row.id===Number(id));
       if (!txn) fail("No encontré ese movimiento");
-      aplicarDeleteTxn(model,txnDeletionIdentity(model.txns,txn,fail));
+      aplicarDeleteTxns(model,[txnDeletionIdentity(model.txns,txn,fail)]);
     }));
   },
 
@@ -1305,7 +1310,7 @@ export const clientApi = {
       if (faltan.length) fail(faltan.length === 1 ? "No encontré uno de los movimientos elegidos; no se quitó ninguno" : `No encontré ${faltan.length} de los movimientos elegidos; no se quitó ninguno`);
       const rows=pedidos.map(id=>model.txns.find(row=>row.id===id));
       const plan=txnDeletionPlan(model.txns,rows,fail);
-      for (const selection of plan) aplicarDeleteTxn(model,selection);
+      aplicarDeleteTxns(model,plan);
     }, Math.max(1, bajas)));
   },
 
