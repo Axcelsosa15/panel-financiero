@@ -9,6 +9,7 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
 import { DateEdit, Edit, TimeEdit } from "../ui";
 import BotonAccion from "../BotonAccion.jsx";
+import { DetailChevron } from "./PressableCard.jsx";
 import { anchorRecordId, parseHashRoute } from "../hashRoute.js";
 import { canonicalClassicRoute } from "../routeAliases.js";
 import { renamedPath } from "./routes.js";
@@ -210,10 +211,12 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                 <strong>{title}</strong>
                 <small>{detalle}</small>
               </span>
-              <span className={amountMissing || amountUnverified ? "s-amount-unknown s-muted" : isIn ? "s-amount-in" : "s-amount-out"}>
-                {signedAmount}
+              <span className="s-txn-value">
+                <span className={amountMissing || amountUnverified ? "s-amount-unknown s-muted" : isIn ? "s-amount-in" : "s-amount-out"}>
+                  {signedAmount}
+                </span>
+                <DetailChevron />
               </span>
-              <span className="s-txn-edit" aria-hidden="true">{open ? "Cerrar" : "Editar"}</span>
             </button>
             {open ? (
               <div className="s-txn-form">

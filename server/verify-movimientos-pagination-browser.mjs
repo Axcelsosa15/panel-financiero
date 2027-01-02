@@ -74,6 +74,27 @@ for(const [width,daily] of [[320,'v3'],[390,'actual'],[430,'v3']]){
  accept=true;await hide.click();assert.equal(await hide.getAttribute('aria-pressed'),'false');assert.equal(await row(8).count(),0);assert.equal(await writes(),wEmotion);
  assert.deepEqual(errors,[]);await cx.close();console.log('PASS account draft identity and Hoy controls',width,daily);
 }
+// One disclosure cue for the full movement row, without repeated words or
+// a second target. On narrow screens the chevron sits below the amount.
+for(const [width,daily,zoom,route] of [[320,"v3",100,"/hoy"],[390,"actual",200,"/hoy"],[430,"v3",100,"/plan"],[1280,"actual",100,"/plan"]]){
+ const fixture=structuredClone(m);fixture.txns=["Compra de supermercado","Gasolina","Transporte","Servicio eléctrico"].map((notes,i)=>({id:303+i,creationId:(i+1).toString(16).repeat(32),monthId:1,week:4,section:"variable",name:"Gastos QA",amount:[123.45,27.50,1.99,1025.01][i],date:"2026-12-24",accountId:1,sortOrder:i+1,notes}));
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  await cx.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{fixture,key,daily});
+  const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);await p.goto(root+"#"+route);
+  if(zoom===200)await p.evaluate(()=>document.documentElement.style.setProperty("font-size","200%","important"));
+  const list=p.locator(".s-txn-list").first();await list.waitFor();
+  const summary=list.locator(".s-txn-row");
+  const measurements=await summary.evaluateAll(rows=>rows.map(row=>{const icon=row.querySelector(".pf-detail-chevron"),value=row.querySelector(".s-txn-value"),r=row.getBoundingClientRect(),a=row.querySelector(".s-amount-out").getBoundingClientRect();return {icon:icon?.getBoundingClientRect().width||0,hidden:icon?.getAttribute("aria-hidden"),focusable:icon?.getAttribute("focusable"),layout:getComputedStyle(value).flexDirection,height:r.height,overflow:row.scrollWidth>row.clientWidth,amountOutside:a.right>r.right+1,words:row.querySelector(".s-txn-edit")?.textContent||""};}));
+  assert.equal(measurements.length,4);assert.ok(measurements.every(r=>r.icon>0&&r.hidden==="true"&&r.focusable==="false"&&r.words===""&&r.height>=44&&!r.overflow&&!r.amountOutside&&r.layout===(width<700?"column":"row")));
+  const row=summary.first(),icon=row.locator(".pf-detail-chevron"),bytes=await p.evaluate(k=>localStorage.getItem(k),key),writes=await p.evaluate(()=>window.qaWrites);
+  await row.focus();await row.press("Enter");assert.equal(await row.getAttribute("aria-expanded"),"true");assert.equal(await icon.evaluate(el=>getComputedStyle(el).transform),"matrix(-1, 0, 0, -1, 0, 0)");assert.ok(await icon.evaluate(el=>parseFloat(getComputedStyle(el).transitionDuration)<=0.0001),"the shared reduced-motion cap is effectively immediate");
+  assert.match(await row.getAttribute("aria-label"),/^Cerrar /);await row.press("Enter");assert.equal(await row.getAttribute("aria-expanded"),"false");assert.match(await row.getAttribute("aria-label"),/^Editar /);assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),bytes);assert.equal(await p.evaluate(()=>window.qaWrites),writes);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  console.log("PASS movement disclosure",width,zoom,"no repeated label, same amount, 44px, keyboard and reduced motion");
+ }finally{await cx.close();}
+}
 // A draft can outlive a reused numeric ID after a real peer refresh.
 for(const [width,daily,mutation] of [[320,"v3","modern"],[390,"actual","legacy"],[430,"v3","generation"],[390,"v3","same-modern"]]){
  const fixture=structuredClone(m);
