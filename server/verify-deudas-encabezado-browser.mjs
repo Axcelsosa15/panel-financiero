@@ -372,7 +372,7 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
 
 // AUD-027: an extraordinary payment can cover this month without the saved
 // minimum covering the recurring estimated interest. No financial write.
-for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"],[1280,"actual"]]){
+for(const [width,daily,font] of [[320,"actual",100],[390,"v3",100],[430,"actual",100],[1280,"actual",100],[320,"actual",200],[390,"v3",200],[430,"actual",200]]){
  const date=new Date("2026-12-28T12:00:00-05:00"),data=seedToModel(initialData(date));
  const dec=data.months.find(m=>m.year===2026&&m.month===12);
  data.settings={...data.settings,monthChoice:dec.label};
@@ -383,19 +383,25 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"],[1280,"actu
  try{
   await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(date);p.setDefaultTimeout(8000);
-  await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{data,key,daily});
+  await p.addInitScript(({data,key,daily,font})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));addEventListener("DOMContentLoaded",()=>document.documentElement.style.fontSize=font+"%",{once:true});},{data,key,daily,font});
   await p.goto(base+"/plan/pasivos");await waitForHouseholdOpen(p,key);const before=await p.evaluate(k=>localStorage.getItem(k),key);
   await p.getByRole("button",{name:"Detalle de Abono excepcional QA"}).click();
   const detail=p.getByRole("group",{name:"Saldo sugerido de Abono excepcional QA"});
   await detail.getByText(/Mínimo mensual insuficiente: faltan \$8\.00/).waitFor();
   assert.equal(await detail.getByText(/El pago registrado.*no cubre/).count(),0);
+  // At 200% the native debt details, suggestion and editable fields must
+  // reflow as a single useful column; keep the normal two-column reading.
+  const grids=await p.locator(".s-pas-detalle .s-pas-datos,.s-pas-detalle .s-pas-sugerido dl,.s-pas-detalle .s-pas-campos").evaluateAll(els=>els.map(el=>getComputedStyle(el).gridTemplateColumns.split(/\s+/).filter(x=>parseFloat(x)>1).length));
+  assert.deepEqual(grids,font===200||width===320?[1,1,1]:width<700?[2,2,2]:[5,6,6]);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+
   await p.goto(base+"/deudas");
   const card=p.getByRole("region",{name:"Intereses estimados"});
   await card.getByText("Mínimo insuficiente",{exact:true}).waitFor();
   assert.equal(await card.getByText("No cubre el interés",{exact:true}).count(),0);
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
-  console.log("PASS AUD-027",width,daily,"abono y mínimo separados, no escrituras");
+  console.log("PASS AUD-027",width,daily,font+"%","abono y mínimo separados, rejilla legible, no escrituras");
  }finally{await cx.close();}
 }
 

@@ -79,14 +79,14 @@
 .s-pas-datos {
   display: grid;
   gap: 10px 16px;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(150px, 9.375rem)), 1fr));
   margin: 0;
 }
 .s-pas-datos > div { display: grid; gap: 2px; min-width: 0; }
 .s-pas-datos dt { font-size: 0.85rem; font-weight: 600; color: var(--s-muted); }
 .s-pas-datos dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .s-pas-sugerido, .s-deudas-intereses { display: grid; gap: 8px; }
-.s-pas-sugerido dl { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin: 0; }
+.s-pas-sugerido dl { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(140px, 8.75rem)), 1fr)); margin: 0; }
 .s-pas-sugerido dt { font-size: 0.85rem; font-weight: 600; color: var(--s-muted); }
 .s-pas-sugerido dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .s-pas-sugerido .s-primary, .s-deudas-intereses .s-problem { min-height: 44px; }
@@ -96,7 +96,7 @@
 .s-pas-campos {
   display: grid;
   gap: 10px 12px;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(140px, 8.75rem)), 1fr));
   width: 100%;
 }
 .s-pas-campos .s-pas-wide { grid-column: 1 / -1; }
