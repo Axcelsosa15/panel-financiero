@@ -23,7 +23,7 @@ const fixture=()=>{
  m.plans=[];m.recurring=[];m.recurringDrafts=[];return normalizeImportModel(m);
 };
 const proof=(model,ids)=>{
- const index=batchSnapshotIndex(model.txns,model.settings),records=new Map(ids.map(id=>[id,selectedTxnEvidence(index,id)]));
+ const index=batchSnapshotIndex(model.txns,model.settings,model),records=new Map(ids.map(id=>[id,selectedTxnEvidence(index,id)]));
  return expectedTxnEvidence(records,ids);
 };
 const reject=/movimientos cambiaron.*no se cambió nada/i;
@@ -67,6 +67,40 @@ async function exercise(label,{reset,read,mutate,erase,mark,storage}){
   const changed=structuredClone(base);changed.settings.reconciliationReviews={[reviewId]:decision(changed)};await mutate(changed);
   const before=await read();await mark([1],expected);const after=await read();
   assert.deepEqual(after.settings.reconciliationReviews,before.settings.reconciliationReviews);assert.equal(after.txns.find(t=>t.id===1).paid,1);
+ });
+ // Existing links are separate from the ledger row. A newly linked actual
+ // must not be removed by a selection from before that confirmation.
+ for(const type of ["direct","partial","recurring"])for(const [action,op] of [["delete",(ids,e)=>erase(ids,e)],["paid",(ids,e)=>mark(ids,e)]]){
+  await check(label+" newly linked "+type+" "+action,async()=>{
+   const seed=fixture(),t=seed.txns[2];t.paid=1;
+   seed.plans=[{id:41,creationId:"a1".repeat(16),name:t.name,amount:type==="partial"?20:10,section:"fijo",dueDate:t.date,accountId:1,saved:0,paidTxnId:null,paidDate:null,sortOrder:1}];
+   if(type==="recurring")seed.recurring=[{id:42,creationId:"a2".repeat(16),kind:"recurring",cadence:"monthly",name:t.name,section:t.section,amount:t.amount,accountId:1,startDate:t.date,dayOfMonth:28,active:true,sortOrder:1}];
+   await reset(seed);const base=await read(),expected=proof(base,[1,2,3]),changed=structuredClone(base),actual=changed.txns.find(t=>t.id===3);
+   if(type==="direct")Object.assign(changed.plans[0],{paidTxnId:actual.id,paidDate:actual.date});
+   else if(type==="partial")changed.plans[0].partialLinks={["a3".repeat(16)]:{txnId:actual.id,txnCreationId:actual.creationId,cents:1000,date:actual.date,section:actual.section,accountId:actual.accountId,name:actual.name,notes:String(actual.notes??""),paid:1,reviewedRemaining:2000,acceptExcess:false}};
+   else changed.recurringDrafts=[{id:43,creationId:"a4".repeat(16),recurringId:42,monthId:actual.monthId,txnId:actual.id,date:actual.date,amount:actual.amount,section:actual.section,name:actual.name,accountId:actual.accountId,status:"confirmed",sortOrder:1}];
+   await mutate(changed);
+   const before=await read(),bytes=storage();
+   if(type==="direct")assert.equal(before.plans[0].paidTxnId,3);
+   else if(type==="partial")assert.equal(Object.values(before.plans[0].partialLinks)[0].txnId,3);
+   else assert.equal(before.recurringDrafts[0].txnId,3);
+   await assert.rejects(()=>op([1,2,3],expected),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+   await op([1,2],proof(before,[1,2]));const after=await read();assert.deepEqual(after.plans,before.plans);assert.deepEqual(after.recurringDrafts,before.recurringDrafts);assert.deepEqual(after.txns.find(t=>t.id===3),before.txns.find(t=>t.id===3));
+  });
+ }
+ await check(label+" removing an observed plan link invalidates selection",async()=>{
+  const seed=fixture(),t=seed.txns[2];t.paid=1;
+  seed.plans=[{id:41,creationId:"a1".repeat(16),name:t.name,amount:10,section:"fijo",dueDate:t.date,accountId:1,saved:0,paidTxnId:3,paidDate:t.date,sortOrder:1}];
+  await reset(seed);const base=await read(),expected=proof(base,[3]),changed=structuredClone(base);
+  Object.assign(changed.plans[0],{paidTxnId:null,paidDate:null});await mutate(changed);
+  const before=await read(),bytes=storage();await assert.rejects(()=>erase([3],expected),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+  await erase([3],proof(before,[3]));assert.ok(!(await read()).txns.some(t=>t.id===3));
+ });
+ await check(label+" unrelated plan link does not invalidate selection",async()=>{
+  const seed=fixture(),t=seed.txns[2];t.paid=1;await reset(seed);const base=await read(),expected=proof(base,[1]),changed=structuredClone(base);
+  changed.plans=[{id:41,creationId:"a1".repeat(16),name:t.name,amount:10,section:"fijo",dueDate:t.date,accountId:1,saved:0,paidTxnId:3,paidDate:t.date,sortOrder:1}];await mutate(changed);
+  const before=await read();await mark([1],expected);const after=await read();
+  assert.deepEqual(after.plans,before.plans);assert.equal(after.txns.find(t=>t.id===1).paid,1);
  });
  await check(label+" other transfer leg changed",async()=>{
   await reset(fixture());const base=await read(),expected=proof(base,[4]);assert.deepEqual(expected.map(x=>x[0]),[4,5]);
@@ -145,4 +179,4 @@ reordered.txns[0].bank.text="Changed QA";
 assert.deepEqual([...selectionStillCurrent(bankRecords,batchSnapshotIndex(reordered.txns)).keys()],[],"bank evidence changes selection");
 bankOriginal.txns[0].bank.text="Mutated in place QA";
 assert.deepEqual([...selectionStillCurrent(bankRecords,batchSnapshotIndex(bankOriginal.txns)).keys()],[],"snapshot owns immutable bank evidence");
-assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 39 directed write cases, no write on stale evidence");
+assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 55 directed write cases, no write on stale evidence");

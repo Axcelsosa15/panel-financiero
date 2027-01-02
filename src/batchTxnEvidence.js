@@ -1,5 +1,6 @@
 import { txnDeletionIdentity, txnDeletionPlan } from "./transferEvidence.js";
 import { normalizeReviewEvents } from "../server/reconciliationReviews.js";
+import { partialEntries } from "../server/partialPlanLinks.js";
 
 // Same persisted fields in both stores. Never compare derived UI summaries.
 const FIELDS=["creationId","monthId","week","section","name","date","time","mood","amount","notes","paid","method","sortOrder","accountId","transferGroupId","transferLeg","transfer_group_id"];
@@ -8,8 +9,8 @@ const changed="Uno o más movimientos cambiaron. Revisa la selección; no se cam
 // field. Snapshot the JSON value (including legacy shapes), independent of key
 // order and without retaining a mutable reference to the selected row.
 const jsonEvidence=raw=>raw==null?null:JSON.stringify(raw,(_key,value)=>value&&typeof value==="object"&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value);
-export function batchTxnSnapshot(row,reviews=null){
-  return [row.id,...FIELDS.map(k=>k==="paid"?Number(row[k]||0):row[k]??null),jsonEvidence(row.bank),jsonEvidence(reviews)];
+export function batchTxnSnapshot(row,reviews=null,links=null){
+  return [row.id,...FIELDS.map(k=>k==="paid"?Number(row[k]||0):row[k]??null),jsonEvidence(row.bank),jsonEvidence(reviews),jsonEvidence(links)];
 }
 // A duplicate decision or its reopening can change the meaning of a selected
 // movement without touching that row. Include only events linked to its IDs;
@@ -29,14 +30,34 @@ function reviewEvidenceIndex(settings){
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const failDefault=(message, status=409)=>{throw Object.assign(Error(message),{status});};
 const modernKey=row=>typeof row?.creationId==="string"&&/^[a-f0-9]{32}$/i.test(row.creationId)?row.creationId.toLowerCase():null;
-export function batchSnapshotIndex(rows,settings={}){
+// Paying a planned obligation or confirming a recurring occurrence may only
+// change its linked record. A stale delete must not reopen that obligation.
+// Keep the link and its financial context, not unrelated plan/recurrence rows.
+function linkEvidenceIndex(relations){
+  const index=new Map();
+  const add=(id,evidence)=>{
+    const key=Number(id);
+    if(!Number.isSafeInteger(key)||key<=0)return;
+    if(!index.has(key))index.set(key,[]);
+    index.get(key).push(evidence);
+  };
+  for(const plan of relations?.plans||[]){
+    const context=[plan.id,plan.creationId??null,plan.name??null,plan.section??null,plan.category??null,plan.amount??null,plan.dueDate??null,plan.dueTime??null,plan.accountId??null];
+    if(plan.paidTxnId!=null)add(plan.paidTxnId,["plan",context,plan.paidTxnId,plan.paidDate??null]);
+    for(const [eventId,event] of partialEntries(plan))if(event?.txnId!=null)add(event.txnId,["partial",context,eventId,event]);
+  }
+  for(const draft of relations?.recurringDrafts||[])if(draft?.txnId!=null)add(draft.txnId,["recurring",draft]);
+  for(const entries of index.values())entries.sort((a,b)=>jsonEvidence(a).localeCompare(jsonEvidence(b)));
+  return index;
+}
+export function batchSnapshotIndex(rows,settings={},relations={}){
   const byId=new Map(),duplicate=new Set(),creations=new Map();
   for(const row of rows||[]){
     if(byId.has(row.id))duplicate.add(row.id);
     byId.set(row.id,row);
     const key=modernKey(row);if(key)creations.set(key,(creations.get(key)||0)+1);
   }
-  return {rows,byId,duplicate,creations,reviews:reviewEvidenceIndex(settings)};
+  return {rows,byId,duplicate,creations,reviews:reviewEvidenceIndex(settings),links:linkEvidenceIndex(relations)};
 }
 function uniqueTarget(index,id){
   const row=index.byId.get(id),key=modernKey(row);
@@ -53,7 +74,7 @@ export function selectedTxnEvidence(index,id){
     try{targets=txnDeletionIdentity(index.rows,txn,failDefault).ids;}catch{ /* existing write guard rejects ambiguity */ }
   }
   if(targets.some(target=>!uniqueTarget(index,target)))return null;
-  return targets.slice().sort((a,b)=>a-b).map(target=>batchTxnSnapshot(index.byId.get(target),index.reviews.get(target)??null));
+  return targets.slice().sort((a,b)=>a-b).map(target=>batchTxnSnapshot(index.byId.get(target),index.reviews.get(target)??null,index.links.get(target)??null));
 }
 export function selectionStillCurrent(records,index){
   const fresh=new Map();
@@ -76,16 +97,17 @@ export function expectedTxnEvidence(records,ids){
  * @param {unknown} expected
  * @param {(message:string,status?:number)=>void} [fail]
  * @param {any} [settings]
+ * @param {any} [relations]
  */
-export function requireBatchTxnEvidence(txns,ids,expected,fail=failDefault,settings={}){
+export function requireBatchTxnEvidence(txns,ids,expected,fail=failDefault,settings={},relations={}){
   if(expected===undefined)return;
   if(!Array.isArray(expected))return fail(changed,409);
   const rows=ids.map(id=>txns.find(row=>row.id===id));
   if(rows.some(row=>!row))return fail(changed,409);
   const plan=txnDeletionPlan(txns,rows,(message,status)=>fail(message.replace("no se borró nada","no se cambió nada"),status));
   const targets=[...new Set(plan.flatMap(item=>item.ids))].sort((a,b)=>a-b);
-  const index=batchSnapshotIndex(txns,settings);
+  const index=batchSnapshotIndex(txns,settings,relations);
   if(targets.some(id=>!uniqueTarget(index,id)))return fail(changed,409);
-  const actual=targets.map(id=>batchTxnSnapshot(index.byId.get(id),index.reviews.get(id)??null));
+  const actual=targets.map(id=>batchTxnSnapshot(index.byId.get(id),index.reviews.get(id)??null,index.links.get(id)??null));
   if(!equal(actual,expected))fail(changed,409);
 }
