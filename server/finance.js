@@ -2,7 +2,8 @@ import { projectAssistedTransfers } from "./assistedMetadata.js";
 import { resolveExclusions, activeReviewIndex, pairKey } from "./reconciliationReviews.js";
 import { observedPaymentsIntact, hasBalanceAnchor, leerAncla, pagoObservadoConflicto, pagoRetroactivoSinEvidencia, pagoPosteriorAncla } from "../src/debtBalanceAnchor.js";
 import { exactTransferCents, transferEvidenceLookups } from "../src/transferEvidence.js";
-import { appliedCentsIn } from "../src/overdueApplied.js";
+import { appliedCentsIn, overdueEvidenceIndex, overdueEvidenceIssues } from "../src/overdueApplied.js";
+import { leerChoques } from "../src/sync/choques.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { partsFor, applyCredit, planContractIssue } from "./installments.js";
 import { buildJournal, buildPlans, unlinkDeletedTxns } from "./plansJournal.js";
@@ -628,11 +629,13 @@ export function compute(model, todayInput) {
   const paidEarlyFor = (name, date) =>
     (earlyByName.get(name)?.get(isoDate(date).slice(0, 7)) || 0) / 100;
   const debtPaymentIdentities = reviewPrior||model.debts.some(hasBalanceAnchor)?transferEvidenceLookups([], txns):null;
+  const markEvidence = overdueEvidenceIndex(model.txns, model.debts, leerChoques(model.settings));
   const debtRows = model.debts.map((debt, index) => {
     const paymentAllocationAmbiguous = ambiguousActual.has(debt.name);
     const recordedAllocationAmbiguous = ambiguousRecorded.has(debt.name);
     const confirmedTxns = actualByDebt.get(debt.id) || [];
     const recorded = recordedByDebt.get(debt.id) || [];
+    const markIssues = overdueEvidenceIssues(debt, confirmedTxns, markEvidence);
     const actualPaidViaMes = sumCents(confirmedTxns, txn => txn.amount);
     const actualPaidViaManual = sumCents(manualByDebt.get(debt.id) || [], payment => payment.amount);
     const actualPaid = debt.name ? (centsOf(actualPaidViaMes) + centsOf(actualPaidViaManual)) / 100 : null;
@@ -800,6 +803,11 @@ export function compute(model, todayInput) {
       daysOverdue: overdueInfo.daysOverdue,
       monthsOverdue: overdueInfo.monthsOverdue,
       overdueAmount,
+      // Existing totals stay unchanged: no historical minimum or month count
+      // can be reconstructed from {key,amount}. Consumers can disclose this
+      // provisional evidence separately from explicit manual amount overrides.
+      overdueEvidenceIssues: markIssues,
+      overdueProvisional: markIssues.length > 0 && !(overdueInfo.overdue && !isBlank(debt.overdueOverride)),
       overdueOverride: isBlank(debt.overdueOverride) ? null : Number(debt.overdueOverride),
       overdueMonths: isBlank(debt.overdueMonths) ? null : Math.trunc(Number(debt.overdueMonths)),
       cycleDue: overdueInfo.cycleDue ? isoDate(overdueInfo.cycleDue) : null,

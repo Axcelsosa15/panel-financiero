@@ -429,6 +429,10 @@ export function paycheckCashSchedule(state, { replayIndependentIncome = false, p
   // cobro ni de los importes, así que se calcula antes de validar el escenario
   // para que el error de cobro no lo tape. No cambia ningún número del plan.
   for (const debt of state.debts.rows) {
+    if (debt.overdueProvisional) {
+      const warning = `${debt.name}: atraso por confirmar; revisa los meses y pagos en Pasivos`;
+      if (!warnings.includes(warning)) warnings.push(warning);
+    }
     if (debt.recordedAllocationAmbiguous || debt.paymentAllocationAmbiguous) {
       const warning = `${debt.name}: hay pagos sin acreedor inequívoco; se mantiene la reserva hasta revisar`;
       if (!warnings.includes(warning)) warnings.push(warning);
@@ -590,6 +594,10 @@ function cloneCashEvents(events) {
 function paycheckScenarioWarnings(state) {
   const { warnings } = obligations(state);
   for (const debt of state.debts.rows) {
+    if (debt.overdueProvisional) {
+      const warning = `${debt.name}: atraso por confirmar; revisa los meses y pagos en Pasivos`;
+      if (!warnings.includes(warning)) warnings.push(warning);
+    }
     if (debt.recordedAllocationAmbiguous || debt.paymentAllocationAmbiguous) {
       const warning = `${debt.name}: hay pagos sin acreedor inequívoco; se mantiene la reserva hasta revisar`;
       if (!warnings.includes(warning)) warnings.push(warning);

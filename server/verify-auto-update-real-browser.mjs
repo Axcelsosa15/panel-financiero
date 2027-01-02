@@ -26,6 +26,15 @@ const caches = workers.map(sw=>sw.match(/panel-precache-[a-f0-9]+/)?.[0]);
 assert.ok(caches.every(Boolean) && caches[0] !== caches[1], "Two real versioned precaches required");
 const reuseMode=process.env.QA_REUSE_PRECACHE==="1";
 const manifests=workers.map(sw=>JSON.parse(/const PRECACHE = (\[[^;]+\]);/.exec(sw)[1]));
+// The pinned Dec 26 upgrade baseline imports route modules eagerly; its
+// manifest has no individual route bundles. A current baseline may have
+// the deferred scheduler and must settle real callbacks before losing network.
+// Derive this from the actual compiled assets, never from a timeout.
+const routeBundles=manifest=>manifest.filter(file=>/\/assets\/(?:Resumen|Detalle|Mes|Semana|Dia|Deudas|Paycheck|Presupuesto|Categorias|Proximos|Ajustes|CentroAvisos)-[^/]+\.js$/.test(file));
+const aDeferred=routeBundles(manifests[0]).length>0;
+assert.ok(routeBundles(manifests[1]).length>0,"candidate B must have deferred route bundles");
+console.log("QA compiled A deferred route bundles",routeBundles(manifests[0]).length);
+
 const immutable=path=>path.includes("/assets/")&&/-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/.test(path);
 const common=manifests[0].filter(file=>manifests[1].includes(file)&&immutable(file)).map(file=>prefix+file.replace(/^\.\//,""));
 const newAssets=manifests[1].filter(file=>!manifests[0].includes(file)&&immutable(file)).map(file=>prefix+file.replace(/^\.\//,""));
@@ -164,12 +173,13 @@ try{
  // an A-only lazy import, incorrectly attributing that failure to B.
  // Keep the strict zero failed asset assertion for the complete journey.
  let quietA=Date.now(),preloadA;
- await until(async()=>{
+ try{await until(async()=>{
    preloadA=await p.evaluate(()=>({...window.__qaDeferredPreload}));
-   const settled=preloadA.completed>0&&preloadA.queued===0&&preloadA.running===0;
+   const settled=preloadA.queued===0&&preloadA.running===0&&(aDeferred?preloadA.completed>0:preloadA.completed===0);
    if(enCamino.size||!settled)quietA=Date.now();
    return settled&&Date.now()-quietA>=500;
- },"old tab preload never settled");
+ },"old tab preload never settled");}
+ catch(error){console.log("QA A preload state",preloadA,{aDeferred,assetsInFlight:enCamino.size});throw error;}
  assert.equal(preloadA.rejected,0,"old build deferred callback did not reject");
  console.log("PASS A deferred queue settled before offline",width,preloadA);
  // Leave a genuinely unsynced $7.25 expense while offline with A active.

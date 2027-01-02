@@ -150,6 +150,12 @@ console.log(`PASS deudas en centavos: ${casos} casos exactos; un cero nunca sale
   assert.equal(actualMonth({paymentThisMonth:12.34}),12.34,"estado anterior");
   assert.equal(overdueDisplay({overdueTotal:0,overdueUnknownCount:2}).value,"Por confirmar");
   assert.equal(overdueDisplay({overdueTotal:1.01,overdueUnknownCount:1}).value,"$1.01 conocidos");
+  assert.equal(overdueDisplay({overdueTotal:300,overdueUnknownCount:0,rows:[{overdue:true,overdueAmount:300,overdueProvisional:true}]}).value,"Por confirmar");
+  assert.equal(overdueDisplay({overdueTotal:425.01,overdueUnknownCount:0,rows:[{overdue:true,overdueAmount:300,overdueProvisional:true},{overdue:true,overdueAmount:125.01}]}).value,"$125.01 conocidos");
+  assert.equal(overdueDisplay({overdueTotal:0,overdueUnknownCount:0,rows:[{overdue:false,overdueProvisional:true}]}).value,"Por confirmar");
+  assert.equal(overdueDisplay({overdueTotal:0,overdueUnknownCount:0,previousCycleUnconfirmedCount:1,rows:[{overdue:false,overdueProvisional:true,previousCycleUnconfirmed:true}]}).unknown,1);
+  assert.equal(overdueDisplay({overdueTotal:123.45,overdueUnknownCount:0,rows:[{overdue:true,overdueAmount:123.45,overdueEvidenceIssues:["manual"],overdueProvisional:false}]}).value,"$123.45");
+
   assert.equal(interestMonthDisplay({interestMonth:0,interestMonthMissing:2}),"Por confirmar");
   assert.equal(interestMonthDisplay({interestMonth:.01,interestMonthMissing:1}),"$0.01 conocidos · por confirmar");
   assert.equal(interestMonthDisplay({interestMonth:0,interestMonthMissing:0}),"$0");

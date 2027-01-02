@@ -12,6 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { weekOf } from "./finance.js";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -31,7 +32,9 @@ async function check(name, fn) {
 
 const today = new Date();
 const mesActual = (state) => state.months.plan.concat(state.months.history).find((m) => m.year === today.getFullYear() && m.month === today.getMonth() + 1);
-const hoy = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`;
+// The balance is anchored today by patchDebt. A payment dated the first of
+// the month would predate that anchor on all later days and cannot reduce it.
+const hoy = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 const deuda = (state, name) => state.debts.rows.find((row) => row.name === name);
 
 /** Arma el hogar con la API real del navegador y devuelve el modelo guardado. */
@@ -43,7 +46,7 @@ async function modeloBase() {
   const id = deuda(state, "Carro").id;
   await clientApi.patchDebt(id, { currentBalance: 5000, originalBalance: 5000, minPayment: 300, dueDay: 15, apr: 0.07 });
   state = await clientApi.createBudget({ group: "fijo", name: "Carro", monthlyAmount: 300, dueDay: 15 });
-  await clientApi.createTxn({ monthId: mesActual(state).id, week: 1, section: "fijo", name: "Carro", amount: 300, date: hoy, accountId: null });
+  await clientApi.createTxn({ monthId: mesActual(state).id, week: weekOf(today, today.getFullYear(), today.getMonth()+1), section: "fijo", name: "Carro", amount: 300, date: hoy, accountId: null });
   await clientApi.createRecurring({ kind: "recurring", cadence: "monthly", name: "Carro", amount: 300, section: "fijo", category: "Carro", startDate: hoy });
   return JSON.parse(store.get("panel-financiero-model-v1"));
 }

@@ -17,7 +17,7 @@ import DeudasEncabezado from "./DeudasEncabezado";
 import { estrategiaElegida } from "./deudasEncabezado.js";
 import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
-import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, overdueEvidenceReview, overdueEvidenceText, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
 import { DeudaSaldoSugerido } from "../DeudaSaldoSugerido.jsx";
 import "./deudas.css";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -86,6 +86,7 @@ const porUrgencia = (a, b) => {
 
 /** Estado de la fila: texto y tono de la píldora. */
 function estado(debt) {
+  if (debt.overdueProvisional) return { text: "Atraso por confirmar", tone: "is-warn" };
   if (debt.overdue && debt.overdueAmount == null) return { text: "Atrasado · revisar", tone: "is-bad" };
   if (payAmbiguous(debt)) return { text: "Revisar pagos", tone: "is-warn" };
   if (debt.overdue) return { text: Number(debt.overdueAmount) > 0 ? `Atrasado ${money(debt.overdueAmount)}` : "Atrasado", tone: "is-bad" };
@@ -152,6 +153,7 @@ function Detalle({ debt, state, save }) {
         <div><dt>Lugar en Avalancha · Bola de nieve</dt><dd>{debt.avalancheRank ?? "—"} · {debt.snowballRank ?? "—"}</dd></div>
       </dl>
 
+      {overdueEvidenceReview(debt) ? <p className="s-problem" role="status">{overdueEvidenceText}</p> : null}
       {payAmbiguous(debt) ? <p className="s-problem" role="status">Hay pagos de este nombre sin acreedor inequívoco. Los importes efectivos solo incluyen pagos asignados; verifica los movimientos antes de repetir un pago.</p> : null}
       {recordedGap(debt) > 0 ? <p className="s-muted">Registrado sin confirmar: {debtMoney(recordedGap(debt))}. No suma a lo pagado.</p> : null}
       {Number(debt.scheduledPaidInDueMonth) > 0 ? <p className="s-muted">Programado para el vencimiento: {debtMoney(debt.scheduledPaidInDueMonth)} · aún no pagado.</p> : null}
@@ -445,8 +447,8 @@ export default function Pasivos({ state, save }) {
           <span>Atrasado</span>
           <strong>{atrasoVista.value}</strong>
           {atrasoVista.unknown > 0 ? <small>{cuenta(atrasoVista.unknown, "importe", "importes")} por confirmar</small> : null}
-          <small>{debts.overdueCount ? `${cuenta(debts.overdueCount, "deuda", "deudas")}${debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}` : debts.previousCycleUnconfirmedCount ? "Ciclo anterior por confirmar" : "Nada atrasado"}</small>
-        </>} details={<CardDetailRows rows={rows.filter(row=>row.overdue).map(row=>[row.name,moneyRecorded(row.overdueAmount)])} note="Importes atrasados conocidos; los datos pendientes no equivalen a cero."/>}/>
+          <small>{debts.overdueCount ? `${cuenta(debts.overdueCount, "deuda", "deudas")}${debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}` : debts.previousCycleUnconfirmedCount ? "Ciclo anterior por confirmar" : atrasoVista.unknown ? "Atraso por confirmar" : "Nada atrasado"}</small>
+        </>} details={<CardDetailRows rows={rows.filter(row=>row.overdue||row.overdueProvisional).map(row=>[row.name,row.overdueProvisional?"Por confirmar":moneyRecorded(row.overdueAmount)])} note="Importes atrasados conocidos; los datos pendientes no equivalen a cero."/>}/>
         <ExpandableCard as="div" className="s-stat" label="próximo pago pendiente" summary={<>
           <span>Próximo pago pendiente</span>
           <strong>{nextDue ? (nextDue.days === 0 ? "Hoy" : nextDue.days === 1 ? "Mañana" : shortDate(nextDue.date)) : "—"}</strong>

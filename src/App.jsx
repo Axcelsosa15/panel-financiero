@@ -29,6 +29,7 @@ import {
 import CommandPalette from "./CommandPalette";
 import { downloadHouseholdJson } from "./downloadBackup";
 import LoadingSkeleton from "./LoadingSkeleton";
+import ErrorBoundary from "./ErrorBoundary.jsx";
 import { lazy, precargarPaginas } from "./paginasDiferidas.js";
 import QuickAddFab from "./QuickAddFab";
 import SidePanel from "./SidePanel";
@@ -985,6 +986,7 @@ export default function App() {
                 </div>
               ) : null}
               {master.powerhouse?<ImmersiveRelated route={route} draftScope={draftScope}/>:null}
+              <ErrorBoundary screen route={route} onPageReady={setCommittedRoute}>
               <Suspense fallback={<LoadingSkeleton animated={false} />}>
               <Page
                 key={`dia-${day.epoch}`}
@@ -1000,6 +1002,7 @@ export default function App() {
               />
               <DeferredPageReady route={route} onReady={setCommittedRoute} />
               </Suspense>
+              </ErrorBoundary>
             </>
           ) : null}
           {!state && !loadError ? <LoadingSkeleton /> : null}

@@ -36,6 +36,8 @@ export default function Paycheck({state, save}) {
   const shortage = plan.shortfall > 0;
   const withoutAccount = state.accounts?.withoutAccount || 0;
   const cashConfidence=useMemo(()=>paycheckCashConfidence(state),[state]);
+  const reviewArrears=Boolean(state.debts?.rows?.some(row=>row.overdueProvisional)||state.debts?.previousCycleUnconfirmedCount);
+  const reviewMovements=cashConfidence.projectionReasons.some(reason=>!reason.endsWith("en Pasivos"));
   const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0 || cashConfidence.provisional || cashConfidence.projectionProvisional;
   const rows = plan.timeline?.filter(row=>Date.parse(row.date)-Date.parse(state.today)<days*86400000);
   return <main className="tower paycheck">
@@ -64,7 +66,7 @@ export default function Paycheck({state, save}) {
       </WorkspacePanel>
       <WorkspacePanel id="available" label="Disponible hasta el cobro" span={7} minSpan={4}>
         {cashConfidence.provisional?<div className="pay-alert" data-paycheck-cash-provisional role="status"><strong>Saldo de banco y efectivo provisional</strong><p>{cashConfidence.reasons.slice(0,3).join(" · ")}. <a href="#/cuentas">Revisar cuentas antes de gastar →</a></p></div>:null}
-        {cashConfidence.projectionProvisional?<div className="pay-alert" data-paycheck-projection-provisional role="status"><strong>Proyección provisional</strong><p>{cashConfidence.projectionReasons.join(" · ")}. <a href="#/detalle">Revisar movimientos futuros →</a></p></div>:null}
+        {cashConfidence.projectionProvisional?<div className="pay-alert" data-paycheck-projection-provisional role="status"><strong>Proyección provisional</strong><p>{cashConfidence.projectionReasons.join(" · ")}. {reviewArrears?<a href="#/deudas">Revisar Pasivos →</a>:null}{reviewMovements?<><span>{" "}</span><a href="#/detalle">Revisar movimientos futuros →</a></>:null}</p></div>:null}
         {plan.warnings.length>0 && <div className="pay-alert" role="alert">
           <strong>Estimación incompleta</strong>
           <p>Revisa los importes o fechas excluidos antes de gastar.</p>

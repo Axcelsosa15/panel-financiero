@@ -64,6 +64,7 @@ import { SALDOS, cerrarMeses, corregirMes } from "./patrimonioMensual.js";
 import { normalizarHorarioCierre } from "../supabase/functions/ritmo-push/horarioCierre.js";
 import { automaticPlanMonthTarget } from "./planMonths.js";
 import { leerChoques, ponerValor, quitarChoque } from "./sync/choques.js";
+import { normalizeOverdueApplied } from "./overdueApplied.js";
 import {
   isEmpty,
   optionalUserAmount as parseOptionalAmount,
@@ -556,6 +557,14 @@ async function usarDescartado({ lista, fila, ruta, queda, descartado, viewCreati
   const vigente = !ruta.length && queda && typeof queda === "object" && !Array.isArray(queda)
     ? Object.fromEntries(Object.keys(queda).map((k) => [k, actual?.[k]])) : actual;
   if (!sameValue(sinVacios(vigente ?? null), sinVacios(queda ?? null))) fail("Ese dato cambió desde este aviso. Revísalo antes de resolverlo.");
+  // AUD106: el aviso guarda los dos números, no la evidencia atómica que
+  // acompaña al descartado. patchDebt(overdueMonths) borraría las marcas
+  // vigentes. No confundir resolver ese aviso con una edición manual de
+  // meses hecha explícitamente en Pasivos.
+  if (lista === "debts" && ruta.length === 1 && ruta[0] === "overdueMonths"
+      && normalizeOverdueApplied(copia.overdueApplied)?.length) {
+    fail("Revisa los meses en Pasivos; se conservaron ambas versiones.");
+  }
   if (lista === "journal") {
     return clientApi.saveJournal(ruta.length ? { ...copia, [ruta[0]]: descartado } : { ...copia, ...descartado });
   }

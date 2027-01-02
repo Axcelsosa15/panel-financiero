@@ -100,6 +100,53 @@ try {
   console.log("ok  cero meses deja la deuda al día");
 
   assert.equal(pageErrors.length, 0, `errores en la página: ${pageErrors.join(" | ")}`);
+  // AUD-106: never certify a remaining amount when the payment that lowered
+  // the month count can no longer be found. No historical data is invented.
+  for (const width of [320,390,430]) {
+    const cx = await browser.newContext({viewport:{width,height:844},reducedMotion:"reduce"});
+    const p = await cx.newPage();
+    const errors=[];
+    p.on("pageerror",e=>errors.push(String(e)));
+    const fixture={...model,txns:[],debts:[{...model.debts.at(-1),overdueMonths:2,overdueApplied:[{key:"c:"+"a".repeat(32),amount:300}]}]};
+    await p.addInitScript(({key,fixture})=>{
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));
+      document.addEventListener("DOMContentLoaded",()=>{document.documentElement.style.fontSize="200%";},{once:true});
+    },{key,fixture});
+    try{
+      await p.goto(base+"#/plan/pasivos");
+      const card=p.locator(".s-stat").filter({hasText:"Atrasado"});
+      await card.first().waitFor();
+      assert.match(await card.first().innerText(),/Por confirmar/i);
+      assert.doesNotMatch(await card.first().innerText(),/\$300/,"no presentar como conocido el atraso dudoso");
+      const before=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).debts,key);
+      await p.goto(base+"#/plan/cheque");
+      const warning=p.locator("[data-paycheck-projection-provisional]");
+      await warning.waitFor();
+      assert.match(await warning.innerText(),/Atrasos con pagos por revisar/);
+      await warning.getByRole("link",{name:"Revisar Pasivos →"}).click();
+      await p.waitForURL(/#\/plan\/pasivos/);
+      await card.first().waitFor();
+      assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).debts,key),before);
+      assert.equal(errors.length,0,errors.join("|"));
+      console.log("PASS AUD106 provisional Pasivos → Cheque → Pasivos, no data changes",width);
+      if(width===430){
+        await p.setViewportSize({width:1440,height:900});
+        await p.evaluate(()=>document.documentElement.style.fontSize="100%");
+        await p.goto(base+"#/deudas");
+        const classic=p.locator(".liability-stats > div").filter({hasText:"Atrasado"});
+        await classic.first().waitFor();
+        assert.match(await classic.first().innerText(),/Por confirmar/i);
+        await p.goto(base+"#/cheque");
+        await warning.waitFor();
+        await warning.getByRole("link",{name:"Revisar Pasivos →"}).click();
+        await p.waitForURL(/#\/deudas/);
+        await classic.first().waitFor();
+        assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).debts,key),before);
+        assert.equal(errors.length,0,errors.join("|"));
+        console.log("PASS AUD106 classic provisional debt and paycheck navigation");
+      }
+    }finally{await cx.close();}
+  }
   console.log("\nPASS meses de atraso en el navegador");
 } finally {
   await browser.close();

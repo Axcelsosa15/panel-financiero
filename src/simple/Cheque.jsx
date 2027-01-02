@@ -87,6 +87,8 @@ export default function Cheque({ state, save }) {
   const shortage = plan.shortfall > 0;
   const withoutAccount = state.accounts?.withoutAccount || 0;
   const cashConfidence=useMemo(()=>paycheckCashConfidence(state),[state]);
+  const reviewArrears=Boolean(state.debts?.rows?.some(row=>row.overdueProvisional)||state.debts?.previousCycleUnconfirmedCount);
+  const reviewMovements=cashConfidence.projectionReasons.some(reason=>!reason.endsWith("en Pasivos"));
   const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0 || cashConfidence.provisional || cashConfidence.projectionProvisional;
   const rows = plan.timeline?.filter((row) => Date.parse(row.date) - Date.parse(state.today) < days * 86400000) || [];
   const heroLabel = manualCash ? (shortage ? "Falta en simulación manual" : "Margen de simulación manual") : shortage ? (cashConfidence.provisional?"Falta provisional para cubrir el plan":"Falta para cubrir el plan") : incomplete ? (plan.pendingPlans?.count ? "Margen provisional sin previstos" : "Margen provisional") : "Margen estimado";
@@ -132,7 +134,7 @@ export default function Cheque({ state, save }) {
       )}
 
       {cashConfidence.provisional?<p className="s-alert s-cheque-warn" data-paycheck-cash-provisional role="status">Saldo de banco y efectivo provisional: {cashConfidence.reasons.slice(0,3).join(" · ")}. <a className="s-link" href="#/patrimonio">Revisar cuentas antes de gastar →</a></p>:null}
-      {cashConfidence.projectionProvisional?<p className="s-alert s-cheque-warn" data-paycheck-projection-provisional role="status">Proyección provisional: {cashConfidence.projectionReasons.join(" · ")}. <a className="s-link" href={toSimpleHref("#/detalle")}>Revisar movimientos futuros →</a></p>:null}
+      {cashConfidence.projectionProvisional?<p className="s-alert s-cheque-warn" data-paycheck-projection-provisional role="status">Proyección provisional: {cashConfidence.projectionReasons.join(" · ")}. {reviewArrears?<a className="s-link" href="#/plan/pasivos">Revisar Pasivos →</a>:null}{reviewMovements?<><span>{" "}</span><a className="s-link" href={toSimpleHref("#/detalle")}>Revisar movimientos futuros →</a></>:null}</p>:null}
       {plan.warnings?.length > 0 && (
         <div className="s-alert s-cheque-warn" role="alert">
           {/* Una línea primero; la lista completa se abre al tocarla. */}

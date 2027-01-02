@@ -7,7 +7,7 @@
  * cuando lo real es $300. Ahora la deuda guarda qué pago bajó los meses
  * (`overdueApplied`) y el motor solo descuenta lo que no bajó meses.
  *
- * Cubre los dos almacenes: el del navegador (con creationId) y SQLite (identidad de creación nueva; legado sin modificación).
+ * Cubre las identidades nuevas de ambos almacenes y las filas históricas sin creationId.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -23,10 +23,11 @@ globalThis.Date = class extends RealDate {
   static now() { return NOW; }
 };
 const store = new Map();
+let writes = 0;
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
-  setItem: (key, value) => store.set(key, String(value)),
-  removeItem: (key) => store.delete(key),
+  setItem: (key, value) => { writes++; store.set(key, String(value)); },
+  removeItem: (key) => { writes++; store.delete(key); },
 };
 const { clientApi, seedToModel } = await import("../src/clientStore.js");
 const { compute } = await import("./finance.js");
@@ -36,7 +37,10 @@ const { mesDeFecha, mesesTrasPago, montoSugerido } = await import("../src/debtPa
 const { submitDebtPayment, newPaymentRow } = await import("../src/debtPaymentSubmission.js");
 const { normalizeOverdueApplied, appliedCentsIn, overdueKey } = await import("../src/overdueApplied.js");
 const { mergeModels } = await import("../src/sync/merge.js");
+const { guardarChoques, leerChoques } = await import("../src/sync/choques.js");
 const { planPaycheck } = await import("../src/paycheck.js");
+const { paycheckCashConfidence } = await import("../src/paycheckConfidence.js");
+const { overdueDisplay } = await import("../src/debtPaymentDisplay.js");
 const { occurrenceIdentity } = await import("./recurring.js");
 
 /** Lo que Cheque aparta para el atraso de cada deuda (cobro el viernes 1 ene). */
@@ -166,6 +170,160 @@ await check("editar los meses a mano borra la marca: el número escrito manda", 
   assert.equal(debt.overdueAmount, 0, "sin marca, el pago del ciclo vuelve a restar: es lo que hacía antes una edición a mano");
 });
 
+// AUD106 residual: evidence diagnosis only; existing arrears math is not rewritten.
+await check("diagnóstico moderno tras borrar, disminuir, renombrar o mover a futuro", async () => {
+  for (const [reason, edit] of [
+    ["missing", (id) => clientApi.deleteTxn(id)],
+    ["amount-short", (id) => clientApi.patchTxn(id, { amount: 149.99 })],
+    ["unconfirmed-payment", (id) => clientApi.patchTxn(id, { name: "Otra deuda" })],
+    ["unconfirmed-payment", (id) => clientApi.patchTxn(id, { date: "2026-12-31" })],
+  ]) {
+    const outcome = await pagarDesdeHoja(clientApi, await freshDebt(), 300);
+    const before = findDebt(outcome.state);
+    assert.equal(before.overdueProvisional, false);
+    assert.deepEqual(before.overdueEvidenceIssues, []);
+    const row = clientApi.exportModel().txns.find(t => t.name === NAME);
+    assert.ok(row);
+    const affectedState = await edit(row.id);
+    const after = findDebt(affectedState);
+    const confidence=paycheckCashConfidence(affectedState);
+    assert.ok(confidence.projectionReasons.some(text=>text.includes("Atrasos con pagos")));
+    assert.ok(overdueDisplay(affectedState.debts).unknown>0);
+    const withoutFlag=structuredClone(affectedState);
+    findDebt(withoutFlag).overdueProvisional=false;
+    assert.deepEqual(chequeArrears(affectedState),chequeArrears(withoutFlag),"diagnóstico no inventa un monto reservado");
+    const cheque=planPaycheck(affectedState,{payday:"2027-01-01",cash:"0",net:"800",essentials:"0",weekly:"0",floor:"0",extra:"0",hours:"0",hourlyNet:"0"});
+    assert.ok(cheque.warnings.some(text=>text.includes("atraso por confirmar")));
+    assert.deepEqual(after.overdueApplied, before.overdueApplied);
+    assert.equal(after.overdueMonths, 2);
+    assert.equal(after.overdueProvisional, true);
+    assert.ok(after.overdueEvidenceIssues.some(issue => issue.reason === reason && issue.key === before.overdueApplied[0].key));
+  }
+});
+
+await check("diagnóstico legacy: fecha exacta, ambigüedad y sustitución por identidad moderna", () => {
+  const model = seedToModel(initialData(new Date(2026,11,1)));
+  const month = model.months.find(m => m.year === 2026 && m.month === 12);
+  const row = {id:1, monthId:month.id, date:DATE, week:5, section:"deuda", name:NAME, amount:300, sortOrder:1};
+  const debt = {id:1,name:NAME, minPayment:MIN,currentBalance:4800,dueDay:20,overdueMonths:2, overdueApplied:[{key:overdueKey(row),amount:300}],sortOrder:1};
+  const result = (txns) => findDebt(compute({...model,txns,debts:[debt]},new Date(2026,11,30)));
+  assert.equal(result([row]).overdueProvisional,false);
+  for (const [txns,reason] of [
+    [[{...row,date:"2026-12-29"}],"missing"],
+    [[row,{...row}],"ambiguous-identity"],
+    [[{...row,creationId:"a".repeat(32)}],"legacy-identity-unconfirmed"],
+  ]) {
+    const after=result(txns);
+    assert.equal(after.overdueProvisional,true);
+    assert.equal(after.overdueEvidenceIssues[0].reason,reason);
+  }
+});
+
+await check("diagnostica un choque de meses hasta que se decide; conservar el valor no edita marcas", async () => {
+  const outcome=await pagarDesdeHoja(clientApi,await freshDebt(),300);
+  const model=clientApi.exportModel();
+  const debt=findDebt(outcome.state);
+  const conflict={lista:"debts",fila:debt.id,nombre:NAME,ruta:["overdueMonths"],queda:2,descartado:1};
+  const marked=guardarChoques(model,[conflict]);
+  // Same snapshot goes through the actual conflict resolution path.
+  await clientApi.applySyncedModel(marked);
+  const pending=findDebt(await clientApi.state());
+  assert.equal(pending.overdueProvisional,true);
+  assert.equal(pending.overdueEvidenceIssues[0].reason,"unresolved-months-conflict");
+  const id=leerChoques(marked.settings)[0].id;
+  const kept=findDebt(await clientApi.resolveSyncConflict(id,{usar:false}));
+  assert.deepEqual(kept.overdueApplied,debt.overdueApplied);
+  assert.equal(kept.overdueProvisional,false);
+});
+
+await check("AUD106: elegir meses descartados no puede borrar marcas ni el choque", async () => {
+  const original = await freshDebt();
+  const common = clientApi.exportModel();
+  const localOutcome = await pagarDesdeHoja(clientApi, original, 300);
+  const local = clientApi.exportModel();
+  const remoteDebt = { ...common.debts[0], overdueMonths: 1, overdueApplied: [{ key: "c:" + "e".repeat(32), amount: 450 }] };
+  const remote = { ...common, debts: [remoteDebt] };
+  const conflicts = [];
+  const merged = guardarChoques(mergeModels(common, local, remote, conflicts), conflicts);
+  await clientApi.applySyncedModel(merged);
+  const before = clientApi.exportModel(), exactStorage = [...store];
+  const notice = leerChoques(before.settings).find(c => c.lista === "debts" && c.ruta[0] === "overdueMonths");
+  assert.ok(notice);
+  assert.equal(notice.queda, 2);
+  assert.equal(notice.descartado, 1);
+  assert.deepEqual(before.debts[0].overdueApplied, findDebt(localOutcome.state).overdueApplied);
+  const count = writes;
+  await assert.rejects(clientApi.resolveSyncConflict(notice.id, { usar: true }), /Revisa los meses en Pasivos; se conservaron ambas versiones/);
+  assert.equal(writes, count, "rechazo no escribe modelo, respaldo, meta ni deshacer");
+  assert.deepEqual([...store], exactStorage);
+  assert.deepEqual(clientApi.exportModel(), before);
+  assert.deepEqual(leerChoques(clientApi.exportModel().settings).find(c => c.id === notice.id), notice);
+  assert.equal(findDebt(await clientApi.state()).overdueProvisional, true);
+  // The user's explicit edit still behaves as before and can be followed by
+  // accepting the current value to dismiss the old notice.
+  const explicit = findDebt(await clientApi.patchDebt(notice.fila, { overdueMonths: 1 }));
+  assert.equal(explicit.overdueMonths, 1);
+  assert.equal(explicit.overdueApplied ?? null, null);
+  assert.ok(leerChoques(clientApi.exportModel().settings).some(c => c.id === notice.id));
+  const dismissed = findDebt(await clientApi.resolveSyncConflict(notice.id, { usar: false }));
+  assert.equal(dismissed.overdueMonths, 1);
+  assert.equal(dismissed.overdueProvisional, false);
+});
+
+await check("AUD106: sin marca el choque de meses se resuelve, y con marca otro campo también", async () => {
+  await freshDebt();
+  let model = clientApi.exportModel(), debt = model.debts[0];
+  let notice = guardarChoques(model, [{lista:"debts",fila:debt.id,nombre:NAME,ruta:["overdueMonths"],queda:4,descartado:1}]);
+  await clientApi.applySyncedModel(notice);
+  let resolved = findDebt(await clientApi.resolveSyncConflict(leerChoques(notice.settings)[0].id, {usar:true}));
+  assert.equal(resolved.overdueMonths,1);
+  assert.equal(leerChoques(clientApi.exportModel().settings).length,0);
+
+  const outcome = await pagarDesdeHoja(clientApi, await freshDebt(),300);
+  model = clientApi.exportModel(); debt = model.debts[0];
+  notice = guardarChoques(model,[{lista:"debts",fila:debt.id,nombre:NAME,ruta:["minPayment"],queda:MIN,descartado:125}]);
+  await clientApi.applySyncedModel(notice);
+  resolved = findDebt(await clientApi.resolveSyncConflict(leerChoques(notice.settings)[0].id,{usar:true}));
+  assert.equal(resolved.minPayment,125);
+  assert.deepEqual(resolved.overdueApplied,findDebt(outcome.state).overdueApplied);
+  assert.equal(leerChoques(clientApi.exportModel().settings).length,0);
+});
+
+await check("una anulación manual de importe tiene prioridad, sin esconder evidencia", async () => {
+  const paid=await pagarDesdeHoja(clientApi,await freshDebt(),300);
+  const row=clientApi.exportModel().txns.find(t=>t.name===NAME);
+  await clientApi.deleteTxn(row.id);
+  const changed=findDebt(await clientApi.patchDebt(findDebt(paid.state).id,{overdueOverride:123.45}));
+  assert.equal(changed.overdueAmount,123.45);
+  assert.equal(changed.overdueProvisional,false);
+  assert.equal(changed.overdueEvidenceIssues[0].reason,"missing");
+  assert.equal(changed.overdueApplied.length,1);
+});
+
+await check("historia moderna: un pago anterior intacto no es huérfano", async () => {
+  await pagarDesdeHoja(clientApi,await freshDebt(),300);
+  const model=clientApi.exportModel();
+  const january=findDebt(compute(model,new Date(2027,0,30)));
+  assert.equal(january.overdueProvisional,false);
+  assert.deepEqual(january.overdueEvidenceIssues,[]);
+  // The original total/date is not stored; do not infer an upward edit or
+  // an earlier past date from the remaining applied portion.
+  const row=model.txns.find(t=>t.name===NAME);
+  const modernEdited=compute({...model,txns:model.txns.map(t=>t.id===row.id?{...t,date:"2026-12-29",amount:301}:t)},new Date(2026,11,30));
+  assert.deepEqual(findDebt(modernEdited).overdueEvidenceIssues,[]);
+});
+
+await check("una edición manual explícita elimina las marcas; no inventar historial", async () => {
+  await pagarDesdeHoja(clientApi,await freshDebt(),300);
+  const row=clientApi.exportModel().txns.find(t=>t.name===NAME);
+  const damaged=findDebt(await clientApi.deleteTxn(row.id));
+  assert.equal(damaged.overdueProvisional,true);
+  const reset=findDebt(await clientApi.patchDebt(damaged.id,{overdueMonths:2}));
+  assert.equal(reset.overdueApplied??null,null);
+  assert.equal(reset.overdueProvisional,false);
+  assert.deepEqual(reset.overdueEvidenceIssues,[]);
+});
+
 await check("si el pago nuevo no se puede señalar, los meses no se tocan y el atraso sale bien", async () => {
   const state = await freshDebt();
   const debt = findDebt(state);
@@ -238,8 +396,6 @@ await check("dos aparatos pagan sin conexión: meses y marca quedan del mismo la
   assert.ok(choques.some((c) => c.ruta.at(-1) === "overdueMonths"), "el choque de meses sí se avisa");
   assert.ok(!choques.some((c) => c.ruta.includes("overdueApplied")), "la marca interna no genera un aviso propio");
 });
-
-// --- SQLite (modo servidor): sin creationId, la clave es id y fecha --------------
 
 // --- SQLite: creación moderna, historial legado sin inferir identidad ------------
 
