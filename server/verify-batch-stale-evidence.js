@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {spawn} from "node:child_process";
 import {createServer} from "node:net";
 import {once} from "node:events";
-import {batchSnapshotIndex,selectedTxnEvidence,expectedTxnEvidence,selectionStillCurrent,requireBatchTxnEvidence} from "../src/batchTxnEvidence.js";
+import {batchSnapshotIndex,selectedTxnEvidence,expectedTxnEvidence,selectionStillCurrent,requireBatchTxnEvidence,reviewedPatchExpectation} from "../src/batchTxnEvidence.js";
 import {txnDeletionIdentity,txnDeletionPlan} from "../src/transferEvidence.js";
 import {pairKey} from "./reconciliationReviews.js";
 import {overdueKey} from "../src/overdueApplied.js";
@@ -83,6 +83,45 @@ async function exercise(label,{reset,read,mutate,erase,eraseOne,mark,patchOne,st
    await reset(fixture());const before=await read(),bytes=storage();await assert.rejects(()=>patchOne(3,{method:"QA"},null),reject);
    assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
    await patchOne(3,{method:"QA old"},undefined);assert.equal((await read()).txns.find(t=>t.id===3).method,"QA old");
+ });
+ // Only explicitly independent fields of the same modern ordinary row
+ // can retain a prior confirmed edit. All other financial evidence stays strict.
+ for(const [name,first,second] of [
+  ["amount then notes",{amount:99.01},{notes:"QA segundo"}],
+  ["notes then amount",{notes:"QA primero"},{amount:44.55}],
+  ["method then time",{method:"QA ACH"},{time:"10:30:00"}]
+ ])await check(label+" independent "+name,async()=>{
+  await reset(fixture());const base=await read(),prior=proof(base,[3]),changed=structuredClone(base);
+  Object.assign(changed.txns[2],first);await mutate(changed);
+  const before=await read();await patchOne(3,second,reviewedPatchExpectation(second,prior));
+  const after=await read();for(const [key,value] of Object.entries({...first,...second}))assert.equal(after.txns[2][key],value);
+  assert.deepEqual(after.txns.filter(t=>t.id!==3),before.txns.filter(t=>t.id!==3));
+ });
+ for(const [name,alter,body] of [
+  ["same edited field",m=>{m.txns[2].notes="QA otro";},{notes:"QA nuevo"}],
+  ["identity reuse",m=>{m.txns[2].creationId="b".repeat(32);},{notes:"QA nuevo"}],
+  ["account changed",m=>{m.txns[2].accountId=2;},{notes:"QA nuevo"}],
+  ["date changed",m=>{m.txns[2].date="2026-12-27";},{notes:"QA nuevo"}],
+  ["paid status changed",m=>{m.txns[2].paid=1;},{notes:"QA nuevo"}]
+ ])await check(label+" independent reject "+name,async()=>{
+  await reset(fixture());const base=await read(),prior=proof(base,[3]),changed=structuredClone(base);alter(changed);await mutate(changed);
+  const before=await read(),bytes=storage();await assert.rejects(()=>patchOne(3,body,reviewedPatchExpectation(body,prior)),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+ });
+ await check(label+" independent legacy and transfer remain strict",async()=>{
+  const legacy=fixture();legacy.txns[2].creationId=null;await reset(legacy);let base=await read(),prior=proof(base,[3]),changed=structuredClone(base);changed.txns[2].amount=99.01;await mutate(changed);
+  let before=await read(),bytes=storage();await assert.rejects(()=>patchOne(3,{notes:"QA nuevo"},reviewedPatchExpectation({notes:"QA nuevo"},prior)),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+  await reset(fixture());base=await read();prior=proof(base,[4]);changed=structuredClone(base);changed.txns[4].notes="QA otra pata";await mutate(changed);
+  before=await read();bytes=storage();await assert.rejects(()=>patchOne(4,{amount:40},reviewedPatchExpectation({amount:40},prior)),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+ });
+ await check(label+" independent linked plan remains strict",async()=>{
+  const seed=fixture(),t=seed.txns[2];t.paid=1;seed.plans=[{id:41,creationId:"aa".repeat(16),name:t.name,amount:t.amount,section:"fijo",dueDate:t.date,accountId:1,saved:0,paidTxnId:null,paidDate:null,sortOrder:1}];
+  await reset(seed);const base=await read(),prior=proof(base,[3]),changed=structuredClone(base);Object.assign(changed.plans[0],{paidTxnId:3,paidDate:t.date});await mutate(changed);
+  const before=await read(),bytes=storage();await assert.rejects(()=>patchOne(3,{notes:"QA nuevo"},reviewedPatchExpectation({notes:"QA nuevo"},prior)),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+ });
+ await check(label+" independent malformed or unsupported envelope rejects",async()=>{
+  await reset(fixture());const before=await read(),bytes=storage(),prior=proof(before,[3]);
+  for(const [body,envelope] of [[{notes:"QA"},{mode:"other",snapshot:prior}],[{notes:"QA"},{mode:"independent-field",snapshot:[]}],[{accountId:2},{mode:"independent-field",snapshot:prior}],[{notes:"QA",amount:99},{mode:"independent-field",snapshot:prior}]])await assert.rejects(()=>patchOne(3,body,envelope),reject);
+  assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
  });
  const reviewId="12345678-1234-4321-8765-123456789abc",reopenId="12345678-1234-4321-8765-123456789abd";
  const decision=m=>({action:"distinct",ids:[2,3],key:pairKey(m.txns[1],m.txns[2]),at:"2026-12-29T12:00:00Z"});
@@ -354,4 +393,4 @@ await assert.rejects(captured,/El hogar cambió/);
 if(priorGeneration===null)localStorage.removeItem(HOUSEHOLD_GENERATION_KEY);else localStorage.setItem(HOUSEHOLD_GENERATION_KEY,priorGeneration);
 assert.deepEqual(clientApi.exportModel(),rawBefore);
 console.log("PASS single gesture captures displayed identity and rejects changed household");
-assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 67 batch, 14 single deletion and 10 single patch directed write cases, no write on stale evidence");
+assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 67 batch, 14 single deletion, 10 strict single patch and independent field directed write cases, no write on stale evidence");

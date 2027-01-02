@@ -1,4 +1,4 @@
-import {captureTxnDeletion, txnDraftIdentity, txnRecordIdentity} from "../singleTxnDeletion.js";
+import {reviewedPatchExpectation, captureTxnDeletion, txnDraftIdentity, txnRecordIdentity} from "../singleTxnDeletion.js";
 import {getHouseholdGeneration} from "../clientStore.js";
 import {yieldReviewedWriteTurn} from "../batchTxnEvidence.js";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
@@ -161,7 +161,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
         const pickable = txn.section === "variable" || txn.section === "fijo";
         const inList = !txn.name || options.some((option) => option.name === txn.name);
         const getDraftIdentity = () => txnDraftIdentity(txn);
-        const patch = (body, proof=captureTxnDeletion(state,txn)) => save(async () => api.patchTxn(txn.id, body, await proof()),{refreshOnRejected:true});
+        const patch = (body, proof=captureTxnDeletion(state,txn)) => save(async () => api.patchTxn(txn.id, body, reviewedPatchExpectation(body,await proof())),{refreshOnRejected:true});
         // Changing a category here must use the same double-count guard as
         // entering a payment or renaming it in Mes. A declined confirmation
         // is not a failed or successful save; the edit restores its value.

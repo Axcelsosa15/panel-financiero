@@ -1,4 +1,4 @@
-import {captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
+import {reviewedPatchExpectation, captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "./CardDetails.jsx";
 import { ExpandableCard } from "./PressableCard.jsx";
@@ -135,7 +135,7 @@ function CreateMonth({ save, today, months, compact }) {
 
 export function TxnRow({ txn, section, listId, accounts, selected, onToggle, open, onOpen, save, guard, captureDelete }) {
   const getDraftIdentity=()=>txnDraftIdentity(txn);
-  const patch=(body,proof=captureDelete(txn))=>save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
+  const patch=(body,proof=captureDelete(txn))=>save(async()=>api.patchTxn(txn.id,body,reviewedPatchExpectation(body,await proof())),{refreshOnRejected:true});
   const name = txn.name || section.title;
   const accountName = accounts.find((row) => row.id === txn.accountId)?.name;
   return (
@@ -246,7 +246,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
 
 export function TransferRow({ txn, accounts, selected, onToggle, save, captureDelete }) {
   const getDraftIdentity=()=>txnDraftIdentity(txn);
-  const patch=(body,proof=captureDelete(txn))=>save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
+  const patch=(body,proof=captureDelete(txn))=>save(async()=>api.patchTxn(txn.id,body,reviewedPatchExpectation(body,await proof())),{refreshOnRejected:true});
   return (
     <li className="s-mrow is-transfer" id={`mov-${txn.id}`}>
       <div className="s-mrow-main">

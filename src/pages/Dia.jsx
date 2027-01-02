@@ -1,4 +1,4 @@
-import {captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
+import {reviewedPatchExpectation, captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
@@ -281,7 +281,7 @@ export default function Dia({ state, save, route }) {
       ) : (
         visible.map((txn) => {
           const getDraftIdentity=()=>txnDraftIdentity(txn);
-          const patch=(body,proof=captureTxnDeletion(state,txn))=>save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
+          const patch=(body,proof=captureTxnDeletion(state,txn))=>save(async()=>api.patchTxn(txn.id,body,reviewedPatchExpectation(body,await proof())),{refreshOnRejected:true});
           const sec = SECTIONS.find((item) => item.id === txn.section) || SECTIONS[0];
           return (
             <div className={txn.section === "fijo" ? "txn fijo has-select" : "txn has-select"} key={txn.id}>

@@ -1,3 +1,4 @@
+import {waitForPageState} from "./browserWait.mjs";
 /** Actual static PWA upgrade/rollback across two local build directories.
  * No external deployment, service, or user data. Requires QA_OLD_DIST and
  * QA_NEW_DIST, both Vite Pages builds with the same /panel-financiero/ base. */
@@ -50,7 +51,7 @@ try{
  const layoutPreference=()=>p.evaluate(()=>localStorage.getItem("panel-financiero-layout-prefs-v1"));
  await p.goto(root+"#/mes");await p.locator("h1").first().waitFor();await ready(p);assert.ok((await fingerprint(p)).includes(oldAsset));
  const row=p.locator(".txn").filter({has:p.locator('input[value="Gasto upgrade QA"]')}).first(),amount=row.getByLabel("Monto",{exact:true});
- await amount.fill("19.75");await amount.press("Enter");await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns[0].amount===19.75,key);
+ await amount.fill("19.75");await amount.press("Enter");await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).txns[0].amount===19.75,key);
  const saved=await read(),prefs=await preference();
  assert.equal(await p.locator(".wrap.patrimonial").count(),0,"A opens its original default before choosing another layout");
  const oldTab=await cx.newPage();oldTab.on("pageerror",e=>errors.push(e.message));await oldTab.goto(root+"#/mes");await oldTab.locator("h1").first().waitFor();assert.ok((await fingerprint(oldTab)).includes(oldAsset));

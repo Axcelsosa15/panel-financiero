@@ -1,4 +1,4 @@
-import {requireBatchTxnEvidence} from "../src/batchTxnEvidence.js";
+import {requireBatchTxnEvidence,requireSinglePatchTxnEvidence} from "../src/batchTxnEvidence.js";
 import { transferDeletionIds, txnDeletionIdentity, txnDeletionPlan, txnEditIdentity } from "../src/transferEvidence.js";
 import { assertAccountKindChange } from "./accountKindChange.js";
 import { localApiGuard } from "./localApiGuard.js";
@@ -1288,7 +1288,7 @@ app.post("/api/txns/batch-patch", (req, res) => {
 app.patch("/api/txns/:id", (req, res) => {
   const id = Number(req.params.id);
   tx(db, () => {
-    if(req.body?.expected!==undefined){const model=loadModel(db);requireBatchTxnEvidence(model.txns,[id],req.body.expected,fail,model.settings,model);}
+    if(req.body?.expected!==undefined){const model=loadModel(db);requireSinglePatchTxnEvidence(model.txns,id,req.body,req.body.expected,fail,model.settings,model);}
     prepareTxnPatch(requireTxn(id), req.body || {})();
   });
   sendState(req, res);

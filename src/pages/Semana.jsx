@@ -1,4 +1,4 @@
-import {captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
+import {reviewedPatchExpectation, captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
@@ -293,7 +293,7 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                 <h4>{sec.title}</h4>
                 {rows.map((txn) => {
                   const getDraftIdentity=()=>txnDraftIdentity(txn);
-                  const patch=(body,proof=captureTxnDeletion(state,txn))=>save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
+                  const patch=(body,proof=captureTxnDeletion(state,txn))=>save(async()=>api.patchTxn(txn.id,body,reviewedPatchExpectation(body,await proof())),{refreshOnRejected:true});
                   return (
                   <div className={sec.id === "fijo" ? "txn fijo has-select" : "txn has-select"} key={txn.id}>
                     <label className="txn-select check">

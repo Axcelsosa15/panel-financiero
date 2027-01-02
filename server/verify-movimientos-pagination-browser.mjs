@@ -189,6 +189,33 @@ for(const [width,daily,mutation,field,next] of [
   console.log("PASS inline transaction identity",width,mutation,field,"peer preserved; one reviewed write");
  }finally{await cx.close();}
 }
+// Blurring one edited field and immediately typing in another must not
+// turn the first confirmed save into a false conflict on the same modern row.
+for(const [width,daily,route,reverse,withPeer] of [[390,"v3","/hoy#mov-303",false,true],[1280,"actual","/mes/1",false,false],[430,"actual","/plan/mes/1/semana/4",true,false]]){
+ const fixture=structuredClone(m);fixture.txns=[{id:303,creationId:"ab".repeat(16),monthId:1,week:4,section:"variable",name:"Gastos QA",amount:12.34,date:"2026-12-24",accountId:1,sortOrder:1,notes:"QA original"}];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  await cx.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{fixture,key,daily});
+  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(root+"#"+route);
+  const row=p.locator("#mov-303"),amount=row.getByLabel("Monto",{exact:true});await amount.waitFor();
+  if(route.startsWith("/plan/mes/"))await row.locator(".s-mrow-more").click();
+  const noteLabel=route.startsWith("/hoy")?"Concepto":"Notas";await row.getByLabel(noteLabel,{exact:true}).waitFor();
+  if(withPeer){const peer=await cx.newPage();await peer.clock.setFixedTime(today);await peer.goto(root+"#/hoy");await peer.locator(".s-hoy-resumen").waitFor();}
+  const writes=await p.evaluate(()=>window.qaWrites);
+  // Two separate blur gestures within one turn stress the save queue rather
+  // than relying on timing luck or allowing a last-write-wins full snapshot.
+  await p.evaluate(({noteLabel,reverse})=>{
+   const row=document.querySelector("#mov-303"),a=row.querySelector('[aria-label="Monto"]'),n=row.querySelector(`[aria-label="${noteLabel}"]`),set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;
+   const edit=(input,value)=>{input.focus();set.call(input,value);input.dispatchEvent(new Event("input",{bubbles:true}));};
+   if(reverse){edit(n,"QA segunda edición");edit(a,"44.55");a.blur();}
+   else{edit(a,"44.55");edit(n,"QA segunda edición");n.blur();}
+  },{noteLabel,reverse});
+  await waitForPageState(p,k=>{const row=JSON.parse(localStorage.getItem(k)).txns[0];return row.amount===44.55&&row.notes==="QA segunda edición";},key);
+  assert.equal(await p.evaluate(()=>window.qaWrites),writes+2);assert.equal(await row.locator(".inline-edit-feedback").count(),0);assert.deepEqual(errors,[]);
+  console.log("PASS two independent reviewed edits",width,route,reverse?"notes-first":"amount-first",withPeer?"live peer":"single tab");
+ }finally{await cx.close();}
+}
 // Legacy transfer aliases and a duplicate history book must never appear
 // as ordinary spending in Hoy/Pendientes or the last-7-days review.
 for(const [width,daily] of [[320,"v3"],[390,"actual"],[430,"v3"]]){

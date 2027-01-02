@@ -8,6 +8,7 @@ export const txnRecordIdentity = (txn) => JSON.stringify(
     ? [txn.id, txn.creationId.toLowerCase()]
     : [txn.id, txn.creationId ?? null, txn.monthId, txn.date, txn.section, txn.name ?? null, txn.amount ?? null, txn.notes ?? null]
 );
+export {reviewedPatchExpectation} from "./batchTxnEvidence.js";
 export const txnDraftIdentity = txn => JSON.stringify([getHouseholdGeneration(),txnRecordIdentity(txn)]);
 
 /** Capture what the person saw before opening a confirmation or queueing

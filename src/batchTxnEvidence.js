@@ -146,3 +146,44 @@ export function requireBatchTxnEvidence(txns,ids,expected,fail=failDefault,setti
   const actual=targets.map(id=>batchTxnSnapshot(index.byId.get(id),index.reviews.get(id)??null,index.links.get(id)??null));
   if(!equal(actual,expected))fail(changed,409);
 }
+
+// Sequential edits to independent fields of a modern ordinary movement
+// need not discard a draft merely because the previous save changed another
+// field. Only the explicitly reviewed field is changed; identity, links,
+// bank/reconciliation evidence, financial context and transfer legs stay strict.
+const independentFields=new Set(["amount","notes","method","time","mood"]);
+function independentField(body){
+  const keys=Object.keys(body||{}).filter(key=>key!=="expected");
+  return keys.length===1&&independentFields.has(keys[0])?keys[0]:null;
+}
+export const reviewedPatchExpectation=(body,snapshot)=>independentField(body)?{mode:"independent-field",snapshot}:snapshot;
+/**
+ * @param {any[]} txns
+ * @param {number} id
+ * @param {any} body
+ * @param {any} expected
+ * @param {(message:string,status?:number)=>void} [fail]
+ * @param {any} [settings]
+ * @param {any} [relations]
+ */
+export function requireSinglePatchTxnEvidence(txns,id,body,expected,fail=failDefault,settings={},relations={}){
+  if(expected===undefined||Array.isArray(expected))return requireBatchTxnEvidence(txns,[id],expected,fail,settings,relations);
+  const field=independentField(body),proof=expected?.snapshot;
+  if(expected?.mode!=="independent-field"||!field||!Array.isArray(proof)||!proof.length)return fail(changed,409);
+  // A legacy or grouped movement has no safely independent target proof.
+  const row=txns.find(r=>r.id===id),prior=proof[0];
+  if(proof.length!==1||!Array.isArray(prior)||!row||!modernKey(row)||prior[0]!==id||prior[1]!==row.creationId||
+    row.section==="transferencia"||row.transferGroupId!=null||row.transfer_group_id!=null){
+    return requireBatchTxnEvidence(txns,[id],proof,fail,settings,relations);
+  }
+  const latest=batchTxnSnapshot(row),revised=prior.slice();
+  for(const key of independentFields){
+    if(key===field)continue;
+    // An amount edit may preserve a concurrent note/method/time/mood. A
+    // metadata edit may preserve a separately reviewed amount. Never rebase
+    // account, category, date, paid status, identity, or relationship changes.
+    const index=1+FIELDS.indexOf(key);
+    revised[index]=latest[index];
+  }
+  return requireBatchTxnEvidence(txns,[id],[revised],fail,settings,relations);
+}

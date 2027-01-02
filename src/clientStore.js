@@ -1,4 +1,4 @@
-import {requireBatchTxnEvidence} from "./batchTxnEvidence.js";
+import {requireBatchTxnEvidence,requireSinglePatchTxnEvidence} from "./batchTxnEvidence.js";
 import { transferDeletionIds, txnDeletionIdentity, txnDeletionPlan, txnEditIdentity } from "./transferEvidence.js";
 import { readSettingRows, settingListKey } from "./sync/settingsListsMerge.js";
 import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "../server/assistedMetadata.js";
@@ -1271,7 +1271,7 @@ export const clientApi = {
 
   patchTxn(id, body = {}, expected) {
     return Promise.resolve(mutate((model) => {
-      requireBatchTxnEvidence(model.txns,[Number(id)],expected,fail,model.settings,model);
+      requireSinglePatchTxnEvidence(model.txns,Number(id),body,expected,fail,model.settings,model);
       aplicarPatchTxn(model, id, body);
     }));
   },

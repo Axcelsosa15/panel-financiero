@@ -1,4 +1,4 @@
-import {captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
+import {reviewedPatchExpectation, captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
@@ -53,7 +53,7 @@ function MarkPill({ mark }) {
  */
 const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected, acciones }) {
   const getDraftIdentity=()=>txnDraftIdentity(txn);
-  const patch=(body,proof=acciones.current.captureDelete(txn))=>acciones.current.save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
+  const patch=(body,proof=acciones.current.captureDelete(txn))=>acciones.current.save(async()=>api.patchTxn(txn.id,body,reviewedPatchExpectation(body,await proof())),{refreshOnRejected:true});
   return (
     <div className={section.id === "fijo" ? "txn txn-workspace fijo has-select" : "txn txn-workspace has-select"} id={"mov-"+txn.id}>
       <label className="txn-select check">
@@ -198,7 +198,7 @@ export default function Mes({ state, save, route, inFrame = false }) {
   }
 
   acciones.current = { save, captureDelete:txn=>captureTxnDeletion(state,txn), guard: guardLedgerName, toggle: (id) => setSelected((prev) => toggleId(prev, id)) };
-  const patchTransfer=(txn,body,proof=captureTxnDeletion(state,txn))=>save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
+  const patchTransfer=(txn,body,proof=captureTxnDeletion(state,txn))=>save(async()=>api.patchTxn(txn.id,body,reviewedPatchExpectation(body,await proof())),{refreshOnRejected:true});
   const primeras = (rows) => {
     const ahora = rows.slice(0, quedan);
     quedan -= ahora.length;
