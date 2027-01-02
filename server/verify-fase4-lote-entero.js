@@ -122,6 +122,7 @@ for (const archivo of ["src/pages/Mes.jsx","src/pages/Semana.jsx","src/pages/Dia
 console.log("PASS AUD-104: recuperación de selección con evidencia, sin reintento automático");
 
 
+let largeBulkFixture;
 {
  const {initialData}=await import("./initial.js"),{seedToModel}=await import("../src/clientStore.js");
  const {batchSnapshotIndex,selectedTxnEvidence,expectedTxnEvidence}=await import("../src/batchTxnEvidence.js");
@@ -141,6 +142,9 @@ console.log("PASS AUD-104: recuperación de selección con evidencia, sin reinte
  const decision=(a,b)=>({action:"distinct",ids:[a,b],key:pairKey(large.txns[a-1],large.txns[b-1]),at:"2026-12-29T12:00:00Z"});
  large.settings.reconciliationReviews={[r1]:decision(4,4904),[r2]:decision(4905,4906),[r3]:decision(5,6)};
  large.settings.assistedPlanning={version:1,transfers:{[cid(7200)]:{name:"QA transferencia",section:"transferencia",amount:10.01,accountId:1,toAccountId:2,dueDate:"2026-12-28",links:{[cid(7201)]:{outId:4999,inId:5000,outCreationId:cid(4999),inCreationId:cid(5000),cents:1001,date:"2026-12-28",accountId:1,toAccountId:2}}}},templates:{}};
+ largeBulkFixture=structuredClone(large);
+ largeBulkFixture.recurring.push({...largeBulkFixture.recurring[0],id:2,creationId:cid(7103),sortOrder:2});
+ largeBulkFixture.recurringDrafts[1].recurringId=2;
  await api.applySyncedModel(large);const base=api.exportModel(),ids=Array.from({length:100},(_,i)=>4901+i),index=batchSnapshotIndex(base.txns,base.settings,base),records=new Map(ids.map(id=>[id,selectedTxnEvidence(index,id)])),proof=expectedTxnEvidence(records,ids);
  const nativeFilter=Array.prototype.filter;let scanned=0;Array.prototype.filter=function(...args){if(this.length>1000&&this[0]?.name==="QA bulk"&&this[0]?.monthId!=null)scanned+=this.length;return nativeFilter.apply(this,args);};
  let state;try{state=await api.deleteTxns(ids,proof);}finally{Array.prototype.filter=nativeFilter;}
@@ -380,6 +384,25 @@ try {
     // únicamente el mecanismo real de Deshacer.
     const db=openDb(file);db.exec("DROP TRIGGER qa_fail_delete");db.close();
     await serverApi.undo();assert.deepEqual(await model(),before);
+  });
+  await caso("HTTP large batch persists review evidence once",async()=>{
+    await reset(normalizeImportModel(largeBulkFixture));
+    const before=await model(),ids=Array.from({length:100},(_,i)=>4901+i);
+    const {batchSnapshotIndex,selectedTxnEvidence,expectedTxnEvidence}=await import("../src/batchTxnEvidence.js");
+    const index=batchSnapshotIndex(before.txns,before.settings,before),proof=expectedTxnEvidence(new Map(ids.map(id=>[id,selectedTxnEvidence(index,id)])),ids);
+    const db=openDb(file);db.exec("DROP TRIGGER qa_fail_delete; CREATE TABLE qa_reconcile_writes (n INTEGER NOT NULL); INSERT INTO qa_reconcile_writes VALUES (0); CREATE TRIGGER qa_count_reconcile AFTER UPDATE OF reconciliation_json ON settings WHEN new.household_id=1 BEGIN UPDATE qa_reconcile_writes SET n=n+1; END");db.close();
+    try{
+      const result=await serverApi.deleteTxns(ids,proof),after=await model();
+      assert.equal(result.undo.count,99);assert.deepEqual(after.txns,before.txns.slice(0,4900));
+      assert.equal(after.plans[0].paidTxnId,null);assert.equal(after.plans[1].paidTxnId,1);
+      assert.equal(Object.values(after.plans[2].partialLinks)[0].invalidated,true);assert.deepEqual(after.plans[3],before.plans[3]);
+      assert.equal(after.recurringDrafts[0].txnId,null);assert.equal(after.recurringDrafts[0].status,"skipped");assert.deepEqual(after.recurringDrafts[1],before.recurringDrafts[1]);
+      const assisted=Object.values(after.settings.assistedPlanning.transfers)[0];assert.equal(Object.values(assisted.links)[0].invalidated,true);
+      assert.deepEqual(Object.values(after.settings.reconciliationReviews).filter(e=>e.action==="reopen").map(e=>e.targets),[["12345678-1234-4234-8234-123456789001"],["12345678-1234-4234-8234-123456789002"]]);
+      const check=openDb(file),writes=check.prepare("SELECT n FROM qa_reconcile_writes").get().n;check.close();console.log("large HTTP batch review writes",writes);
+      await serverApi.undo();const restored=await model();assert.deepEqual(restored.txns,before.txns);assert.deepEqual(restored.plans,before.plans);assert.deepEqual(restored.recurringDrafts,before.recurringDrafts);assert.deepEqual(restored.settings.reconciliationReviews,before.settings.reconciliationReviews);assert.deepEqual(restored.settings.assistedPlanning,before.settings.assistedPlanning);
+      assert.equal(writes,1,"one authoritative review update per atomic batch");
+    }finally{const cleanup=openDb(file);cleanup.exec("DROP TRIGGER qa_count_reconcile; DROP TABLE qa_reconcile_writes");cleanup.close();}
   });
   await caso("HTTP parche válido duplicado y transferencia",async()=>{
     await reset();requests.length=0;

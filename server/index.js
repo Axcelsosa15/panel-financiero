@@ -1313,6 +1313,29 @@ function removeTxn(selection) {
   }
 }
 
+/** The batch is already validated against one transaction snapshot. Keep
+ * the per-selection review events in order, but persist their final state
+ * and link invalidations once. Every delete still runs in the same SQL tx. */
+function removeTxnPlan(model,plan) {
+  const removed=new Set(),ordinary=new Set();
+  for(const {txn,grouped,ids} of plan){
+    if(!grouped){
+      invalidateDeletedReviews(model,ids);
+      ordinary.add(txn.id);
+    }
+    for(const id of ids)removed.add(id);
+  }
+  invalidateAssistedLinks(model,[...removed]);
+  if(ordinary.size){
+    saveReviewEvents(model);
+    const skip=db.prepare("UPDATE recurring_draft SET txn_id=NULL,status='skipped' WHERE household_id=? AND txn_id=?");
+    for(const id of ordinary)skip.run(HOUSEHOLD_ID,id);
+  }
+  const remove=db.prepare("DELETE FROM txn WHERE household_id=? AND id=?");
+  for(const id of removed)remove.run(HOUSEHOLD_ID,id);
+  persistUnlinkedPlans();
+}
+
 app.post("/api/txns/batch-delete", (req, res) => {
   const ids = batchTxnIds(req.body?.ids);
   tx(db, () => {
@@ -1323,7 +1346,7 @@ app.post("/api/txns/batch-delete", (req, res) => {
     if (missing) fail(missing === 1 ? "No encontré uno de los movimientos elegidos; no se quitó ninguno" : `No encontré ${missing} de los movimientos elegidos; no se quitó ninguno`,404);
     const plan=txnDeletionPlan(model.txns,rows,fail);
     recordUndo("txn",plan.length);
-    for(const selection of plan) removeTxn(selection);
+    removeTxnPlan(model,plan);
   });
   sendState(req,res);
 });
