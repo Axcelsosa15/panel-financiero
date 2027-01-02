@@ -132,6 +132,29 @@ function estado(model) {
   console.log("ok  el pago suelto del mes cuenta para cubrir el interés");
 }
 
+// AUD-027: un abono excepcional no certifica el mínimo recurrente.
+{
+  const cases=[
+    {min:10,payment:100,actual:true,minimum:false,shortfall:8},
+    {min:40,payment:5,actual:false,minimum:true,shortfall:0},
+    {min:20,payment:0,actual:true,minimum:true,shortfall:0},
+    {min:17.99,payment:100,actual:true,minimum:false,shortfall:.01},
+    {min:null,payment:0,actual:null,minimum:null,shortfall:null},
+  ];
+  for(const c of cases){
+    const model=hogar([deuda({minPayment:c.min})],c.payment?[pago(1,c.payment,"2026-12-12")]:[]);
+    const state=estado(model), before=JSON.stringify(model), row=state.debts.rows[0];
+    const cover=cubreInteres(row,state), card=interesesDeudas(state).rows[0];
+    assert.equal(cover.ok,c.actual,"cobertura registrada (o mínimo si todavía no hay pago)");
+    assert.equal(cover.minimumOk,c.minimum,"el mínimo no hereda un pago excepcional");
+    assert.equal(cover.minimumShortfall,c.shortfall);
+    assert.equal(card.minimumUncovered,c.minimum===false);
+    assert.equal(card.minimumCoverageUnknown,c.minimum===null);
+    assert.equal(JSON.stringify(model),before,"el diagnóstico no modifica registros");
+  }
+  console.log("PASS AUD-027: abono excepcional y mínimo mensual independientes, centavos y mínimo desconocido");
+}
+
 // --- el pago no cubre el interés -------------------------------------------
 {
   const model = hogar(

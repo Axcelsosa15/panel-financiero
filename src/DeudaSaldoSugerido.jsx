@@ -63,10 +63,13 @@ export function DeudaSaldoSugerido({ debt, state, save, simple = false }) {
       {info.reason === "sin-apr" ? <p className={hint}>Sin APR anotado el interés no entra en la sugerencia. Anota el APR para usar este saldo.</p> : null}
       {cover.ok === false ? (
         <p className={alert} role="status">
-          El pago {cover.paid > 0 ? "registrado" : "esperado"} ({money(cover.expected, { digits: 2 })}) no cubre el interés del periodo ({money(cover.interest, { digits: 2 })}). Faltan {money(cover.shortfall, { digits: 2 })}.
+          {cover.paid > 0 ? "El pago registrado" : "El mínimo mensual"} ({money(cover.expected, { digits: 2 })}) no cubre el interés del periodo ({money(cover.interest, { digits: 2 })}). Faltan {money(cover.shortfall, { digits: 2 })}.
         </p>
       ) : null}
-      {cover.ok === null ? <p className={hint}>Cobertura del interés por confirmar: revisa los pagos registrados.</p> : null}
+      {cover.ok === null ? <p className={hint}>Cobertura del interés por confirmar.</p> : null}
+      {cover.minimumOk === false && cover.ok === true && cover.paid > 0 ? (
+        <p className={alert} role="status">Mínimo mensual insuficiente: faltan {money(cover.minimumShortfall, { digits: 2 })} para cubrir el interés estimado.</p>
+      ) : null}
       {puedeUsar ? (
         <button type="button" className={simple ? "s-primary" : undefined} disabled={busy} onClick={() => { aplicar().catch(() => {}); }}>
           Usar este saldo
@@ -103,6 +106,7 @@ export function TarjetaIntereses({ state, simple = false }) {
             <span>Mes {row.monthly == null ? "Por confirmar" : money(row.monthly, { digits: 2 })}</span>
             <span>Periodo {row.period == null ? "Por confirmar" : money(row.period, { digits: 2 })}</span>
             {row.unpaidInterest ? <span className={simple ? "s-problem" : "caution-text"}>No cubre el interés</span> : null}
+            {row.minimumUncovered && !row.unpaidInterest && !row.coverageUnknown ? <span className={simple ? "s-problem" : "caution-text"}>Mínimo insuficiente</span> : null}
             {row.coverageUnknown ? <span className={simple ? "s-muted" : "hint"}>Cobertura del interés por confirmar</span> : null}
           </li>
         ))}

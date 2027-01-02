@@ -283,7 +283,7 @@ function pagosSueltosDelMes(debt, state) {
 }
 
 /** El pago del mes (o el mínimo si aún no hay pago) no alcanza el interés. */
-export function cubreInteres(debt, state) {
+function coberturaPago(debt, state) {
   const interest = debt?.monthlyInterest;
   if (interest == null || !Number.isFinite(interest)) return { ok: null, interest: null, paid: null, expected: null };
   if (!(Number(interest) > 0)) return { ok: true, interest, paid: 0, expected: 0 };
@@ -306,7 +306,9 @@ export function cubreInteres(debt, state) {
   const paidCents = paidRows.reduce((sum, amt) => sum + amt, manual.cents);
   if (!Number.isSafeInteger(paidCents)) return { ok: null, interest: Number(interest), paid: null, expected: null };
   const paid = paidCents / 100;
-  const expected = paid > 0 ? paid : (Number(debt.minPayment) || 0);
+  const minimum = exactTransferCents(debt.minPayment);
+  if (paidCents === 0 && !(minimum > 0)) return { ok: null, interest: Number(interest), paid: 0, expected: null };
+  const expected = paid > 0 ? paid : minimum / 100;
   return {
     ok: expected + 1e-9 >= Number(interest),
     interest: Number(interest),
@@ -314,6 +316,18 @@ export function cubreInteres(debt, state) {
     expected,
     shortfall: Math.max(0, round(Number(interest) - expected)),
   };
+}
+
+/** El abono registrado y el mínimo guardado son dos evidencias distintas.
+ * Un pago extraordinario no cambia el mínimo ni el saldo del estado de cuenta. */
+export function cubreInteres(debt, state) {
+  const actual = coberturaPago(debt, state);
+  const interest = exactTransferCents(actual.interest);
+  const minimum = exactTransferCents(debt?.minPayment);
+  const minimumShortfall = actual.interest == null || interest == null
+    ? null : interest === 0 ? 0 : minimum > 0 ? Math.max(0, interest - minimum) / 100 : null;
+  return { ...actual, minimum: minimum > 0 ? minimum / 100 : null,
+    minimumOk: minimumShortfall == null ? null : minimumShortfall === 0, minimumShortfall };
 }
 
 /** Intereses estimados del mes y del periodo, por deuda. */
@@ -344,6 +358,8 @@ export function interesesDeudas(state) {
       shortfall: cover.ok === true ? 0 : cover.shortfall ?? null,
       unpaidInterest: cover.ok === false,
       coverageUnknown: cover.ok === null,
+      minimumUncovered: cover.minimumOk === false,
+      minimumCoverageUnknown: cover.minimumOk === null,
     });
   }
   return {

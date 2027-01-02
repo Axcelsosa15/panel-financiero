@@ -370,4 +370,33 @@ for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
  }
 }
 
+// AUD-027: an extraordinary payment can cover this month without the saved
+// minimum covering the recurring estimated interest. No financial write.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"],[1280,"actual"]]){
+ const date=new Date("2026-12-28T12:00:00-05:00"),data=seedToModel(initialData(date));
+ const dec=data.months.find(m=>m.year===2026&&m.month===12);
+ data.settings={...data.settings,monthChoice:dec.label};
+ data.debts=[{id:1,name:"Abono excepcional QA",currentBalance:1000,originalBalance:1000,apr:.24,minPayment:10,dueDay:20,sortOrder:1}];
+ data.accounts=[{id:1,name:"Cuenta QA",kind:"banco",openingBalance:1000,sortOrder:1}];
+ data.txns=[{id:1,monthId:dec.id,week:3,section:"deuda",name:"Abono excepcional QA",date:"2026-12-20",amount:100,accountId:1,sortOrder:1}];data.manualPayments=[];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(date);p.setDefaultTimeout(8000);
+  await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{data,key,daily});
+  await p.goto(base+"/plan/pasivos");await waitForHouseholdOpen(p,key);const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await p.getByRole("button",{name:"Detalle de Abono excepcional QA"}).click();
+  const detail=p.getByRole("group",{name:"Saldo sugerido de Abono excepcional QA"});
+  await detail.getByText(/Mínimo mensual insuficiente: faltan \$8\.00/).waitFor();
+  assert.equal(await detail.getByText(/El pago registrado.*no cubre/).count(),0);
+  await p.goto(base+"/deudas");
+  const card=p.getByRole("region",{name:"Intereses estimados"});
+  await card.getByText("Mínimo insuficiente",{exact:true}).waitFor();
+  assert.equal(await card.getByText("No cubre el interés",{exact:true}).count(),0);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  console.log("PASS AUD-027",width,daily,"abono y mínimo separados, no escrituras");
+ }finally{await cx.close();}
+}
+
 }finally{await browser.close();}
