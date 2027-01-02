@@ -167,10 +167,23 @@ try {
     await page.goto(url);
     const lineas = page.locator(".s-topes-sin");
     await lineas.first().waitFor();
-    const texto = conTopes ? "+ $20 sin categoría (no entra en ningún tope)" : "+ $20 sin categoría este mes (no entra en ningún tope)";
+    const texto = conTopes ? "$20 sin categoría · excluido de topes" : "$20 sin categoría este mes · excluido de topes";
     assert.deepEqual(await lineas.locator("span").allInnerTexts(), Array(conTopes ? 3 : 1).fill(texto), tag);
     assert.ok(await lineas.locator("a").evaluateAll((all) => all.every((a) => a.getBoundingClientRect().height >= 44)), `${tag}: Asignar táctil`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${tag}: no se sale`);
+    if (!conTopes) {
+      const tarjeta=page.locator(".s-topes-vacios");
+      assert.equal(await tarjeta.locator(":scope > .s-muted").innerText(),"Sin topes: día, semana y mes.");
+      assert.equal(await tarjeta.getByRole("link",{name:"Poner topes →"}).getAttribute("href"),"#/plan/presupuesto");
+      assert.equal(await tarjeta.getByRole("link",{name:"Asignar →"}).getAttribute("href"),"#/plan/pendientes");
+      const bytes=await page.evaluate(k=>localStorage.getItem(k),key);
+      await page.evaluate(()=>document.documentElement.style.fontSize="200%");
+      await page.evaluate(()=>document.fonts.ready);
+      await tarjeta.scrollIntoViewIfNeeded();
+      const geom=await tarjeta.evaluate(e=>({overflow:document.documentElement.scrollWidth-innerWidth,links:[...e.querySelectorAll("a")].map(a=>{const r=a.getBoundingClientRect();return [r.width,r.height];}),texts:[e.querySelector(":scope > .s-muted"),e.querySelector(".s-topes-sin span")].map(t=>t.scrollWidth-t.clientWidth)}));
+      assert.ok(geom.overflow<=1&&geom.links.every(([w,h])=>w>=44&&h>=44)&&geom.texts.every(n=>n<=1),JSON.stringify(geom));
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),bytes,"presentation must not write the financial book");
+    }
     if (conTopes) {
       const tarjeta = page.locator("section[aria-labelledby='s-topes-dia']");
       await tarjeta.getByText("Quedan $30", { exact: true }).first().waitFor();

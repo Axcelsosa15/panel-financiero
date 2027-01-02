@@ -21,7 +21,7 @@ export function SinCategoria({ monto, cuando = "" }) {
   if (!(monto > 0)) return null;
   return (
     <p className="s-topes-sin">
-      <span>+ {money(monto)} sin categoría{cuando ? ` ${cuando}` : ""} (no entra en ningún tope)</span>
+      <span>{money(monto)} sin categoría{cuando ? ` ${cuando}` : ""} · excluido de topes</span>
       {" "}<a className="s-link" href={hrefOf("/plan/pendientes")}>Asignar →</a>
     </p>
   );

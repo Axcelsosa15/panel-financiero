@@ -477,7 +477,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         <PressableSurface key="topes-vacios" className="s-card s-soft s-topes-vacios" aria-labelledby="s-topes-vacios-title" action={()=>{window.location.hash=hrefOf("/plan/presupuesto")}}>
           <h2 id="s-topes-vacios-title">Topes por categoría</h2>
           <p className="s-muted">
-            {textoTopesVacios(topesPartidos.vacios)} Aquí verías cuánto te queda por categoría.
+            {textoTopesVacios(topesPartidos.vacios)}
           </p>
           {vacioSinCategoria ? <SinCategoria monto={sinCategoria[vacioSinCategoria[0]]} cuando={vacioSinCategoria[1]} /> : null}
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner topes →</a>

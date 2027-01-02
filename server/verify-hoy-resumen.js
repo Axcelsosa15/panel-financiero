@@ -240,10 +240,14 @@ check("total de hoy: salidas y entradas por separado, sin monto no suma", () => 
 check("topes: con datos en su tarjeta, vacíos en una sola invitación", () => {
   const partidos = partirTopes(["dia", "semana", "mes"], new Set(["mes"]));
   assert.deepEqual(partidos, { conDatos: ["mes"], vacios: ["dia", "semana"] });
-  assert.equal(textoTopesVacios(partidos.vacios), "Aún no tienes topes de día ni de semana.");
-  assert.equal(textoTopesVacios(["dia", "semana", "mes"]), "Aún no tienes topes de día ni de semana ni límites por categoría.");
-  assert.equal(textoTopesVacios(["semana"]), "Aún no tienes topes de semana.");
-  assert.equal(textoTopesVacios(["mes"]), "Aún no tienes límites por categoría.");
+  assert.equal(textoTopesVacios(partidos.vacios), "Sin topes: día y semana.");
+  assert.equal(textoTopesVacios(["dia", "semana", "mes"]), "Sin topes: día, semana y mes.");
+  assert.equal(textoTopesVacios(["semana"]), "Sin topes: semana.");
+  assert.equal(textoTopesVacios(["mes"]), "Sin topes: mes.");
+  assert.equal(textoTopesVacios(["dia"]), "Sin topes: día.");
+  assert.equal(textoTopesVacios(["dia","mes"]), "Sin topes: día y mes.");
+  assert.equal(textoTopesVacios(["semana","mes"]), "Sin topes: semana y mes.");
+  assert.equal(textoTopesVacios(["mes","dia","dia","irrelevante"]), "Sin topes: día y mes.");
   assert.equal(textoTopesVacios([]), "");
   // Sin widgets a la vista no sale ni tarjeta ni invitación.
   assert.deepEqual(partirTopes([], new Set(["mes"])), { conDatos: [], vacios: [] });

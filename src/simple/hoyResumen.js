@@ -278,15 +278,13 @@ export function partirTopes(periodos, conDatos) {
   };
 }
 
-/** «Aún no tienes topes de día ni de semana.» */
+/** Compact empty state: name exactly the periods that lack a cap. */
 export function textoTopesVacios(vacios) {
   const set = new Set(Array.isArray(vacios) ? vacios : []);
-  const parts = [];
-  const periodos = [set.has("dia") ? "de día" : null, set.has("semana") ? "de semana" : null].filter(Boolean);
-  if (periodos.length) parts.push(`topes ${periodos.join(" ni ")}`);
-  if (set.has("mes")) parts.push("límites por categoría");
+  const parts = [["dia","día"],["semana","semana"],["mes","mes"]].filter(([id])=>set.has(id)).map(([,label])=>label);
   if (!parts.length) return "";
-  return `Aún no tienes ${parts.join(" ni ")}.`;
+  const periods=parts.length===1?parts[0]:`${parts.slice(0,-1).join(", ")} y ${parts.at(-1)}`;
+  return `Sin topes: ${periods}.`;
 }
 
 /**
