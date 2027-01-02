@@ -320,4 +320,26 @@ for(const [daily,width,view] of [["actual",320,"semana"],["v3",390,"dia"],["actu
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
  await cx.close();console.log("PASS raw Semana/Día amount, no writes on error, known cents and unknown null",daily,width,view);
 }
+// Classic Mes: the four week links retain both their titles and civil dates
+// at 200% text, with navigation and exact model unchanged.
+const zoomRaw=initialData(new Date(2027,0,15,12)),zoomFirst=zoomRaw.months[0];
+const zoomPrefix=`${zoomFirst.year}-${String(zoomFirst.month).padStart(2,"0")}`,zoomToday=zoomPrefix+"-15";
+const zoomModel=seedToModel(zoomRaw),zoomMonthId=zoomModel.months[0].id;
+ for(const [width,font] of [[320,200],[390,200],[430,200],[320,100],[390,100],[1280,100]]){
+  const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/panel-financiero/")?r.continue():r.abort());
+   const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(8000);await p.clock.setFixedTime(new Date(zoomToday+"T12:00:00"));
+   await p.addInitScript(({key,model,font})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));addEventListener("DOMContentLoaded",()=>document.documentElement.style.fontSize=font+"%",{once:true});},{key,model:zoomModel,font});
+   await p.goto(base+"/mes/"+zoomMonthId);const nav=p.getByRole("navigation",{name:"Vistas del mes"});await nav.waitFor();
+   const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const links=nav.getByRole("link",{name:/^Semana /});assert.equal(await links.count(),4);
+   const metrics=await links.evaluateAll(els=>els.map(el=>({text:el.innerText,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,client:el.clientWidth,scroll:el.scrollWidth,href:el.getAttribute("href")})));
+   assert.ok(metrics.every(x=>x.scroll<=x.client+1&&x.height>=43.5&&x.width>=43.5),"week title and date must both fit");
+   for(let i=0;i<4;i++){const link=nav.getByRole("link",{name:new RegExp("^Semana "+(i+1))});await link.click();await p.waitForURL("**/semana/"+(i+1));await p.getByRole("navigation",{name:"Otras semanas"}).waitFor();await p.goBack();await nav.waitFor();}
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS week labels",width,font);
+  }finally{await c.close();}
+ }
+
 }finally{await browser.close();}

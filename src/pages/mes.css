@@ -108,3 +108,15 @@ main.mes-tower .txn { contain-intrinsic-size: auto 146px; }
 @media (max-width: 700px) {
   main.mes-tower .txn { contain-intrinsic-size: auto 443px; }
 }
+
+/* At amplified text the week and its date must never spill into the next link. */
+@media (max-width: 760px) {
+  main.mes-tower .ledger-week-nav .ledger-week-link {
+    flex-wrap: wrap;
+    justify-content: center;
+    min-width: 44px;
+    max-width: 100%;
+    white-space: normal;
+    row-gap: 2px;
+  }
+}
