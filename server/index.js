@@ -1355,6 +1355,7 @@ app.delete("/api/txns/:id", (req, res) => {
   const id = Number(req.params.id);
   tx(db, () => {
     const model=loadModel(db);
+    requireBatchTxnEvidence(model.txns,[id],req.body?.expected,fail,model.settings,model);
     const txn=model.txns.find(row=>row.id===id);
     if (!txn) fail("No encontré ese movimiento",404);
     const selection=txnDeletionIdentity(model.txns,txn,fail);

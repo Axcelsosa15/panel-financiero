@@ -1,3 +1,4 @@
+import {captureTxnDeletion} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
@@ -114,9 +115,10 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
         className="danger txn-action"
         type="button"
         onClick={({ currentTarget }) => {
+          const proof=acciones.current.captureDelete(txn);
           if (!window.confirm("¿Quitar este movimiento?")) return;
           const restore = focoMovimientoAlQuitar(currentTarget);
-          acciones.current.save(() => api.deleteTxn(txn.id)).then(restore, () => {});
+          acciones.current.save(async () => api.deleteTxn(txn.id,await proof()),{refreshOnRejected:true}).then(restore, () => {});
         }}
       >
         Quitar
@@ -191,7 +193,7 @@ export default function Mes({ state, save, route, inFrame = false }) {
     });
   }
 
-  acciones.current = { save, guard: guardLedgerName, toggle: (id) => setSelected((prev) => toggleId(prev, id)) };
+  acciones.current = { save, captureDelete:txn=>captureTxnDeletion(state,txn), guard: guardLedgerName, toggle: (id) => setSelected((prev) => toggleId(prev, id)) };
   const primeras = (rows) => {
     const ahora = rows.slice(0, quedan);
     quedan -= ahora.length;
@@ -499,9 +501,10 @@ export default function Mes({ state, save, route, inFrame = false }) {
                           className="danger txn-action"
                           type="button"
                           onClick={({ currentTarget }) => {
+                            const proof=captureTxnDeletion(state,txn);
                             if (!window.confirm("¿Eliminar esta transferencia (ambos lados)?")) return;
                             const restore = focoMovimientoAlQuitar(currentTarget);
-                            save(() => api.deleteTxn(txn.id)).then(restore, () => {});
+                            save(async () => api.deleteTxn(txn.id,await proof()),{refreshOnRejected:true}).then(restore, () => {});
                           }}
                         >
                           Quitar

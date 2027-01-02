@@ -1,3 +1,4 @@
+import {captureTxnDeletion} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
@@ -333,7 +334,8 @@ export default function Dia({ state, save, route }) {
                 className="danger"
                 type="button"
                 onClick={() => {
-                  if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id));
+                  const proof=captureTxnDeletion(state,txn);
+                  if (window.confirm("¿Quitar este movimiento?")) save(async () => api.deleteTxn(txn.id,await proof()),{refreshOnRejected:true}).catch(()=>{});
                 }}
               >
                 Quitar

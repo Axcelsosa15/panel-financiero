@@ -1,3 +1,4 @@
+import {captureTxnDeletion} from "../singleTxnDeletion.js";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
@@ -258,7 +259,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                     type="button"
                     className="s-ghost is-danger"
                     disabled={savingAccount}
-                    onClick={() => { if (!window.confirm(`¿Quitar «${title}» (${amountLabel})?`)) return; clearScopeChange(); save(() => api.deleteTxn(txn.id)).catch(() => {}); }}
+                    onClick={() => { const proof=captureTxnDeletion(state,txn); if (!window.confirm(`¿Quitar «${title}» (${amountLabel})?`)) return; clearScopeChange(); save(async () => api.deleteTxn(txn.id,await proof()),{refreshOnRejected:true}).catch(() => {}); }}
                   >
                     Quitar
                   </button>

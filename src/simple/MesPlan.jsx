@@ -1,3 +1,4 @@
+import {captureTxnDeletion} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "./CardDetails.jsx";
 import { ExpandableCard } from "./PressableCard.jsx";
@@ -132,7 +133,7 @@ function CreateMonth({ save, today, months, compact }) {
   );
 }
 
-export function TxnRow({ txn, section, listId, accounts, selected, onToggle, open, onOpen, save, guard }) {
+export function TxnRow({ txn, section, listId, accounts, selected, onToggle, open, onOpen, save, guard, captureDelete }) {
   const name = txn.name || section.title;
   const accountName = accounts.find((row) => row.id === txn.accountId)?.name;
   return (
@@ -223,10 +224,11 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
               type="button"
               className="s-ghost is-danger"
               onClick={({ currentTarget }) => {
+                const proof=captureDelete(txn);
                 if (!window.confirm("¿Quitar este movimiento?")) return;
                 const restore = focoMovimientoAlQuitar(currentTarget);
                 suavizarBaja([currentTarget.closest("li")]);
-                save(() => api.deleteTxn(txn.id)).then(restore, () => {});
+                save(async () => api.deleteTxn(txn.id,await proof()),{refreshOnRejected:true}).then(restore, () => {});
               }}
             >
               Quitar
@@ -238,7 +240,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
   );
 }
 
-export function TransferRow({ txn, accounts, selected, onToggle, save }) {
+export function TransferRow({ txn, accounts, selected, onToggle, save, captureDelete }) {
   return (
     <li className="s-mrow is-transfer" id={`mov-${txn.id}`}>
       <div className="s-mrow-main">
@@ -255,10 +257,11 @@ export function TransferRow({ txn, accounts, selected, onToggle, save }) {
           type="button"
           className="s-mrow-more is-danger"
           onClick={({ currentTarget }) => {
+            const proof=captureDelete(txn);
             if (!window.confirm("¿Eliminar esta transferencia (ambos lados)?")) return;
             const restore = focoMovimientoAlQuitar(currentTarget);
             suavizarBaja([currentTarget.closest("li")]);
-            save(() => api.deleteTxn(txn.id)).then(restore, () => {});
+            save(async () => api.deleteTxn(txn.id,await proof()),{refreshOnRejected:true}).then(restore, () => {});
           }}
         >
           Quitar
@@ -288,7 +291,8 @@ const Fila = memo(function Fila({ txn, acciones, ...resto }) {
       txn={txn}
       onToggle={() => acciones.current.toggle(txn.id)}
       onOpen={() => acciones.current.toggleOpen(txn.id)}
-      save={(action) => acciones.current.save(action)}
+      save={(action,options) => acciones.current.save(action,options)}
+      captureDelete={(row)=>acciones.current.captureDelete(row)}
       guard={(...datos) => acciones.current.guard(...datos)}
       {...resto}
     />
@@ -398,7 +402,7 @@ export default function MesPlan({ state, save, route }) {
   const toggle = (id) => setSelected((prevSet) => toggleId(prevSet, id));
   const toggleOpen = (id) => setOpenIds((prevSet) => toggleId(prevSet, id));
 
-  acciones.current = { toggle, toggleOpen, save, guard };
+  acciones.current = { toggle, toggleOpen, save, guard, captureDelete:row=>captureTxnDeletion(state,row) };
 
   const onBatchRejected = (fresh) => setSelected(old => recoverBatchSelection(old, allTxns, fresh));
 
@@ -712,7 +716,7 @@ export default function MesPlan({ state, save, route }) {
                       </div>
                       <ul className="s-mrows">
                         {primeras(weekTransfers).map((txn) => (
-                          <TransferRow key={txn.id} txn={txn} accounts={accounts} selected={selected.has(txn.id)} onToggle={() => toggle(txn.id)} save={save} />
+                          <TransferRow key={txn.id} txn={txn} accounts={accounts} selected={selected.has(txn.id)} onToggle={() => toggle(txn.id)} save={save} captureDelete={row=>captureTxnDeletion(state,row)} />
                         ))}
                       </ul>
                     </div>

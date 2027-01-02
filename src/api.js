@@ -60,7 +60,7 @@ const serverApi = {
   createTxn: (body) => request("/api/txns", { method: "POST", body }),
   batchMethod: (entries, mode = "method") => request("/api/txns/batch-method", { method: "POST", body: { entries, mode } }),
   patchTxn: (id, body) => request(`/api/txns/${id}`, { method: "PATCH", body }),
-  deleteTxn: (id) => request(`/api/txns/${id}`, { method: "DELETE" }),
+  deleteTxn: (id, expected) => request(`/api/txns/${id}`, { method: "DELETE", body: expected===undefined?undefined:{expected} }),
   // Una sola petición: el servidor valida y aplica el lote completo.
   deleteTxns: async (ids, expected) => ids?.length ? request("/api/txns/batch-delete", { method: "POST", body: { ids, expected } }) : null,
   patchTxns: async (ids, body, expected) => ids?.length ? request("/api/txns/batch-patch", { method: "POST", body: { ids, patch: body, expected } }) : null,

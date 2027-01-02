@@ -115,4 +115,76 @@ try{
    console.log("PASS stale reconciliation evidence",width,action,refresh?"live refresh":"queued action","review preserved");
   }finally{await c.close();}
  }
+
+ // Single-row deletion is also a reviewed gesture. A real second tab writes
+ // while native confirm blocks the first tab, then accepts. This reproduces
+ // the queued storage-event race, including a reused numeric ID.
+ const singleCases=[
+   ["hoy",390,"v3","actual","/hoy","reuse"],
+   ["native-month",320,"actual","actual",`/plan/mes/${month.id}`,"plan"],
+   ["native-week",390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"reuse"],
+   ["native-day",430,"actual","actual",`/plan/mes/${month.id}/dia/2026-12-18`,"overdue"],
+   ["classic-month",1280,"actual","actual",`/mes/${month.id}`,"reuse"],
+   ["classic-week",1440,"actual","patrimonial",`/mes/${month.id}/semana/3`,"reuse"],
+   ["classic-day",390,"actual","actual",`/mes/${month.id}/dia/2026-12-18`,"reuse"],
+   ["pending",320,"v3","actual","/plan/pendientes","reuse"],
+   ["native-transfer",390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"transfer"],
+   ["hoy",390,"v3","actual","/hoy","generation"]
+ ];
+ for(const [mode,width,daily,full,route,mutation] of singleCases){
+  const fixture=structuredClone(model),t=fixture.txns.find(r=>r.id===303);
+  Object.assign(t,{section:"variable",name:mode==="pending"?null:"QA single",notes:"QA pendiente"});
+  if(mode==="hoy")Object.assign(t,{week:4,date:"2026-12-22"});
+  if(mutation==="plan"){
+    t.section="fijo";t.paid=1;fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:200,sortOrder:1}];t.accountId=1;
+    fixture.plans=[{id:41,creationId:"a1".repeat(16),name:t.name,amount:t.amount,dueDate:t.date,section:t.section,accountId:1,saved:0,paidTxnId:null,paidDate:null,sortOrder:1}];
+  }
+  if(mutation==="overdue"){t.section="deuda";fixture.debts=[{id:1,name:t.name,currentBalance:1000,minPayment:10,apr:.24,dueDay:28,overdueMonths:2,sortOrder:1}];}
+  if(mutation==="transfer"){
+    fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:200,sortOrder:1},{id:2,name:"Ahorro QA",kind:"banco",openingBalance:100,sortOrder:2}];
+    Object.assign(t,{section:"transferencia",transferGroupId:7,transferLeg:"out",accountId:1});fixture.txns.push({...t,id:304,creationId:"4".repeat(32),transferLeg:"in",accountId:2,sortOrder:4});
+  }
+  const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+    await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    await c.addInitScript(({fixture,key,daily,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{fixture,key,daily,full});
+    const p=await c.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(root+"#"+route);
+    async function removeButton(){
+      if(mode==="pending")return p.getByRole("button",{name:"Quitar QA pendiente",exact:true});
+      let row=p.locator("#mov-303");
+      if(mode==="classic-week"||mode==="classic-day")row=p.getByRole("checkbox",{name:"Seleccionar QA single",exact:true}).locator("xpath=ancestor::div[contains(concat(' ',normalize-space(@class),' '),' txn ')][1]");
+      await row.waitFor();
+      if(mode==="hoy"){const summary=row.locator(".s-txn-row");if(await summary.getAttribute("aria-expanded")!=="true")await summary.click();}
+      if(["native-month","native-week","native-day"].includes(mode)){const more=row.locator(".s-mrow-more");if(await more.getAttribute("aria-expanded")!=="true")await more.click();}
+      return row.getByRole("button",{name:"Quitar",exact:true});
+    }
+    const button=await removeButton();await button.waitFor();
+    const peer=await c.newPage();await peer.clock.setFixedTime(today);await peer.goto(root+"#/hoy");await peer.locator(".s-hoy-resumen").waitFor();
+    const writes=await p.evaluate(()=>window.qaWrites);let expectedBytes,peerError;
+    p.once("dialog",async d=>{try{
+      expectedBytes=await peer.evaluate(({key,mutation})=>{
+        const m=JSON.parse(localStorage.getItem(key)),row=m.txns.find(t=>t.id===303);
+        if(mutation==="generation"){localStorage.setItem(key+".household-generation","qa-single-replaced");return localStorage.getItem(key);}
+        if(mutation==="plan"){m.plans[0].paidTxnId=row.id;m.plans[0].paidDate=row.date;}
+        else if(mutation==="overdue"){m.debts[0].overdueMonths=1;m.debts[0].overdueApplied=[{key:"c:"+row.creationId,amount:10}];}
+        else if(mutation==="transfer")m.txns.find(t=>t.id===304).notes="QA changed other leg";
+        else Object.assign(row,{creationId:"ff".repeat(16),amount:99.01});
+        const value=JSON.stringify(m);localStorage.setItem(key,value);return value;
+      },{key,mutation});
+    }catch(e){peerError=e;}finally{await d.accept();}});
+    await button.click();await p.getByText(mutation==="generation"?/El hogar cambió/:/movimientos cambiaron/).first().waitFor();
+    if(peerError)throw peerError;
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),expectedBytes,mode+" must preserve peer bytes");
+    assert.equal(await p.evaluate(()=>window.qaWrites),writes,mode+" writes nothing on rejection");
+    assert.deepEqual(errors,[]);
+    if(mutation==="reuse"){
+      // A new explicit gesture on the refreshed row can delete it, once.
+      const close=p.locator(".avisos-error").getByRole("button",{name:"Cerrar aviso"});if(await close.count())await close.click();
+      const retry=await removeButton();p.once("dialog",d=>d.accept());await retry.click();
+      await p.waitForFunction(k=>!JSON.parse(localStorage.getItem(k)).txns.some(t=>t.id===303),key);
+      assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);
+    }
+    console.log("PASS single stale confirmation",mode,width,mutation,"peer bytes preserved");
+  }finally{await c.close();}
+ }
 }finally{await browser.close();}

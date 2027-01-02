@@ -1,3 +1,4 @@
+import {captureTxnDeletion} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "./CardDetails.jsx";
 import { ExpandableCard } from "./PressableCard.jsx";
@@ -155,6 +156,7 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
                       onOpen={() => toggleOpen(txn.id)}
                       save={save}
                       guard={guard}
+                      captureDelete={row=>captureTxnDeletion(state,row)}
                     />
                   ))}
                 </ul>
@@ -170,7 +172,7 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
               </div>
               <ul className="s-mrows">
                 {transfers.map((txn) => (
-                  <TransferRow key={txn.id} txn={txn} accounts={accounts} selected={selected.has(txn.id)} onToggle={() => toggle(txn.id)} save={save} />
+                  <TransferRow key={txn.id} txn={txn} accounts={accounts} selected={selected.has(txn.id)} onToggle={() => toggle(txn.id)} save={save} captureDelete={row=>captureTxnDeletion(state,row)} />
                 ))}
               </ul>
             </div>

@@ -1,3 +1,4 @@
+import {captureTxnDeletion} from "../singleTxnDeletion.js";
 import { expenseLimitPercentText } from "../../server/budgetThreshold.js";
 import { movimientosPeriodo } from "./hoyResumen.js";
 import { isTransfer } from "../../server/ledgerRules.js";
@@ -766,12 +767,13 @@ function Pendientes({ state, save }) {
 
   const remove = async (txn, boton) => {
     if (ocupadasRef.current.has(txn.id)) return;
+    const proof=captureTxnDeletion(state,txn);
     if (!window.confirm(`¿Quitar «${txn.notes || "Gasto sin nota"}» de ${money(txn.amount)}?`)) return;
     suavizarBaja([boton.closest("li")]);
     ocupar(txn.id, true);
     setDone(null);
     try {
-      await save(() => api.deleteTxn(txn.id));
+      await save(async () => api.deleteTxn(txn.id,await proof()),{refreshOnRejected:true});
     } catch {
       // save() enseña el error.
     } finally {

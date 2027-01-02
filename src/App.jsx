@@ -721,14 +721,14 @@ export default function App() {
     } catch (saveError) {
       // Un editor montado muestra su propio error; los demás fallos se avisan
       // arriba aunque otra acción ya espere en la cola (src/saveNotice.js).
-      if (typeof options.onBatchRejected === "function") {
+      if (typeof options.onBatchRejected === "function" || options.refreshOnRejected) {
         // No reintentamos automáticamente una acción rechazada o sin ACK.
         // Primero leemos la evidencia actual, aun si no hubo cambios.
         let refreshed = null;
         try { refreshed = await reload(); } catch { /* conservar error original */ }
-        options.onBatchRejected(refreshed);
+        options.onBatchRejected?.(refreshed);
         if (!refreshed) {
-          saveNotice.fail(new Error("No se pudo confirmar el lote ni actualizar los movimientos. Recarga antes de reintentar."));
+          saveNotice.fail(new Error(options.refreshOnRejected ? "No se pudo confirmar el cambio ni actualizar el movimiento. Recarga antes de reintentar." : "No se pudo confirmar el lote ni actualizar los movimientos. Recarga antes de reintentar."));
         } else saveNotice.fail(saveError);
       } else saveNotice.fail(saveError);
       throw saveError;

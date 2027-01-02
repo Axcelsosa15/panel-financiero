@@ -1284,8 +1284,9 @@ export const clientApi = {
     }));
   },
 
-  deleteTxn(id) {
+  deleteTxn(id, expected) {
     return Promise.resolve(mutateDestructive("txn", (model) => {
+      requireBatchTxnEvidence(model.txns,[Number(id)],expected,fail,model.settings,model);
       const txn=model.txns.find(row=>row.id===Number(id));
       if (!txn) fail("No encontré ese movimiento");
       aplicarDeleteTxns(model,[txnDeletionIdentity(model.txns,txn,fail)]);

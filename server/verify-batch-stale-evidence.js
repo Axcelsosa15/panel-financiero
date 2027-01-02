@@ -14,7 +14,8 @@ import {linkAssistedTransfer,unlinkAssistedTransfer} from "./assistedMetadata.js
 const store=new Map();let writes=0;
 globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>{writes++;store.set(k,String(v))},removeItem:k=>{writes++;store.delete(k)},key:i=>[...store.keys()][i]??null,get length(){return store.size}};
 globalThis.sessionStorage=globalThis.localStorage;
-const {clientApi,seedToModel}=await import("../src/clientStore.js");
+const {clientApi,seedToModel,HOUSEHOLD_GENERATION_KEY}=await import("../src/clientStore.js");
+const {captureTxnDeletion}=await import("../src/singleTxnDeletion.js");
 const {initialData}=await import("./initial.js");
 const {normalizeImportModel}=await import("./importModel.js");
 const {openDb,replaceModel}=await import("./db.js");
@@ -38,7 +39,7 @@ const variants=[
 ];
 const cases=[];
 async function check(label,fn){try{await fn();console.log("PASS",label)}catch(e){cases.push(label);console.error("FAIL",label,e.message)}}
-async function exercise(label,{reset,read,mutate,erase,mark,storage}){
+async function exercise(label,{reset,read,mutate,erase,eraseOne,mark,storage}){
  for(const [name,alter] of variants)for(const [action,op] of [["delete",(ids,exp)=>erase(ids,exp)],["paid",(ids,exp)=>mark(ids,exp)]]){
   await check(label+" "+name+" "+action,async()=>{
    await reset(fixture());const base=await read(),ids=[1,2,3],expected=proof(base,ids);
@@ -47,6 +48,30 @@ async function exercise(label,{reset,read,mutate,erase,mark,storage}){
    await op([1,2],proof(before,[1,2]));assert.deepEqual((await read()).txns.find(r=>r.id===3),before.txns.find(r=>r.id===3));
   });
  }
+ // The same proof must protect a single destructive gesture, even on
+ // the original DELETE endpoint (not merely when checkboxes are selected).
+ for(const [name,alter] of variants)await check(label+" single "+name,async()=>{
+   await reset(fixture());const base=await read(),expected=proof(base,[3]),newer=structuredClone(base);alter(newer);await mutate(newer);
+   const before=await read(),bytes=storage();await assert.rejects(()=>eraseOne(3,expected),reject);
+   assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes,"single rejection writes nothing");
+   await eraseOne(3,proof(before,[3]));assert.deepEqual((await read()).txns,before.txns.filter(t=>t.id!==3));
+ });
+ await check(label+" single opposite transfer leg changed",async()=>{
+   await reset(fixture());const base=await read(),expected=proof(base,[4]),newer=structuredClone(base);newer.txns.find(t=>t.id===5).notes="QA changed opposite";await mutate(newer);
+   const before=await read(),bytes=storage();await assert.rejects(()=>eraseOne(4,expected),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+   await eraseOne(4,proof(before,[4]));assert.deepEqual((await read()).txns,before.txns.filter(t=>![4,5].includes(t.id)));
+ });
+ await check(label+" single linked plan after confirmation",async()=>{
+   const seed=fixture(),t=seed.txns[2];t.paid=1;seed.plans=[{id:41,creationId:"aa".repeat(16),name:t.name,amount:t.amount,section:"fijo",dueDate:t.date,accountId:1,saved:0,paidTxnId:null,paidDate:null,sortOrder:1}];
+   await reset(seed);const base=await read(),expected=proof(base,[3]),changed=structuredClone(base);Object.assign(changed.plans[0],{paidTxnId:3,paidDate:t.date});await mutate(changed);
+   const before=await read(),bytes=storage();await assert.rejects(()=>eraseOne(3,expected),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+   await eraseOne(1,proof(before,[1]));assert.deepEqual((await read()).plans,before.plans);
+ });
+ await check(label+" single malformed expected and old client",async()=>{
+   await reset(fixture());const before=await read(),bytes=storage();
+   await assert.rejects(()=>eraseOne(3,null),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+   await eraseOne(3,undefined);assert.deepEqual((await read()).txns,before.txns.filter(t=>t.id!==3));
+ });
  const reviewId="12345678-1234-4321-8765-123456789abc",reopenId="12345678-1234-4321-8765-123456789abd";
  const decision=m=>({action:"distinct",ids:[2,3],key:pairKey(m.txns[1],m.txns[2]),at:"2026-12-29T12:00:00Z"});
  const reviewFixture=()=>{const m=fixture();m.txns[1].name=m.txns[2].name="QA conciliación";return m;};
@@ -168,7 +193,7 @@ async function exercise(label,{reset,read,mutate,erase,mark,storage}){
  });
 }
 const localStorageSnapshot=()=>[writes,[...store]];
-await exercise("Pages",{reset:f=>clientApi.applySyncedModel(f),read:()=>clientApi.exportModel(),mutate:f=>clientApi.applySyncedModel(f),erase:(ids,e)=>Promise.resolve().then(()=>clientApi.deleteTxns(ids,e)),mark:(ids,e)=>Promise.resolve().then(()=>clientApi.patchTxns(ids,{paid:true},e)),storage:localStorageSnapshot});
+await exercise("Pages",{reset:f=>clientApi.applySyncedModel(f),read:()=>clientApi.exportModel(),mutate:f=>clientApi.applySyncedModel(f),erase:(ids,e)=>Promise.resolve().then(()=>clientApi.deleteTxns(ids,e)),eraseOne:(id,e)=>Promise.resolve().then(()=>clientApi.deleteTxn(id,e)),mark:(ids,e)=>Promise.resolve().then(()=>clientApi.patchTxns(ids,{paid:true},e)),storage:localStorageSnapshot});
 // A bank confirmation written by another tab changes the selected transaction
 // even if all scalar ledger fields remain byte-for-byte identical. The bank
 // metadata contract is Pages-only (SQLite has no bank import column).
@@ -209,7 +234,7 @@ try{
  async function call(method,route,body){const res=await fetch(root+route,{method,headers:{"Content-Type":"application/json"},body:body==null?undefined:JSON.stringify(body)});const value=await res.json();if(!res.ok)throw Error(value.error||String(res.status));return value;}
  let ready=false;for(let i=0;i<60;i++){try{await call("GET","/api/health");ready=true;break;}catch{/* wait local */}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
  const reset=async f=>{const db=openDb(file);replaceModel(db,f);db.close();await call("POST","/api/undo/clear",{});};
- await exercise("HTTP SQLite",{reset,read:()=>call("GET","/api/export.json"),mutate:reset,erase:(ids,e)=>call("POST","/api/txns/batch-delete",{ids,expected:e}),mark:(ids,e)=>call("POST","/api/txns/batch-patch",{ids,patch:{paid:true},expected:e}),storage:()=>[readFileSync(file),existsSync(join(dir,"backups"))?readdirSync(join(dir,"backups")).sort().map(n=>[n,readFileSync(join(dir,"backups",n))]):[]]});
+ await exercise("HTTP SQLite",{reset,read:()=>call("GET","/api/export.json"),mutate:reset,erase:(ids,e)=>call("POST","/api/txns/batch-delete",{ids,expected:e}),eraseOne:(id,e)=>call("DELETE","/api/txns/"+id,e===undefined?undefined:{expected:e}),mark:(ids,e)=>call("POST","/api/txns/batch-patch",{ids,patch:{paid:true},expected:e}),storage:()=>[readFileSync(file),existsSync(join(dir,"backups"))?readdirSync(join(dir,"backups")).sort().map(n=>[n,readFileSync(join(dir,"backups",n))]):[]]});
 }finally{if(child?.exitCode===null){child.kill();await once(child,"exit");}rmSync(dir,{recursive:true,force:true});}
 const original=fixture(),index=batchSnapshotIndex(original.txns),records=new Map([[1,selectedTxnEvidence(index,1)],[2,selectedTxnEvidence(index,2)]]);
 const changed=structuredClone(original);changed.txns[1].creationId="b".repeat(32);
@@ -304,4 +329,17 @@ const ids=picked.map(row=>row.id),expected=expectedTxnEvidence(largeRecords,ids)
 assert.doesNotThrow(()=>requireBatchTxnEvidence(writeRows,ids,expected));
 console.log("batch write proof indexed reads",writeReads);
 assert.ok(writeReads<=large.length*8,"write proof repeatedly searches whole ledger");
-assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 67 directed write cases, no write on stale evidence");
+// The UI closure owns the proof rather than refreshing it at confirmation.
+await clientApi.applySyncedModel(fixture());
+const rendered=await clientApi.state(),displayed=rendered.ledger.flatMap(b=>b.transactions).find(t=>t.id===3);
+const captured=captureTxnDeletion(rendered,displayed),rawBefore=clientApi.exportModel();
+assert.deepEqual(await captured(),proof(rawBefore,[3]));
+const wrong={...displayed,creationId:"ff".repeat(16)};
+await assert.rejects(captureTxnDeletion(rendered,wrong),reject);
+const priorGeneration=localStorage.getItem(HOUSEHOLD_GENERATION_KEY);
+localStorage.setItem(HOUSEHOLD_GENERATION_KEY,"qa-new-household");
+await assert.rejects(captured,/El hogar cambió/);
+if(priorGeneration===null)localStorage.removeItem(HOUSEHOLD_GENERATION_KEY);else localStorage.setItem(HOUSEHOLD_GENERATION_KEY,priorGeneration);
+assert.deepEqual(clientApi.exportModel(),rawBefore);
+console.log("PASS single gesture captures displayed identity and rejects changed household");
+assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 67 batch and 14 single directed write cases, no write on stale evidence");

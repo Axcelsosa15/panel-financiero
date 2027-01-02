@@ -1,3 +1,4 @@
+import {captureTxnDeletion} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
@@ -361,7 +362,8 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                       className="danger"
                       type="button"
                       onClick={() => {
-                        if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id));
+                        const proof=captureTxnDeletion(state,txn);
+                        if (window.confirm("¿Quitar este movimiento?")) save(async () => api.deleteTxn(txn.id,await proof()),{refreshOnRejected:true}).catch(()=>{});
                       }}
                     >
                       Quitar
@@ -396,8 +398,9 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
                       className="danger"
                       type="button"
                       onClick={() => {
+                        const proof=captureTxnDeletion(state,txn);
                         if (window.confirm("¿Eliminar esta transferencia (ambos lados)?")) {
-                          save(() => api.deleteTxn(txn.id));
+                          save(async () => api.deleteTxn(txn.id,await proof()),{refreshOnRejected:true}).catch(()=>{});
                         }
                       }}
                     >
