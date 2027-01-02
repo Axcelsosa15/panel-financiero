@@ -430,4 +430,43 @@ for(const [width,daily,font] of [[390,"v3",200],[320,"actual",200],[430,"actual"
  }finally{await cx.close();}
 }
 
+// Classic shell labels and creditor tools must remain legible at 200%,
+ // including the compact 320px viewport where Columnas used to squeeze Filtros.
+ const rawClassic=initialData(new Date(2027,0,15,12)),classicFirst=rawClassic.months[0];
+ const classicPrefix=`${classicFirst.year}-${String(classicFirst.month).padStart(2,"0")}`,classicDate=classicPrefix+"-03",classicToday=classicPrefix+"-15";
+ rawClassic.debts.push({name:"Deuda QA con nombre largo",currentBalance:1500,originalBalance:2000,apr:.16,minPayment:80,dueDay:16,sortOrder:1});
+ rawClassic.transactions.push({monthLabel:classicFirst.label,week:1,section:"ingreso",name:"Salario QA",date:classicDate,amount:540,sortOrder:1});
+ rawClassic.transactions.push({monthLabel:classicFirst.label,week:1,section:"variable",name:"Comida en el supermercado QA",date:classicDate,amount:25,sortOrder:2});
+ rawClassic.budget.push({group:"ingreso",name:"Salario QA",monthlyAmount:2000,sortOrder:1},{group:"fijo",name:"Renta QA",monthlyAmount:600,dueDay:5,sortOrder:2});
+ const classicModel=seedToModel(rawClassic);classicModel.accounts.push({id:101,name:"Banco QA",kind:"banco",openingBalance:900,sortOrder:1});
+ for(const [width,font] of [[320,200],[390,200],[430,200],[320,100],[390,100],[1280,100]]){
+  const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+   const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(8000);await p.clock.setFixedTime(new Date(classicToday+"T12:00:00"));
+   await p.addInitScript(({key,model,font})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));addEventListener("DOMContentLoaded",()=>document.documentElement.style.fontSize=font+"%",{once:true});},{key,model:classicModel,font});
+   await p.goto(base+"/deudas");
+   const label=p.locator(".shell-stat-label").filter({hasText:"Libre de deudas"});await label.waitFor();
+   const metric=await label.evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,text:el.innerText}));
+   const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const scope=p.getByRole("region",{name:"Listado de acreedores",exact:true});await scope.waitFor();
+   const filter=scope.getByRole("button",{name:/^Filtros/});
+   const config=scope.getByRole("button",{name:/Columnas/});
+   let buttons=null;
+   if(width<700){
+    await filter.waitFor();await filter.evaluate(el=>el.scrollIntoView({block:"center"}));
+    buttons=await scope.locator(".credit-filters,.tw-configure").evaluateAll(els=>els.map(el=>({text:el.innerText,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,client:el.clientWidth,scroll:el.scrollWidth})));
+   }
+   assert.ok(metric.scroll<=metric.client+1,"label must not clip");
+   if(buttons){
+    assert.ok(buttons.every(x=>x.width>=43.5&&x.height>=43.5&&x.scroll<=x.client+1),"both classic toolbar controls fit and are at least 44px");
+    await filter.click();const filterSelect=scope.getByLabel("Filtrar acreedores");await filterSelect.waitFor();await filterSelect.selectOption("overdue");await filterSelect.selectOption("all");await filter.click();await filterSelect.waitFor({state:"hidden"});
+    await config.click();await scope.getByText("Personalizar columnas",{exact:true}).waitFor();await scope.getByRole("button",{name:/Cerrar columnas/}).click();
+   }
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS classic",width,font);
+  }finally{await c.close();}
+ }
+
 }finally{await browser.close();}

@@ -271,7 +271,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
      sola línea bajan la tira de 85px a ~34px. */
   .shell-strip { display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .shell-stat { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-  .shell-stat-label { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shell-stat-label { flex: 0 1 auto; min-width: 0; overflow: visible; white-space: normal; }
   .shell-stat-value { font-size: .95rem; white-space: nowrap; }
   .shell-stat-hint { display: none; }
   .shell-context { flex-wrap: wrap; }

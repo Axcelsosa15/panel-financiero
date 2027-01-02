@@ -191,6 +191,17 @@
   .deudas-tower .credit-row .deudas-dinero-atrasado { align-items: stretch; }
 }
 
+/* A 200% text scale makes the Columnas label wider than one compact row.
+   Give both existing controls an entire row only when useful width is tight. */
+@container (max-width: 12rem) {
+  .deudas-tower [data-table-id="creditors"] .tw-toolbar { grid-template-columns: minmax(0,1fr); }
+  .deudas-tower .credit-filters,
+  .deudas-tower [data-table-id="creditors"] .tw-configure {
+    grid-row: auto; grid-column: 1 / -1; min-width: 44px;
+    white-space: normal; flex-wrap: wrap;
+  }
+}
+
 .deudas-tower .credit-row .edit { scroll-margin-top: calc(var(--shell-offset) + 55px); }
 @container (max-width: 680px) {
   .deudas-tower [data-table-id="creditors"] .tw-table tbody tr.table-total td.num { text-align: left; }
