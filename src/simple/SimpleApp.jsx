@@ -116,6 +116,8 @@ export default function SimpleApp({
   const sync = useSyncStatus();
   const syncText = syncLabel(sync);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // A confirmed save is kept through the closing sheet, then announced.
+  const [savedNote, setSavedNote] = useState("");
   const [sheetDirection, setSheetDirection] = useState("variable");
   const layoutV3=master.daily;
   const [compact, setCompact] = useState(() => { try { return localStorage.getItem("panel-financiero-simple-density") !== "original"; } catch { return true; } });
@@ -153,6 +155,8 @@ export default function SimpleApp({
         return;
       }
     }
+    // A genuinely new capture supersedes the previous success message.
+    setSavedNote("");
     setSheetDirection(direction); setSheetPrefill(prefill); setSheetKey((n) => n + 1); setSheetOpen(true);
   }, [state, borradorRapido]);
   const hoja = useSalida(sheetOpen);
@@ -205,8 +209,6 @@ export default function SimpleApp({
   const [searchOpen, setSearchOpen] = useState(false);
   useBuscadorAtajo(setSearchOpen);
   const [sheetDirty, setSheetDirty] = useState(false);
-  // La hoja se cierra al guardar; el «Guardado: $X» se queda aquí para verlo.
-  const [savedNote, setSavedNote] = useState("");
   const tabsRef = useRef(null);
   // Los enlaces de toda pieza vieja del marco (la página envuelta y las
   // incrustadas dentro de páginas nuevas, como el calendario de Mes) se
@@ -466,7 +468,7 @@ export default function SimpleApp({
 
         {onMas ? null : <AvisoEleccion />}
         {isClientStore ? <AvisoChoques state={state} save={save} /> : null}
-        <Avisos error={error} onCloseError={onDismissError} saved={savedNote} onCloseSaved={() => setSavedNote("")}
+        <Avisos error={error} onCloseError={onDismissError} saved={hoja.montada ? "" : savedNote} onCloseSaved={() => setSavedNote("")}
           undo={undoInfo} onUndo={runUndo} onDismissUndo={dismissUndo} />
 
         {!state && loadError ? (

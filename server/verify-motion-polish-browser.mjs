@@ -58,8 +58,27 @@ try{
   const direction=dialog.getByRole("button",{name:"Salida",exact:true});assert.equal(await direction.getAttribute("aria-pressed"),"true");
   const chip=await direction.evaluate(e=>getComputedStyle(e).transitionProperty);assert.equal(reducedMotion==="reduce"?chip==="none":chip.includes("background-color"),true);
   await dialog.getByRole("button",{name:"Cerrar",exact:true}).tap();await dialog.waitFor({state:"detached"});await add.tap();await dialog.waitFor();assert.equal(await amount.inputValue(),"8.75");
-  await dialog.getByLabel("Cuenta",{exact:true}).selectOption("1");await noViewportOverflow("Before saving capture");await dialog.getByRole("button",{name:/Guardar gasto/}).tap();
+  await dialog.getByLabel("Cuenta",{exact:true}).selectOption("1");await noViewportOverflow("Before saving capture");
+  // Observe the first committed success announcement, not just the final
+  // screenshot. An announcement mounted under the exiting modal is already
+  // spending its animation before the person can see it.
+  await p.evaluate(()=>{
+    window.__motionSuccessFrame=null;
+    const observer=new MutationObserver(()=>{
+      const toast=[...document.querySelectorAll(".avisos .motion-feedback")].find(e=>e.textContent.includes("Guardado: $8.75"));
+      if(!toast)return;
+      const sheet=document.querySelector(".s-sheet-backdrop");
+      window.__motionSuccessFrame={sheetMounted:!!sheet,sheetExiting:!!sheet?.classList.contains("is-saliendo"),time:performance.now()};
+      observer.disconnect();
+    });
+    observer.observe(document.body,{childList:true,subtree:true});
+  });
+  await dialog.getByRole("button",{name:/Guardar gasto/}).tap();
   const toast=p.locator(".avisos .motion-feedback").filter({hasText:"Guardado: $8.75"});await toast.waitFor();
+  const first=await p.evaluate(()=>window.__motionSuccessFrame);
+  console.log("success first committed frame",width,reducedMotion,first);
+  await p.screenshot({path:`qa-screenshots/motion-success-first-${width}-${reducedMotion}.png`});
+  assert.ok(first&&!first.sheetMounted,"success feedback must begin after the modal has left, not underneath it");
   const effect=await toast.evaluate(e=>{
     const icon=e.querySelector(".aviso-motion-icon"),styles=getComputedStyle(e),mark=getComputedStyle(icon);
     const animations=[...e.getAnimations(),...icon.getAnimations()].map(a=>({name:a.animationName,keys:a.effect.getKeyframes().map(({transform,opacity})=>({transform,opacity}))}));
@@ -76,12 +95,14 @@ try{
     await p.evaluate(k=>{const original=Storage.prototype.setItem;window.__restoreMotionStore=()=>{Storage.prototype.setItem=original;};Storage.prototype.setItem=function(name,value){if(name===k)throw new DOMException("QA store full","QuotaExceededError");return original.call(this,name,value);};},key);
     // El + ignora el toque pegado al guardado anterior (mismo gesto, 400 ms).
     await p.waitForTimeout(450);
-    await add.tap();await dialog.waitFor();await amount.fill("4.25");await dialog.getByLabel("Cuenta",{exact:true}).selectOption("1");await dialog.getByRole("button",{name:/Guardar gasto/}).tap();
+    await add.tap();await dialog.waitFor();await toast.waitFor({state:"detached"});await amount.fill("4.25");await dialog.getByLabel("Cuenta",{exact:true}).selectOption("1");await dialog.getByRole("button",{name:/Guardar gasto/}).tap();
     const alert=p.locator(".avisos-error .motion-feedback[role=alert]");await alert.waitFor();
     const feedback=await alert.evaluate(e=>{const s=getComputedStyle(e),icon=e.querySelector(".aviso-motion-icon");return {transform:s.transform,animation:s.animationName,icon:icon.getAttribute("aria-hidden")};});
     assert.equal(feedback.transform,"none");assert.equal(feedback.animation,reducedMotion==="reduce"?"none":"motion-feedback-in");assert.equal(feedback.icon,"true");
     assert.equal(await amount.inputValue(),"4.25");assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns.filter(t=>t.amount===4.25).length,key),0);
     await p.evaluate(()=>window.__restoreMotionStore());await alert.getByRole("button",{name:"Cerrar aviso"}).tap();
+    await dialog.getByRole("button",{name:"Cerrar",exact:true}).tap();await dialog.waitFor({state:"detached"});
+    assert.equal(await toast.count(),0,"a prior confirmation must not reappear after a new capture");
     console.log("PASS stationary error with intact draft",width,reducedMotion,feedback);
   }
   console.log("PASS motion polish",width,reducedMotion,JSON.stringify({styles,closed,opened,effect}));await cx.close();
