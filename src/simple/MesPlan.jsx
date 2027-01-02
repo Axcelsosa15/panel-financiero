@@ -1,4 +1,4 @@
-import {captureTxnDeletion} from "../singleTxnDeletion.js";
+import {captureTxnDeletion, txnDraftIdentity} from "../singleTxnDeletion.js";
 import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "./CardDetails.jsx";
 import { ExpandableCard } from "./PressableCard.jsx";
@@ -134,6 +134,8 @@ function CreateMonth({ save, today, months, compact }) {
 }
 
 export function TxnRow({ txn, section, listId, accounts, selected, onToggle, open, onOpen, save, guard, captureDelete }) {
+  const getDraftIdentity=()=>txnDraftIdentity(txn);
+  const patch=(body,proof=captureDelete(txn))=>save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
   const name = txn.name || section.title;
   const accountName = accounts.find((row) => row.id === txn.accountId)?.name;
   return (
@@ -143,25 +145,26 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
           <input type="checkbox" checked={selected} aria-label={`Seleccionar ${name}`} onChange={onToggle} />
         </label>
         <div className="s-mrow-name">
-          <Edit
+          <Edit getDraftIdentity={getDraftIdentity}
             label={section.name}
             list={listId}
             placeholder={section.name}
             value={txn.name}
             onSave={async (value) => {
               const next = String(value || "").trim();
+              const proof=captureDelete(txn);
               if (!(await guard(next, section.id, txn.accountId))) return false;
-              await save(() => api.patchTxn(txn.id, { name: value }));
+              await patch({ name: value },proof);
             }}
           />
         </div>
-        <DateEdit className="s-mrow-date" label="Fecha" value={txn.date} onSave={(value) => save(() => api.patchTxn(txn.id, { date: value }))} />
+        <DateEdit getDraftIdentity={getDraftIdentity} className="s-mrow-date" label="Fecha" value={txn.date} onSave={(value) => patch({ date: value })} />
         <div className="s-mrow-amount">
-          <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
+          <Edit getDraftIdentity={getDraftIdentity} kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => patch({ amount: value })} />
         </div>
         {section.id === "fijo" ? (
           <label className="s-mrow-paid">
-            <input type="checkbox" checked={txn.paid === 1} onChange={({ target, target: { checked } }) => { if (checked) confirmarMarca(target); save(() => api.patchTxn(txn.id, { paid: checked })); }} />
+            <input type="checkbox" checked={txn.paid === 1} onChange={({ target, target: { checked } }) => { if (checked) confirmarMarca(target); patch({ paid: checked }).catch(()=>{}); }} />
             <span>Pagado</span>
           </label>
         ) : <span className="s-mrow-paid" aria-hidden="true" />}
@@ -192,11 +195,12 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
               value={txn.accountId ?? ""}
               onChange={async (event) => {
                 const accountId = event.target.value === "" ? null : Number(event.target.value);
+                const proof=captureDelete(txn);
                 if (txn.name && !(await guard(txn.name, section.id, accountId))) {
                   event.target.value = txn.accountId ?? "";
                   return;
                 }
-                save(() => api.patchTxn(txn.id, { accountId }));
+                patch({ accountId },proof).catch(()=>{});
               }}
             >
               <option value="">Sin cuenta</option>
@@ -205,18 +209,18 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
               ))}
             </select>
           </label>
-          <label><span>Hora</span><TimeEdit className="" label="Hora" value={txn.time || ""} onSave={(value) => save(() => api.patchTxn(txn.id, { time: value || null }))} /></label>
+          <label><span>Hora</span><TimeEdit getDraftIdentity={getDraftIdentity} className="" label="Hora" value={txn.time || ""} onSave={(value) => patch({ time: value || null })} /></label>
           <label>
             <span>Método</span>
-            <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
+            <Edit getDraftIdentity={getDraftIdentity} label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => patch({ method: value })} />
           </label>
           <label className="is-wide">
             <span>Notas</span>
-            <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
+            <Edit getDraftIdentity={getDraftIdentity} label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => patch({ notes: value })} />
           </label>
           <div className="s-mrow-actions">
             {txn.control?.startsWith("Va en Semana") ? (
-              <button type="button" className="s-ghost" onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>
+              <button type="button" className="s-ghost" onClick={() => patch({ week: Number(txn.control.slice(-1)) }).catch(()=>{})}>
                 Mover a {txn.control.replace("Va en ", "")}
               </button>
             ) : null}
@@ -241,6 +245,8 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
 }
 
 export function TransferRow({ txn, accounts, selected, onToggle, save, captureDelete }) {
+  const getDraftIdentity=()=>txnDraftIdentity(txn);
+  const patch=(body,proof=captureDelete(txn))=>save(async()=>api.patchTxn(txn.id,body,await proof()),{refreshOnRejected:true});
   return (
     <li className="s-mrow is-transfer" id={`mov-${txn.id}`}>
       <div className="s-mrow-main">
@@ -248,9 +254,9 @@ export function TransferRow({ txn, accounts, selected, onToggle, save, captureDe
           <input type="checkbox" checked={selected} aria-label={`Seleccionar ${txn.name || "transferencia"}`} onChange={onToggle} />
         </label>
         <div className="s-mrow-name"><strong>{txn.name || "Transferencia"}</strong></div>
-        <DateEdit className="s-mrow-date" label="Fecha" value={txn.date} onSave={(value) => save(() => api.patchTxn(txn.id, { date: value }))} />
+        <DateEdit getDraftIdentity={getDraftIdentity} className="s-mrow-date" label="Fecha" value={txn.date} onSave={(value) => patch({ date: value })} />
         <div className="s-mrow-amount">
-          <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
+          <Edit getDraftIdentity={getDraftIdentity} kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => patch({ amount: value })} />
         </div>
         <span className="s-mrow-paid" aria-hidden="true" />
         <button
@@ -274,7 +280,7 @@ export function TransferRow({ txn, accounts, selected, onToggle, save, captureDe
       <div className="s-mrow-detail is-inline">
         <label className="is-wide">
           <span>Notas</span>
-          <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
+          <Edit getDraftIdentity={getDraftIdentity} label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => patch({ notes: value })} />
         </label>
       </div>
     </li>

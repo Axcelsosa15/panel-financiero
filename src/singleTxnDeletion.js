@@ -1,6 +1,15 @@
 import {getHouseholdGeneration} from "./clientStore.js";
 import {batchSnapshotIndex,batchTxnSnapshot,selectedTxnEvidence,expectedTxnEvidence,yieldReviewedWriteTurn} from "./batchTxnEvidence.js";
 
+// Modern creation IDs survive ordinary edits. A legacy row has no stable
+// creation proof, so a changed visible financial identity needs reselection.
+export const txnRecordIdentity = (txn) => JSON.stringify(
+  typeof txn.creationId === "string" && /^[a-f0-9]{32}$/i.test(txn.creationId)
+    ? [txn.id, txn.creationId.toLowerCase()]
+    : [txn.id, txn.creationId ?? null, txn.monthId, txn.date, txn.section, txn.name ?? null, txn.amount ?? null, txn.notes ?? null]
+);
+export const txnDraftIdentity = txn => JSON.stringify([getHouseholdGeneration(),txnRecordIdentity(txn)]);
+
 /** Capture what the person saw before opening a confirmation or queueing
  * a destructive write. No later refresh may reinterpret a reused ID. */
 export function captureTxnDeletion(state,txn) {
