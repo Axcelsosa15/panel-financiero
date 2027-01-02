@@ -413,7 +413,7 @@ export default function MesPlan({ state, save, route }) {
     try {
       const ids = deletableIds(selectedVisible, visible);
       suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
-      await save(() => api.deleteTxns(ids, expectedFor(ids)), { onBatchRejected });
+      await save(async () => api.deleteTxns(ids, await expectedFor(ids)), { onBatchRejected });
     } catch {
       return; // save() ya enseña el error; se revisa la selección al recargar
     }
@@ -425,7 +425,7 @@ export default function MesPlan({ state, save, route }) {
     const ids = selectedVisible.filter((id) => allTxns.some(row => row.id === id && row.section === "fijo" && !isTransfer(row)));
     if (!ids.length) return;
     try {
-      await save(() => api.patchTxns(ids, { paid: true }, expectedFor(ids)), { onBatchRejected });
+      await save(async () => api.patchTxns(ids, { paid: true }, await expectedFor(ids)), { onBatchRejected });
     } catch {
       return; // save() conserva el aviso y reconcilia la selección.
     }

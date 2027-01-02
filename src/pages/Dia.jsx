@@ -109,7 +109,7 @@ export default function Dia({ state, save, route }) {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
-      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible), expectedFor(deletableIds(selectedVisible, visible))), { onBatchRejected });
+      await save(async () => api.deleteTxns(deletableIds(selectedVisible, visible), await expectedFor(deletableIds(selectedVisible, visible))), { onBatchRejected });
     } catch {
       return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
@@ -120,7 +120,7 @@ export default function Dia({ state, save, route }) {
     const fijoIds = selectedVisible.filter((id) => dayItems.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
     try {
-      await save(() => api.patchTxns(fijoIds, { paid: true }, expectedFor(fijoIds)), { onBatchRejected });
+      await save(async () => api.patchTxns(fijoIds, { paid: true }, await expectedFor(fijoIds)), { onBatchRejected });
     } catch {
       return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }

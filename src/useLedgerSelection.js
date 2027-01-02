@@ -1,6 +1,6 @@
 import {useState,useMemo,useEffect,useCallback} from "react";
 import {getHouseholdGeneration} from "./clientStore.js";
-import {batchSnapshotIndex,selectedTxnEvidence,selectionStillCurrent,expectedTxnEvidence} from "./batchTxnEvidence.js";
+import {batchSnapshotIndex,selectedTxnEvidence,selectionStillCurrent,expectedTxnEvidence,yieldReviewedWriteTurn} from "./batchTxnEvidence.js";
 const EMPTY=new Map();
 
 // Capture selection evidence at the gesture, not after a remote refresh.
@@ -23,7 +23,8 @@ export function useLedgerSelection(state){
     for(const id of ids){const evidence=current.get(id)||selectedTxnEvidence(index,id);if(evidence)next.set(id,evidence);}
     return {generation,records:next};
   }),[generation,index]);
-  const expectedFor=ids=>{
+  const expectedFor=async ids=>{
+    await yieldReviewedWriteTurn();
     // A save may have been queued before a backup/household replacement.
     if(getHouseholdGeneration()!==generation)throw Error("El hogar cambió. Revisa la selección; no se cambió nada.");
     return expectedTxnEvidence(valid,ids);

@@ -116,6 +116,52 @@ try{
   }finally{await c.close();}
  }
 
+ // Native confirm pauses this tab. Peer edits while confirm is open must
+ // be seen by the persisted proof before a batch is allowed to write.
+ for(const [width,daily,full,route,mutation] of [
+  [390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"reuse"],
+  [1280,"actual","actual",`/mes/${month.id}`,"reuse"],
+  [430,"actual","actual",`/plan/mes/${month.id}/dia/2026-12-18`,"plan"]
+ ]){
+  const fixture=structuredClone(model);
+  if(mutation==="plan"){
+   const row=fixture.txns[2];row.paid=1;row.accountId=1;
+   fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:200,sortOrder:1}];
+   fixture.plans=[{id:41,creationId:"a1".repeat(16),name:row.name,amount:row.amount,dueDate:row.date,section:row.section,accountId:1,saved:0,paidTxnId:null,paidDate:null,sortOrder:1}];
+  }
+  const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+   await c.addInitScript(({fixture,key,daily,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{fixture,key,daily,full});
+   const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(root+"#"+route);
+   const box=n=>p.getByRole("checkbox",{name:"Seleccionar QA lote "+n,exact:true});
+   for(const n of ["A","B","C"])await box(n).check();
+   const peer=await c.newPage();await peer.clock.setFixedTime(today);await peer.goto(root+"#/hoy");await peer.locator(".s-hoy-resumen").waitFor();
+   const writes=await p.evaluate(()=>window.qaWrites);let expectedBytes,peerError;
+   p.once("dialog",async d=>{try{
+    expectedBytes=await peer.evaluate(({key,mutation})=>{
+     const m=JSON.parse(localStorage.getItem(key)),row=m.txns.find(t=>t.id===303);
+     if(mutation==="plan"){m.plans[0].paidTxnId=row.id;m.plans[0].paidDate=row.date;}
+     else Object.assign(row,{creationId:"ff".repeat(16),amount:99.01});
+     const value=JSON.stringify(m);localStorage.setItem(key,value);return value;
+    },{key,mutation});
+   }catch(e){peerError=e;}finally{await d.accept();}});
+   const button=p.getByRole("button",{name:/^Quitar(?:\s|$)/i}).first();
+   await button.click();await p.getByText(/movimientos cambiaron/).first().waitFor();
+   if(peerError)throw peerError;
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),expectedBytes);
+   assert.equal(await p.evaluate(()=>window.qaWrites),writes);
+   assert.ok(await box("A").isChecked()&&await box("B").isChecked());assert.equal(await box("C").isChecked(),false);
+   const close=p.locator(".avisos-error").getByRole("button",{name:"Cerrar aviso"});if(await close.count())await close.click();
+   p.once("dialog",d=>d.accept());await button.click();
+   await p.waitForFunction(k=>{const rows=JSON.parse(localStorage.getItem(k)).txns;return rows.length===1&&rows[0].id===303;},key);
+   const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),before=JSON.parse(expectedBytes);
+   assert.deepEqual(after.txns,before.txns.filter(row=>row.id===303));assert.deepEqual(after.plans,before.plans);
+   assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);assert.deepEqual(errors,[]);
+   console.log("PASS batch stale confirmation",width,mutation,"peer bytes preserved; explicit retry once");
+  }finally{await c.close();}
+ }
+
  // Single-row deletion is also a reviewed gesture. A real second tab writes
  // while native confirm blocks the first tab, then accepts. This reproduces
  // the queued storage-event race, including a reused numeric ID.

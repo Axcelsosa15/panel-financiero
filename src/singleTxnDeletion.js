@@ -1,5 +1,5 @@
 import {getHouseholdGeneration} from "./clientStore.js";
-import {batchSnapshotIndex,batchTxnSnapshot,selectedTxnEvidence,expectedTxnEvidence} from "./batchTxnEvidence.js";
+import {batchSnapshotIndex,batchTxnSnapshot,selectedTxnEvidence,expectedTxnEvidence,yieldReviewedWriteTurn} from "./batchTxnEvidence.js";
 
 /** Capture what the person saw before opening a confirmation or queueing
  * a destructive write. No later refresh may reinterpret a reused ID. */
@@ -12,10 +12,7 @@ export function captureTxnDeletion(state,txn) {
     ?selectedTxnEvidence(index,id):null;
   const records=new Map([[id,evidence]]);
   return async ()=>{
-    // A native confirmation blocks this tab. Let queued storage events from
-    // a peer take their turn before reading the current destructive target.
-    // The write-side expectation is still mandatory after the yield.
-    await new Promise(resolve=>setTimeout(resolve,0));
+    await yieldReviewedWriteTurn();
     if(getHouseholdGeneration()!==generation)throw Error("El hogar cambió. Revisa el movimiento; no se cambió nada.");
     return expectedTxnEvidence(records,[id]);
   };

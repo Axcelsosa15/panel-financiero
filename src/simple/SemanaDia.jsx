@@ -79,7 +79,7 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
     try {
       const ids = deletableIds(selectedVisible, visible);
       suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
-      await save(() => api.deleteTxns(ids, expectedFor(ids)), { onBatchRejected });
+      await save(async () => api.deleteTxns(ids, await expectedFor(ids)), { onBatchRejected });
     } catch {
       return; // save() ya enseña el error; se revisa la selección al recargar
     }
@@ -89,7 +89,7 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
   async function bulkMarkPaid() {
     if (!payableIds.length) return;
     try {
-      await save(() => api.patchTxns(payableIds, { paid: true }, expectedFor(payableIds)), { onBatchRejected });
+      await save(async () => api.patchTxns(payableIds, { paid: true }, await expectedFor(payableIds)), { onBatchRejected });
     } catch {
       return; // save() conserva el aviso y reconcilia la selección.
     }
