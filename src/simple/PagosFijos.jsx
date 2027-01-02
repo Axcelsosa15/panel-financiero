@@ -1,6 +1,6 @@
 import { CardDetailRows, moneyRecorded } from "./CardDetails.jsx";
 import { ExpandableCard } from "./PressableCard.jsx";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
 import { useDraftGuard } from "../draftGuard.js";
@@ -11,6 +11,7 @@ import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
 import { ESTADO_LABEL, pagoFijoTxn, pagosFijos } from "./pagosFijos.js";
+import { recurringViewRows } from "../recurringViews.js";
 import "./pagos-fijos-layout.css";
 
 /** El día de pago ahí mismo: se guarda en la línea del presupuesto o en la deuda. */
@@ -85,6 +86,8 @@ function cuando(item) {
  */
 export default function PagosFijos({ state, save }) {
   const data = pagosFijos(state);
+  const recurring=useMemo(()=>recurringViewRows(state,30).filter(row=>row.section==="fijo"||row.section==="deuda"),[state]);
+  const [showAllRecurring,setShowAllRecurring]=useState(false);
   const debtsById = new Map((state?.debts?.rows || []).map((row) => [row.id, row]));
   const [busy, setBusy] = useState(null);
   const [diaListo, setDiaListo] = useState("");
@@ -195,6 +198,16 @@ export default function PagosFijos({ state, save }) {
           </>
         )}
       </section>
+
+      {recurring.length?<section className="s-card s-soft" aria-labelledby="s-pf-recurring-title">
+        <header className="s-card-head"><h2 id="s-pf-recurring-title">Recurrentes por confirmar</h2><span className="s-muted">30 días</span></header>
+        <ul className="s-list">{(showAllRecurring?recurring:recurring.slice(0,8)).map(row=><li key={row.key} data-recurring-readonly="true">
+          <span className="s-date-chip">{shortDate(row.date)}</span>
+          <span className="s-list-main"><strong style={{whiteSpace:"normal",overflowWrap:"anywhere"}}>{row.name}</strong>{row.note?<small>{row.note}</small>:null}</span>
+          <span className="s-amount-out">{money(row.amount,{cents:true})}</span>
+        </li>)}</ul>
+        {recurring.length>8?<button type="button" className="s-ghost s-small" aria-expanded={showAllRecurring} onClick={()=>setShowAllRecurring(open=>!open)}>{showAllRecurring?"Mostrar menos":"Mostrar los "+recurring.length+" recurrentes"}</button>:null}
+      </section>:null}
 
       {data.duplicados.length ? (
         <section className="s-card s-soft" aria-labelledby="s-pf-dup">

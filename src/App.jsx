@@ -532,7 +532,7 @@ export default function App() {
   // La creación automática no puede preceder la elección/confirmación del
   // hogar en la nube. También deja intacto cualquier borrador abierto.
   const autoMonthTarget = isClientStore && state
-    ? automaticPlanMonthTarget(state.months?.plan, state.today, state.settings?.automaticPlanMonth)
+    ? automaticPlanMonthTarget([...(state.months?.plan || []), ...(state.months?.history || [])], state.today, state.settings?.automaticPlanMonth)
     : null;
   const autoMonthKey = autoMonthTarget && draftScope ? `${draftScope}:${autoMonthTarget.key}` : null;
   const triedAutoMonth = useRef(null);

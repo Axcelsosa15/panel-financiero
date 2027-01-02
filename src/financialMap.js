@@ -57,7 +57,7 @@ function normalEvent(source, fields, today) {
 /** One row per recorded movement, one per transfer group, one per unconfirmed
  * plan, one per outstanding scheduled installment. Paid plans are already in
  * the ledger and are deliberately not emitted again. */
-export function buildCalendarEvents(state) {
+export function buildCalendarEvents(state, recurringRows = []) {
   const events = [];
   const accounts = new Set(), accountIndex = new Map(), duplicateAccounts = new Set();
   for (const account of state.accounts?.rows || []) {
@@ -131,6 +131,18 @@ export function buildCalendarEvents(state) {
       section: due.source === "deuda" ? "deuda" : "fijo", kind: "due", accountIds: [], unassigned: true,
       href: "#/proximos", note: due.status,
     }, state.today));
+  }
+  // Recurring forecasts are a separate read-only agenda kind; never a plan,
+  // contractual due row, or recorded movement. Cash summaries are unchanged.
+  for(const row of recurringRows){
+    if(row?.source!=="recurring"||row.kind!=="recurring"||row.readOnly!==true||typeof row.key!=="string"||
+       !row.key.startsWith("recurring:")||!validDate(row.date)||row.date<state.today)continue;
+    const account=idOf(row.accountId);
+    events.push(normalEvent("recurring",{
+      id:row.key,entityId:null,ruleId:row.ruleId,name:row.name,date:row.date,time:null,amount:row.amount,
+      section:row.section,kind:"recurring",readOnly:true,accountIds:accounts.has(account)?[account]:[],unassigned:!accounts.has(account),
+      href:null,note:row.note||null,overlap:row.overlap,status:"Por confirmar",
+    },state.today));
   }
   return events.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.time || "99").localeCompare(b.time || "99") || a.name.localeCompare(b.name));
 }

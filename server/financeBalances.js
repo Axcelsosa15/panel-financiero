@@ -2,7 +2,7 @@
 import { isTransfer, isCardAccount } from "./ledgerRules.js";
 import { centsOf, num, isBlank, sumCents } from "./financePrimitives.js";
 import { propCashEvidence, countsAsPassed, propFinished } from "../src/propFirmsStats.js";
-import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair, duplicateCreationIdentity } from "../src/transferEvidence.js";
+import { transferEvidenceLookups, transferEvidenceGroups, verifiedTransferPair, duplicateCreationIdentity, transferDeletionPairIdentity } from "../src/transferEvidence.js";
 import { validDate } from "../src/financialMap.js";
 import { AMOUNT_MAX } from "./fieldParsers.js";
 import { ahorroSinSumar } from "../src/ahorroAnotado.js";
@@ -320,8 +320,7 @@ export function buildTransfers(txns,accounts) {
   return [...groups].map(([key,legs])=>{
     const out=legs.find(t=>t.transferLeg==="out"),inn=legs.find(t=>t.transferLeg==="in");
     const id=out?.transferGroupId??inn?.transferGroupId??legs[0].transferGroupId??null;
-    const deletable=validId(id)&&legs.length===2&&out!=null&&inn!=null&&out.id!==inn.id&&
-      legs.every(t=>t.section==="transferencia"&&t.transferGroupId===id&&(t.transfer_group_id==null||t.transfer_group_id===id)&&validId(t.id)&&!lookup.duplicateTxn(t));
+    const deletable=transferDeletionPairIdentity(legs,id,lookup);
     const pair=deletable?verifiedTransferPair(legs,{...lookup,validDate}):null;
     const date=legs.find(t=>validDate(t.date))?.date??null;
     return {key,groupId:id,complete:!!pair,deletable,amount:pair?pair.amount/100:null,date,monthId:out?.monthId??inn?.monthId??legs[0].monthId,

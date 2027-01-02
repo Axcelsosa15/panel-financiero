@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { leerMonto, optionalUserAmount } from "../../server/fieldParsers.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { useRecordArrival } from "../useRecordArrival.js";
@@ -17,6 +17,7 @@ import { DebtExitPlan } from "../PaymentPlan";
 import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
 import { automaticBillSummary, expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 import { hora12 } from "../format";
+import { recurringViewRows } from "../recurringViews.js";
 import "../pages/proximos.css";
 import "./metas.css";
 import "./proximos-obligaciones.css";
@@ -267,6 +268,9 @@ function Proximos({ state, save }) {
   const [showAllBills, setShowAllBills] = useState(false);
   const visibleBills = showAllBills ? bills : bills.slice(0, 8);
   const billHorizon = Math.min(45, Number(state.settings?.windowDays) || 45);
+  const recurring=useMemo(()=>recurringViewRows(state,billHorizon),[state,billHorizon]);
+  const [showAllRecurring,setShowAllRecurring]=useState(false);
+  const visibleRecurring=showAllRecurring?recurring:recurring.slice(0,8);
   const isLateBill = (bill) => bill.overdue || bill.contractualLate;
   const billGroups = [
     { id: "overdue", label: "Vencidos", rows: visibleBills.filter(isLateBill) },
@@ -406,18 +410,18 @@ function Proximos({ state, save }) {
         )}
       </section>
 
-      {bills.length ? (
+      {bills.length||recurring.length ? (
         <section className="s-card s-soft s-proximos-obligaciones" aria-label="Obligaciones pendientes">
           <header className="s-card-head">
             <h2 id="s-bills-title">Pagos que vienen</h2>
             <span className="s-muted">Próximos {billHorizon} días</span>
           </header>
-          <p className="s-muted">Previstos automáticos a partir de tus fijos y deudas. Incluye atrasos y vencimientos hasta {billHorizon} días. No necesitas copiarlos a los gastos previstos manuales ni volver a reservar el mismo pago.</p>
+          {bills.length?<><p className="s-muted">Previstos automáticos a partir de tus fijos y deudas. Incluye atrasos y vencimientos hasta {billHorizon} días. No necesitas copiarlos a los gastos previstos manuales ni volver a reservar el mismo pago.</p>
           <dl className="s-auto-obligation-summary" aria-label="Total de previstos automáticos por fecha">
             <div><dt>Total pendiente automático</dt><dd>{automatic.total == null ? "Por confirmar" : money(automatic.total, { cents: true })}</dd></div>
             {automatic.months.map(month => <div key={month.key}><dt>{month.label} · {month.count} {month.count === 1 ? "cuota" : "cuotas"}</dt><dd>{month.amount == null ? "Por confirmar" : money(month.amount, { cents: true })}</dd></div>)}
           </dl>
-          {automatic.provisional ? <p className="s-muted" role="status">Hay obligaciones que necesitan revisión; el total no está confirmado.</p> : null}
+          {automatic.provisional ? <p className="s-muted" role="status">Hay obligaciones que necesitan revisión; el total no está confirmado.</p> : null}</>:null}
           {billGroups.map((group) => (
             <section key={group.id} className="s-month-group" aria-labelledby={`s-bills-${group.id}`}>
               <h3 id={`s-bills-${group.id}`}>{group.label}</h3>
@@ -440,10 +444,19 @@ function Proximos({ state, save }) {
           ))}
           {visibleBills.length < bills.length ? <p className="s-muted">Mostrando {visibleBills.length} de {bills.length} obligaciones pendientes.</p> : null}
           {bills.length > 8 ? <button type="button" className="s-ghost s-auto-obligation-more" aria-expanded={showAllBills} onClick={() => setShowAllBills(open => !open)}>{showAllBills ? "Mostrar menos" : `Mostrar las ${bills.length} obligaciones`}</button> : null}
-          <div className="s-auto-obligation-links">
+          {recurring.length?<section className="s-month-group" aria-labelledby="s-recurring-next-title">
+            <h3 id="s-recurring-next-title">Por confirmar <span className="s-muted">· {recurring.length}</span></h3>
+            <ul className="s-list">{visibleRecurring.map(row=><li key={row.key} data-recurring-readonly="true">
+              <span className="s-date-chip">{shortDate(row.date)}</span>
+              <span className="s-list-main"><strong>{row.name}</strong>{row.note?<small>{row.note}</small>:null}</span>
+              <span className="s-amount-out">{money(row.amount,{cents:true})}</span>
+            </li>)}</ul>
+            {recurring.length>8?<button type="button" className="s-ghost s-auto-obligation-more" aria-expanded={showAllRecurring} onClick={()=>setShowAllRecurring(open=>!open)}>{showAllRecurring?"Mostrar menos":"Mostrar los "+recurring.length+" recurrentes"}</button>:null}
+          </section>:null}
+          {bills.length?<div className="s-auto-obligation-links">
             <a className="s-link" href={hrefOf("/metas/proximos")}>Ver calendario completo →</a>
             <a className="s-link" href={hrefOf("/plan/pagos-fijos")}>Gestionar pagos fijos →</a>
-          </div>
+          </div>:null}
         </section>
       ) : null}
 

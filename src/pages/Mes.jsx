@@ -7,6 +7,7 @@ import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { existingMonthForCreation } from "../planMonths.js";
 import { fechaCorta, money, cuenta } from "../format";
 import { DateEdit, Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
@@ -197,7 +198,7 @@ export default function Mes({ state, save, route, inFrame = false }) {
   };
 
   const newLabel = history ? `Hist ${monthLabel(Number(year), Number(month))}` : monthLabel(Number(year), Number(month));
-  const existingMonth = [...(state.months?.plan || []), ...(state.months?.history || [])].find((item) => item.label === newLabel);
+  const existingMonth = existingMonthForCreation(state.months, Number(year), Number(month), history ? "history" : "plan", newLabel);
   const monthExists = Boolean(existingMonth);
 
   async function createAndOpenMonth(event) {

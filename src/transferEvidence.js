@@ -95,3 +95,70 @@ export function transferEvidenceGroups(txns, isTransfer) {
   }
   return groups;
 }
+
+/** Removal verifies identity, not balance evidence: an incomplete but
+ * unambiguous two-leg transfer can still be explicitly removed in Cuentas. */
+export function transferDeletionPairIdentity(legs, id, lookup) {
+  const out = legs.find(t=>t.transferLeg==="out"), inn = legs.find(t=>t.transferLeg==="in");
+  return validId(id) && legs.length===2 && out!=null && inn!=null && out.id!==inn.id &&
+    legs.every(t=>t.section==="transferencia" && t.transferGroupId===id &&
+      (t.transfer_group_id==null || t.transfer_group_id===id) && validId(t.id) && !lookup.duplicateTxn(t));
+}
+
+/** Resolve exact IDs before deletion. Aliases connect every potentially
+ * related row, so a reused id cannot delete only a misleading subset either.
+ * A single explicitly identified orphan is removable; never infer a partner.
+ * @param {{ groupId?: number|string, txn?: { transferGroupId?: number|string } }} selection
+ */
+export function transferDeletionIds(txns, selection = {}, fail) {
+  const { groupId, txn } = selection;
+  const rows = (Array.isArray(txns) ? txns : []).filter(Boolean);
+  const id = txn ? txn.transferGroupId : Number(groupId);
+  if (!txn && !validId(id)) return [];
+  const wanted = transferIdentityKey(id);
+  const groups = transferEvidenceGroups(rows,transferRelated);
+  const legs = [...groups.values()].find(parts=>txn ? parts.includes(txn) : parts.some(t=>
+    [t.transferGroupId,t.transfer_group_id].some(ref=>ref!=null && transferIdentityKey(ref)===wanted)));
+  if (!legs) return [];
+  const lookup = transferEvidenceLookups([],rows);
+  if (legs.length===1 && !lookup.duplicateTxn(legs[0]) && (txn===legs[0] ||
+      (legs[0].section==="transferencia" && legs[0].transferGroupId===id &&
+        (legs[0].transfer_group_id==null || legs[0].transfer_group_id===id)))) return [legs[0].id];
+  if (!transferDeletionPairIdentity(legs,id,lookup)) fail("La identidad de la transferencia es ambigua. Revisa sus movimientos; no se borró nada.");
+  return legs.map(t=>t.id);
+}
+
+const transferRelated = row => row?.section === "transferencia" || row?.transferGroupId != null || row?.transfer_group_id != null;
+
+/** Resolve the selected transaction before any rows are removed. If the
+ * selected ID also denotes a transfer leg, an ordinary row cannot bypass the
+ * transfer identity fence. The only removal targets are these exact IDs. */
+export function txnDeletionIdentity(txns, txn, fail) {
+  const grouped = txn.transferGroupId != null || txn.transfer_group_id != null;
+  if (!transferRelated(txn)) {
+    const key = transferIdentityKey(txn.id);
+    if (txns.some(row=>row!==txn && transferRelated(row) && transferIdentityKey(row.id)===key))
+      fail("La identidad de la transferencia es ambigua. Revisa sus movimientos; no se borró nada.");
+    return { txn, grouped:false, ids:[txn.id] };
+  }
+  const ids = transferDeletionIds(txns,{txn},fail);
+  if (!ids.length) fail("No encontré esa transferencia",404);
+  return { txn, grouped, ids };
+}
+
+/** Preflight against the unchanged ledger, then dedupe only identical
+ * resolved sets. Both explicit legs of one valid pair count as one removal. */
+export function txnDeletionPlan(txns, selectedRows, fail) {
+  const unique = new Map();
+  for (const row of selectedRows) {
+    const resolved = txnDeletionIdentity(txns,row,fail);
+    const key = JSON.stringify(resolved.ids.slice().sort((a,b)=>a-b));
+    if (!unique.has(key)) unique.set(key,resolved);
+  }
+  return [...unique.values()];
+}
+
+/** Editing requires the same unambiguous target identity as deletion. */
+export function txnEditIdentity(txns, txn, fail) {
+  return txnDeletionIdentity(txns,txn,(message,status)=>fail(message.replace("no se borró nada","no se cambió nada"),status));
+}

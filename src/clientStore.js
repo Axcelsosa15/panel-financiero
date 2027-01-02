@@ -1,3 +1,4 @@
+import { transferDeletionIds, txnDeletionIdentity, txnDeletionPlan, txnEditIdentity } from "./transferEvidence.js";
 import { readSettingRows, settingListKey } from "./sync/settingsListsMerge.js";
 import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "../server/assistedMetadata.js";
 import { applyPartialLink, revokePartialLink, ensureActualIdentity, invalidatePartialTxnLinks } from "../server/partialPlanLinks.js";
@@ -626,10 +627,11 @@ function aplicarPatchTxn(model, id, body) {
   const txn = model.txns.find((row) => row.id === Number(id));
   if (!txn) fail("No encontré ese movimiento");
   const month = model.months.find((row) => row.id === txn.monthId);
-  if (txn.transferGroupId != null) {
+  const selection = txnEditIdentity(model.txns,txn,fail);
+  if (selection.grouped) {
     if (body.newAccount != null) fail("No puedes cambiar la cuenta de una transferencia por separado");
     if (body.mood != null && body.mood !== "") fail("Una transferencia no lleva emoción");
-    const legs = model.txns.filter((row) => row.transferGroupId === txn.transferGroupId);
+    const legs = model.txns.filter(row=>selection.ids.includes(row.id));
     if ("amount" in body) {
       const amount = positiveTransferAmount(body.amount, fail);
       for (const leg of legs) leg.amount = amount;
@@ -660,18 +662,17 @@ function aplicarPatchTxn(model, id, body) {
 }
 
 /** Quita un movimiento dentro de una mutación (uno o en lote). */
-function aplicarDeleteTxn(model, id) {
-  const txn = model.txns.find((row) => row.id === Number(id));
-  if (!txn) fail("No encontré ese movimiento");
-  if (txn.transferGroupId != null) {
-    invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===txn.transferGroupId).map(t=>t.id));
-    model.txns = model.txns.filter((row) => row.transferGroupId !== txn.transferGroupId);
+function aplicarDeleteTxn(model, selection) {
+  const { txn, grouped, ids } = selection;
+  if (grouped) {
+    invalidateAssistedLinks(model,ids);
+    model.txns = model.txns.filter(row=>!ids.includes(row.id));
   } else {
-    invalidateDeletedReviews(model, [Number(id)]);invalidateAssistedLinks(model,[Number(id)]);
-    model.txns = model.txns.filter((row) => row.id !== Number(id));
+    invalidateDeletedReviews(model, ids);invalidateAssistedLinks(model,ids);
+    model.txns = model.txns.filter(row=>!ids.includes(row.id));
     // La baja explícita no vuelve a proponer el mismo cargo ni deja ID reutilizable.
     for (const draft of model.recurringDrafts || []) {
-      if (draft.txnId === Number(id)) { draft.txnId = null; draft.status = "skipped"; }
+      if (draft.txnId === txn.id) { draft.txnId = null; draft.status = "skipped"; }
     }
   }
   // El previsto pagado con este movimiento vuelve a pendiente y queda así:
@@ -1037,7 +1038,7 @@ export const clientApi = {
       if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("Año no válido");
       if (!Number.isInteger(month) || month < 1 || month > 12) fail("Mes no válido");
       const label = kind === "history" ? `Hist ${monthLabel(year, month)}` : monthLabel(year, month);
-      if (model.months.some((row) => row.label === label)) fail("Ese mes ya existe");
+      if (model.months.some((row) => row.label === label || (row.year === year && row.month === month))) fail("Ese mes ya existe");
       const sortOrder = year * 100 + month + (kind === "history" ? 100000 : 0);
       const created = { id: nextId(model.months), label, year, month, kind, sortOrder };
       model.months.push(created);
@@ -1153,11 +1154,10 @@ export const clientApi = {
 
   deleteTransfer(groupId) {
     return Promise.resolve(mutateDestructive("transfer", (model) => {
-      const id = Number(groupId);
-      const before = model.txns.length;
-      invalidateAssistedLinks(model,model.txns.filter(t=>t.transferGroupId===id).map(t=>t.id));
-      model.txns = model.txns.filter((txn) => txn.transferGroupId !== id);
-      if (model.txns.length === before) fail("No encontré esa transferencia");
+      const ids=transferDeletionIds(model.txns,{groupId},fail);
+      if (!ids.length) fail("No encontré esa transferencia");
+      invalidateAssistedLinks(model,ids);
+      model.txns = model.txns.filter(txn=>!ids.includes(txn.id));
       model.plans = livePlans(model);
     }));
   },
@@ -1259,7 +1259,11 @@ export const clientApi = {
   },
 
   deleteTxn(id) {
-    return Promise.resolve(mutateDestructive("txn", (model) => aplicarDeleteTxn(model, id)));
+    return Promise.resolve(mutateDestructive("txn", (model) => {
+      const txn=model.txns.find(row=>row.id===Number(id));
+      if (!txn) fail("No encontré ese movimiento");
+      aplicarDeleteTxn(model,txnDeletionIdentity(model.txns,txn,fail));
+    }));
   },
 
   /**
@@ -1277,7 +1281,9 @@ export const clientApi = {
       const pedidos = [...new Set(ids.map(Number))];
       const faltan = pedidos.filter((id) => !model.txns.some((row) => row.id === id));
       if (faltan.length) fail(faltan.length === 1 ? "No encontré uno de los movimientos elegidos; no se quitó ninguno" : `No encontré ${faltan.length} de los movimientos elegidos; no se quitó ninguno`);
-      for (const id of pedidos) if (model.txns.some((row) => row.id === id)) aplicarDeleteTxn(model, id);
+      const rows=pedidos.map(id=>model.txns.find(row=>row.id===id));
+      const plan=txnDeletionPlan(model.txns,rows,fail);
+      for (const selection of plan) aplicarDeleteTxn(model,selection);
     }, Math.max(1, bajas)));
   },
 

@@ -122,6 +122,7 @@ const SUITES = [
   "server/verify-bank-cent-stress.js",
   "server/verify-fechas-mes.js",
   "server/verify-fase4-lote-entero.js",
+  "server/verify-transfer-edit-identity.js",
   "server/verify-save-contract.js",
   "server/verify-undo.js",
   "server/verify-simple.js",
@@ -308,6 +309,7 @@ const SUITES = [
   "server/verify-carga-diferida.js",
   "server/verify-browser-shard-plan.js",
   "server/verify-recurring.js",
+  "server/verify-recurring-forecast.js",
   "server/verify-sprint1-recurrente-borradores.js",
 ];
 

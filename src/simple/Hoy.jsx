@@ -14,6 +14,7 @@ import { ExpandableCard, PressableSurface } from "./PressableCard.jsx";
 import Disponibilidad from "../Disponibilidad.jsx";
 import { trazaPresupuesto } from "../trazaCuentas.js";
 import GastoRapido from "./GastoRapido";
+import { mesDelLibro } from "../planMonths.js";
 import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
@@ -254,6 +255,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     );
   };
   const [year, month] = String(state.today).split("-").map(Number);
+  const existingCivilMonth = mesDelLibro(state, state.today);
   const createMonth = async () => {
     if (creating) return;
     setCreating(true);
@@ -350,9 +352,9 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
       ) : (
         <section className="s-card">
           <p className="s-eyebrow">Este mes</p>
-          <p>Todavía no creas {monthName(month)} {year} en tu plan, así que no puedo calcular lo que te queda.</p>
+          <p>{existingCivilMonth?.kind === "history" ? "Este mes está en Historial, no en el plan." : <>Todavía no creas {monthName(month)} {year} en tu plan, así que no puedo calcular lo que te queda.</>}</p>
           <div className="s-actions-inline">
-            <BotonAccion className="s-primary" ocupado={creating} textoOcupado="Creando…" onClick={createMonth}>{`Crear ${monthName(month)}`}</BotonAccion>
+            {existingCivilMonth ? <a className="s-primary" href={hrefOf(`/plan/mes/${existingCivilMonth.id}`)}>Abrir mes</a> : <BotonAccion className="s-primary" ocupado={creating} textoOcupado="Creando…" onClick={createMonth}>{`Crear ${monthName(month)}`}</BotonAccion>}
             <a className="s-link" href={hrefOf("/plan/mes")}>Ver mis meses →</a>
           </div>
         </section>

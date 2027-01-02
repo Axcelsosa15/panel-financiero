@@ -5,6 +5,7 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "re
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import { api } from "../api";
+import { existingMonthForCreation } from "../planMonths.js";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { fechaCorta, cuenta, hora12 } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -100,7 +101,7 @@ function CreateMonth({ save, today, months, compact }) {
   const [history, setHistory] = useState(false);
 
   const label = history ? `Hist ${monthLabel(Number(year), Number(month))}` : monthLabel(Number(year), Number(month));
-  const existing = [...(months?.plan || []), ...(months?.history || [])].find((item) => item.label === label);
+  const existing = existingMonthForCreation(months, Number(year), Number(month), history ? "history" : "plan", label);
 
   async function submit(event) {
     event.preventDefault();

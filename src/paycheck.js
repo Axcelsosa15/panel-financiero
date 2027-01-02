@@ -416,8 +416,8 @@ export function accountLiquidityUntilPayday(state, txns, payday) {
  * the next plan extra up to its amount so it is not subtracted twice;
  * `planExtra` ({ extra, meses }) replaces the saved plan for a Simulador scenario.
  * @param {any} state
- * @param {{ replayIndependentIncome?: boolean, planExtra?: { extra?: number, meses?: number|null }, pagadoHoy?: number }} [options] */
-export function paycheckCashSchedule(state, { replayIndependentIncome = false, planExtra, pagadoHoy = 0 } = {}) {
+ * @param {{ replayIndependentIncome?: boolean, planExtra?: { extra?: number, meses?: number|null }, pagadoHoy?: number, includeRecurringCoverage?: boolean }} [options] */
+export function paycheckCashSchedule(state, { replayIndependentIncome = false, planExtra, pagadoHoy = 0, includeRecurringCoverage = false } = {}) {
   const { bills, warnings, txns, liquidIds, verifiedTransfers, early, omittedBills, unverifiedTransferCount } = obligations(state);
   if (replayIndependentIncome) {
     // The long-range forecast replays independent booked income. Cheque keeps
@@ -459,6 +459,12 @@ export function paycheckCashSchedule(state, { replayIndependentIncome = false, p
 
   const events = new Map();
   const creditedFuture=new Map();
+  // Optional provenance for long-range recurring exposure. This is not
+  // another reservation: it describes the same allocated contractual parts
+  // and independent remainders already used by the cash schedule.
+  const recurringCoverage=includeRecurringCoverage?[]:null;
+  const creditedAll=includeRecurringCoverage?new Map():null;
+  const coverageEvidence=includeRecurringCoverage?transferEvidenceLookups(state.accounts?.rows||[],(state.ledger||[]).flatMap(month=>month.transactions||[])):null;
   // `ref` dice de dónde sale cada salida (deuda, fijo, movimiento o
   // transferencia) para que Para gastar pueda enseñarla. No entra en ninguna suma.
   const addOutflow=(date,name,amount,ref)=>{
@@ -473,13 +479,20 @@ export function paycheckCashSchedule(state, { replayIndependentIncome = false, p
     // cash look free before its earlier due date. Credit each part in the same
     // chronological order as applyCredit; amounts beyond the bill remain at
     // the actual recorded date.
-    const remainingParts=parts.map(part=>({...part,remaining:cents(part.amount)}));
+    const remainingParts=parts.map(part=>({...part,remaining:cents(part.amount),...(includeRecurringCoverage?{creditedAccounts:[]}: {})}));
     for(const txn of credited.get(slot.key)||[]){
       let left=cents(txn.amount);
       for(const part of remainingParts){
         const used=Math.min(left,part.remaining);
         if(used<=0)continue;
         part.remaining-=used;left-=used;
+        if(recurringCoverage){
+          creditedAll.set(txn.id,(creditedAll.get(txn.id)||0)+used);
+          const account=coverageEvidence.accountFor(txn);
+          // Only fully covered parts whose registered payments identify one
+          // exact account can assert account compatibility for an overlap.
+          part.creditedAccounts.push(account&&!coverageEvidence.duplicateTxn(txn)&&exactTransferCents(txn.amount)!=null?account.id:null);
+        }
         if(txn.date>state.today){
           let reserve=slot.eventDate||part.date;
           if(reserve<state.today)reserve=state.today;
@@ -487,6 +500,14 @@ export function paycheckCashSchedule(state, { replayIndependentIncome = false, p
           addOutflow(reserve,"Registrado · "+(txn.name||slot.name),used,{tipo:"movimiento",id:txn.id,monthId:txn.monthId,date:txn.date,de:slot.ref});
           creditedFuture.set(txn.id,(creditedFuture.get(txn.id)||0)+used);
         }
+      }
+    }
+    if(recurringCoverage){
+      for(const [index,part] of remainingParts.entries()){
+        const accounts=part.creditedAccounts;
+        const accountId=part.remaining===0&&accounts.length&&accounts[0]!=null&&accounts.every(id=>id===accounts[0])?accounts[0]:null;
+        recurringCoverage.push({key:"slot:"+slot.key+":"+index,source:slot.kind==="deuda"?"debt":"fixed",
+          section:slot.kind,name:slot.name,date:part.date,amount:part.amount,accountId});
       }
     }
     for (const part of applyCredit(parts, dollars(paid))) {
@@ -537,6 +558,19 @@ export function paycheckCashSchedule(state, { replayIndependentIncome = false, p
       futureTransfers.set(key,old);
     }else if(FLOW_OUT.has(t.section))addOutflow(t.date,"Registrado · "+(t.name||"Salida"),Math.max(0,cents(t.amount)-(creditedFuture.get(t.id)||0)),{tipo:"movimiento",id:t.id,monthId:t.monthId,date:t.date});
   }
+  if(recurringCoverage){
+    // Today's booked movement is in the starting cash, later ones in the
+    // replay above. Credit assigned to a contractual part must not also
+    // represent an independent canonical exposure.
+    for(const txn of txns){
+      if(!validDate(txn.date)||txn.date<state.today||isTransfer(txn)||!FLOW_OUT.has(txn.section)||
+         coverageEvidence.duplicateTxn(txn)||!coverageEvidence.accountFor(txn)||!liquidIds.has(txn.accountId))continue;
+      const exact=exactTransferCents(txn.amount);
+      const remaining=exact==null?null:exact-(creditedAll.get(txn.id)||0);
+      if(remaining>0)recurringCoverage.push({key:"booked:"+txn.id,source:"booked",section:txn.section,
+        name:txn.name,date:txn.date,amount:dollars(remaining),accountId:txn.accountId});
+    }
+  }
   const incomingTransfers = [];
   for (const transfer of futureTransfers.values()) {
     if (transfer.amount > 0) addOutflow(transfer.date,"Transferencia registrada",transfer.amount,transfer.ref);
@@ -546,7 +580,7 @@ export function paycheckCashSchedule(state, { replayIndependentIncome = false, p
     // future income by design; only the separate long-range forecast replays it.
     else if (transfer.amount < 0) incomingTransfers.push({...transfer,amount:-transfer.amount});
   }
-  return { bills, warnings, txns, liquidIds, verifiedTransfers, early, events, slots, omittedBills, unverifiedTransferCount, incomingTransfers };
+  return { bills, warnings, txns, liquidIds, verifiedTransfers, early, events, slots, omittedBills, unverifiedTransferCount, incomingTransfers, ...(recurringCoverage?{recurringCoverage}:{}) };
 }
 
 function cloneCashEvents(events) {

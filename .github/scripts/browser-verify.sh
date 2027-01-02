@@ -181,6 +181,8 @@ suite node server/verify-bank-trace-browser.mjs
 suite node server/verify-bank-statement-ui-browser.mjs
 suite node server/verify-movimientos-pagination-browser.mjs
 suite node server/verify-movement-cross-month-browser.mjs
+suite node server/verify-month-civil-browser.mjs
+suite node server/verify-recurring-exposure-browser.mjs
 suite node server/verify-paycheck-pending-plans-browser.mjs
 suite node server/verify-daily-navigation-continuity-browser.mjs
 suite node server/verify-dialog-focus-browser.mjs
