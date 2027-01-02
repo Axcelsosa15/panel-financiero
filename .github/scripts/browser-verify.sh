@@ -114,6 +114,7 @@ suite node server/verify-fallos-browser.mjs
 suite node server/verify-movimiento-browser.mjs
 suite node server/verify-ledger-focus-browser.mjs
 suite node server/verify-batch-recovery-browser.mjs
+suite node server/verify-batch-stale-identity-browser.mjs
 suite node server/verify-widgets-movimiento-browser.mjs
 suite node server/verify-detail-mobile-lock-browser.mjs
 suite node server/verify-anchor-history-browser.mjs

@@ -1,3 +1,4 @@
+import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
 import { focoMovimientoAlQuitar } from "../focoAlQuitar.js";
@@ -134,7 +135,7 @@ export default function Mes({ state, save, route, inFrame = false }) {
   const [history, setHistory] = useState(false);
   const [query, setQuery] = useState("");
   const [sectionId, setSectionId] = useState("all");
-  const [selected, setSelected] = useState(() => clearSelection());
+  const [selected, setSelected, expectedFor] = useLedgerSelection(state);
   // Un doble toque en «Agregar…» no crea dos filas vacías (AUD-097).
   const addLock = useSubmitLock();
 
@@ -266,7 +267,7 @@ export default function Mes({ state, save, route, inFrame = false }) {
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     const restore = focoMovimientoAlQuitar(event?.currentTarget);
     try {
-      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)), { onBatchRejected });
+      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible), expectedFor(deletableIds(selectedVisible, visible))), { onBatchRejected });
     } catch {
       return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
@@ -278,7 +279,7 @@ export default function Mes({ state, save, route, inFrame = false }) {
     const fijoIds = selectedVisible.filter((id) => allTxns.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
     try {
-      await save(() => api.patchTxns(fijoIds, { paid: true }), { onBatchRejected });
+      await save(() => api.patchTxns(fijoIds, { paid: true }, expectedFor(fijoIds)), { onBatchRejected });
     } catch {
       return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }

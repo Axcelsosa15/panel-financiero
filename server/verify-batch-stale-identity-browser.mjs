@@ -1,0 +1,64 @@
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+import {initialData} from "./initial.js";
+import {seedToModel} from "../src/clientStore.js";
+const key="panel-financiero-model-v1",root="http://127.0.0.1:4173/panel-financiero/";
+const today=new Date("2026-12-22T12:00:00-05:00"),model=seedToModel(initialData(today)),month=model.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
+model.txns=["A","B","C"].map((name,i)=>({id:301+i,creationId:String(i+1).repeat(32),monthId:month.id,week:3,section:"fijo",name:"QA lote "+name,amount:11+i,date:"2026-12-18",sortOrder:i+1}));
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
+try{
+ for(const [width,daily,full,route,action,mutation] of [
+ [320,"actual","actual",`/plan/mes/${month.id}`,"Quitar","reuse"],
+ [390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"Marcar pagado","amount"],
+ [430,"actual","actual",`/plan/mes/${month.id}/dia/2026-12-18`,"Quitar","reuse"],
+ [1280,"actual","actual",`/mes/${month.id}`,"Marcar pagado","amount"],
+ [1440,"actual","patrimonial",`/mes/${month.id}/semana/3`,"Quitar","reuse"]
+ ]){
+  const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+   await c.addInitScript(({model,key,daily,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{model,key,daily,full});
+   const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);p.on("dialog",d=>d.accept());const errors=[];p.on("pageerror",e=>errors.push(e.message));
+   await p.goto(root+"#"+route);const box=n=>p.getByRole("checkbox",{name:"Seleccionar QA lote "+n,exact:true});
+   for(const n of ["A","B","C"])await box(n).check();
+   const get=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+   const writes=await p.evaluate(({key,mutation})=>{const m=JSON.parse(localStorage.getItem(key));const t=m.txns.find(row=>row.id===303);if(mutation==="reuse")t.creationId="a".repeat(32);t.amount=99;localStorage.setItem(key,JSON.stringify(m));return window.qaWrites},{key,mutation});
+   const before=await get(),btn=p.getByRole("button",{name:new RegExp("^"+action+"(?:\\s|$)","i")}).first();
+   await btn.click();
+   await p.waitForTimeout(900);
+   const after=await get();
+   assert.deepEqual(after,before,JSON.stringify({width,route,action,mutation,before,after}));
+   assert.equal(await p.evaluate(()=>window.qaWrites),writes);
+   await p.waitForFunction(()=>[...document.querySelectorAll('input[type="checkbox"]')].some(e=>e.getAttribute("aria-label")==="Seleccionar QA lote C"&&!e.checked));
+   assert.equal(await box("A").isChecked(),true);assert.equal(await box("B").isChecked(),true);
+   await btn.click();
+   await p.waitForFunction(({key,action})=>{const rows=JSON.parse(localStorage.getItem(key)).txns;return action==="Quitar"?rows.length===1:rows.filter(t=>t.id!==303).every(t=>t.paid===1)},{key,action});
+   assert.deepEqual((await get()).find(t=>t.id===303),before.find(t=>t.id===303));assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);assert.deepEqual(errors,[]);
+   console.log("PASS stale batch all ids still exist",width,action,mutation);
+  }finally{await c.close();}
+ }
+ // A live cross-tab refresh must not transfer a checked state to the new
+ // movement. When it reverts again, the user still has to choose it.
+ for(const [width,daily,full,route] of [[390,"v3","actual",`/plan/mes/${month.id}`],[1440,"actual","patrimonial",`/mes/${month.id}`]]){
+  const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+   await c.addInitScript(({key,model,daily,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));}},{key,model,daily,full});
+   const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);p.on("dialog",d=>d.accept());
+   await p.goto(root+"#"+route);const box=n=>p.getByRole("checkbox",{name:"Seleccionar QA lote "+n,exact:true});
+   for(const n of ["A","B","C"])await box(n).check();
+   const peer=async (creationId,amount)=>p.evaluate(({key,creationId,amount})=>{const m=JSON.parse(localStorage.getItem(key));Object.assign(m.txns.find(t=>t.id===303),{creationId,amount});const value=JSON.stringify(m);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent("storage",{key,newValue:value}));},{key,creationId,amount});
+   await peer("a".repeat(32),99);
+   await p.waitForFunction(()=>[...document.querySelectorAll('input[type="checkbox"]')].some(e=>e.getAttribute("aria-label")==="Seleccionar QA lote C"&&!e.checked));
+   assert.ok(await box("A").isChecked()&&await box("B").isChecked());
+   await peer("3".repeat(32),13);
+   // Allow React's data-backed render; absence of selection cannot revive.
+   await p.waitForTimeout(350);assert.equal(await box("C").isChecked(),false);
+   await box("C").check();assert.equal(await box("C").isChecked(),true,"explicit new choice works");
+   await p.evaluate(k=>{const gen=k+".household-generation",value="qa-replaced";localStorage.setItem(gen,value);window.dispatchEvent(new StorageEvent("storage",{key:gen,newValue:value}));},key);
+   await p.waitForFunction(()=>["A","B","C"].every(name=>[...document.querySelectorAll('input[type="checkbox"]')].some(e=>e.getAttribute("aria-label")==="Seleccionar QA lote "+name&&!e.checked)));
+   console.log("PASS refreshed stale selection clears and never revives; replacement clears all",width);
+  }finally{await c.close();}
+ }
+}finally{await browser.close();}

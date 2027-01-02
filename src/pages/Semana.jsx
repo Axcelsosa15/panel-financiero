@@ -1,3 +1,4 @@
+import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {useSubmitLock} from "../useSubmitLock.js";
@@ -37,7 +38,7 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
   const [accountId, setAccountId] = useState("");
   const [query, setQuery] = useState("");
   const [filterSection, setFilterSection] = useState("all");
-  const [selected, setSelected] = useState(() => clearSelection());
+  const [selected, setSelected, expectedFor] = useLedgerSelection(state);
 
   const accounts = state.accounts?.rows || [];
   const weekItems = useMemo(() => week?.items || [], [week]);
@@ -107,7 +108,7 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
-      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)), { onBatchRejected });
+      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible), expectedFor(deletableIds(selectedVisible, visible))), { onBatchRejected });
     } catch {
       return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
@@ -118,7 +119,7 @@ function SemanaView({ state, save, all, current, ledger, weekNum }) {
     const fijoIds = selectedVisible.filter((id) => flowItems.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
     try {
-      await save(() => api.patchTxns(fijoIds, { paid: true }), { onBatchRejected });
+      await save(() => api.patchTxns(fijoIds, { paid: true }, expectedFor(fijoIds)), { onBatchRejected });
     } catch {
       return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }

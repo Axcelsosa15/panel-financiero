@@ -1,3 +1,4 @@
+import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "./CardDetails.jsx";
 import { ExpandableCard } from "./PressableCard.jsx";
 import { focoMovimientoAlQuitar } from "../focoAlQuitar.js";
@@ -300,7 +301,7 @@ export default function MesPlan({ state, save, route }) {
   const { all, current, ledger } = resolveMonth(state, route);
   const [query, setQuery] = useState("");
   const [sectionId, setSectionId] = useState("all");
-  const [selected, setSelected] = useState(() => clearSelection());
+  const [selected, setSelected, expectedFor] = useLedgerSelection(state);
   const [openIds, setOpenIds] = useState(() => new Set());
   const todayWeek = current ? weekOf(asDate(state.today), current.year, current.month) : null;
   const [weekPick, setWeekPick] = useState(null);
@@ -408,7 +409,7 @@ export default function MesPlan({ state, save, route }) {
     try {
       const ids = deletableIds(selectedVisible, visible);
       suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
-      await save(() => api.deleteTxns(ids), { onBatchRejected });
+      await save(() => api.deleteTxns(ids, expectedFor(ids)), { onBatchRejected });
     } catch {
       return; // save() ya enseña el error; se revisa la selección al recargar
     }
@@ -420,7 +421,7 @@ export default function MesPlan({ state, save, route }) {
     const ids = selectedVisible.filter((id) => allTxns.some(row => row.id === id && row.section === "fijo" && !isTransfer(row)));
     if (!ids.length) return;
     try {
-      await save(() => api.patchTxns(ids, { paid: true }), { onBatchRejected });
+      await save(() => api.patchTxns(ids, { paid: true }, expectedFor(ids)), { onBatchRejected });
     } catch {
       return; // save() conserva el aviso y reconcilia la selección.
     }

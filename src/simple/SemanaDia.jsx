@@ -1,3 +1,4 @@
+import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "./CardDetails.jsx";
 import { ExpandableCard } from "./PressableCard.jsx";
 import { useId, useMemo, useRef, useState } from "react";
@@ -37,7 +38,7 @@ const sum = (rows) => sumCents(rows, txn => txn.amount);
 function useLedger(state, items, allTxns) {
   const [query, setQuery] = useState("");
   const [sectionId, setSectionId] = useState("all");
-  const [selected, setSelected] = useState(() => clearSelection());
+  const [selected, setSelected, expectedFor] = useLedgerSelection(state);
   const [openIds, setOpenIds] = useState(() => new Set());
   const visible = useMemo(() => filterTxns(items, { query }).filter(txn => sectionId === "all" || (isTransfer(txn) ? sectionId === "transferencia" : txn.section === sectionId)), [items, query, sectionId]);
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
@@ -52,14 +53,14 @@ function useLedger(state, items, allTxns) {
     manualPayments: state.manualPayments,
   });
   return {
-    query, setQuery, sectionId, setSectionId, selected, setSelected, openIds, setOpenIds,
+    query, setQuery, sectionId, setSectionId, selected, setSelected, expectedFor, openIds, setOpenIds,
     visible, selectedVisible, accounts, guard,
     filtering: Boolean(query.trim()) || sectionId !== "all",
   };
 }
 
 function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfers, batchKey }) {
-  const { query, setQuery, sectionId, setSectionId, selected, setSelected, openIds, setOpenIds, visible, selectedVisible, accounts, guard, filtering } = ledgerState;
+  const { query, setQuery, sectionId, setSectionId, selected, setSelected, expectedFor, openIds, setOpenIds, visible, selectedVisible, accounts, guard, filtering } = ledgerState;
   const methods = (state.categories || []).filter((category) => category.group === "metodo").map((category) => category.name);
   const toggle = (id) => setSelected((prev) => toggleId(prev, id));
   const toggleOpen = (id) => setOpenIds((prev) => toggleId(prev, id));
@@ -77,7 +78,7 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
     try {
       const ids = deletableIds(selectedVisible, visible);
       suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
-      await save(() => api.deleteTxns(ids), { onBatchRejected });
+      await save(() => api.deleteTxns(ids, expectedFor(ids)), { onBatchRejected });
     } catch {
       return; // save() ya enseña el error; se revisa la selección al recargar
     }
@@ -87,7 +88,7 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
   async function bulkMarkPaid() {
     if (!payableIds.length) return;
     try {
-      await save(() => api.patchTxns(payableIds, { paid: true }), { onBatchRejected });
+      await save(() => api.patchTxns(payableIds, { paid: true }, expectedFor(payableIds)), { onBatchRejected });
     } catch {
       return; // save() conserva el aviso y reconcilia la selección.
     }

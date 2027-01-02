@@ -1,0 +1,83 @@
+/** All rows remain present: a stale ID or amount must not silently alter a batch. */
+import assert from "node:assert/strict";
+import {mkdtempSync,rmSync,readFileSync,existsSync,readdirSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {spawn} from "node:child_process";
+import {createServer} from "node:net";
+import {once} from "node:events";
+import {batchSnapshotIndex,selectedTxnEvidence,expectedTxnEvidence,selectionStillCurrent,requireBatchTxnEvidence} from "../src/batchTxnEvidence.js";
+const store=new Map();let writes=0;
+globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>{writes++;store.set(k,String(v))},removeItem:k=>{writes++;store.delete(k)},key:i=>[...store.keys()][i]??null,get length(){return store.size}};
+globalThis.sessionStorage=globalThis.localStorage;
+const {clientApi,seedToModel}=await import("../src/clientStore.js");
+const {initialData}=await import("./initial.js");
+const {normalizeImportModel}=await import("./importModel.js");
+const {openDb,replaceModel}=await import("./db.js");
+const fixture=()=>{
+ const m=seedToModel(initialData(new Date(2026,11,30))),month=m.months.find(x=>x.year===2026&&x.month===12&&x.kind==="plan");
+ m.accounts=[{id:1,name:"QA A",kind:"banco",openingBalance:200,sortOrder:1},{id:2,name:"QA B",kind:"banco",openingBalance:200,sortOrder:2}];
+ const row=(id,extra={})=>({id,creationId:id.toString(16).padStart(32,"0"),monthId:month.id,week:4,section:"fijo",name:"QA "+id,amount:10,date:"2026-12-28",accountId:1,sortOrder:id,...extra});
+ m.txns=[row(1),row(2),row(3),row(4,{section:"transferencia",transferGroupId:1,transferLeg:"out"}),row(5,{section:"transferencia",transferGroupId:1,transferLeg:"in",accountId:2})];
+ m.plans=[];m.recurring=[];m.recurringDrafts=[];return normalizeImportModel(m);
+};
+const proof=(model,ids)=>{
+ const index=batchSnapshotIndex(model.txns),records=new Map(ids.map(id=>[id,selectedTxnEvidence(index,id)]));
+ return expectedTxnEvidence(records,ids);
+};
+const reject=/movimientos cambiaron.*no se cambió nada/i;
+const variants=[
+ ["reused id",m=>{m.txns[2].creationId="a".repeat(32);m.txns[2].amount=99;}],
+ ["same identity changed amount",m=>{m.txns[2].amount=99;}],
+ ["same identity changed note",m=>{m.txns[2].notes="Edición QA";}],
+ ["same identity moved account",m=>{m.txns[2].accountId=2;}]
+];
+const cases=[];
+async function check(label,fn){try{await fn();console.log("PASS",label)}catch(e){cases.push(label);console.error("FAIL",label,e.message)}}
+async function exercise(label,{reset,read,mutate,erase,mark,storage}){
+ for(const [name,alter] of variants)for(const [action,op] of [["delete",(ids,exp)=>erase(ids,exp)],["paid",(ids,exp)=>mark(ids,exp)]]){
+  await check(label+" "+name+" "+action,async()=>{
+   await reset(fixture());const base=await read(),ids=[1,2,3],expected=proof(base,ids);
+   const changed=structuredClone(base);alter(changed);await mutate(changed);
+   const before=await read(),bytes=storage();await assert.rejects(()=>op(ids,expected),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes,"no storage/DB/backup writes on rejection");
+   await op([1,2],proof(before,[1,2]));assert.deepEqual((await read()).txns.find(r=>r.id===3),before.txns.find(r=>r.id===3));
+  });
+ }
+ await check(label+" other transfer leg changed",async()=>{
+  await reset(fixture());const base=await read(),expected=proof(base,[4]);assert.deepEqual(expected.map(x=>x[0]),[4,5]);
+  const changed=structuredClone(base);changed.txns.find(t=>t.id===5).notes="Otro dispositivo";await mutate(changed);
+  const before=await read(),bytes=storage();await assert.rejects(()=>erase([4],expected),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+  await erase([4],proof(before,[4]));assert.deepEqual((await read()).txns.map(t=>t.id),[1,2,3]);
+ });
+ await check(label+" incomplete and forged expectation fail",async()=>{
+  await reset(fixture());const before=await read(),bytes=storage();
+  for(const expected of [[],null,proof(before,[1]),[...proof(before,[1,2]),proof(before,[3])[0]]]){
+   await assert.rejects(()=>mark([1,2],expected),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+  }
+  await mark([1,2],proof(before,[1,2]));assert.ok((await read()).txns.filter(t=>[1,2].includes(t.id)).every(t=>t.paid===1));
+ });
+ await check(label+" legacy exact fields and old-client compatible",async()=>{
+  const m=fixture();delete m.txns[0].creationId;await reset(m);const before=await read();
+  await mark([1],proof(before,[1]));assert.equal((await read()).txns.find(t=>t.id===1).paid,1);
+  await erase([2],undefined);assert.ok(!(await read()).txns.some(t=>t.id===2));
+ });
+}
+const localStorageSnapshot=()=>[writes,[...store]];
+await exercise("Pages",{reset:f=>clientApi.applySyncedModel(f),read:()=>clientApi.exportModel(),mutate:f=>clientApi.applySyncedModel(f),erase:(ids,e)=>Promise.resolve().then(()=>clientApi.deleteTxns(ids,e)),mark:(ids,e)=>Promise.resolve().then(()=>clientApi.patchTxns(ids,{paid:true},e)),storage:localStorageSnapshot});
+const dir=mkdtempSync(join(tmpdir(),"pf-stale-batch-")),file=join(dir,"test.db");let child;
+try{
+ const sock=createServer();await new Promise(r=>sock.listen(0,"127.0.0.1",r));const port=sock.address().port;await new Promise(r=>sock.close(r));
+ child=spawn(process.execPath,[new URL("./index.js",import.meta.url).pathname],{env:{...process.env,PORT:String(port),PANEL_HOST:"127.0.0.1",DB_PATH:file,PANEL_BACKUPS_DIR:join(dir,"backups")},stdio:"ignore"});
+ const root="http://127.0.0.1:"+port;
+ async function call(method,route,body){const res=await fetch(root+route,{method,headers:{"Content-Type":"application/json"},body:body==null?undefined:JSON.stringify(body)});const value=await res.json();if(!res.ok)throw Error(value.error||String(res.status));return value;}
+ let ready=false;for(let i=0;i<60;i++){try{await call("GET","/api/health");ready=true;break;}catch{/* wait local */}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
+ const reset=async f=>{const db=openDb(file);replaceModel(db,f);db.close();await call("POST","/api/undo/clear",{});};
+ await exercise("HTTP SQLite",{reset,read:()=>call("GET","/api/export.json"),mutate:reset,erase:(ids,e)=>call("POST","/api/txns/batch-delete",{ids,expected:e}),mark:(ids,e)=>call("POST","/api/txns/batch-patch",{ids,patch:{paid:true},expected:e}),storage:()=>[readFileSync(file),existsSync(join(dir,"backups"))?readdirSync(join(dir,"backups")).sort().map(n=>[n,readFileSync(join(dir,"backups",n))]):[]]});
+}finally{if(child?.exitCode===null){child.kill();await once(child,"exit");}rmSync(dir,{recursive:true,force:true});}
+const original=fixture(),index=batchSnapshotIndex(original.txns),records=new Map([[1,selectedTxnEvidence(index,1)],[2,selectedTxnEvidence(index,2)]]);
+const changed=structuredClone(original);changed.txns[1].creationId="b".repeat(32);
+assert.deepEqual([...selectionStillCurrent(records,batchSnapshotIndex(changed.txns)).keys()],[1]);
+const dup=structuredClone(original);dup.txns.push({...dup.txns[0],id:6,creationId:dup.txns[0].creationId.toUpperCase()});
+assert.equal(selectedTxnEvidence(batchSnapshotIndex(dup.txns),1),null);
+assert.throws(()=>requireBatchTxnEvidence(dup.txns,[1],proof(original,[1])),reject);
+assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 22 directed write cases, no write on stale evidence");

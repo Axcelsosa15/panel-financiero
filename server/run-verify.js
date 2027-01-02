@@ -123,6 +123,7 @@ const SUITES = [
   "server/verify-bank-cent-stress.js",
   "server/verify-fechas-mes.js",
   "server/verify-fase4-lote-entero.js",
+  "server/verify-batch-stale-evidence.js",
   "server/verify-transfer-edit-identity.js",
   "server/verify-save-contract.js",
   "server/verify-undo.js",

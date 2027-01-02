@@ -1,3 +1,4 @@
+import {requireBatchTxnEvidence} from "../src/batchTxnEvidence.js";
 import { transferDeletionIds, txnDeletionIdentity, txnDeletionPlan, txnEditIdentity } from "../src/transferEvidence.js";
 import { assertAccountKindChange } from "./accountKindChange.js";
 import { localApiGuard } from "./localApiGuard.js";
@@ -1265,6 +1266,7 @@ app.post("/api/txns/batch-patch", (req, res) => {
   const body = req.body?.patch;
   if (!body || typeof body !== "object" || Array.isArray(body)) fail("Cambio no válido");
   tx(db, () => {
+    if(req.body?.expected!==undefined) requireBatchTxnEvidence(loadModel(db).txns,ids,req.body.expected,fail);
     const rows = ids.map(requireTxn);
     const accounts = db.prepare("SELECT name FROM account WHERE household_id = ?").all(HOUSEHOLD_ID);
     const ledger=rows.some(row=>row.transfer_group_id!=null||row.section==="transferencia")?loadModel(db).txns:null;
@@ -1315,6 +1317,7 @@ app.post("/api/txns/batch-delete", (req, res) => {
   const ids = batchTxnIds(req.body?.ids);
   tx(db, () => {
     const model=loadModel(db);
+    requireBatchTxnEvidence(model.txns,ids,req.body?.expected,fail);
     const rows=ids.map(id=>model.txns.find(row=>row.id===id));
     const missing=rows.filter(row=>!row).length;
     if (missing) fail(missing === 1 ? "No encontré uno de los movimientos elegidos; no se quitó ninguno" : `No encontré ${missing} de los movimientos elegidos; no se quitó ninguno`,404);

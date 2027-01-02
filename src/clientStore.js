@@ -1,3 +1,4 @@
+import {requireBatchTxnEvidence} from "./batchTxnEvidence.js";
 import { transferDeletionIds, txnDeletionIdentity, txnDeletionPlan, txnEditIdentity } from "./transferEvidence.js";
 import { readSettingRows, settingListKey } from "./sync/settingsListsMerge.js";
 import { retireAssistedRecord, linkAssistedTransfer, unlinkAssistedTransfer, invalidateAssistedTransferLinks } from "../server/assistedMetadata.js";
@@ -1267,8 +1268,9 @@ export const clientApi = {
    * PF-AUDIT-104: el mismo cambio en varios movimientos, todo o nada. Si una
    * fila falla (ya no existe, dato inválido), no se guarda ninguna.
    */
-  patchTxns(ids = [], body = {}) {
+  patchTxns(ids = [], body = {}, expected) {
     return Promise.resolve(mutate((model) => {
+      requireBatchTxnEvidence(model.txns,[...new Set(ids.map(Number))],expected,fail);
       for (const id of new Set(ids.map(Number))) aplicarPatchTxn(model, id, body);
     }));
   },
@@ -1286,7 +1288,7 @@ export const clientApi = {
    * solo Deshacer. Si uno ya no existe, no se quita ninguno y el aviso lo dice.
    * Las dos patas de una transferencia cuentan como una.
    */
-  deleteTxns(ids = []) {
+  deleteTxns(ids = [], expected) {
     // La barra de Deshacer cuenta cada baja («Se quitaron 3 movimientos»); una
     // transferencia entera cuenta como una, como al quitarla sola.
     const actuales = loadModel().txns;
@@ -1294,6 +1296,7 @@ export const clientApi = {
       .map((txn) => txn.transferGroupId != null ? `t${txn.transferGroupId}` : `m${txn.id}`)).size;
     return Promise.resolve(mutateDestructive("txn", (model) => {
       const pedidos = [...new Set(ids.map(Number))];
+      requireBatchTxnEvidence(model.txns,pedidos,expected,fail);
       const faltan = pedidos.filter((id) => !model.txns.some((row) => row.id === id));
       if (faltan.length) fail(faltan.length === 1 ? "No encontré uno de los movimientos elegidos; no se quitó ninguno" : `No encontré ${faltan.length} de los movimientos elegidos; no se quitó ninguno`);
       const rows=pedidos.map(id=>model.txns.find(row=>row.id===id));

@@ -1,3 +1,4 @@
+import {useLedgerSelection} from "../useLedgerSelection.js";
 import { LedgerCardDetail } from "../simple/CardDetails.jsx";
 import { ExpandableCard } from "../simple/PressableCard.jsx";
 import {useSubmitLock} from "../useSubmitLock.js";
@@ -32,7 +33,7 @@ export default function Dia({ state, save, route }) {
   const [accountId, setAccountId] = useState("");
   const [query, setQuery] = useState("");
   const [filterSection, setFilterSection] = useState("all");
-  const [selected, setSelected] = useState(() => clearSelection());
+  const [selected, setSelected, expectedFor] = useLedgerSelection(state);
 
   const accounts = state.accounts?.rows || [];
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
@@ -107,7 +108,7 @@ export default function Dia({ state, save, route }) {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
-      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible)), { onBatchRejected });
+      await save(() => api.deleteTxns(deletableIds(selectedVisible, visible), expectedFor(deletableIds(selectedVisible, visible))), { onBatchRejected });
     } catch {
       return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
@@ -118,7 +119,7 @@ export default function Dia({ state, save, route }) {
     const fijoIds = selectedVisible.filter((id) => dayItems.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
     try {
-      await save(() => api.patchTxns(fijoIds, { paid: true }), { onBatchRejected });
+      await save(() => api.patchTxns(fijoIds, { paid: true }, expectedFor(fijoIds)), { onBatchRejected });
     } catch {
       return; // el aviso de error ya se muestra; se revisa la selección al recargar
     }
