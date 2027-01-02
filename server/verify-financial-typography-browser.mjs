@@ -116,4 +116,51 @@ const mapModel=seedToModel(mapRaw);mapModel.accounts.push({id:101,name:"Banco QA
   }finally{await c.close();}
  }
 
+// Enlarged monetary axis values must remain inside the SVG, not lose their leading digits.
+ for(const [width,font] of [[390,200],[320,200],[430,200],[390,100],[1280,100]]){
+  const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+   const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(8000);await p.clock.setFixedTime(new Date(mapToday+"T12:00:00"));
+   await p.addInitScript(({key,model,font})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));addEventListener("DOMContentLoaded",()=>document.documentElement.style.fontSize=font+"%",{once:true});},{key,model:mapModel,font});
+   for(const route of ["/balance","/simulador","/anual"]){
+    await p.goto(base+"#"+route);await p.locator("svg.chart").first().waitFor();await p.waitForTimeout(300);
+    const before=await p.evaluate(k=>localStorage.getItem(k),key);
+    const metrics=await p.locator("svg.chart").evaluateAll(charts=>charts.filter(svg=>svg.getBoundingClientRect().width>0).map(svg=>{
+      const b=svg.getBoundingClientRect(),ticks=[...svg.querySelectorAll("text.tick")].map(t=>{const r=t.getBoundingClientRect();return {s:t.textContent,x:r.left-b.left,y:r.top-b.top,w:r.width,h:r.height,axis:t.parentElement.tagName.toLowerCase()==="g"?"y":"x",font:getComputedStyle(t).fontSize};});
+      const clipped=ticks.filter(t=>t.x<-1||t.y<-1||t.x+t.w>b.width+1||t.y+t.h>b.height+1);
+      const overlap=[];for(let i=0;i<ticks.length;i++)for(let j=i+1;j<ticks.length;j++){const a=ticks[i],z=ticks[j];if(a.axis===z.axis&&Math.min(a.x+a.w,z.x+z.w)-Math.max(a.x,z.x)>1&&Math.min(a.y+a.h,z.y+z.h)-Math.max(a.y,z.y)>1)overlap.push([a.s,z.s]);}
+      return {label:svg.getAttribute("aria-label"),width:b.width,height:b.height,ticks:ticks.length,clipped,overlap};
+    }));
+    for(const m of metrics){assert.deepEqual(m.clipped,[],"axis labels inside chart");assert.deepEqual(m.overlap,[],"axis labels do not overlap");}
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+    console.log("PASS chart axes",width,font,route);
+   }
+  }finally{await c.close();}
+ }
+
+// Live change of root text size must remeasure even without viewport resize.
+{
+ const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+  const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(8000);await p.clock.setFixedTime(new Date(mapToday+"T12:00:00"));
+  await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));},{key,model:mapModel});
+  await p.goto(base+"#/balance");const chart=p.locator("svg.chart").first();await chart.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  const vb=await chart.getAttribute("viewBox"),desc=await chart.locator("desc").textContent();
+  await chart.focus();await chart.press("Home");await chart.locator(".chart-inspect").waitFor();const inspect=await chart.locator(".chart-inspect text").textContent();
+  await p.evaluate(()=>document.documentElement.style.fontSize="200%");
+  for(let i=0;i<50&&(await chart.getAttribute("viewBox"))===vb;i++)await new Promise(r=>setTimeout(r,100));
+  const after=await chart.getAttribute("viewBox");assert.notEqual(after,vb);assert.equal(await chart.locator("desc").textContent(),desc);
+  await chart.press("Home");assert.equal(await chart.locator(".chart-inspect text").textContent(),inspect);
+  await p.evaluate(()=>document.documentElement.style.fontSize="100%");
+  for(let i=0;i<50&&(await chart.getAttribute("viewBox"))!==vb;i++)await new Promise(r=>setTimeout(r,100));
+  assert.equal(await chart.getAttribute("viewBox"),vb);
+  assert.equal(await chart.locator("desc").textContent(),desc);assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+  console.log("PASS actual live font resize",vb,after,"exact tooltip",inspect);
+ }finally{await c.close();}
+
+}
+
 }finally{await browser.close();}

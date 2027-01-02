@@ -178,31 +178,39 @@ function measureChartNode(node) {
 export function LineChart({ series, labels, labelEvery, labelEveryMin, label = "Gráfico de líneas", compact = false, showPoints = false }) {
   const chartRef = useRef(null);
   const [width, setWidth] = useState(null);
+  const [axisScale, setAxisScale] = useState(1);
   const [active, setActive] = useState(null);
+  const measure = useCallback(node => {
+    if (!node) return;
+    const next = measureChartNode(node);
+    if (next) setWidth(previous => previous === next ? previous : next);
+    const tick = node.querySelector(".tick");
+    if (tick && typeof getComputedStyle === "function") {
+      const font = parseFloat(getComputedStyle(tick).fontSize);
+      if (Number.isFinite(font) && font > 0) {
+        const scale = Math.max(1, font / 12.8);
+        setAxisScale(previous => previous === scale ? previous : scale);
+      }
+    }
+  }, []);
   // La medición ocurre en el callback ref y en useLayoutEffect, antes del
   // primer pintado: el gráfico nunca se ve al ancho provisional (P1-5).
   const setChartRef = useCallback((node) => {
     chartRef.current = node;
-    if (node) {
-      const next = measureChartNode(node);
-      if (next) setWidth((previous) => (previous === next ? previous : next));
-    }
-  }, []);
-  useLayoutEffect(() => {
-    if (!chartRef.current) return;
-    const next = measureChartNode(chartRef.current);
-    if (next) setWidth((previous) => (previous === next ? previous : next));
-  }, []);
+    measure(node);
+  }, [measure]);
+  useLayoutEffect(() => { measure(chartRef.current); }, [measure]);
   useEffect(() => {
     const node = chartRef.current;
     if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      const next = measureChartNode(node);
-      if (next) setWidth((previous) => (previous === next ? previous : next));
-    });
+    const observer = new ResizeObserver(() => measure(node));
     observer.observe(node);
+    // Text can grow while the chart viewport remains the same. Observe its
+    // first tick too, so the margins follow browser text-size changes.
+    const tick = node.querySelector(".tick");
+    if (tick) observer.observe(tick);
     return () => observer.disconnect();
-  }, []);
+  }, [measure]);
 
   const seriesData = (series || []).map((item) => {
     const segments = sparkSegments(item.values);
@@ -215,16 +223,20 @@ export function LineChart({ series, labels, labelEvery, labelEveryMin, label = "
   if (!scale) return null;
   const { min, max, ticks } = scale;
   const widthFinal = width ?? 720;
-  const height = compact ? (widthFinal < 460 ? 205 : 190) : (widthFinal < 460 ? 230 : 280);
+  const height = (compact ? (widthFinal < 460 ? 205 : 190) : (widthFinal < 460 ? 230 : 280)) + Math.round((axisScale - 1) * 36);
   const tickLabels = ticks.map((tick) => formatAxisValue(tick, scale.decimals));
   const longestTick = Math.max(...tickLabels.map((text) => text.length));
-  const pad = { l: Math.min(widthFinal * 0.28, Math.max(40, longestTick * 8.5 + 12)), r: 18, t: 18, b: 36 };
+  // Preserve the normal chart and make actual room for enlarged tick labels:
+  // clip-free amounts, enough separation and fewer date ticks when needed.
+  const standardLeft = Math.min(widthFinal * 0.28, Math.max(40, longestTick * 8.5 + 12));
+  const pad = { l: axisScale === 1 ? standardLeft : Math.min(widthFinal * Math.min(.48, .28 + .13 * (axisScale - 1)), Math.max(40, longestTick * 8.5 * axisScale + 12)),
+    r: 18, t: 18 + Math.round((axisScale - 1) * 10), b: 36 + Math.round((axisScale - 1) * 16) };
   const count = Math.max(1, ...seriesData.map((item) => (item.values || []).length));
   const plotWidth = widthFinal - pad.l - pad.r;
   const x = (index) => pad.l + (count === 1 ? plotWidth / 2 : (index * plotWidth) / (count - 1));
   const y = (value) => pad.t + ((max - value) * (height - pad.t - pad.b)) / (max - min);
   const longestLabel = Math.max(4, ...(labels || []).map(value => String(value).length));
-  const labelCapacity = Math.max(2, Math.floor(plotWidth / Math.max(54, longestLabel * 6.7 + 12)));
+  const labelCapacity = Math.max(2, Math.floor(plotWidth / (Math.max(54, longestLabel * 6.7 + 12) * axisScale)));
   const labelEveryFloor = labelEveryMin ?? labelEvery ?? 1;
   const interval = Math.max(labelEveryFloor, Math.ceil((count - 1) / (labelCapacity - 1)));
   const visibleTicks = (labels || []).map((_, index) => index).filter(index =>

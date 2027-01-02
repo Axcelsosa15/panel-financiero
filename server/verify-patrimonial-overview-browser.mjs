@@ -4,19 +4,22 @@ import {chromium} from "playwright";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 const key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
+// The fixture deliberately contains Dec 2026. Do not let the real clock
+// create a later plan month that reuses the historical test month ID.
+const fixtureDate=new Date("2026-12-16T12:00:00-05:00");
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try{
  for(const width of [1440,390]){
-  const model=seedToModel(initialData());model.household.name="Patrimonio QA";
+  const model=seedToModel(initialData(fixtureDate));model.household.name="Patrimonio QA";
   model.months=[{id:1,year:2025,month:11,label:"Nov 2025",kind:"history",sortOrder:1},{id:2,year:2026,month:12,label:"Dic 2026",kind:"plan",sortOrder:2}];
   model.settings.monthChoice="Dic 2026";model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:null,sortOrder:1},{id:2,name:"Tarjeta QA",kind:"tarjeta",openingBalance:200,sortOrder:2}];
   model.txns=[{id:1,monthId:1,week:1,section:"ingreso",amount:950,date:"2025-11-04",accountId:1,name:"Cheque QA",sortOrder:1},{id:2,monthId:1,week:2,section:"variable",amount:622.59,date:"2025-11-11",accountId:1,name:"Gasto QA",sortOrder:2}];
   model.debts=[{id:1,name:"Deuda sin saldo",currentBalance:null,apr:null,minPayment:null,dueDay:null,sortOrder:1}];
   model.investments=[{id:1,name:"Inversión sin valor",currentValue:null,assetClass:"otro",sortOrder:1}];
   model.savings=[{id:1,name:"Ahorro sin saldo",balance:null,sortOrder:1}];
-  const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce"});
+  const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
   await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
-  const p=await cx.newPage();p.on("pageerror",e=>{throw e;});await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",'{"daily":"actual","full":"patrimonial"}');}},{key,model});
+  const p=await cx.newPage();await p.clock.setFixedTime(fixtureDate);p.on("pageerror",e=>{throw e;});await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",'{"daily":"actual","full":"patrimonial"}');}},{key,model});
   await p.goto(base+"/panorama");await p.locator(".pat-overview").waitFor();
   const before=await p.evaluate(k=>localStorage.getItem(k),key);
   const metric=label=>p.locator(".pat-metric").filter({hasText:label}).locator("strong");
@@ -44,13 +47,13 @@ try{
  // No missing amount, date or opening balance: repeated account names
  // still prevent a verified net. Keep the aggregate cent value untouched.
  for(const width of [320,390,430]){
-  const model=seedToModel(initialData());
+  const model=seedToModel(initialData(fixtureDate));
   model.household.name="Patrimonio evidencia QA";
   model.accounts=[{id:1,name:"Banco repetido QA",kind:"banco",openingBalance:1000,sortOrder:1},{id:2,name:"Banco repetido QA",kind:"banco",openingBalance:375.51,sortOrder:2}];
   model.txns=[];model.debts=[];model.savings=[];model.investments=[];
-  const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce"});
+  const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
   await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
-  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));
+  const p=await cx.newPage(),errors=[];await p.clock.setFixedTime(fixtureDate);p.on("pageerror",e=>errors.push(e.message));
   await p.addInitScript(({key,model,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"v3":"actual",full:"patrimonial"}));}},{key,model,width});
   try{
    await p.goto(base+"/panorama");await p.locator(".pat-overview").waitFor();
