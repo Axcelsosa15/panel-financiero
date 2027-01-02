@@ -7,6 +7,7 @@ import {spawn} from "node:child_process";
 import {createServer} from "node:net";
 import {once} from "node:events";
 import {batchSnapshotIndex,selectedTxnEvidence,expectedTxnEvidence,selectionStillCurrent,requireBatchTxnEvidence} from "../src/batchTxnEvidence.js";
+import {pairKey} from "./reconciliationReviews.js";
 const store=new Map();let writes=0;
 globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>{writes++;store.set(k,String(v))},removeItem:k=>{writes++;store.delete(k)},key:i=>[...store.keys()][i]??null,get length(){return store.size}};
 globalThis.sessionStorage=globalThis.localStorage;
@@ -22,7 +23,7 @@ const fixture=()=>{
  m.plans=[];m.recurring=[];m.recurringDrafts=[];return normalizeImportModel(m);
 };
 const proof=(model,ids)=>{
- const index=batchSnapshotIndex(model.txns),records=new Map(ids.map(id=>[id,selectedTxnEvidence(index,id)]));
+ const index=batchSnapshotIndex(model.txns,model.settings),records=new Map(ids.map(id=>[id,selectedTxnEvidence(index,id)]));
  return expectedTxnEvidence(records,ids);
 };
 const reject=/movimientos cambiaron.*no se cambió nada/i;
@@ -43,6 +44,30 @@ async function exercise(label,{reset,read,mutate,erase,mark,storage}){
    await op([1,2],proof(before,[1,2]));assert.deepEqual((await read()).txns.find(r=>r.id===3),before.txns.find(r=>r.id===3));
   });
  }
+ const reviewId="12345678-1234-4321-8765-123456789abc",reopenId="12345678-1234-4321-8765-123456789abd";
+ const decision=m=>({action:"distinct",ids:[2,3],key:pairKey(m.txns[1],m.txns[2]),at:"2026-12-29T12:00:00Z"});
+ const reviewFixture=()=>{const m=fixture();m.txns[1].name=m.txns[2].name="QA conciliación";return m;};
+ for(const mode of ["added","reopened"])for(const [action,op] of [["delete",(ids,e)=>erase(ids,e)],["paid",(ids,e)=>mark(ids,e)]]){
+  await check(label+" review "+mode+" "+action,async()=>{
+   const seed=reviewFixture();
+   if(mode==="reopened")seed.settings.reconciliationReviews={[reviewId]:decision(seed)};
+   await reset(seed);const base=await read(),expected=proof(base,[1,2,3]);
+   const changed=structuredClone(base);
+   changed.settings.reconciliationReviews=mode==="added"?{[reviewId]:decision(changed)}:{...changed.settings.reconciliationReviews,[reopenId]:{action:"reopen",targets:[reviewId],at:"2026-12-30T12:00:00Z"}};
+   await mutate(changed);
+   const before=await read(),bytes=storage();
+   assert.equal(Object.keys(before.settings.reconciliationReviews).length,mode==="added"?1:2,"review was persisted");
+   await assert.rejects(()=>op([1,2,3],expected),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+   await op([1],proof(before,[1]));const after=await read();assert.deepEqual(after.settings.reconciliationReviews,before.settings.reconciliationReviews);
+   assert.deepEqual(after.txns.filter(t=>[2,3].includes(t.id)),before.txns.filter(t=>[2,3].includes(t.id)));
+  });
+ }
+ await check(label+" unrelated review does not invalidate selected movement",async()=>{
+  await reset(reviewFixture());const base=await read(),expected=proof(base,[1]);
+  const changed=structuredClone(base);changed.settings.reconciliationReviews={[reviewId]:decision(changed)};await mutate(changed);
+  const before=await read();await mark([1],expected);const after=await read();
+  assert.deepEqual(after.settings.reconciliationReviews,before.settings.reconciliationReviews);assert.equal(after.txns.find(t=>t.id===1).paid,1);
+ });
  await check(label+" other transfer leg changed",async()=>{
   await reset(fixture());const base=await read(),expected=proof(base,[4]);assert.deepEqual(expected.map(x=>x[0]),[4,5]);
   const changed=structuredClone(base);changed.txns.find(t=>t.id===5).notes="Otro dispositivo";await mutate(changed);
@@ -120,4 +145,4 @@ reordered.txns[0].bank.text="Changed QA";
 assert.deepEqual([...selectionStillCurrent(bankRecords,batchSnapshotIndex(reordered.txns)).keys()],[],"bank evidence changes selection");
 bankOriginal.txns[0].bank.text="Mutated in place QA";
 assert.deepEqual([...selectionStillCurrent(bankRecords,batchSnapshotIndex(bankOriginal.txns)).keys()],[],"snapshot owns immutable bank evidence");
-assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 29 directed write cases, no write on stale evidence");
+assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 39 directed write cases, no write on stale evidence");

@@ -1270,7 +1270,7 @@ export const clientApi = {
    */
   patchTxns(ids = [], body = {}, expected) {
     return Promise.resolve(mutate((model) => {
-      requireBatchTxnEvidence(model.txns,[...new Set(ids.map(Number))],expected,fail);
+      requireBatchTxnEvidence(model.txns,[...new Set(ids.map(Number))],expected,fail,model.settings);
       for (const id of new Set(ids.map(Number))) aplicarPatchTxn(model, id, body);
     }));
   },
@@ -1296,7 +1296,7 @@ export const clientApi = {
       .map((txn) => txn.transferGroupId != null ? `t${txn.transferGroupId}` : `m${txn.id}`)).size;
     return Promise.resolve(mutateDestructive("txn", (model) => {
       const pedidos = [...new Set(ids.map(Number))];
-      requireBatchTxnEvidence(model.txns,pedidos,expected,fail);
+      requireBatchTxnEvidence(model.txns,pedidos,expected,fail,model.settings);
       const faltan = pedidos.filter((id) => !model.txns.some((row) => row.id === id));
       if (faltan.length) fail(faltan.length === 1 ? "No encontré uno de los movimientos elegidos; no se quitó ninguno" : `No encontré ${faltan.length} de los movimientos elegidos; no se quitó ninguno`);
       const rows=pedidos.map(id=>model.txns.find(row=>row.id===id));

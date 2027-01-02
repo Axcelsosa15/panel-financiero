@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
+import {pairKey} from "./reconciliationReviews.js";
 const key="panel-financiero-model-v1",root=process.env.BATCH_BROWSER_ROOT||"http://127.0.0.1:4173/panel-financiero/";
 const today=new Date("2026-12-22T12:00:00-05:00"),model=seedToModel(initialData(today)),month=model.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
 model.txns=["A","B","C"].map((name,i)=>({id:301+i,creationId:String(i+1).repeat(32),monthId:month.id,week:3,section:"fijo",name:"QA lote "+name,amount:11+i,date:"2026-12-18",sortOrder:i+1}));
@@ -63,6 +64,42 @@ try{
    await p.evaluate(k=>{const gen=k+".household-generation",value="qa-replaced";localStorage.setItem(gen,value);window.dispatchEvent(new StorageEvent("storage",{key:gen,newValue:value}));},key);
    await p.waitForFunction(()=>["A","B","C"].every(name=>[...document.querySelectorAll('input[type="checkbox"]')].some(e=>e.getAttribute("aria-label")==="Seleccionar QA lote "+name&&!e.checked)));
    console.log("PASS refreshed stale selection clears and never revives; replacement clears all",width);
+  }finally{await c.close();}
+ }
+ // The peer reviewed an actual matching pair C/D, without changing either
+ // movement. A/B are unrelated and must remain selected, C must not.
+ for(const [width,daily,full,route,action,refresh] of [
+  [390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"Quitar",false],
+  [1440,"actual","patrimonial",`/mes/${month.id}`,"Marcar pagado",false],
+  [390,"actual","actual",`/plan/mes/${month.id}`,"Quitar",true]
+ ]){
+  const fixture=structuredClone(model);fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:200,sortOrder:1}];
+  fixture.txns.forEach(t=>t.accountId=1);
+  fixture.txns.push({...fixture.txns[2],id:304,creationId:"4".repeat(32),sortOrder:4});
+  const reviewId="12345678-1234-4321-8765-123456789abc",review={action:"distinct",ids:[303,304],key:pairKey(fixture.txns[2],fixture.txns[3]),at:"2026-12-22T12:00:00Z"};
+  const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+   await c.addInitScript(({model,key,daily,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{model:fixture,key,daily,full});
+   const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);p.on("dialog",d=>d.accept());const errors=[];p.on("pageerror",e=>errors.push(e.message));
+   await p.goto(root+"#"+route);
+   const box=id=>p.locator("#mov-"+id).getByRole("checkbox",{name:/^Seleccionar /});
+   for(const id of [301,302,303])await box(id).check();
+   const writes=await p.evaluate(({key,reviewId,review,refresh})=>{const m=JSON.parse(localStorage.getItem(key));m.settings.reconciliationReviews={[reviewId]:review};const value=JSON.stringify(m);localStorage.setItem(key,value);if(refresh)window.dispatchEvent(new StorageEvent("storage",{key,newValue:value}));return window.qaWrites;},{key,reviewId,review,refresh});
+   const get=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+   const before=await get(),btn=p.getByRole("button",{name:new RegExp("^"+action+"(?:\\s|$)","i")}).first();
+   if(!refresh){
+    await btn.click();await p.waitForTimeout(900);assert.deepEqual(await get(),before,"review changed, no stale write");
+    assert.equal(await p.evaluate(()=>window.qaWrites),writes);
+   }
+   await p.waitForFunction(()=>document.querySelector('#mov-303 input[aria-label^="Seleccionar "]')?.checked===false);
+   assert.equal(await box(301).isChecked(),true);assert.equal(await box(302).isChecked(),true);assert.equal(await box(304).isChecked(),false);
+   await btn.click();await p.waitForFunction(({key,action})=>{const rows=JSON.parse(localStorage.getItem(key)).txns;return action==="Quitar"?rows.length===2:rows.filter(t=>[301,302].includes(t.id)).every(t=>t.paid===1);},{key,action});
+   const after=await get();
+   assert.deepEqual(after.txns.filter(t=>[303,304].includes(t.id)),before.txns.filter(t=>[303,304].includes(t.id)));
+   assert.deepEqual(after.settings.reconciliationReviews,before.settings.reconciliationReviews);
+   assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);assert.deepEqual(errors,[]);
+   console.log("PASS stale reconciliation evidence",width,action,refresh?"live refresh":"queued action","review preserved");
   }finally{await c.close();}
  }
 }finally{await browser.close();}
