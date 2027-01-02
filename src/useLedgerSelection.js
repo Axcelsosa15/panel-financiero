@@ -8,8 +8,8 @@ const EMPTY=new Map();
 export function useLedgerSelection(state){
   const generation=getHouseholdGeneration();
   const [selection,setSelection]=useState(()=>({generation,records:new Map()}));
-  const reviews=state.settings?.reconciliationReviews,plans=state.storedPlans,recurringDrafts=state.recurringDrafts,debts=state.debts?.rows;
-  const index=useMemo(()=>batchSnapshotIndex((state.ledger||[]).flatMap(block=>block.transactions||[]),{reconciliationReviews:reviews},{plans,recurringDrafts,debts}),[state.ledger,reviews,plans,recurringDrafts,debts]);
+  const reviews=state.settings?.reconciliationReviews,assistedPlanning=state.settings?.assistedPlanning,plans=state.storedPlans,recurringDrafts=state.recurringDrafts,debts=state.debts?.rows;
+  const index=useMemo(()=>batchSnapshotIndex((state.ledger||[]).flatMap(block=>block.transactions||[]),{reconciliationReviews:reviews,assistedPlanning},{plans,recurringDrafts,debts}),[state.ledger,reviews,assistedPlanning,plans,recurringDrafts,debts]);
   const valid=useMemo(()=>selection.generation===generation?selectionStillCurrent(selection.records,index):EMPTY,[selection,generation,index]);
   const selected=useMemo(()=>new Set(valid.keys()),[valid]);
   useEffect(()=>setSelection(previous=>{

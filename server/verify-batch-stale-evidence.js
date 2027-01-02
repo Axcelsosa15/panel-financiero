@@ -9,6 +9,7 @@ import {once} from "node:events";
 import {batchSnapshotIndex,selectedTxnEvidence,expectedTxnEvidence,selectionStillCurrent,requireBatchTxnEvidence} from "../src/batchTxnEvidence.js";
 import {pairKey} from "./reconciliationReviews.js";
 import {overdueKey} from "../src/overdueApplied.js";
+import {linkAssistedTransfer,unlinkAssistedTransfer} from "./assistedMetadata.js";
 const store=new Map();let writes=0;
 globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>{writes++;store.set(k,String(v))},removeItem:k=>{writes++;store.delete(k)},key:i=>[...store.keys()][i]??null,get length(){return store.size}};
 globalThis.sessionStorage=globalThis.localStorage;
@@ -123,6 +124,29 @@ async function exercise(label,{reset,read,mutate,erase,mark,storage}){
   changed.debts[0].overdueMonths=1;changed.debts[0].overdueApplied=[{key:overdueKey(changed.txns[2]),amount:10}];await mutate(changed);
   const before=await read();await erase([1],expected);assert.deepEqual((await read()).debts,before.debts);
  });
+ // A pair separately confirmed as a planned transfer is a real obligation.
+ // Its confirmation can change with no changes to the selected ledger legs.
+ const transferPlanId="b1".repeat(16),transferEventId="b2".repeat(16),transferDate="2026-12-28";
+ const transferFixture=()=>{
+  const seed=fixture();seed.txns.filter(t=>[4,5].includes(t.id)).forEach(t=>t.name="Traspaso QA");
+  seed.settings.assistedPlanning={version:1,transfers:{[transferPlanId]:{name:"Traspaso QA",section:"transferencia",amount:10,accountId:1,toAccountId:2,dueDate:transferDate,category:null}},templates:{}};
+  return normalizeImportModel(seed);
+ };
+ const confirmTransfer=m=>linkAssistedTransfer(m,{id:transferPlanId,outId:4,inId:5,date:transferDate,amount:10},"2026-12-30",()=>transferEventId);
+ for(const mode of ["linked","revoked"]){
+  await check(label+" assisted transfer "+mode+" after selection",async()=>{
+   const seed=transferFixture();if(mode==="revoked")seed.settings.assistedPlanning=confirmTransfer(seed);
+   await reset(seed);const base=await read(),expected=proof(base,[4]),changed=structuredClone(base);
+   changed.settings.assistedPlanning=mode==="linked"?confirmTransfer(changed):unlinkAssistedTransfer(changed.settings.assistedPlanning,transferPlanId,transferEventId,4,5);
+   await mutate(changed);const before=await read(),bytes=storage();assert.ok(before.settings.assistedPlanning.transfers[transferPlanId].links[transferEventId]);
+   await assert.rejects(()=>erase([4],expected),reject);assert.deepEqual(await read(),before);assert.deepEqual(storage(),bytes);
+   await erase([1],proof(before,[1]));const after=await read();assert.deepEqual(after.settings.assistedPlanning,before.settings.assistedPlanning);assert.deepEqual(after.txns.filter(t=>[4,5].includes(t.id)),before.txns.filter(t=>[4,5].includes(t.id)));
+  });
+ }
+ await check(label+" unrelated assisted transfer link does not invalidate selection",async()=>{
+  await reset(transferFixture());const base=await read(),expected=proof(base,[1]),changed=structuredClone(base);changed.settings.assistedPlanning=confirmTransfer(changed);await mutate(changed);
+  const before=await read();await erase([1],expected);assert.deepEqual((await read()).settings.assistedPlanning,before.settings.assistedPlanning);
+ });
  await check(label+" other transfer leg changed",async()=>{
   await reset(fixture());const base=await read(),expected=proof(base,[4]);assert.deepEqual(expected.map(x=>x[0]),[4,5]);
   const changed=structuredClone(base);changed.txns.find(t=>t.id===5).notes="Otro dispositivo";await mutate(changed);
@@ -208,4 +232,4 @@ const viewLegacy={...rawLegacy,debts:rawLegacy.debts.map(d=>({...d,overdueMonths
 assert.doesNotThrow(()=>requireBatchTxnEvidence(rawLegacy.txns,[marked.id],legacyProof,undefined,rawLegacy.settings,rawLegacy));
 const alias=structuredClone(rawLegacy);alias.debts[0].overdueApplied=[{key:`i:${marked.id}|${marked.date}`,amount:10}];
 assert.throws(()=>requireBatchTxnEvidence(alias.txns,[marked.id],legacyProof,undefined,alias.settings,alias),reject);
-assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 61 directed write cases, no write on stale evidence");
+assert.deepEqual(cases,[]);console.log("PASS batch selection proof: both stores, 67 directed write cases, no write on stale evidence");

@@ -18,33 +18,41 @@ try{
  [390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"Quitar","bank"],
  [1440,"actual","patrimonial",`/mes/${month.id}`,"Marcar pagado","bank"],
  [390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"Quitar","plan"],
- [390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"Quitar","overdue"]
+ [390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"Quitar","overdue"],
+ [390,"v3","actual",`/plan/mes/${month.id}/semana/3`,"Quitar","assisted"]
  ]){
   const c=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
   try{
    await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
    const fixture=structuredClone(model);
-   if(mutation==="bank"||mutation==="plan"||mutation==="overdue"){fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:200,sortOrder:1}];for(const row of fixture.txns)row.accountId=1;}
+   if(mutation==="bank"||mutation==="plan"||mutation==="overdue"||mutation==="assisted"){fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:200,sortOrder:1}];for(const row of fixture.txns)row.accountId=1;}
    if(mutation==="plan"){const row=fixture.txns[2];row.paid=1;fixture.plans=[{id:41,creationId:"a1".repeat(16),name:row.name,amount:row.amount,dueDate:row.date,section:row.section,accountId:1,saved:0,paidTxnId:null,paidDate:null,sortOrder:1}];}
    if(mutation==="overdue"){const row=fixture.txns[2];row.section="deuda";fixture.debts=[{id:1,name:row.name,currentBalance:1000,minPayment:10,apr:.24,dueDay:28,overdueMonths:2,sortOrder:1}];}
+   if(mutation==="assisted"){
+    fixture.accounts.push({id:2,name:"Ahorros QA",kind:"banco",openingBalance:100,sortOrder:2});
+    const row=fixture.txns[2];Object.assign(row,{section:"transferencia",transferGroupId:7,transferLeg:"out"});
+    fixture.txns.push({...row,id:304,creationId:"4".repeat(32),transferLeg:"in",accountId:2,sortOrder:4});
+    fixture.settings.assistedPlanning={version:1,transfers:{["b1".repeat(16)]:{name:row.name,section:"transferencia",amount:row.amount,accountId:1,toAccountId:2,dueDate:row.date,category:null}},templates:{}};
+   }
    await c.addInitScript(({model,key,daily,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{model:fixture,key,daily,full});
    const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);p.on("dialog",d=>d.accept());const errors=[];p.on("pageerror",e=>errors.push(e.message));
-   await p.goto(root+"#"+route);const box=n=>p.getByRole("checkbox",{name:"Seleccionar QA lote "+n,exact:true});
+   await p.goto(root+"#"+route);const box=n=>mutation==="assisted"&&n==="C"?p.locator("#mov-303").getByRole("checkbox",{name:"Seleccionar QA lote C",exact:true}):p.getByRole("checkbox",{name:"Seleccionar QA lote "+n,exact:true});
    for(const n of ["A","B","C"])await box(n).check();
    const get=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
-   const writes=await p.evaluate(({key,mutation})=>{const m=JSON.parse(localStorage.getItem(key));const t=m.txns.find(row=>row.id===303);if(mutation==="bank")t.bank={ref:"b1:a:1",text:"Banco QA conciliado"};else if(mutation==="plan"){m.plans[0].paidTxnId=t.id;m.plans[0].paidDate=t.date;}else if(mutation==="overdue"){m.debts[0].overdueMonths=1;m.debts[0].overdueApplied=[{key:"c:"+t.creationId,amount:10}];}else{if(mutation==="reuse")t.creationId="a".repeat(32);t.amount=99;}localStorage.setItem(key,JSON.stringify(m));return window.qaWrites},{key,mutation});
-   const before=await get(),beforePlans=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).plans,key),beforeMarks=await p.evaluate(k=>(JSON.parse(localStorage.getItem(k)).debts||[]).map(d=>[d.id,d.overdueMonths??null,d.overdueApplied??null]),key),btn=p.getByRole("button",{name:new RegExp("^"+action+"(?:\\s|$)","i")}).first();
+   const writes=await p.evaluate(({key,mutation})=>{const m=JSON.parse(localStorage.getItem(key));const t=m.txns.find(row=>row.id===303);if(mutation==="bank")t.bank={ref:"b1:a:1",text:"Banco QA conciliado"};else if(mutation==="plan"){m.plans[0].paidTxnId=t.id;m.plans[0].paidDate=t.date;}else if(mutation==="overdue"){m.debts[0].overdueMonths=1;m.debts[0].overdueApplied=[{key:"c:"+t.creationId,amount:10}];}else if(mutation==="assisted"){m.settings.assistedPlanning.transfers["b1".repeat(16)].links={[ "b2".repeat(16) ]:{outId:303,inId:304,outCreationId:t.creationId,inCreationId:"4".repeat(32),cents:1300,date:t.date,accountId:1,toAccountId:2}};}else{if(mutation==="reuse")t.creationId="a".repeat(32);t.amount=99;}localStorage.setItem(key,JSON.stringify(m));return window.qaWrites},{key,mutation});
+   const before=await get(),beforePlans=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).plans,key),beforeMarks=await p.evaluate(k=>(JSON.parse(localStorage.getItem(k)).debts||[]).map(d=>[d.id,d.overdueMonths??null,d.overdueApplied??null]),key),beforeAssisted=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).settings.assistedPlanning??null,key),btn=p.getByRole("button",{name:new RegExp("^"+action+"(?:\\s|$)","i")}).first();
    await btn.click();
    await p.waitForTimeout(900);
    const after=await get();
    assert.deepEqual(after,before,JSON.stringify({width,route,action,mutation,before,after}));
-   assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).plans,key),beforePlans);assert.deepEqual(await p.evaluate(k=>(JSON.parse(localStorage.getItem(k)).debts||[]).map(d=>[d.id,d.overdueMonths??null,d.overdueApplied??null]),key),beforeMarks);
+   assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).plans,key),beforePlans);assert.deepEqual(await p.evaluate(k=>(JSON.parse(localStorage.getItem(k)).debts||[]).map(d=>[d.id,d.overdueMonths??null,d.overdueApplied??null]),key),beforeMarks);assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).settings.assistedPlanning??null,key),beforeAssisted);
    assert.equal(await p.evaluate(()=>window.qaWrites),writes);
-   await p.waitForFunction(()=>[...document.querySelectorAll('input[type="checkbox"]')].some(e=>e.getAttribute("aria-label")==="Seleccionar QA lote C"&&!e.checked));
+   for(let i=0;i<50&&await box("C").isChecked();i++)await new Promise(r=>setTimeout(r,100));assert.equal(await box("C").isChecked(),false);
    assert.equal(await box("A").isChecked(),true);assert.equal(await box("B").isChecked(),true);
    await btn.click();
-   await p.waitForFunction(({key,action})=>{const rows=JSON.parse(localStorage.getItem(key)).txns;return action==="Quitar"?rows.length===1:rows.filter(t=>t.id!==303).every(t=>t.paid===1)},{key,action});
-   assert.deepEqual((await get()).find(t=>t.id===303),before.find(t=>t.id===303));assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).plans,key),beforePlans);assert.deepEqual(await p.evaluate(k=>(JSON.parse(localStorage.getItem(k)).debts||[]).map(d=>[d.id,d.overdueMonths??null,d.overdueApplied??null]),key),beforeMarks);assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);assert.deepEqual(errors,[]);
+   await p.waitForFunction(({key,action,mutation})=>{const rows=JSON.parse(localStorage.getItem(key)).txns;return action==="Quitar"?rows.length===(mutation==="assisted"?2:1):rows.filter(t=>t.id!==303).every(t=>t.paid===1)},{key,action,mutation});
+   if(mutation==="assisted")assert.deepEqual((await get()).find(t=>t.id===304),before.find(t=>t.id===304));
+   assert.deepEqual((await get()).find(t=>t.id===303),before.find(t=>t.id===303));assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).plans,key),beforePlans);assert.deepEqual(await p.evaluate(k=>(JSON.parse(localStorage.getItem(k)).debts||[]).map(d=>[d.id,d.overdueMonths??null,d.overdueApplied??null]),key),beforeMarks);assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).settings.assistedPlanning??null,key),beforeAssisted);assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);assert.deepEqual(errors,[]);
    console.log("PASS stale batch all ids still exist",width,action,mutation);
   }finally{await c.close();}
  }
