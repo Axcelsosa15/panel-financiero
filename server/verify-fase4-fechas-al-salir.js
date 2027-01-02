@@ -48,7 +48,7 @@ usa("pages/PropFirms.jsx", /<DateEdit[^>]*Fecha de pago/, "fecha de pago en Fond
 // TimeEdit guarda al salir o con Enter, como DateEdit, y vaciarla guarda «sin hora».
 const ui = readFileSync(path.join(raiz, "ui.jsx"), "utf8");
 const timeEdit = ui.slice(ui.indexOf("export function TimeEdit"), ui.indexOf("function measureChartNode"));
-assert.match(timeEdit, /useInlineDraft\(shown,onSave,next=>\(\{value:next\|\|null\}\)\)/, "vaciar guarda null");
+assert.match(timeEdit, /useInlineDraft\(shown,onSave,next=>\(\{value:next\|\|null\}\),getDraftIdentity\)/, "vaciar guarda null");
 assert.match(timeEdit, /onChange=\{event=>change\(event\.target\.value\)\} onBlur=\{commit\}/, "teclear solo cambia el borrador; salir guarda");
 assert.match(timeEdit, /type="time" step="1"/);
 

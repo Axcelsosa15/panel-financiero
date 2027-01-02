@@ -1,3 +1,4 @@
+import { installReviewedWriteFence } from "./reviewedWriteFence.js";
 import Immersive,{ImmersiveRelated,ImmersiveDock} from "./master/Immersive.jsx";
 import {immersiveRoute,immersiveNavDestination} from "./master/immersiveRoutes.js";
 import {MasterContext,useMasterPrefs,loadProNav,saveProNav,approvedLabels} from "./master/Master.jsx";
@@ -514,6 +515,7 @@ export default function App() {
     };
     window.addEventListener(SYNC_EVENT, onSynced);
     window.addEventListener("storage", onStorage);
+    const stopReviewedFence=installReviewedWriteFence();
     // Rare fallback if the financial replacement succeeded but writing the
     // tiny presentation marker did not (quota or blocked storage).
     let generationChannel;
@@ -530,6 +532,7 @@ export default function App() {
       window.removeEventListener(SYNC_EVENT, onSynced);
       window.removeEventListener("storage", onStorage);
       generationChannel?.close();
+      stopReviewedFence();
     };
   }, [reload]);
 

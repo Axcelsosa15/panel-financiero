@@ -13,7 +13,7 @@ p.once('dialog',async d=>d.dismiss());await next.click();assert.equal(await list
 p.once('dialog',async d=>d.accept());await next.click();assert.deepEqual(await ids(),Array.from({length:40},(_,i)=>81-i));assert.match(await card.locator('.s-moves-scope').innerText(),/41–80 de 121/);assert.deepEqual(await read(),before);if(process.env.EVIDENCE_DIR){await card.locator('.s-moves-scope').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await p.screenshot({path:process.env.EVIDENCE_DIR+`/daily-pagination-controls-${width}.png`});}
 const batch=card.getByRole('region',{name:'Editar movimientos en grupo'});await batch.getByRole('button',{name:'Editar movimientos en grupo'}).click();await batch.getByRole('button',{name:'Seleccionar visibles'}).click();assert.match(await batch.innerText(),/40 seleccionados de 40 aptos visibles/);await batch.getByLabel('Nuevo método de pago').fill('Débito QA');p.once('dialog',async d=>{prompt=d.message();await d.dismiss()});await next.click();assert.match(prompt,/cambiar de página/);assert.match(await top.innerText(),/Página 2 de 4/);assert.equal(await batch.getByLabel('Nuevo método de pago').inputValue(),'Débito QA');await batch.getByRole('button',{name:'Revisar 40 cambios'}).click();await batch.getByRole('button',{name:'Aplicar métodos'}).evaluate(el=>{el.click();el.click()});await batch.getByText('Método actualizado en 40 movimientos.').waitFor();const after=await read();assert.deepEqual(after.txns.filter(t=>t.method==='Débito QA').map(t=>t.id).sort((a,b)=>a-b),Array.from({length:40},(_,i)=>42+i));assert.equal(await writes(),w0+1);assert.deepEqual(after.txns.map(t=>[t.id,t.amount,t.accountId]),before.txns.map(t=>[t.id,t.amount,t.accountId]));
 await batch.getByRole('button',{name:'Deshacer métodos (40)'}).click();await batch.getByText('Métodos restaurados.').waitFor();assert.deepEqual((await read()).txns,before.txns);assert.equal(await writes(),w0+2);await batch.getByRole('button',{name:'Cerrar edición en grupo'}).click();await next.click();assert.deepEqual(await ids(),Array.from({length:40},(_,i)=>41-i));await bottom.getByRole('button',{name:'Siguiente'}).click();assert.deepEqual(await ids(),[1]);assert.match(await top.innerText(),/Página 4 de 4/);assert.ok(await next.isDisabled());
-await list.locator('#mov-1 button.s-txn-row').click();await list.getByRole('combobox',{name:'Cuenta',exact:true}).selectOption('2');p.once('dialog',async d=>d.dismiss());await list.getByRole('button',{name:'Listo'}).click();assert.equal(await list.getByRole('combobox',{name:'Cuenta',exact:true}).inputValue(),'2');await list.getByRole('button',{name:'Guardar cuenta'}).click();await list.getByRole('button',{name:'Guardar cuenta'}).waitFor({state:'detached'});assert.equal((await read()).txns.find(t=>t.id===1).accountId,2);assert.equal(await writes(),w0+3);
+await list.locator('#mov-1 button.s-txn-row').click();await list.getByRole('combobox',{name:'Cuenta',exact:true}).selectOption('2');p.once('dialog',async d=>d.dismiss());await list.getByRole('button',{name:'Listo'}).click();assert.equal(await list.getByRole('combobox',{name:'Cuenta',exact:true}).inputValue(),'2');await list.getByRole('button',{name:'Guardar cuenta'}).click();await list.locator('#mov-1 button.s-primary.s-small').waitFor({state:'detached'});assert.equal((await read()).txns.find(t=>t.id===1).accountId,2);assert.equal(await writes(),w0+3);
 // A confirmed deletion must clamp from a now-empty last page to the preceding page.
 p.once('dialog',async d=>d.accept());await list.getByRole('button',{name:'Quitar',exact:true}).click();await waitForPageState(p,()=>document.querySelector('.s-moves-scope')?.textContent.includes('81–120 de 120'));assert.match(await top.innerText(),/Página 3 de 3/);assert.deepEqual(await ids(),Array.from({length:40},(_,i)=>41-i).filter(id=>id!==1));assert.equal(await writes(),w0+4);
 assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(await card.locator('.s-moves-paging button').evaluateAll(els=>els.filter(e=>e.getBoundingClientRect().height<44).map(e=>e.textContent)),[]);assert.deepEqual(errors,[]);if(process.env.EVIDENCE_DIR)await p.screenshot({path:process.env.EVIDENCE_DIR+`/daily-page-${width}.png`,fullPage:false});await cx.close();console.log('PASS daily movements pagination',width,daily,'121 rows, account draft cancel, scoped 40 batch/undo, single save, clamp, exact cents');}
@@ -37,7 +37,7 @@ for(const [width,daily] of [[320,'v3'],[390,'actual'],[430,'v3']]){
  assert.equal(prompts.length,1);assert.equal(await account(7).count(),0);assert.deepEqual(await read(),before);assert.equal(await writes(),w0);
  accept=true;await p.goto(root+'#/hoy#mov-7');await account(7).waitFor();assert.equal(prompts.length,2);
  assert.equal(await account(7).inputValue(),'1','accepted navigation must not copy account draft to another movement');assert.equal(await save(7).count(),0);assert.deepEqual(await read(),before);
- await account(7).selectOption('2');await save(7).evaluate(el=>{el.click();el.click()});await save(7).waitFor({state:'detached'});
+ await account(7).selectOption('2');await save(7).evaluate(el=>{el.click();el.click()});await row(7).locator('button.s-primary.s-small').waitFor({state:'detached'});
  assert.equal(await writes(),w0+1);assert.deepEqual((await read()).txns.map(t=>[t.id,t.accountId]),before.txns.map(t=>[t.id,t.id===7?2:t.accountId]));
  // Opening another row and saving its emotion must not be hijacked by the
  // old URL anchor when the list refreshes.
@@ -117,18 +117,76 @@ for(const [width,daily,mutation] of [[320,"v3","modern"],[390,"actual","legacy"]
   else await waitForPageState(p,k=>localStorage.getItem(k+".household-generation")==="qa-account-replaced",key);
   await save.click();
   if(mutation==="same-modern"){
-   await save.waitFor({state:"detached"});
+   await row.locator("button.s-primary.s-small").waitFor({state:"detached"});
   }else{
    await p.getByText(mutation==="generation"?/El hogar cambió/:/El movimiento cambió/).first().waitFor();
    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),expected);
    assert.equal(await p.evaluate(()=>window.qaWrites),writes);
    assert.equal(await account.inputValue(),"2","keep recoverable draft");
    // A new explicit choice reviews the current movement and household.
-   await account.selectOption("1");await account.selectOption("2");await save.click();await save.waitFor({state:"detached"});
+   await account.selectOption("1");await account.selectOption("2");await save.click();await row.locator("button.s-primary.s-small").waitFor({state:"detached"});
   }
   const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),before=JSON.parse(expected);
   assert.deepEqual(after.txns[0],{...before.txns[0],accountId:2});assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);
   assert.deepEqual(errors,[]);console.log("PASS account stale draft",width,mutation,"one explicit valid write");
+ }finally{await cx.close();}
+}
+// A dirty inline field remains mounted across a peer refresh. The draft
+// must not migrate to a reused ID even if the edited field's value is equal.
+for(const [width,daily,mutation,field,next] of [
+ [320,"v3","modern","Monto","44.55"],
+ [390,"actual","legacy","Monto","44.55"],
+ [430,"v3","generation","Monto","44.55"],
+ [390,"v3","modern","Método de pago","ACH QA"],
+ [430,"actual","modern","Fecha","2026-12-23"],
+ [390,"v3","same-modern","Monto","44.55"],
+ [320,"v3","during-confirm","Monto","44.55"]
+]){
+ const fixture=structuredClone(m);
+ fixture.txns=[{id:303,creationId:mutation==="legacy"?null:"ab".repeat(16),monthId:1,week:4,section:"variable",name:"Gastos QA",amount:12.34,date:"2026-12-24",accountId:1,sortOrder:1,notes:"QA original",method:null}];
+ // For a date field, a valid date inside the same month is intentional.
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  await cx.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}window.qaWrites=0;const real=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v)};},{fixture,key,daily});
+  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(root+"#/hoy#mov-303");
+  const row=p.locator("#mov-303"),input=row.getByLabel(field,{exact:true});await input.fill(next);
+  const peer=await cx.newPage();await peer.clock.setFixedTime(today);await peer.goto(root+"#/hoy");await peer.locator(".s-hoy-resumen").waitFor();
+  const writes=await p.evaluate(()=>window.qaWrites);
+  let expected=await peer.evaluate(({key,mutation})=>{
+   if(mutation==="generation"){localStorage.setItem(key+".household-generation","qa-inline-replaced");return localStorage.getItem(key);}
+   const m=JSON.parse(localStorage.getItem(key));m.txns[0].notes="QA nuevo";
+   if(mutation==="modern")m.txns[0].creationId="ff".repeat(16);
+   if(mutation==="same-modern"||mutation==="during-confirm")m.txns[0].amount=22.33;
+   const raw=JSON.stringify(m);localStorage.setItem(key,raw);return raw;
+  },{key,mutation});
+  if(mutation!=="generation")await row.getByText("QA nuevo",{exact:true}).waitFor();
+  else await waitForPageState(p,k=>localStorage.getItem(k+".household-generation")==="qa-inline-replaced",key);
+  let confirmed=0,peerError;
+  p.on("dialog",async d=>{confirmed++;try{
+   if(mutation==="during-confirm")expected=await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));Object.assign(m.txns[0],{creationId:"ff".repeat(16),notes:"QA reemplazado mientras confirma"});const raw=JSON.stringify(m);localStorage.setItem(k,raw);return raw;},key);
+  }catch(e){peerError=e;}finally{await d.accept();}});
+  await input.press("Enter");
+  if(mutation==="same-modern"){
+   await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).txns[0].amount===44.55,key);
+   assert.equal(confirmed,1);
+  }else{
+   await row.getByText(/No guardado\./).waitFor();if(peerError)throw peerError;
+   assert.equal(confirmed,mutation==="during-confirm"?1:0);
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),expected);assert.equal(await p.evaluate(()=>window.qaWrites),writes);
+   assert.equal(await input.inputValue(),next,"do not lose the unconfirmed draft");
+   await row.getByRole("button",{name:"Descartar",exact:true}).click();
+   await input.fill(next);await input.press("Enter");
+   const prop=field==="Monto"?"amount":field==="Fecha"?"date":"method",value=field==="Monto"?44.55:next;
+   await waitForPageState(p,({key,prop,value})=>JSON.parse(localStorage.getItem(key)).txns[0][prop]===value,{key,prop,value});
+  }
+  const before=JSON.parse(expected),after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),prop=field==="Monto"?"amount":field==="Fecha"?"date":"method",value=field==="Monto"?44.55:next;
+  // A date edit also recalculates the week according to the civil date.
+  const actual=after.txns[0];assert.equal(actual[prop],value);
+  assert.equal(actual.creationId,before.txns[0].creationId);assert.equal(actual.notes,before.txns[0].notes);assert.equal(actual.accountId,before.txns[0].accountId);
+  if(prop!=="amount")assert.equal(actual.amount,before.txns[0].amount);
+  assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);assert.deepEqual(errors,[]);
+  console.log("PASS inline transaction identity",width,mutation,field,"peer preserved; one reviewed write");
  }finally{await cx.close();}
 }
 // Legacy transfer aliases and a duplicate history book must never appear

@@ -1,3 +1,4 @@
+import {waitForPageState} from "./browserWait.mjs";
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
@@ -50,7 +51,7 @@ try{
    for(let i=0;i<50&&await box("C").isChecked();i++)await new Promise(r=>setTimeout(r,100));assert.equal(await box("C").isChecked(),false);
    assert.equal(await box("A").isChecked(),true);assert.equal(await box("B").isChecked(),true);
    await btn.click();
-   await p.waitForFunction(({key,action,mutation})=>{const rows=JSON.parse(localStorage.getItem(key)).txns;return action==="Quitar"?rows.length===(mutation==="assisted"?2:1):rows.filter(t=>t.id!==303).every(t=>t.paid===1)},{key,action,mutation});
+   await waitForPageState(p,({key,action,mutation})=>{const rows=JSON.parse(localStorage.getItem(key)).txns;return action==="Quitar"?rows.length===(mutation==="assisted"?2:1):rows.filter(t=>t.id!==303).every(t=>t.paid===1)},{key,action,mutation});
    if(mutation==="assisted")assert.deepEqual((await get()).find(t=>t.id===304),before.find(t=>t.id===304));
    assert.deepEqual((await get()).find(t=>t.id===303),before.find(t=>t.id===303));assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).plans,key),beforePlans);assert.deepEqual(await p.evaluate(k=>(JSON.parse(localStorage.getItem(k)).debts||[]).map(d=>[d.id,d.overdueMonths??null,d.overdueApplied??null]),key),beforeMarks);assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).settings.assistedPlanning??null,key),beforeAssisted);assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);assert.deepEqual(errors,[]);
    console.log("PASS stale batch all ids still exist",width,action,mutation);
@@ -68,14 +69,14 @@ try{
    for(const n of ["A","B","C"])await box(n).check();
    const peer=async (creationId,amount)=>p.evaluate(({key,creationId,amount})=>{const m=JSON.parse(localStorage.getItem(key));Object.assign(m.txns.find(t=>t.id===303),{creationId,amount});const value=JSON.stringify(m);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent("storage",{key,newValue:value}));},{key,creationId,amount});
    await peer("a".repeat(32),99);
-   await p.waitForFunction(()=>[...document.querySelectorAll('input[type="checkbox"]')].some(e=>e.getAttribute("aria-label")==="Seleccionar QA lote C"&&!e.checked));
+   await waitForPageState(p,()=>[...document.querySelectorAll('input[type="checkbox"]')].some(e=>e.getAttribute("aria-label")==="Seleccionar QA lote C"&&!e.checked));
    assert.ok(await box("A").isChecked()&&await box("B").isChecked());
    await peer("3".repeat(32),13);
    // Allow React's data-backed render; absence of selection cannot revive.
    await p.waitForTimeout(350);assert.equal(await box("C").isChecked(),false);
    await box("C").check();assert.equal(await box("C").isChecked(),true,"explicit new choice works");
    await p.evaluate(k=>{const gen=k+".household-generation",value="qa-replaced";localStorage.setItem(gen,value);window.dispatchEvent(new StorageEvent("storage",{key:gen,newValue:value}));},key);
-   await p.waitForFunction(()=>["A","B","C"].every(name=>[...document.querySelectorAll('input[type="checkbox"]')].some(e=>e.getAttribute("aria-label")==="Seleccionar QA lote "+name&&!e.checked)));
+   await waitForPageState(p,()=>["A","B","C"].every(name=>[...document.querySelectorAll('input[type="checkbox"]')].some(e=>e.getAttribute("aria-label")==="Seleccionar QA lote "+name&&!e.checked)));
    console.log("PASS refreshed stale selection clears and never revives; replacement clears all",width);
   }finally{await c.close();}
  }
@@ -105,9 +106,9 @@ try{
     await btn.click();await p.waitForTimeout(900);assert.deepEqual(await get(),before,"review changed, no stale write");
     assert.equal(await p.evaluate(()=>window.qaWrites),writes);
    }
-   await p.waitForFunction(()=>document.querySelector('#mov-303 input[aria-label^="Seleccionar "]')?.checked===false);
+   await waitForPageState(p,()=>document.querySelector('#mov-303 input[aria-label^="Seleccionar "]')?.checked===false);
    assert.equal(await box(301).isChecked(),true);assert.equal(await box(302).isChecked(),true);assert.equal(await box(304).isChecked(),false);
-   await btn.click();await p.waitForFunction(({key,action})=>{const rows=JSON.parse(localStorage.getItem(key)).txns;return action==="Quitar"?rows.length===2:rows.filter(t=>[301,302].includes(t.id)).every(t=>t.paid===1);},{key,action});
+   await btn.click();await waitForPageState(p,({key,action})=>{const rows=JSON.parse(localStorage.getItem(key)).txns;return action==="Quitar"?rows.length===2:rows.filter(t=>[301,302].includes(t.id)).every(t=>t.paid===1);},{key,action});
    const after=await get();
    assert.deepEqual(after.txns.filter(t=>[303,304].includes(t.id)),before.txns.filter(t=>[303,304].includes(t.id)));
    assert.deepEqual(after.settings.reconciliationReviews,before.settings.reconciliationReviews);
@@ -154,11 +155,49 @@ try{
    assert.ok(await box("A").isChecked()&&await box("B").isChecked());assert.equal(await box("C").isChecked(),false);
    const close=p.locator(".avisos-error").getByRole("button",{name:"Cerrar aviso"});if(await close.count())await close.click();
    p.once("dialog",d=>d.accept());await button.click();
-   await p.waitForFunction(k=>{const rows=JSON.parse(localStorage.getItem(k)).txns;return rows.length===1&&rows[0].id===303;},key);
+   await waitForPageState(p,k=>{const rows=JSON.parse(localStorage.getItem(k)).txns;return rows.length===1&&rows[0].id===303;},key);
    const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),before=JSON.parse(expectedBytes);
    assert.deepEqual(after.txns,before.txns.filter(row=>row.id===303));assert.deepEqual(after.plans,before.plans);
    assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);assert.deepEqual(errors,[]);
    console.log("PASS batch stale confirmation",width,mutation,"peer bytes preserved; explicit retry once");
+  }finally{await c.close();}
+ }
+
+ // The renderer may still return its pre-dialog storage cache after a peer
+ // completed a write. Simulate that exact cache boundary while retaining real
+ // BroadcastChannel traffic; the peer digest must reject without writing.
+ {
+  const fixture=structuredClone(model),row=fixture.txns[2];
+  row.paid=1;fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:200,sortOrder:1}];row.accountId=1;
+  fixture.plans=[{id:41,creationId:"a1".repeat(16),name:row.name,amount:row.amount,dueDate:row.date,section:row.section,accountId:1,saved:0,paidTxnId:null,paidDate:null,sortOrder:1}];
+  const c=await browser.newContext({viewport:{width:320,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+   await c.addInitScript(({fixture,key})=>{
+    if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));}
+    window.qaWrites=0;window.qaFrozenRaw=null;window.qaFenceMessages=[];
+    const real=Storage.prototype.setItem,read=Storage.prototype.getItem,send=BroadcastChannel.prototype.postMessage;
+    window.qaReadRaw=()=>read.call(localStorage,key);
+    Storage.prototype.getItem=function(k){return k===key&&window.qaFrozenRaw!==null?window.qaFrozenRaw:read.call(this,k);};
+    Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return real.call(this,k,v);};
+    BroadcastChannel.prototype.postMessage=function(data){if(this.name.endsWith(".reviewed-write-fence"))window.qaFenceMessages.push(data);return send.call(this,data);};
+   },{fixture,key});
+   const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);await p.goto(root+`#/plan/mes/${month.id}`);
+   const target=p.locator("#mov-303");await target.locator(".s-mrow-more").click();const button=target.getByRole("button",{name:"Quitar",exact:true});await button.waitFor();
+   const peer=await c.newPage();await peer.clock.setFixedTime(today);await peer.goto(root+"#/hoy");await peer.locator(".s-hoy-resumen").waitFor();
+   const writes=await p.evaluate(()=>{window.qaFrozenRaw=window.qaReadRaw();return window.qaWrites;});
+   let expected,peerError;
+   p.once("dialog",async d=>{try{
+    expected=await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k)),r=m.txns.find(t=>t.id===303);m.plans[0].paidTxnId=303;m.plans[0].paidDate=r.date;const raw=JSON.stringify(m);localStorage.setItem(k,raw);return raw;},key);
+   }catch(e){peerError=e;}finally{await d.accept();}});
+   await button.click();await p.getByText(/movimientos cambiaron/).first().waitFor();if(peerError)throw peerError;
+   assert.equal(await p.evaluate(()=>window.qaReadRaw()),expected);assert.equal(await p.evaluate(()=>window.qaWrites),writes);
+   const messages=await peer.evaluate(()=>window.qaFenceMessages);const response=messages.find(m=>m.type==="reply");
+   assert.ok(response&&/^[a-f0-9]{64}$/.test(response.value.model)&&/^[a-f0-9]{64}$/.test(response.value.household));
+   assert.deepEqual(Object.keys(response).sort(),["nonce","type","value"]);assert.deepEqual(Object.keys(response.value).sort(),["household","model"]);
+   assert.ok(!JSON.stringify(messages).includes("QA lote"),"no records in peer messages");
+   await p.evaluate(()=>{window.qaFrozenRaw=null;});
+   console.log("PASS same-origin reviewed-write fence with frozen renderer cache, digests only, no write");
   }finally{await c.close();}
  }
 
@@ -227,7 +266,7 @@ try{
       // A new explicit gesture on the refreshed row can delete it, once.
       const close=p.locator(".avisos-error").getByRole("button",{name:"Cerrar aviso"});if(await close.count())await close.click();
       const retry=await removeButton();p.once("dialog",d=>d.accept());await retry.click();
-      await p.waitForFunction(k=>!JSON.parse(localStorage.getItem(k)).txns.some(t=>t.id===303),key);
+      await waitForPageState(p,k=>!JSON.parse(localStorage.getItem(k)).txns.some(t=>t.id===303),key);
       assert.equal(await p.evaluate(()=>window.qaWrites),writes+1);
     }
     console.log("PASS single stale confirmation",mode,width,mutation,"peer bytes preserved");

@@ -59,6 +59,9 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
   const visibleRows = useRef(rows);
   const listRef = useRef(null);
   const returnRow = useRef(null);
+  const pendingDone = useRef(null);
+  const liveAccountDraft = useRef(accountDraft);
+  liveAccountDraft.current = accountDraft;
   const accounts = state.accounts?.rows || [];
   useDraftGuard(Boolean(accountDraft) || savingAccount);
   const allowScopeChange = () => {
@@ -72,6 +75,30 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
     return !accountDraft || window.confirm("¿Descartar el cambio de cuenta sin guardar?");
   };
   const clearScopeChange = () => { setAccountDraft(null); setOpenId(null); };
+  const stopPendingDone = () => { pendingDone.current?.disconnect(); pendingDone.current=null; };
+  useEffect(() => () => { pendingDone.current?.disconnect(); pendingDone.current=null; }, [openId]);
+  const requestDone = id => {
+    const scope=listRef.current;
+    if(savingAccount)return;
+    if(scope?.querySelector('[data-inline-draft="saving"]')){
+      // Touching Listo blurs the field first. A reviewed write may yield a
+      // browser task; honor the original close gesture after it succeeds.
+      // Never close a rejected draft or an editor the user has switched away from.
+      stopPendingDone();
+      const observer=new MutationObserver(()=>{
+        if(scope.querySelector('[data-inline-draft="saving"]'))return;
+        stopPendingDone();
+        if(!scope.isConnected||!scope.querySelector(`#mov-${id} .s-txn-form`)||scope.querySelector('[data-inline-draft="dirty"]'))return;
+        if(liveAccountDraft.current&&!window.confirm("¿Descartar el cambio de cuenta sin guardar?"))return;
+        returnRow.current=id;clearScopeChange();
+      });
+      pendingDone.current=observer;
+      observer.observe(scope,{subtree:true,childList:true,attributes:true,attributeFilter:["data-inline-draft"]});
+      return;
+    }
+    if(!allowScopeChange())return;
+    returnRow.current=id;clearScopeChange();
+  };
   useImperativeHandle(controlRef, () => ({ allowScopeChange, clearScopeChange }));
   // Listo is below a tall mobile form. When it unmounts, returning focus to
   // the same movement also returns the reader to that visible summary row.
@@ -140,19 +167,21 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
         const options = categories.filter((option) => option.group === txn.section);
         const pickable = txn.section === "variable" || txn.section === "fijo";
         const inList = !txn.name || options.some((option) => option.name === txn.name);
-        const patch = (body) => save(() => api.patchTxn(txn.id, body));
+        const getDraftIdentity = () => JSON.stringify([getHouseholdGeneration(),accountDraftIdentity(txn)]);
+        const patch = (body, proof=captureTxnDeletion(state,txn)) => save(async () => api.patchTxn(txn.id, body, await proof()),{refreshOnRejected:true});
         // Changing a category here must use the same double-count guard as
         // entering a payment or renaming it in Mes. A declined confirmation
         // is not a failed or successful save; the edit restores its value.
         const rename = async (value) => {
           const next = value || null;
           if (next === (txn.name || null)) return true;
+          const proof=captureTxnDeletion(state,txn);
           if (!(await confirmLedgerName({
             next, section: txn.section, accountId: txn.accountId, accounts,
             txns: (state.ledger || []).flatMap((m) => m.transactions || []),
             manualPayments: state.manualPayments,
           }))) return false;
-          await patch({ name: next });
+          await patch({ name: next },proof);
           return true;
         };
         const account = accounts.find((a) => a.id === txn.accountId);
@@ -222,17 +251,17 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
               <div className="s-txn-form">
                 <label className="is-wide">
                   <span>Concepto</span>
-                  <Edit label="Concepto" placeholder="Súper, gasolina…" value={txn.notes} onSave={(value) => patch({ notes: value })} />
+                  <Edit label="Concepto" getDraftIdentity={getDraftIdentity} placeholder="Súper, gasolina…" value={txn.notes} onSave={(value) => patch({ notes: value })} />
                 </label>
                 <label>
                   <span>Monto</span>
-                  <Edit kind="number" label="Monto" placeholder="0.00" value={txn.amount} preserveRawNumber={amountUnverified} validate={(next) => problemaMonto(next, txn.amount)} onSave={(value) => patch({ amount: value })} />
+                  <Edit kind="number" label="Monto" getDraftIdentity={getDraftIdentity} placeholder="0.00" value={txn.amount} preserveRawNumber={amountUnverified} validate={(next) => problemaMonto(next, txn.amount)} onSave={(value) => patch({ amount: value })} />
                 </label>
                 <label>
                   <span>Fecha</span>
-                  <DateEdit className="" label="Fecha" min={range.min} max={range.max} value={txn.date} onSave={(value) => patch({ date: value })} />
+                  <DateEdit className="" label="Fecha" getDraftIdentity={getDraftIdentity} min={range.min} max={range.max} value={txn.date} onSave={(value) => patch({ date: value })} />
                 </label>
-                <label><span>Hora</span><TimeEdit className="" label="Hora" value={txn.time || ""} onSave={(value) => patch({ time: value || null })} /></label>
+                <label><span>Hora</span><TimeEdit className="" label="Hora" getDraftIdentity={getDraftIdentity} value={txn.time || ""} onSave={(value) => patch({ time: value || null })} /></label>
                 <label>
                   <span>Categoría</span>
                   {pickable ? (
@@ -246,7 +275,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                       {options.map((option) => <option key={option.name} value={option.name}>{option.name}</option>)}
                     </select>
                   ) : (
-                    <Edit label="Categoría" placeholder="Nombre" value={txn.name} onSave={rename} />
+                    <Edit label="Categoría" getDraftIdentity={getDraftIdentity} placeholder="Nombre" value={txn.name} onSave={rename} />
                   )}
                 </label>
                 {conAnimo ? (
@@ -271,9 +300,9 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                   <TxnAccountField accounts={accounts} value={choice} onChange={value => setAccountDraft(!value.newAccount && String(value.accountId ?? "") === originalAccount ? null : { id: txn.id, before: originalAccount, identity: accountDraftIdentity(txn), generation: getHouseholdGeneration(), choice: value })} disabled={savingAccount} />
                   {draft ? <BotonAccion className="s-primary s-small" ocupado={savingAccount} disabled={Boolean(choice.newAccount && !choice.newAccount.name.trim())} onClick={commitAccount}>Guardar cuenta</BotonAccion> : null}
                 </div>
-                <label className="is-wide"><span>Método</span><Edit label="Método de pago" value={txn.method} placeholder="ACH, débito…" onSave={(value) => patch({ method: value })} /></label>
+                <label className="is-wide"><span>Método</span><Edit label="Método de pago" getDraftIdentity={getDraftIdentity} value={txn.method} placeholder="ACH, débito…" onSave={(value) => patch({ method: value })} /></label>
                 <div className="s-txn-actions">
-                  <button type="button" className="s-ghost" onClick={() => { if (!allowScopeChange()) return; returnRow.current = txn.id; clearScopeChange(); }}>Listo</button>
+                  <button type="button" className="s-ghost" onClick={() => requestDone(txn.id)}>Listo</button>
                   <button
                     type="button"
                     className="s-ghost is-danger"

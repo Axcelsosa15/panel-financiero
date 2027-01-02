@@ -10,14 +10,14 @@ import { validDate } from "./financialMap.js";
 
 /** A draft flag is registered only on the actively edited cell, not on all
  * ledger rows. Midnight/AutoUpdate cannot discard a value while you type. */
-function useInlineDraft(display,onSave,prepare){
+function useInlineDraft(display,onSave,prepare,getDraftIdentity){
  const [text,setText]=useState(display);
  const [status,setStatus]=useState("idle");
  const [saveError,setSaveError]=useState("");
  const saving=status==="saving",failed=status==="failed",saved=status==="saved";
  // One ref per cell, with a draft token allocated only when the user edits.
  const ref=useRef(null);
- if(ref.current==null)ref.current={id:null,dirty:false,locked:false,original:display,latest:display,mounted:true,text};
+ if(ref.current==null)ref.current={id:null,dirty:false,locked:false,original:display,originalIdentity:null,latest:display,mounted:true,text};
  const current=ref.current;
  current.latest=display;current.text=text;
  function flag(value){
@@ -29,7 +29,7 @@ function useInlineDraft(display,onSave,prepare){
  useEffect(()=>{current.mounted=true;return()=>{current.mounted=false;clearTimeout(current.aviso);if(current.id!=null)setDraft(current.id,false);};},[current]);
  function change(next){
   if(current.locked)return;
-  if(!current.dirty)current.original=current.latest;
+  if(!current.dirty){current.original=current.latest;current.originalIdentity=getDraftIdentity?.()??null;}
   current.text=next;setText(next);flag(next!==current.latest);
   if(next===current.latest||status==="saved"||status==="failed"){setStatus("idle");setSaveError("");}
  }
@@ -44,7 +44,13 @@ function useInlineDraft(display,onSave,prepare){
   const parsed=prepare(next);
   if(parsed.skip){revert();return;}
   if(parsed.block){setStatus("idle");flag(true);return;}
+  // A draft may remain mounted even when a peer reuses the row's numeric
+  // ID. Never reinterpret the old draft as an edit of the replacement.
+  const identityChanged=()=>current.dirty&&getDraftIdentity&&current.originalIdentity!==getDraftIdentity();
+  const rejectIdentity=()=>{setStatus("failed");setSaveError("El movimiento cambió. Descarta este borrador y revisa el movimiento antes de editarlo.");flag(true);};
+  if(identityChanged()){rejectIdentity();return;}
   if(current.dirty&&current.original!==current.latest&&!window.confirm("Este valor cambió mientras lo editabas. ¿Guardar tu edición sobre el valor actualizado?")){revert();return;}
+  if(identityChanged()){rejectIdentity();return;}
   current.locked=true;setStatus("saving");setSaveError("");flag(true);
   let success=false,cancelled=false,errorText="";
   try{const result=await onSave(parsed.value);cancelled=result===false;success=!cancelled;}
@@ -82,11 +88,11 @@ function InlineEditFeedback({id,error,onRetry,onDiscard}) {
   </div>
  </div>;
 }
-export function Edit({ value, onSave, placeholder = "", kind = "text", list, label, validate, preserveRawNumber = false }) {
+export function Edit({ value, onSave, placeholder = "", kind = "text", list, label, validate, preserveRawNumber = false, getDraftIdentity }) {
   const display = kind === "number" ? (preserveRawNumber ? String(value ?? "") : inputNumber(value)) : (value ?? "");
   const issueId=useId();
   const validation=next=>validate?.(next)||(kind==="number"?decimalInputProblem(next):"");
-  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(display,onSave,next=>validation(next)?{block:true}:({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
+  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(display,onSave,next=>validation(next)?{block:true}:({value:kind==="number"?(next.trim()===""?null:next.trim()):next}),getDraftIdentity);
   const issue=validation(text);
   return (
     <>
@@ -117,14 +123,14 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
 }
 
 /** Fecha que se guarda al salir del campo (o con Enter), no en cada tecla. */
-export function DateEdit({ value, onSave, label = "Fecha", className = "edit", min, max, required = true }) {
+export function DateEdit({ value, onSave, label = "Fecha", className = "edit", min, max, required = true, getDraftIdentity }) {
   const shown=value||"";
   const issueId=useId();
   const rawId=useId();
   // The native date input cannot display an impossible legacy date. Keep
   // the recorded value visible until an explicit correction succeeds.
   const rawInvalid = value != null && value !== "" && !validDate(value);
-  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null});
+  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null},getDraftIdentity);
   const descriptions=[failed?issueId:null,rawInvalid?rawId:null].filter(Boolean).join(" ")||undefined;
   return (
     <><input className={`${className}${failed?" is-unsaved":saved?" is-saved":""}`} aria-invalid={failed||rawInvalid||undefined} data-inline-draft={saving?"saving":dirty?"dirty":undefined} aria-describedby={descriptions} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="date" aria-label={label} min={min} max={max} value={text} disabled={saving}
@@ -144,10 +150,10 @@ export function DateEdit({ value, onSave, label = "Fecha", className = "edit", m
  * Enter, como DateEdit, no en cada tecla o giro de la rueda. Vaciarla guarda
  * «sin hora».
  */
-export function TimeEdit({ value, onSave, label = "Hora", className = "edit" }) {
+export function TimeEdit({ value, onSave, label = "Hora", className = "edit", getDraftIdentity }) {
   const shown=value||"";
   const issueId=useId();
-  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(shown,onSave,next=>({value:next||null}));
+  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(shown,onSave,next=>({value:next||null}),getDraftIdentity);
   return (
     <><input className={`${className}${failed?" is-unsaved":saved?" is-saved":""}`} aria-invalid={failed||undefined} data-inline-draft={saving?"saving":dirty?"dirty":undefined} aria-describedby={failed?issueId:undefined} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="time" step="1" aria-label={label} value={text} disabled={saving}
       onChange={event=>change(event.target.value)} onBlur={commit}

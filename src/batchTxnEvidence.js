@@ -31,10 +31,9 @@ function reviewEvidenceIndex(settings){
 }
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const failDefault=(message, status=409)=>{throw Object.assign(Error(message),{status});};
-// Native confirm can block an entire tab while another device/tab commits.
-// Yield a task before reading the write target; the persisted proof fence
-// remains mandatory and this is not an atomic cross-tab storage lock.
-export const yieldReviewedWriteTurn=()=>new Promise(resolve=>setTimeout(resolve,0));
+// Reviewed writes yield to the browser and compare living same-origin peers
+// before requiring the exact persisted target evidence.
+export {yieldReviewedWriteTurn} from "./reviewedWriteFence.js";
 const modernKey=row=>typeof row?.creationId==="string"&&/^[a-f0-9]{32}$/i.test(row.creationId)?row.creationId.toLowerCase():null;
 // Paying a planned obligation or confirming a recurring occurrence may only
 // change its linked record. A stale delete must not reopen that obligation.
