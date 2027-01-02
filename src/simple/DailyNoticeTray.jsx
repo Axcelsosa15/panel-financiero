@@ -132,14 +132,16 @@ function contextSuggestion(state,route,now){
 
 /** A stable layout slot; only its contents animate. The panel is anchored but
  * not in normal document flow, so expanding cannot move or scroll the page. */
-export function DailyNoticeIsland({state,route}){
+export function DailyNoticeIsland({state,route,quietPreview=false}){
   const center=useNoticeCenter(state),trigger=useRef(null),wrap=useRef(null),id=useId();
   const [openedAt,setOpenedAt]=useState(null),[arrival,setArrival]=useState(null),[now,setNow]=useState(()=>new Date());
   const rows=center.notices,visible=useMemo(()=>sort(rows.filter(n=>!n.hidden)),[rows]),hidden=rows.filter(n=>n.hidden).length;
   const prev=useRef({scope:null,seen:new Set()}),start=useRef(null),stop=useRef(null);
   const scope=center.store?.scope||null,hasState=Boolean(state);
   const urgentCount=visible.filter(urgent).length;
-  const pulse=arrival?.scope===scope?arrival.text:"";
+  // A quick-capture sheet/confirmation is the primary feedback surface.
+  // Keep badge and tray live; only noncritical automatic previews yield.
+  const pulse=arrival?.scope===scope&&(!quietPreview||arrival.critical)?arrival.text:"";
   const open=openedAt!==null&&openedAt.route===route&&openedAt.scope===scope;
   const showTray=()=>setOpenedAt({route,scope});
   const closeTray=()=>setOpenedAt(null);
@@ -164,6 +166,12 @@ export function DailyNoticeIsland({state,route}){
     const timer=setInterval(()=>setNow(new Date()),60000);return ()=>clearInterval(timer);
   },[hasState]);
   useEffect(()=>{
+    if(!quietPreview||!arrival||arrival.critical)return;
+    clearTimeout(start.current);clearTimeout(stop.current);
+    previewHovered.current=false;
+    setArrival(null);
+  },[quietPreview,arrival]);
+  useEffect(()=>{
     const before=prev.current,keys=rows.map(n=>n.id+":"+n.revision);
     if(before.scope!==scope){previewHovered.current=false;clearTimeout(start.current);clearTimeout(stop.current);prev.current={scope,seen:new Set(keys)};start.current=setTimeout(()=>setArrival(null),0);return;}
     if(!scope)return;
@@ -172,11 +180,12 @@ export function DailyNoticeIsland({state,route}){
     // mounted scope. Aggregate simultaneous changes into one announcement.
     for(const k of keys)before.seen.add(k);
     if(before.seen.size>320)before.seen=new Set([...before.seen].slice(-320));
-    if(!arrivals.length)return;
+    const announced=quietPreview?arrivals.filter(n=>n.level==="critical"):arrivals;
+    if(!announced.length)return;
     clearTimeout(start.current);clearTimeout(stop.current);
-    start.current=setTimeout(()=>setArrival({scope,text:arrivals.length===1?arrivals[0].title:`${arrivals.length} avisos · ${arrivals[0].title}`}),0);
+    start.current=setTimeout(()=>setArrival({scope,critical:announced.some(n=>n.level==="critical"),text:announced.length===1?announced[0].title:`${announced.length} avisos · ${announced[0].title}`}),0);
     resumePreview();
-  },[scope,visible,rows]);
+  },[scope,visible,rows,quietPreview]);
   useEffect(()=>()=>{clearTimeout(start.current);clearTimeout(stop.current);},[]);
   useEffect(()=>{
     if(openedAt&&!open)setOpenedAt(null);

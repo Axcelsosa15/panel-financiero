@@ -88,7 +88,43 @@ try{
   if(reducedMotion==="reduce"){assert.equal(effect.container,"none");assert.equal(effect.mark,"none");}
   else{assert.equal(effect.container,"motion-feedback-in");assert.equal(effect.mark,"motion-feedback-icon");}
   assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns.filter(t=>t.amount===8.75).length,key),1);
+  // This expense creates a real new budget notice. While the primary
+  // confirmation is still on screen, a second floating preview competes
+  // with it and covers a line of the page. The bell/tray must retain it.
+  await p.waitForTimeout(250);
+  const competing=await p.locator(".pf-island-preview").count();
+  console.log("competing save preview",width,reducedMotion,competing);
+  await p.screenshot({path:`qa-screenshots/motion-notice-priority-${width}-${reducedMotion}.png`});
+  assert.equal(competing,0,"noncritical header preview must not compete with quick-save confirmation");
+  const bell=p.locator(".pf-island-trigger");
+  const savedBytes=await p.evaluate(k=>localStorage.getItem(k),key);
+  await bell.tap();const tray=p.locator(".pf-island-popup");await tray.waitFor();
+  assert.ok(await tray.getByText("Ritmo del presupuesto",{exact:true}).count(),"new budget notice is still in the tray");
+  await p.keyboard.press("Escape");await tray.waitFor({state:"detached"});
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),savedBytes);
   assert.deepEqual(errors,[]);await p.screenshot({path:`qa-screenshots/motion-polish-${width}-${reducedMotion}.png`});
+  if(width===320){
+    await toast.getByRole("button",{name:"Cerrar",exact:true}).tap();
+    await toast.waitFor({state:"detached"});
+    await p.waitForTimeout(250);
+    assert.equal(await p.locator(".pf-island-preview").count(),0,"suppressed arrival must not reappear when confirmation closes");
+    // A protected conflict from a peer retains priority even while capturing.
+    await p.waitForTimeout(450);await add.tap();await dialog.waitFor();await amount.fill("2.25");
+    const peer=await cx.newPage();await peer.goto(root+"#/hoy");await peer.locator(".s-hoy-resumen").waitFor();
+    await peer.evaluate(k=>{
+      const m=JSON.parse(localStorage.getItem(k));
+      m.settings.syncConflicts=[{id:"qa-critical-motion",lista:"txns",fila:1,ruta:["amount"],queda:15,descartado:16,at:"2026-12-24T12:00:00Z"}];
+      localStorage.setItem(k,JSON.stringify(m));
+    },key);
+    await p.locator(".pf-island-preview").filter({hasText:"Cambios que chocaron"}).waitFor();
+    assert.equal(await amount.inputValue(),"2.25","priority notice does not erase capture draft");
+    await dialog.getByRole("button",{name:"Cerrar",exact:true}).tap();await dialog.waitFor({state:"detached"});
+    await bell.tap();await tray.waitFor();const protectedRow=tray.locator('[data-notice-id="sync:conflicts"]');
+    await protectedRow.waitFor();assert.equal(await protectedRow.getByRole("button",{name:/Ocultar/}).count(),0);
+    assert.ok(await protectedRow.getByText("Este aviso protege datos y permanece visible.").count());
+    await p.keyboard.press("Escape");await tray.waitFor({state:"detached"});await peer.close();
+    console.log("PASS protected conflict remains announced and the capture draft survives",width);
+  }
   if(width===390){
     // An actual save failure (only in this synthetic store) uses the same
     // stationary feedback motion; the unsaved amount and prior row survive.
