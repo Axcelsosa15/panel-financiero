@@ -67,6 +67,8 @@ function tituloReto(reto) {
 }
 
 const emptyForm=today=>({tipo:"sin-impulsos",dias:7,categoria:"",limite:"",nombre:"",regla:"",inicio:today||"",fin:"",objetivoDias:""});
+const blankDraft=today=>{const form=emptyForm(today);return {value:form,original:form,editId:null};};
+const isWritten=({value,original})=>JSON.stringify(value)!==JSON.stringify(original);
 const dayLabels={"cumplido":"Cumplido","no-cumplido":"No cumplido","sin-marca":"Sin marca",futuro:"Pendiente","sin-movimientos":"Sin movimientos registrados",registrado:"Registrado","por-confirmar":"Por confirmar"};
 
 function RetoRow({reto,progreso,state,busy,guardar,edit}) {
@@ -120,9 +122,14 @@ export default function Retos({ state, save, onQuickAdd }) {
   const sugerencia = sugerenciaReto(state);
   const categories = expenseCategories(state);
   const [busy, setBusy] = useState(false);
-  const [form,setForm]=useState(()=>emptyForm(state.today));
-  const [editId,setEditId]=useState(null);
-  const formRef=useRef(null),nameRef=useRef(null),busyRef=useRef(false),editOriginal=useRef(null);
+  const [draft,setDraft]=useState(()=>blankDraft(state.today));
+  const {editId}=draft;
+  const retoEscrito=isWritten(draft);
+  // Un formulario nuevo y vacío sigue a hoy; un borrador real conserva su
+  // período, incluso si su inicio era la fecha sugerida al escribirlo.
+  const form=editId==null&&!retoEscrito?emptyForm(state.today):draft.value;
+  const reset=()=>setDraft(blankDraft(state.today));
+  const formRef=useRef(null),nameRef=useRef(null),busyRef=useRef(false);
   const focusForm=()=>{
     // Focus inside the user's gesture (important for iPhone's keyboard),
     // then position the editor after React has applied the draft fields.
@@ -131,18 +138,19 @@ export default function Retos({ state, save, onQuickAdd }) {
   };
   const edit= reto=>{
     if(editId===reto.id){focusForm();return;}
-    const original=editId==null?emptyForm(state.today):editOriginal.current;
-    if(original&&JSON.stringify(original)!==JSON.stringify(form)&&
+    if(retoEscrito&&
       !window.confirm("Hay cambios sin guardar en el formulario de reto. ¿Descartarlos para editar otro?"))return;
     const next={tipo:reto.tipo,dias:reto.dias,categoria:reto.categoria?`${reto.seccion}:${reto.categoria}`:"",limite:reto.limite==null?"":String(reto.limite),nombre:reto.nombre||"",regla:reto.regla||"",inicio:reto.inicio,fin:"",objetivoDias:reto.objetivoDias==null?"":String(reto.objetivoDias)};
-    editOriginal.current=next;setEditId(reto.id);setForm(next);setCapProblem("");focusForm();
+    setDraft({value:next,original:next,editId:reto.id});setCapProblem("");focusForm();
   };
   const [want, setWant] = useState({ nombre: "", monto: "" });
   const [capProblem,setCapProblem]=useState(""),[wantProblem,setWantProblem]=useState("");
   const capProblemId=useId(),wantProblemId=useId(),capRef=useRef(null),wantRef=useRef(null);
-  const set = (patch) => setForm((current) => ({ ...current, ...patch }));
+  const set = (patch) => setDraft(current=>{
+    const base=current.editId==null&&!isWritten(current)?blankDraft(state.today):current;
+    return {...base,value:{...base.value,...patch}};
+  });
   // Algo a medio escribir frena la recarga de la actualización automática (PF-AUDIT-109).
-  const retoEscrito = JSON.stringify(form) !== JSON.stringify(editId == null ? emptyForm(state.today) : editOriginal.current);
   useDraftGuard(retoEscrito || Boolean(want.nombre.trim() || String(want.monto).trim()) || busy);
 
   const guardar = async (build) => {
@@ -177,7 +185,7 @@ export default function Retos({ state, save, onQuickAdd }) {
     if(current&&(current.tipo!==fields.tipo||current.inicio!==fields.inicio||current.dias!==fields.dias||(current.regla||"")!==(fields.regla||"")||current.categoria!==fields.categoria||current.limite!==fields.limite||current.objetivoDias!==fields.objetivoDias)
       &&!window.confirm("Cambiar la regla o el período recalcula el avance automático y reinicia las marcas manuales si cambia su criterio. ¿Guardar?"))return;
     const ok=await guardar(()=>editId!=null?editarReto(state,editId,fields):crearReto(state,fields));
-    if(ok){setForm(emptyForm(state.today));setEditId(null);}
+    if(ok)reset();
   };
 
   const esperar = async (event) => {
@@ -282,7 +290,7 @@ export default function Retos({ state, save, onQuickAdd }) {
           ) : null}
           {capProblem && form.tipo!=="categoria"?<p className="s-problem s-reto19-full" role="alert">{capProblem}</p>:null}
           <div className="s-actions">
-            {editId!=null?<button type="button" className="s-ghost" onClick={()=>{setForm(emptyForm(state.today));setEditId(null);setCapProblem("");}}>Cancelar</button>:null}
+            {editId!=null?<button type="button" className="s-ghost" onClick={()=>{reset();setCapProblem("");}}>Cancelar</button>:null}
             <BotonAccion type="submit" className="s-primary" ocupado={busy} textoOcupado="Guardando…" disabled={!canStart}>{editId!=null?"Guardar cambios":"Empezar reto"}</BotonAccion>
           </div>
         </form>

@@ -189,7 +189,7 @@ function VolatilidadSemanal({ state, cheque }) {
           {(state.reconciliationConflictKeys || []).length ? " Hay conflictos de conciliación sin resolver." : ""}</p>
       ) : null}
       <details className="sim-vol-weeks">
-        <summary>Ver detalle por semana</summary>
+        <summary>Semana a semana</summary>
         <ul>
           {sample.weeks.map((week) => (
             <li key={week.start} data-week-status={week.status}>

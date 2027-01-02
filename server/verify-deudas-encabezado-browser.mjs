@@ -67,6 +67,8 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  assert.equal(await heroe.getByLabel("Tu estrategia").inputValue(),"Híbrida");
  assert.equal(await hybrid.getAttribute("aria-pressed"),"true");
  assert.match(await p.getByRole("region",{name:"Qué pagar primero"}).innerText(),/Híbrida[\s\S]*primero el saldo más chico; luego, el APR más alto/);
+ assert.doesNotMatch(await heroe.innerText(), /Híbrida empieza por la deuda más pequeña/, label+": regla Híbrida solo junto a su orden, no repetida en el héroe");
+ assert.match(await p.getByRole("region",{name:"Qué pagar primero"}).innerText(), /Se recalcula si cambian los saldos/);
  assert.deepEqual(await datos(),beforeHybrid);
  await p.reload();await hybrid.waitFor();
  assert.equal(await hybrid.getAttribute("aria-pressed"),"true");

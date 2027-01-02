@@ -29,7 +29,7 @@ export function resumenCheque(plan, input, fmt = (v) => String(v), day = (v) => 
   const show=cents=>fmt(cents/100),gastos=essentials+extra;
   const cobro = input?.payday ? `Hasta el ${day(input.payday)}` : "Hasta el cobro";
   const partes = [manualCash ? `Simulas un saldo de ${show(cash)} hoy.` : provisional ? `El saldo registrado para este cálculo es ${show(cash)}.` : `Tienes ${show(cash)} hoy.`];
-  partes.push(provisional ? `${cobro} el cálculo incluye ${show(due)} en pagos y vencimientos, ${show(gastos)} en gastos y pago extra y una reserva de ${show(floor)}.` : `${cobro} salen ${show(due)} en pagos y vencimientos y ${show(gastos)} en gastos y pago extra, y guardas ${show(floor)}.`);
+  partes.push(provisional ? `${cobro} el cálculo incluye ${show(due)} en pagos y vencimientos, ${show(gastos)} en gastos por registrar y extra y una reserva de ${show(floor)}.` : `${cobro} salen ${show(due)} en pagos y vencimientos y ${show(gastos)} en gastos por registrar y extra, y guardas ${show(floor)}.`);
   if (shortfall > 0) partes.push(manualCash ? `En esa simulación faltan ${show(shortfall)}.` : provisional ? `El faltante provisional es ${show(shortfall)}.` : `Te faltan ${show(shortfall)} para cubrirlo.`);
   else if (manualCash) partes.push(`El margen de la simulación es ${show(available)}.`);
   else if (provisional) partes.push(`El margen provisional es ${show(available)}.`);

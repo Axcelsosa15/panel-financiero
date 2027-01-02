@@ -106,40 +106,40 @@ function Cockpit({state,onQuickAdd}){
  const dataReady=state.accounts?.rows?.length||state.debts?.rows?.length||moves.length;
  const amountLabel=margin===null?"Configura tu cheque":margin<0?(peek.cashConfidence?.provisional?"Falta provisional para cubrir el plan":"Falta para cubrir el plan"):incomplete?(plan?.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Margen estimado hasta el cobro";
  return <main className="tower im-cockpit" aria-label="Centro de decisiones financiero">
- <header className="im-heading"><div><p>CONTROL FINANCIERO · {fechaCorta(state.today)}</p><h1>Hoy</h1><span>Tu próximo cobro, compromisos y decisiones en una sola vista.</span></div><div className="im-heading-actions"><a className="workspace-button" href={link("/rutina")}>Recorrido diario</a><a className="workspace-button is-primary" href="#/cheque">Plan semanal</a></div></header>
+ <header className="im-heading"><div><h1>Hoy</h1></div><div className="im-heading-actions"><a className="workspace-button" href={link("/rutina")}>Rutina</a><a className="workspace-button is-primary" href="#/cheque">Plan semanal</a></div></header>
  <div className="im-hero-grid">
   <ExpandableCard className={"im-hero"+(margin!==null&&margin<0?" im-hero-risk":"")} aria-label="Margen hasta el cobro" label="margen hasta el cobro" summary={<>
    <p>CHEQUE · HASTA {fechaCorta(peek.input.payday)}</p><h2 data-im-margin={margin===null?"unknown":margin}>{usd(margin)}</h2>
    <div className="im-hero-label">{amountLabel}</div>
-   <p className="im-hero-note">{plan?"Proyección del escenario guardado, después de gastos, vencimientos y saldo protegido. No es un depósito confirmado. No descuenta pagos posteriores al cobro.":"Completa el saldo operativo, cheque neto y gastos para calcularlo sin inventar datos."}</p>
+   <p className="im-hero-note">{plan?"Proyección después de reservas. No es un depósito confirmado. No descuenta pagos posteriores al cobro.":"Completa saldo operativo, cheque neto y gastos."}</p>
    <dl><div><dt>Banco y efectivo hoy</dt><dd>{cashKnown?usd(Number(peek.input.cash)):peek.input.cash!==""?usd(Number(peek.input.cash))+" · parcial":"—"}</dd></div><div><dt>Vencimientos reservados</dt><dd>{usd(plan?.due)}</dd></div><div><dt>Saldo mínimo protegido</dt><dd>{plan?usd(Number(peek.input.floor)): "—"}</dd></div></dl>
    <PendingPlansNotice plan={plan} state={state} payday={peek.input.payday}/>
-   {plan&&incomplete?<p className="im-hero-note">Hay datos incompletos o movimientos sin cuenta; confirma antes de gastar.</p>:null}
-   <div className="im-hero-actions"><a href="#/cheque" className="im-primary">Ver distribución del cheque →</a><button type="button" onClick={onQuickAdd} className="im-secondary">Registrar movimiento</button></div>
+   {plan&&incomplete?<p className="im-hero-note">Confirma datos y movimientos sin cuenta antes de gastar.</p>:null}
+   <div className="im-hero-actions"><a href="#/cheque" className="im-primary">Distribuir cheque →</a><button type="button" onClick={onQuickAdd} className="im-secondary">Registrar movimiento</button></div>
   </>} details={<CardDetailRows rows={dueItems.map(row=>[`${row.name} · ${fechaCorta(row.date)}`,moneyRecorded(row.amount)])} empty={plan?"No hay vencimientos conocidos hasta el cobro.":"Completa el escenario del cheque."} note={incomplete?"Proyección con datos por confirmar.":"Vencimientos reservados, no gastos pagados."} href="#/cheque"/>}/>
   <div className="im-metrics">
-   <Metric title={quality?"Patrimonio provisional":"Patrimonio neto"} value={pat.net} detail={quality?"Ver datos incompletos":"Activos menos pasivos registrados"} href="#/balance" breakdown={<CanonicalCardDetail trace={()=>trazaPatrimonio(state,pat.net)} href="#/balance"/>}/>
-   <Metric title="Deuda registrada" value={pat.debt} detail={pat.missing?pat.missing+" deudas incompletas":"Ver acreedores"} href="#/deudas" breakdown={<CanonicalCardDetail trace={()=>trazaDeudas(state,pat.debt)} href="#/deudas"/>}/>
+   <Metric title={quality?"Patrimonio provisional":"Patrimonio neto"} value={pat.net} detail={quality?"Datos incompletos":"Activos − pasivos"} href="#/balance" breakdown={<CanonicalCardDetail trace={()=>trazaPatrimonio(state,pat.net)} href="#/balance"/>}/>
+   <Metric title="Deuda registrada" value={pat.debt} detail={pat.missing?pat.missing+" deudas incompletas":"Acreedores"} href="#/deudas" breakdown={<CanonicalCardDetail trace={()=>trazaDeudas(state,pat.debt)} href="#/deudas"/>}/>
    <Metric title="Saldo sin tarjetas" value={pat.liquid} detail="No equivale a dinero libre" href="#/cuentas" breakdown={<CanonicalCardDetail trace={()=>trazaLiquido(state,pat.liquid)} href="#/cuentas"/>}/>
    <Metric title="Ahorro registrado" value={pat.savings} detail="Ahorro y capital" href="#/equity#ahorros" breakdown={<CardDetailRows rows={(state.savings?.rows||[]).map(row=>[row.name,moneyRecorded(row.balance)])} note="Ahorros registrados, no ingresos confirmados." href="#/equity#ahorros"/>}/>
   </div>
  </div>
  {!dataReady?<div className="im-empty"><b>Prepara tu primera semana.</b> <a href="#/cuentas">Agrega una cuenta</a>, <a href="#/deudas">registra obligaciones</a> o <a href="#/ayuda#importar">importa tu respaldo</a>.</div>:null}
  <div className="im-board">
-  <Card title="Centro de decisiones" subtitle="Qué necesita revisión antes de cobrar." action={<a href="#/proximos">Todos ↗</a>}>
-   {dueItems.length?dueItems.slice(0,3).map((r,i)=><Decision key={r.date+"-"+i} href="#/proximos" label={r.name} description={fechaCorta(r.date)+" · vencimiento del escenario"} meta={usd(r.amount)}/>):<p className="im-muted">{plan?"Sin vencimientos conocidos antes del próximo cobro.":"El plan aún no tiene un escenario completo."}</p>}
+  <Card title="Centro de decisiones" subtitle="Antes de cobrar" action={<a href="#/proximos">Todos ↗</a>}>
+   {dueItems.length?dueItems.slice(0,3).map((r,i)=><Decision key={r.date+"-"+i} href="#/proximos" label={r.name} description={fechaCorta(r.date)+" · previsto"} meta={usd(r.amount)}/>):<p className="im-muted">{plan?"Sin vencimientos conocidos.":"Escenario incompleto."}</p>}
    <Decision href={link("/plan/pendientes")} label="Clasificar pendientes" description="Anotaciones sin categoría" meta={String(pending.length)}/>
    {quality?<Decision href="#/panorama" label="Calidad de datos" description="Revisar saldos, tarjetas y movimientos" meta={String(quality)+" alertas"}/>:null}
-   <Decision href={"#"+IMMERSIVE_PURCHASE} label="Simular antes de gastar" description="Comprueba el saldo proyectado sin registrar una compra"/>
+   <Decision href={"#"+IMMERSIVE_PURCHASE} label="Simular antes de gastar" description="No registra compras"/>
   </Card>
-  <Card title="Tu rutina financiera" subtitle="Una acción corta a la vez." action={<a href={link("/rutina")}>Ver rutina ↗</a>}>
-   <Decision href={link("/hoy/anotar")} label="01 · Anotar" description="Registrar un movimiento con el formulario real"/>
+  <Card title="Rutina financiera" action={<a href={link("/rutina")}>Rutina ↗</a>}>
+   <Decision href={link("/hoy/anotar")} label="01 · Anotar" description="Registrar movimiento"/>
    <Decision href={link("/hoy/cierre")} label="02 · Cierre del día" description={close?"Cierre registrado":"Cierre opcional pendiente"} meta={close?"✓":""}/>
-   <Decision href={link("/hoy/patrones")} label="03 · Patrones" description="Evidencia de tus días registrados"/>
+   <Decision href={link("/hoy/patrones")} label="03 · Patrones" description="Días registrados"/>
    <Decision href={link("/hoy/retos")} label="04 · Retos y espera" description="Control de compras impulsivas"/>
   </Card>
-  <Card title="Movimientos de hoy" subtitle="Solo anotaciones reales, sin patas de transferencias." action={<a href="#/detalle">Libro ↗</a>}>
-   {moves.length?moves.slice(0,5).map(t=><Decision key={t.id} href={"#/mes/"+(t.monthId??state.activeMonth?.id)+"#mov-"+t.id} label={t.name||t.notes||"Sin categoría"} description={t.section+" · "+(t.time||"sin hora")} meta={usd(t.amount)}/>):<p className="im-muted">Todavía no hay movimientos anotados hoy.</p>}
+  <Card title="Movimientos de hoy" subtitle="Sin transferencias" action={<a href="#/detalle">Libro ↗</a>}>
+   {moves.length?moves.slice(0,5).map(t=><Decision key={t.id} href={"#/mes/"+(t.monthId??state.activeMonth?.id)+"#mov-"+t.id} label={t.name||t.notes||"Sin categoría"} description={t.section+" · "+(t.time||"sin hora")} meta={usd(t.amount)}/>):<p className="im-muted">Sin movimientos hoy.</p>}
    <a href={link("/plan")}>Registrar varios gastos →</a>
   </Card>
   <Card title="Metas y planificación" subtitle="Planeado no significa pagado." action={<a href={link("/metas/resumen")}>Metas ↗</a>}>
@@ -149,10 +149,10 @@ function Cockpit({state,onQuickAdd}){
    <Decision href={link("/metas/ideas")} label="Ideas sin fecha" description="Guarda antes de comprometer dinero"/>
   </Card>
  </div>
- <Card title="Recorridos conectados" subtitle="Todos los módulos usan los mismos datos del panel." action={<a href="#/panorama">Panorama ↗</a>}>
+ <Card title="Recorridos conectados" action={<a href="#/panorama">Panorama ↗</a>}>
  <div className="im-workflows">{[["/cheque","Semana","Distribuir tu próximo cheque"],["/deudas","Deuda","Acreedores → estrategia → cuotas"],["/balance","Patrimonio","Cuentas → balance → capital"],["/ajustes","Preferencias","Apariencia, sincronización y respaldos"]].map(([href,t,d],i)=><PressableSurface as="a" href={"#"+href} key={href}><small>0{i+1}</small><b>{t}</b><span>{d}</span></PressableSurface>)}</div>
  </Card>
- <footer className="im-foot"><a data-salir-del-marco="" href="#/hoy">Abrir modo diario independiente →</a><span>Escenario y operaciones compartidos; no es una segunda base de datos.</span></footer>
+ <footer className="im-foot"><a data-salir-del-marco="" href="#/hoy">Modo diario independiente →</a><span>Comparte los mismos datos.</span></footer>
  </main>
 }
 function PurchasePage({state}){

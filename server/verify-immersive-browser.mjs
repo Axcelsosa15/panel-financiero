@@ -33,6 +33,7 @@ for(const width of [320,390,768,1024,1440]){
  const snap=async name=>{if(output)await p.screenshot({path:output+"/"+name+".png",fullPage:true})};
  await go(IMMERSIVE_HOME);const initial=await p.evaluate(KEY=>localStorage.getItem(KEY),KEY);
  assert.equal(Number(await p.locator("[data-im-margin]").getAttribute("data-im-margin")),expected.shortfall>0?-expected.shortfall:expected.available);
+ assert.match(await p.locator(".im-hero-note").first().innerText(),/No es un depósito confirmado\. No descuenta pagos posteriores al cobro\./);
  if(width===1440||width===390)await snap("hoy-"+width);
  if(width===390){const dock=p.getByRole("navigation",{name:"Navegación principal móvil"});await dock.getByRole("link",{name:"Cheques"}).click();await p.waitForURL("**/#/cheque");await dock.getByRole("button",{name:"Más: abrir menú"}).click();await p.locator("#main-side-panel").getByRole("link",{name:"Hoy",exact:true}).click();await p.waitForURL("**/#"+IMMERSIVE_HOME);assert.equal(await dock.getByRole("link",{name:"Hoy"}).getAttribute("aria-current"),"page");}
  for(const route of [...NATIVE_PATHS.map(p=>IMMERSIVE_PREFIX+p),IMMERSIVE_PURCHASE]){
@@ -95,6 +96,15 @@ model.txns=[{id:1,monthId:model.months[0].id,week:1,name:"Comida QA",section:"va
       })};
    });
    assert.deepEqual([m.inner,m.outer,m.client,m.scroll,m.visual,m.height,m.visualHeight,m.scale],[width,width,width,width,width,height,height,1],`physical not merely layout width: ${JSON.stringify(m)}`);
+   // Keep the opening compact without hiding the two actionable routes.
+   assert.equal(await p.locator(".im-cockpit .im-heading h1").innerText(),"Hoy");
+   assert.equal(await p.locator(".im-cockpit .im-heading p,.im-cockpit .im-heading span").count(),0);
+   if(width<=430){
+     const heights=await p.locator(".im-cockpit .im-heading-actions a").evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height));
+     assert.equal(heights.length,2);
+     assert.ok(heights[0]>=44&&heights[1]>=44&&Math.abs(heights[0]-heights[1])<=1,JSON.stringify(heights));
+   }
+
    if(width<=700){
      assert.equal(m.targets.length,5);
      for(const t of m.targets)assert.ok(t.w>=44&&t.h>=44&&t.left>=0&&t.right<=width+1&&t.top>=0&&t.bottom<=height+1&&t.hit&&t.scroll<=t.client+1,JSON.stringify(t));

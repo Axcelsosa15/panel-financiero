@@ -394,7 +394,7 @@ export default function Pasivos({ state, save }) {
 
   return (
     <div className="s-stack s-deudas-page s-pasivos">
-      <DeudasEncabezado state={state} save={save} />
+      <DeudasEncabezado state={state} save={save} explainHybrid={!primero} />
 
       {primero ? (
         <section className="s-card" aria-labelledby="s-pas-orden">
@@ -404,13 +404,13 @@ export default function Pasivos({ state, save }) {
           </header>
           {atrasadas.length ? (
             <p className="s-problem s-pas-aldia" role="status">
-              Primero ponte al día: {atrasoVista.unknown ? `${atrasoVista.text} en ${cuenta(atrasadas.length, "deuda", "deudas")}` : `${money(debts.overdueTotal)} atrasado en ${cuenta(atrasadas.length, "deuda", "deudas")}`}. La más vieja es {atrasadas[0].name}, desde el {shortDate(atrasadas[0].arrearsDue||atrasadas[0].cycleDue)}.{" "}
+              Primero ponte al día: {atrasoVista.unknown ? `${atrasoVista.text} en ${cuenta(atrasadas.length, "deuda", "deudas")}` : `${money(debts.overdueTotal)} atrasado en ${cuenta(atrasadas.length, "deuda", "deudas")}`}. Más antigua: {atrasadas[0].name} · {shortDate(atrasadas[0].arrearsDue||atrasadas[0].cycleDue)}.{" "}
               <button type="button" className="s-link-btn" onClick={verAtrasadas}>Ver atrasadas</button>
             </p>
           ) : null}
           <p className="s-muted">
-            {atrasadas.length ? "Después, paga" : "Paga"} el mínimo de todas y lo que sobre a <strong>{primero.name}</strong>.{" "}
-            {estrategia === "Híbrida" ? "Con los saldos actuales va primero el saldo más chico; luego, el APR más alto. Si cambian los saldos, se recalcula el orden." : estrategia === "Bola de nieve" ? "Va primero el saldo más chico: cierras deudas antes." : "Va primero el APR más alto: es la que más interés te cobra."}
+            {atrasadas.length ? "Después, paga" : "Paga"} el mínimo de todas; lo que sobre a <strong>{primero.name}</strong>.{" "}
+            {estrategia === "Híbrida" ? "Orden: primero el saldo más chico; luego, el APR más alto. Se recalcula si cambian los saldos." : estrategia === "Bola de nieve" ? "Menor saldo primero: cierras deudas antes." : "Mayor APR primero: reduce intereses."}
           </p>
           <ol className="s-list s-pas-orden">
             {mostrados.map((debt, index) => (
@@ -430,7 +430,9 @@ export default function Pasivos({ state, save }) {
             </button>
           ) : null}
           <p className="s-hint">
-            Mayor APR: {mayorApr ? `${mayorApr.name} (${mayorApr.apr == null ? "sin APR" : pct(mayorApr.apr, 1)})` : "—"} · Menor saldo: {menorSaldo ? `${menorSaldo.name} (${money(menorSaldo.currentBalance)})` : "—"}
+            {mayorApr && mayorApr === menorSaldo && !vacio(mayorApr.apr)
+              ? `Mayor APR y menor saldo: ${mayorApr.name} · ${pct(mayorApr.apr, 1)} · ${money(mayorApr.currentBalance)}`
+              : <>Mayor APR: {mayorApr ? `${mayorApr.name} (${mayorApr.apr == null ? "sin APR" : pct(mayorApr.apr, 1)})` : "—"} · Menor saldo: {menorSaldo ? `${menorSaldo.name} (${money(menorSaldo.currentBalance)})` : "—"}</>}
           </p>
         </section>
       ) : null}

@@ -104,7 +104,7 @@ export function debtUndoScrollDelta(rect, top, bottom, margin = 12) {
   return 0;
 }
 
-export default function DeudasEncabezado({ state, save }) {
+export default function DeudasEncabezado({ state, save, explainHybrid = true }) {
   const h = useMemo(() => encabezadoDeudas(state), [state]);
   const impacto = useMemo(() => (save ? impactoExtra(state, h) : null), [save, state, h]);
 
@@ -195,7 +195,7 @@ export default function DeudasEncabezado({ state, save }) {
         <p className="s-hero-foot">Con los datos y pagos introducidos, el escenario no termina dentro de 30 años. Compara otros pagos en el Simulador.</p>
       ) : null}
 
-      {h.estrategia === "Híbrida" ? <p className="s-hero-foot">Con los saldos actuales, Híbrida empieza por la deuda más pequeña y luego prioriza el APR. El orden se vuelve a calcular si cambian los saldos.</p> : null}
+      {h.estrategia === "Híbrida" && explainHybrid ? <p className="s-hero-foot">Con los saldos actuales, Híbrida empieza por la deuda más pequeña y luego prioriza el APR. El orden se vuelve a calcular si cambian los saldos.</p> : null}
       {h.opciones.length ? (
         <ul className="s-deudas-estrategias" aria-label="Las tres estrategias con el mismo pago">
           {h.opciones.map((o) => {

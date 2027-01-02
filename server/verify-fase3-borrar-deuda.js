@@ -6,6 +6,7 @@
  * ella, los pagos se quedan como historial y una deuda nueva con ese nombre
  * empieza sin pagos; lo que se pague después sí le cuenta. Navegador y servidor.
  */
+import "./test-seed-clock.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -71,7 +72,7 @@ await historia({ model: async () => clientApi.exportModel(), createDebt: cli("cr
 const PORT = Number(process.env.VERIFY_PORT || 8833), BASE = `http://127.0.0.1:${PORT}`;
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "panel-borrar-deuda-"));
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
-const server = spawn(process.execPath, [path.join(root, "server", "index.js")], { env: { ...process.env, DB_PATH: path.join(workDir, "panel.db"), PORT: String(PORT) }, stdio: ["ignore", "pipe", "pipe"] });
+const server = spawn(process.execPath, ["--import", path.join(root,"server","test-seed-clock.js"), path.join(root, "server", "index.js")], { env: { ...process.env, DB_PATH: path.join(workDir, "panel.db"), PORT: String(PORT) }, stdio: ["ignore", "pipe", "pipe"] });
 const call = async (method, route, body) => {
   const r = await fetch(`${BASE}${route}`, { method, headers: { "Content-Type": "application/json" }, body: body == null ? undefined : JSON.stringify(body) });
   const data = await r.json().catch(() => null);

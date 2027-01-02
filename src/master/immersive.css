@@ -95,6 +95,7 @@
 /* En texto ampliado, deja que las acciones del tablero usen su propio ancho
    de lectura: la anchura intrínseca no debe ensanchar el viewport móvil. */
 @media (max-width:600px) {
+  .patrimonial .im-cockpit .im-heading-actions { align-items:stretch; }
   .patrimonial .im-cockpit .im-hero-actions > :is(a,button) {
     min-width:0;
     max-width:100%;

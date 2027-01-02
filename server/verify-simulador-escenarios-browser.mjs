@@ -272,6 +272,7 @@ try {
       assert.ok((await col.locator('[data-vol-value="shortfall"]').innerText()).startsWith(scenario.shortfallDate?money(scenario.shortfall,{digits:2}):"Sin faltante"));
     }
     const summary=vol.locator("summary");
+    assert.equal((await summary.innerText()).trim(),"Semana a semana");
     await summary.focus(); await p.keyboard.press("Enter");
     assert.equal(await vol.locator("details[open]").count(),1);
     assert.equal(await vol.locator("[data-week-status]").count(),12);
