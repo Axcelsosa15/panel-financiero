@@ -280,7 +280,7 @@
   .simple .s-deudas-hero .s-deudas-cifras > div:last-child { padding-inline: 12px 0; }
   .simple .s-deudas-hero .s-deudas-cifras > div:not(.is-total) .s-eyebrow { letter-spacing: 0.02em; align-self: end; }
   .simple .s-deudas-hero .s-deudas-plan { grid-template-columns: minmax(0, 1fr); }
-  .s-deudas-hero .s-deudas-atajos { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); }
+  .s-deudas-hero .s-deudas-atajos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(68px, min(4.25rem, calc((100% - 8px) / 2)))), 1fr)); }
   .s-deudas-hero .s-deudas-atajos .s-chip { padding-inline: 6px; white-space: nowrap; font-size: 0.88rem; }
 }
 

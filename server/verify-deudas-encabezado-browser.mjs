@@ -407,4 +407,27 @@ for(const [width,daily,font] of [[320,"actual",100],[390,"v3",100],[430,"actual"
  }finally{await cx.close();}
 }
 
+// Extra-payment shortcuts reflow without clipping at 200% text.
+for(const [width,daily,font] of [[390,"v3",200],[320,"actual",200],[430,"actual",200],[390,"v3",100],[430,"actual",100]]){
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(new Date(today+"T12:00:00"));p.setDefaultTimeout(8000);
+  await p.addInitScript(({model,key,daily,font})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));addEventListener("DOMContentLoaded",()=>document.documentElement.style.fontSize=font+"%",{once:true});},{model,key,daily,font});
+  await p.goto(base+"/plan/pasivos");await waitForHouseholdOpen(p,key);
+  const group=p.getByRole("group",{name:"Probar un pago extra"});await group.waitFor();
+  const box=await group.evaluate(el=>({cols:getComputedStyle(el).gridTemplateColumns,buttons:[...el.querySelectorAll("button")].map(b=>({text:b.innerText,client:b.clientWidth,scroll:b.scrollWidth,width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height}))}));
+  assert.ok(box.buttons.every(b=>b.scroll<=b.client+1&&b.width>=43.5&&b.height>=43.5),"all extra-payment controls fit and are at least 44px");
+  assert.equal(box.cols.split(/\s+/).length,font===200?2:4,"two rows at enlarged text; keep normal four shortcuts");
+  const before=await p.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));return {txns:m.txns,debts:m.debts};},key);
+  const extra=group.getByRole("button",{name:"+$100",exact:true});await extra.tap();
+  await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).settings.extraPayment===100,key);
+  assert.equal(await extra.getAttribute("aria-pressed"),"true");
+  await group.getByRole("button",{name:"Sin extra",exact:true}).tap();
+  await p.waitForFunction(k=>!JSON.parse(localStorage.getItem(k)).settings.extraPayment,key);
+  assert.deepEqual(await p.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));return {txns:m.txns,debts:m.debts};},key),before);assert.deepEqual(errors,[]);
+  console.log("PASS extras",width,font,"sin desborde, toques y datos intactos");
+ }finally{await cx.close();}
+}
+
 }finally{await browser.close();}
