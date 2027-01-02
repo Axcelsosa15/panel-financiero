@@ -87,4 +87,33 @@ try {
     console.log("PASS financial typography",width,dpr,daily,glass,zoom,JSON.stringify(data.rows));
     await c.close();
   }
+// At enlarged text the calendar dates, counts, Friday tags, connection
+// badges, and view buttons must retain their complete content and 44px days.
+const mapRaw=initialData(new Date(2027,0,15,12)),mapFirst=mapRaw.months[0];
+const mapPrefix=`${mapFirst.year}-${String(mapFirst.month).padStart(2,"0")}`,mapDate=mapPrefix+"-03",mapToday=mapPrefix+"-15";
+mapRaw.debts.push({name:"Deuda QA con nombre largo",currentBalance:1500,originalBalance:2000,apr:.16,minPayment:80,dueDay:16,sortOrder:1});
+mapRaw.transactions.push({monthLabel:mapFirst.label,week:1,section:"ingreso",name:"Salario QA",date:mapDate,amount:540,sortOrder:1},{monthLabel:mapFirst.label,week:1,section:"variable",name:"Comida en el supermercado QA",date:mapDate,amount:25,sortOrder:2});
+mapRaw.budget.push({group:"ingreso",name:"Salario QA",monthlyAmount:2000,sortOrder:1},{group:"fijo",name:"Renta QA",monthlyAmount:600,dueDay:5,sortOrder:2});
+const mapModel=seedToModel(mapRaw);mapModel.accounts.push({id:101,name:"Banco QA",kind:"banco",openingBalance:900,sortOrder:1});
+ for(const [width,font] of [[390,200],[320,200],[430,200],[390,100],[430,100]]){
+  const c=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+   const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(8000);await p.clock.setFixedTime(new Date(mapToday+"T12:00:00"));
+   await p.addInitScript(({key,model,font})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));addEventListener("DOMContentLoaded",()=>document.documentElement.style.fontSize=font+"%",{once:true});},{key,model:mapModel,font});
+   await p.goto(base+"#/mapa-financiero");const days=p.getByRole("region",{name:"Días del calendario",exact:true});await days.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const read=async()=>p.locator(".fm-day-head strong,.fm-day-count,.fm-friday,.fm-node-icon,.fm-node-link-count,.fm-segment button").evaluateAll(els=>els.filter(el=>el.getBoundingClientRect().width>0).map(el=>({cls:el.className||el.tagName,text:el.innerText,width:el.getBoundingClientRect().width,client:el.clientWidth,scroll:el.scrollWidth})));
+   const metrics=await read(),bad=metrics.filter(x=>x.scroll>x.client+1);
+   assert.deepEqual(bad,[],"dates, counts, icon and view selectors must not spill");
+   const views=p.getByRole("group",{name:"Vista de calendario"});await views.getByRole("button",{name:"Lista",exact:true}).click();await p.locator(".fm-cal-list").waitFor();
+   await views.getByRole("button",{name:"Mes",exact:true}).click();await p.locator(".fm-cal-list").waitFor({state:"detached"});
+   const grid=await days.locator(".fm-day").evaluateAll(els=>els.map(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height})));
+   const gridBad=(await read()).filter(x=>x.scroll>x.client+1);
+   {assert.ok(grid.every(x=>x.w>=43.5&&x.h>=43.5),"all visible day targets remain 44px");assert.deepEqual(gridBad,[],"explicit grid stays readable");}
+   const day=days.locator(".fm-day").filter({has:p.locator(".fm-day-count")}).first();await day.click();await p.waitForFunction(()=>!!document.querySelector(".fm-day.fm-selected"));
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS map navigation",width,font);
+  }finally{await c.close();}
+ }
+
 }finally{await browser.close();}

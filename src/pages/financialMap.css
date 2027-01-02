@@ -314,3 +314,24 @@
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+
+
+/* Keep the chosen calendar grid/list and its exact days at enlarged text.
+   Dates and their event badges have an independent line when they need it.
+   In an explicitly requested grid below seven 44px targets, scroll only the
+   calendar and weekdays together rather than shrinking the tap targets. */
+@media(max-width:680px) {
+  .fm-cal-grid { overflow-x: auto; min-width: 0; max-width: 100%; }
+  .fm-cal-grid .fm-weekdays, .fm-cal-grid .fm-calendar { min-width: 326px; }
+  .fm-calendar .fm-day { padding-inline: 2px; }
+  .fm-calendar .fm-selected { padding-inline: 1px; }
+  .fm-day-head { flex-wrap: wrap; }
+  .fm-day-head strong, .fm-day-count { flex-shrink: 0; }
+  .fm-friday { padding-inline: 0; }
+  .fm-node-top { flex-wrap: wrap; }
+  .fm-node-icon, .fm-node-link-count { flex-shrink: 0; }
+  .fm-segment { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+  .fm-segment button { flex: 1 0 auto; }
+  .fm-cal-list .fm-calendar .fm-day { padding-inline: 10px; }
+  .fm-cal-list .fm-calendar .fm-selected { padding-inline: 9px; }
+}

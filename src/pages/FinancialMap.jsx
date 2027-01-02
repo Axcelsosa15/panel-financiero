@@ -31,7 +31,7 @@ function EventPill({ kind }) {
 
 function Calendar({ days, date, today, range, byDate, onDay, showFriday, dragging, dropTarget, onDropDay, onTarget, canDropDay, asList }) {
   const showRecurring=days.some(day=>(byDate.get(day)||[]).some(row=>row.kind==="recurring"));
-  return <section aria-label="Días del calendario" className={asList ? "fm-cal-list" : undefined}>
+  return <section aria-label="Días del calendario" className={asList ? "fm-cal-list" : "fm-cal-grid"}>
     <div className="fm-weekdays">{["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(day => <span key={day}>{day}</span>)}</div>
     <div className="fm-calendar">
       {days.map(iso => {
