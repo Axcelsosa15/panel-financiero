@@ -1,4 +1,6 @@
 import { mergeSettingsList, readSettingRows, settingListKey } from "./settingsListsMerge.js";
+import {protectDebtDeletionPaymentConflict} from "./debtDeletionGuard.js";
+import {protectCivilMonthConflict} from "./civilMonthGuard.js";
 import { mergeSubscriptionBooks, withoutSubscriptions } from "../../server/subscriptionBookMerge.js";
 import { SUBSCRIPTION_BOOK_KEY } from "../../server/subscriptionBook.js";
 import { readAssistedMetadata, remapAssistedMetadata, mergeAssistedMetadata } from "../../server/assistedMetadata.js";
@@ -250,6 +252,8 @@ export function mergeModels(base, local, remote, choques = null) {
   const unido = unirHogares(b, l, r, choques);
   const joined = unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
   const merged=subscriptions===undefined?joined:{...joined,settings:{...joined.settings,[SUBSCRIPTION_BOOK_KEY]:subscriptions}};
+  protectDebtDeletionPaymentConflict(base,local,remote,merged);
+  protectCivilMonthConflict(base,local,remote,merged);
   // Fast paths may bypass mergeDebtSnapshot for a one-sided edit. A bound
   // amount must still match the resulting debt, including old-client rows.
   return Array.isArray(merged.debts) && merged.debts.some(hasBalanceAnchor)

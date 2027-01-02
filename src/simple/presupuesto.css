@@ -61,12 +61,46 @@
 .s-budget-full .s-budget-due button {
   min-height: 44px;
 }
-/* Detalle que abre cada categoría en Límites. */
-.s-budget-simple .s-cat-toggle {
-  justify-self: start;
-  gap: 4px;
-  padding-left: 0;
+/* Encabezado táctil: no repite «Ver detalle» en cada categoría. */
+.simple .s-budget-simple .s-cat-toggle {
+  position: relative;
+  align-items: center;
+  align-content: center;
+  width: 100%;
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 28px 0 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  box-shadow: none;
   cursor: pointer;
+}
+.simple .s-budget-simple .s-cat-toggle > .pf-detail-chevron {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--s-green-2);
+}
+.simple .s-budget-simple .s-cat-toggle[aria-expanded=true] > .pf-detail-chevron {
+  transform: translateY(-50%) rotate(180deg);
+}
+.simple .s-budget-simple .s-cat-toggle:focus-visible {
+  outline: 2px solid var(--s-green-2);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.simple .s-budget-simple .s-cat-toggle > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.simple .s-budget-simple .s-cat-toggle > span:not(.s-actions-inline) {
+  min-width: 0;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 .s-cat-detalle {
   display: grid;
@@ -157,18 +191,6 @@
 .simple .s-budget-simple .s-bars-head > span:not(.s-actions-inline) .s-muted {
   font-weight: 400;
 }
-.simple .s-budget-simple .s-cat-toggle {
-  color: var(--s-green-2);
-  font-weight: 650;
-  text-underline-offset: .16em;
-  text-decoration-thickness: 1px;
-}
-.simple .s-budget-simple .s-cat-toggle > span {
-  display: inline-block;
-  margin-inline-start: 4px;
-  line-height: 1;
-}
-
 /* Movimientos: the scope and page controls stay inside the daily card. */
 .s-moves-scope { font-size: .875rem; color: var(--s-muted); line-height: 1.5; }
 .s-moves-paging { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 8px; align-items: center; text-align: center; }

@@ -73,9 +73,16 @@ const BUSCAR = "Buscar actualizaciones";
 // worker activation: the only question must describe the actual last draft.
 async function consentimientoFinal(manual, limpiar=false) {
   const t=await abrir(manual?"#/herramientas/ajustes":"#/hoy",{espera:true});
+  if(!manual){
+    // Exercise the slow-start case: the background registration read may
+    // already be pending before the first capture. Release that promise too.
+    await quick(t.p).waitFor();
+    await correr(t,3500);
+    await t.p.waitForFunction(()=>window.__activando===true);
+  }
   await dejarBorrador(t,"45.10");
   if(!manual){
-    await t.p.evaluate(()=>{window.__hold=false;});
+    await t.p.evaluate(()=>window.__soltar());
     await correr(t,9000);
     await t.p.getByRole("button",{name:"Actualizar",exact:true}).waitFor();
     await t.p.evaluate(()=>{window.__hold=true;window.__activando=false;});

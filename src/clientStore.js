@@ -267,14 +267,20 @@ function requireInvestmentAccount(model, value) {
 }
 
 let persistListener = null;
+let quotaRecovery = null;
 
 /** La sincronización escucha cada guardado local para subirlo a la nube. */
 export function setPersistListener(fn) {
   persistListener = typeof fn === "function" ? fn : null;
 }
 
+/** Optional reclaim of an explicitly recoverable derived copy, never user data. */
+export function setQuotaRecovery(fn) {
+  quotaRecovery = typeof fn === "function" ? fn : null;
+}
+
 function persist(model, { fromSync = false, replacing = false } = {}) {
-  const saved = writeModel(model);
+  const saved = writeModel(model, { recoverQuota: !fromSync && !replacing ? quotaRecovery : null, returnRaw: true });
   // Pedir persistencia no puede tumbar un guardado: si falta la API o rechaza, se ignora.
   void requestPersistentStorage();
   try {
@@ -442,9 +448,9 @@ function cerrarAlAbrir(model) {
   const antes = model.settings?.patrimonioMensual;
   if (cerrarMeses(model).settings?.patrimonioMensual === antes) return model;
   try {
-    persist(model);
+    const written = persist(model);
     // No es un cambio de la persona: lo que podía deshacer, sigue ahí.
-    if (undoExpectedRaw !== null) undoExpectedRaw = JSON.stringify(model);
+    if (undoExpectedRaw !== null) undoExpectedRaw = written;
     saveUndo();
   } catch {
     // Abrir nunca falla por esto.
@@ -461,10 +467,10 @@ function mutate(fn, { destructive = false } = {}) {
   // Antes del cambio: el mes anterior se cierra con lo que había.
   const model = cerrarMeses(loadModel());
   const result = fn(model);
-  persist(model);
+  const written = persist(model);
   // Un guardado que no es baja invalida la foto de deshacer de otra acción.
   if (!destructive) undoHistory.noteWrite();
-  undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+  undoExpectedRaw = undoHistory.info() ? written : null;
   saveUndo();
   return result ?? statePayload(model);
 }
@@ -697,10 +703,10 @@ export const clientApi = {
     const foto = conservarDeshacer ? fotoSobre(model) : null;
     if (stale()) return { applied: false, reason: "stale-local-model" };
     if (!foto) undoHistory.clear();
-    persist(model, { fromSync: true });
+    const written = persist(model, { fromSync: true });
     if (foto) {
       undoMemory.restore(foto);
-      undoExpectedRaw = JSON.stringify(model);
+      undoExpectedRaw = written;
       saveUndo();
     }
     return statePayload(model);
@@ -1064,8 +1070,8 @@ export const clientApi = {
     proposeDrafts(next, next.months[next.months.length - 1].id, fail);
     // Verificar escrito antes de exponer el mes. No invalida el deshacer
     // de una edición anterior, al igual que el cierre al abrir.
-    persist(next);
-    if (undoExpectedRaw !== null) undoExpectedRaw = JSON.stringify(next);
+    const written = persist(next);
+    if (undoExpectedRaw !== null) undoExpectedRaw = written;
     saveUndo();
     return statePayload(next);
   },
@@ -1473,9 +1479,9 @@ export const clientApi = {
     const result = applySubscriptionAction(model, body, isoDate(new Date()));
     if (!result.changed) return Promise.resolve(statePayload(model));
     model.settings[SUBSCRIPTION_BOOK_KEY] = result.book;
-    persist(model);
+    const written = persist(model);
     undoHistory.noteWrite();
-    undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+    undoExpectedRaw = undoHistory.info() ? written : null;
     saveUndo();
     return Promise.resolve(statePayload(model));
   },
@@ -1494,9 +1500,9 @@ export const clientApi = {
     const result = applySubscriptionPlan(model, body, isoDate(new Date()), derived);
     if (!result.changed) return statePayload(model);
     model.plans = result.plans;
-    persist(model);
+    const written = persist(model);
     undoHistory.noteWrite();
-    undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+    undoExpectedRaw = undoHistory.info() ? written : null;
     saveUndo();
     return statePayload(model);
   },
@@ -1527,9 +1533,9 @@ export const clientApi = {
     const model = loadModel();
     const created = proposeDrafts(model, Number(body.monthId), fail);
     if (!created) return Promise.resolve(statePayload(model));
-    persist(model);
+    const written = persist(model);
     undoHistory.noteWrite();
-    undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+    undoExpectedRaw = undoHistory.info() ? written : null;
     saveUndo();
     return Promise.resolve(statePayload(model));
   },

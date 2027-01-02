@@ -36,6 +36,7 @@ model.txns=[{id:1,name:"Gasto upgrade QA",monthId:month.id,week:3,section:"varia
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try{
  const cx=await browser.newContext({viewport:{width:1440,height:900},timezoneId:"America/New_York",reducedMotion:"reduce"});
+ await cx.route("**/*",route=>new URL(route.request().url()).origin===new URL(root).origin?route.continue():route.abort());
  await cx.addInitScript(({key,uiKey,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem(uiKey,JSON.stringify({density:"compact",paletteId:"ocean",workspaceWidth:"fluid",navWidth:232}));}},{key,uiKey,model});
  const p=await cx.newPage(),errors=[];p.setDefaultTimeout(20000);p.on("pageerror",e=>errors.push(e.message));
  const fingerprint=page=>page.evaluate(()=>[...document.querySelectorAll("script[src]")].map(e=>e.src).find(s=>/\/assets\/index-/.test(s)));
@@ -46,11 +47,16 @@ try{
  const ready=page=>poll(()=>page.evaluate(async()=>Boolean((await navigator.serviceWorker?.getRegistration())?.active&&navigator.serviceWorker.controller)),"service worker");
  const read=()=>p.evaluate(k=>localStorage.getItem(k),key);
  const preference=()=>p.evaluate(k=>localStorage.getItem(k),uiKey);
+ const layoutPreference=()=>p.evaluate(()=>localStorage.getItem("panel-financiero-layout-prefs-v1"));
  await p.goto(root+"#/mes");await p.locator("h1").first().waitFor();await ready(p);assert.ok((await fingerprint(p)).includes(oldAsset));
  const row=p.locator(".txn").filter({has:p.locator('input[value="Gasto upgrade QA"]')}).first(),amount=row.getByLabel("Monto",{exact:true});
  await amount.fill("19.75");await amount.press("Enter");await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns[0].amount===19.75,key);
  const saved=await read(),prefs=await preference();
+ assert.equal(await p.locator(".wrap.patrimonial").count(),0,"A opens its original default before choosing another layout");
  const oldTab=await cx.newPage();oldTab.on("pageerror",e=>errors.push(e.message));await oldTab.goto(root+"#/mes");await oldTab.locator("h1").first().waitFor();assert.ok((await fingerprint(oldTab)).includes(oldAsset));
+ await p.goto(root+"#/ajustes");await p.getByRole("heading",{name:"Actualizaciones",exact:true}).waitFor();
+ const oldHasPatrimonial=await p.getByRole("group",{name:"Diseño del Panel completo"}).getByRole("button",{name:"Patrimonial",exact:true}).count()===1;
+ console.log("QA rollback layout capability A",oldHasPatrimonial);
  async function switchBuild(dir,expected){
   await p.goto(root+"#/ajustes");await p.getByRole("heading",{name:"Actualizaciones",exact:true}).waitFor();
   active=dir;await p.getByRole("button",{name:"Buscar actualizaciones",exact:true}).click();
@@ -72,14 +78,19 @@ try{
  assert.equal(await p.locator(".wrap.patrimonial").count(),0,"no forced layout change on upgrade");
  await p.getByRole("group",{name:"Diseño del Panel completo"}).getByRole("button",{name:"Patrimonial",exact:true}).click();
  await p.locator(".wrap.patrimonial").waitFor();assert.equal(await read(),saved);assert.equal(await preference(),prefs);
+ const chosenLayout=await layoutPreference();assert.equal(JSON.parse(chosenLayout).full,"patrimonial","B saves explicit per-device selection");
  // An already open old tab keeps its assets/render while the worker changes.
  assert.ok((await fingerprint(oldTab)).includes(oldAsset));await oldTab.locator("h1").first().waitFor();await oldTab.close();
  // Actual rollback of the served bundle, not a mocked fingerprint.
  await switchBuild(oldDir,oldAsset);
- assert.equal(await p.locator(".wrap.patrimonial").count(),0,"old code continues opening its original layout");
+ // A may already support Patrimonial in a current production-to-candidate
+ // upgrade. The original pre-feature A must keep its original layout, but
+ // a capable A must honor the explicit preference chosen in B.
+ assert.equal(await p.locator(".wrap.patrimonial").count(),oldHasPatrimonial?1:0,"rollback renders the explicitly selected layout iff A supports it");
+ assert.equal(await layoutPreference(),chosenLayout,"rollback retains the selected layout for a later re-upgrade");
  // A later re-upgrade restores explicitly saved new-layout preference.
  await switchBuild(newDir,newAsset);
- await p.locator(".wrap.patrimonial").waitFor();
+ await p.locator(".wrap.patrimonial").waitFor();assert.equal(await layoutPreference(),chosenLayout);
  await cx.setOffline(true);await p.goto(root+"#/cheque");
  await p.getByRole("heading",{name:"Cheque",exact:true,level:1}).waitFor();
  await p.reload();await p.locator(".wrap.patrimonial").waitFor();

@@ -141,6 +141,7 @@ export function compareAssets(current, published) {
 
 /** Mensaje que la página manda al service worker en espera para que tome el control. */
 export const SW_SKIP_WAITING = "PANEL_SKIP_WAITING";
+const SW_WORKER_SHELL = "PANEL_WORKER_SHELL";
 
 /**
  * Pide la página publicada saltándose la caché y la compara con esta pestaña.
@@ -219,21 +220,25 @@ export async function hasWaitingWorker(serviceWorker = globalThis.navigator?.ser
  *
  * Si no hay uno en espera, no hace nada: la recarga sigue como siempre.
  * `buscar: false` activa solo el que ya estaba en camino, sin pedir otro.
+ * `expectedAssets` comprueba la página precargada antes de una activación
+ * silenciosa: una publicación posterior puede haber cambiado durante update().
  * @returns {Promise<{ activated: boolean }>}
  */
 export async function activateUpdatedWorker({
   serviceWorker = globalThis.navigator?.serviceWorker,
   timeoutMs = 12000,
   buscar = true,
+  expectedAssets = null,
+  signal = null,
 } = {}) {
-  if (!serviceWorker?.getRegistration) return { activated: false };
+  if (signal?.aborted || !serviceWorker?.getRegistration) return { activated: false };
   let registration;
   try {
     registration = await serviceWorker.getRegistration();
   } catch {
     return { activated: false };
   }
-  if (!registration) return { activated: false };
+  if (!registration || signal?.aborted) return { activated: false };
   if (buscar && typeof registration.update === "function") {
     try {
       await registration.update();
@@ -242,12 +247,27 @@ export async function activateUpdatedWorker({
     }
   }
 
-  const worker = await waitingWorker(registration, timeoutMs);
-  if (!worker || typeof worker.postMessage !== "function") return { activated: false };
+  let worker = await waitingWorker(registration, timeoutMs, signal);
+  // A slow precache may still be installing after the first bounded wait.
+  // Only a same-page check can wait once more on that pending installation;
+  // the regular reload path and network lookup budget remain unchanged.
+  if (!worker && expectedAssets !== null && !signal?.aborted && (registration.installing || registration.waiting)) {
+    worker = await waitingWorker(registration, timeoutMs, signal);
+  }
+  if (signal?.aborted || !worker || typeof worker.postMessage !== "function") return { activated: false };
   // Ya tomó el control (primera instalación): no hay que esperar otro cambio.
   if (worker.state === "activated") return { activated: Boolean(serviceWorker.controller) };
+  // No recargar una página que ya ejecuta la versión publicada. Activar su
+  // nueva copia sin internet solo cuando el worker recién descargado prueba
+  // que tiene exactamente esa página (puede haber aparecido otra publicación).
+  if (expectedAssets !== null) {
+    const matches = await workerHasShell(worker, expectedAssets, Math.min(timeoutMs, 2000), signal);
+    if (!matches || signal?.aborted) return { activated: false };
+    if (worker.state === "activated") return { activated: serviceWorker.controller === worker };
+    if (worker.state !== "installed") return { activated: false };
+  }
 
-  const changed = controllerChanged(serviceWorker, timeoutMs);
+  const changed = controllerChanged(serviceWorker, timeoutMs, signal);
   try {
     worker.postMessage({ type: SW_SKIP_WAITING });
   } catch {
@@ -256,7 +276,35 @@ export async function activateUpdatedWorker({
   return { activated: await changed };
 }
 
-async function waitingWorker(registration, timeoutMs) {
+// The reply is the PUBLIC index.html already committed to that waiting
+// worker's own versioned precache, not a new network request. An old worker
+// without the protocol, a failed read, or a different shell is not proof.
+function workerHasShell(worker, expectedAssets, timeoutMs, signal) {
+  if (signal?.aborted || !expectedAssets?.length || typeof MessageChannel !== "function") return Promise.resolve(false);
+  return new Promise(resolve => {
+    const channel = new MessageChannel();
+    let done = false;
+    const finish = value => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      channel.port1.close();
+      channel.port2.close();
+      resolve(value);
+    };
+    const onAbort = () => finish(false);
+    const timer = setTimeout(onAbort, timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    channel.port1.onmessage = event => finish(compareAssets(expectedAssets, assetsFromHtml(event.data)) === "same");
+    channel.port1.onmessageerror = () => finish(false);
+    try { worker.postMessage({ type: SW_WORKER_SHELL }, [channel.port2]); }
+    catch { finish(false); }
+  });
+}
+
+async function waitingWorker(registration, timeoutMs, signal) {
+  if (signal?.aborted) return null;
   if (registration.waiting) return registration.waiting;
   const installing = registration.installing;
   if (!installing) return null;
@@ -264,27 +312,31 @@ async function waitingWorker(registration, timeoutMs) {
   if (installing.state === "redundant") return null;
   if (typeof installing.addEventListener !== "function") return null;
   return new Promise((resolve) => {
-    const timer = setTimeout(() => {
+    let done = false;
+    const finish = worker => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
       installing.removeEventListener("statechange", onState);
-      resolve(registration.waiting || null);
-    }, timeoutMs);
+      signal?.removeEventListener("abort", onAbort);
+      resolve(worker);
+    };
+    const onAbort = () => finish(null);
+    const timer = setTimeout(() => finish(registration.waiting || null), timeoutMs);
     function onState() {
-      if (installing.state === "installed") {
-        clearTimeout(timer);
-        installing.removeEventListener("statechange", onState);
-        resolve(registration.waiting || installing);
-      } else if (installing.state === "redundant") {
-        clearTimeout(timer);
-        installing.removeEventListener("statechange", onState);
-        resolve(null);
-      }
+      if (installing.state === "installed") finish(registration.waiting || installing);
+      else if (installing.state === "redundant") finish(null);
     }
     installing.addEventListener("statechange", onState);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    // The worker may have become installed before the listener was attached.
+    onState();
+    if (signal?.aborted) onAbort();
   });
 }
 
-function controllerChanged(serviceWorker, timeoutMs) {
-  if (typeof serviceWorker.addEventListener !== "function") return Promise.resolve(false);
+function controllerChanged(serviceWorker, timeoutMs, signal) {
+  if (signal?.aborted || typeof serviceWorker.addEventListener !== "function") return Promise.resolve(false);
   return new Promise((resolve) => {
     let done = false;
     const finish = (value) => {
@@ -292,11 +344,14 @@ function controllerChanged(serviceWorker, timeoutMs) {
       done = true;
       clearTimeout(timer);
       serviceWorker.removeEventListener?.("controllerchange", onChange);
+      signal?.removeEventListener("abort", onAbort);
       resolve(value);
     };
     const onChange = () => finish(true);
-    const timer = setTimeout(() => finish(false), timeoutMs);
+    const onAbort = () => finish(false);
+    const timer = setTimeout(onAbort, timeoutMs);
     serviceWorker.addEventListener("controllerchange", onChange);
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 

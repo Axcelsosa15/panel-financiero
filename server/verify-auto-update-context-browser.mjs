@@ -11,12 +11,23 @@ try{
  const p=await cx.newPage();p.setDefaultTimeout(10000);
  const html=await (await p.request.get(real+path)).text(),newHtml=html.replace(/assets\/index-([^".]+)\.js/,"assets/index-NEW$1.js");
  let navigations=0,checks=0;
- await cx.route("**/*",async r=>{const u=new URL(r.request().url());if(u.origin!==fake)return r.abort();if(u.pathname===path&&r.request().resourceType()==="fetch"){checks++;return r.fulfill({status:200,contentType:"text/html",body:newHtml});}if(u.pathname===path&&r.request().isNavigationRequest())navigations++;const response=await r.fetch({url:real+u.pathname+u.search,headers:{...r.request().headers(),host:"127.0.0.1:4173"}});return r.fulfill({response});});
+ // The wall clock must not race the 900ms automatic update while CI is
+ // scheduling the actual user click. Hold only the version response until
+ // the app has mounted, freeze the page clock, then exercise real clicks.
+ let releaseCheck;
+ const checkGate=new Promise(resolve=>{releaseCheck=resolve;});
+ await cx.route("**/*",async r=>{const u=new URL(r.request().url());if(u.origin!==fake)return r.abort();if(u.pathname===path&&r.request().resourceType()==="fetch"){checks++;await checkGate;return r.fulfill({status:200,contentType:"text/html",body:newHtml});}if(u.pathname===path&&r.request().isNavigationRequest())navigations++;const response=await r.fetch({url:real+u.pathname+u.search,headers:{...r.request().headers(),host:"127.0.0.1:4173"}});return r.fulfill({response});});
  const model=seedToModel(initialData());await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));}},{key,model});
  await p.clock.install({time:new Date("2026-12-24T12:00:00-05:00")});
  await p.goto(fake+path+"#"+route);await p.locator(open).waitFor();
- for(let i=0;i<50;i++){if(await p.getByText("Hay una versión nueva. Actualizando…",{exact:true}).isVisible())break;await p.clock.runFor(100);}
+ await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now())+1000));
+ for(let i=0;i<50&&checks===0;i++)await p.clock.runFor(100);
  assert.ok(checks>0);
+ // Once the response is released, no simulated time advances before the
+ // capture is clicked. React/HTTP scheduling cannot consume that window.
+ releaseCheck();
+ await p.getByText("Hay una versión nueva. Actualizando…",{exact:true}).waitFor();
+ assert.equal(navigations,1,"Update is announced before the capture opens");
  await p.locator(open).click();await p.getByRole("dialog").waitFor();
  let before=await p.evaluate(k=>localStorage.getItem(k),key);
  await p.clock.runFor(1300);

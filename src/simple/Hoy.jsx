@@ -5,7 +5,7 @@ import NavIcon from "../NavIcon";
 import BotonAccion from "../BotonAccion.jsx";
 import { useReacomodo } from "../movimientoCajas.js";
 import { api, isClientStore } from "../api";
-import { backupReminder, postponeBackupReminder, readBackupSnooze, readLastDownload, settledSyncStatus } from "../backupHistory";
+import { backupReminder, backupReminderForDisplay, postponeBackupReminder, readBackupSnooze, readLastDownload, settledSyncStatus, syncStatusPassing } from "../backupHistory";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { isBlankHousehold } from "../clientStore";
 import { downloadHouseholdJson } from "../downloadBackup";
@@ -281,7 +281,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner mis límites →</a>
         </section>
       ) : summary.hasMonth ? (
-        <ExpandableCard className={`s-hero s-hoy-hero${summary.over && !ritmoPorConfirmar ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title" label="presupuesto del mes" summary={<>
+        <ExpandableCard className={`s-hero s-hoy-hero${summary.over && !ritmoPorConfirmar ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title" historyKey="hoy-presupuesto" label="presupuesto del mes" summary={<>
           <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p className="s-hero-number">
             <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(summary.left)}</CifraTraza> <span>de {money(summary.budget)}</span>
@@ -726,6 +726,13 @@ function RecordatorioRespaldo({ state }) {
   useEffect(() => { setSettled(previous => isClientStore ? settledSyncStatus(live, previous) : live); }, [live]);
   const [, refresh] = useState(0);
   const [error, setError] = useState("");
+  const [graceElapsed, setGraceElapsed] = useState(false);
+  const initialChecking = isClientStore && syncStatus == null && syncStatusPassing(live);
+  useEffect(() => {
+    if (!initialChecking || graceElapsed) return;
+    const timer = window.setTimeout(() => setGraceElapsed(true), 1800);
+    return () => window.clearTimeout(timer);
+  }, [initialChecking, graceElapsed]);
   const now = new Date();
   const stamp = readLastDownload();
   const snoozeUntil = readBackupSnooze({ now });
@@ -746,19 +753,16 @@ function RecordatorioRespaldo({ state }) {
       document.removeEventListener("visibilitychange", reevaluar);
     };
   }, [snoozeUntil]);
-  const reminder = backupReminder({ lastDownload: stamp, now, hasData: householdHasData(state), syncStatus, snoozeUntil });
+  const diagnostic = backupReminder({ lastDownload: stamp, now, hasData: householdHasData(state), syncStatus, snoozeUntil });
+  const reminder = backupReminderForDisplay(diagnostic, { initialChecking, graceElapsed });
   if (!reminder?.due) return null;
   const text = reminder.never
     ? "Todavía no descargas un respaldo."
     : `Hace ${reminder.days} ${reminder.days === 1 ? "día" : "días"} que no descargas un respaldo.`;
-  // Depende de tener cuenta, no de cómo va la subida: cambiar la frase le sumaba
-  // y quitaba un renglón, y Hoy saltaba en el teléfono con cada sincronización.
-  const sinNube = syncStatus.state === "signed-out" || syncStatus.state === "needs-config";
+  // The same truthful sentence does not resize Hoy on transient sync changes.
   return (
     <section className="s-note" role="status" aria-label="Recordatorio de respaldo">
-      <p>{text} {sinNube
-        ? "Si borras los datos de este sitio, se pierde lo que no esté en la nube."
-        : "El archivo es tu copia aparte: sirve aunque pierdas este aparato o la nube."}</p>
+      <p>{text} Sin copia, puedes perder datos no sincronizados.</p>
       <div className="s-actions-inline">
         <button
           type="button"

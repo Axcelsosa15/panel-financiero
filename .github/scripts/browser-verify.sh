@@ -145,6 +145,7 @@ suite node server/verify-retina-strokes-browser.mjs
 suite node server/verify-patrimonial-table-detail-browser.mjs
 suite node server/verify-controles-guardan-browser.mjs
 suite node server/verify-datos-perdidos-browser.mjs
+suite node server/verify-protected-restore-browser.mjs
 suite node server/verify-auto-update-context-browser.mjs
 suite node server/verify-draft-update-guard-browser.mjs
 suite node server/verify-mobile-experience-browser.mjs
@@ -165,6 +166,7 @@ suite node server/verify-gota-continuity-browser.mjs
 suite node server/verify-tab-order-browser.mjs
 suite node server/verify-semantic-cards-browser.mjs
 suite node server/verify-card-gesture-browser.mjs
+suite node server/verify-card-detail-history-browser.mjs
 suite node server/verify-preview-kpi-cards-browser.mjs
 suite node server/verify-barra-toque-browser.mjs
 suite node server/verify-reconciliation-batch-browser.mjs

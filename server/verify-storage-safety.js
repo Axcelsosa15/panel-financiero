@@ -15,6 +15,7 @@ import {
   HISTORY_MAX_CHARS,
   clearDailyCopies,
   backupReminder,
+  backupReminderForDisplay,
   BACKUP_SNOOZE_KEY,
   postponeBackupReminder,
   readBackupSnooze,
@@ -344,6 +345,39 @@ check("el historial respeta un techo y deja sitio al modelo vivo", () => {
   assert.ok(days.length < 7, "las más viejas se soltaron por tamaño");
 });
 
+check("cada conjunto del historial se serializa una vez, sin cambiar sus bytes o retención", () => {
+  const storage = fakeStorage();
+  const base = (i, count) => ({...model(),txns:Array.from({length:count},(_,j)=>({id:j+1,name:`Compra QA ${i}-${j}`,amount:100.01,notes:"Café ☕ cadena QA".repeat(32)}))});
+  const models=[base(1,1100),base(2,1100),base(3,1100)];
+  const now=i=>new Date(2026,11,19+i,9);
+  const entry=(m,i)=>({id:`2026-12-${19+i}`,savedAt:now(i).toISOString(),day:`2026-12-${19+i}`,txnCount:m.txns.length,model:m});
+  const entries=models.map(entry);
+  const expectedTwo=JSON.stringify({copies:entries.slice(0,2)});
+  const expectedTrimmed=JSON.stringify({copies:entries.slice(1)});
+  assert.ok(expectedTwo.length<HISTORY_MAX_CHARS);
+  assert.ok(JSON.stringify({copies:entries}).length>HISTORY_MAX_CHARS);
+  recordDailyCopy(models[0],{storage,now:now(0)});
+  const stringify=JSON.stringify;
+  let calls=[]; const count=(next,i)=>{
+    calls=[];
+    JSON.stringify=(value,...rest)=>{
+      const serialized=stringify(value,...rest);
+      if(Array.isArray(value?.copies))calls.push({length:serialized.length,bytes:Buffer.byteLength(serialized,"utf8")});
+      return serialized;
+    };
+    try{return recordDailyCopy(next,{storage,now:now(i)});}finally{JSON.stringify=stringify;}
+  };
+  assert.equal(count(models[1],1).status,"saved");
+  assert.equal(storage.getItem(HISTORY_KEY),expectedTwo);
+  assert.deepEqual(calls,[{length:expectedTwo.length,bytes:Buffer.byteLength(expectedTwo,"utf8")}]);
+  assert.equal(count(models[2],2).status,"saved");
+  assert.equal(storage.getItem(HISTORY_KEY),expectedTrimmed);
+  assert.deepEqual(calls.map(c=>c.length),[stringify({copies:entries}).length,expectedTrimmed.length]);
+  const prior=storage.getItem(HISTORY_KEY);
+  assert.equal(count(base(4,4000),2).status,"too-large");
+  assert.equal(storage.getItem(HISTORY_KEY),prior,"oversized today never replaces previous history");
+});
+
 check("borrar el historial lo deja vacío para la siguiente persona", () => {
   const storage = fakeStorage();
   storage.removeItem = (key) => storage.map.delete(key);
@@ -391,12 +425,21 @@ check("L2-26: solo nube confirmada reciente amplía a 30 días", () => {
 check("una sincronización de paso no enseña ni esconde el recordatorio", () => {
   const now = new Date("2026-12-25T17:00:00.000Z");
   const ok = { state: "ok", pending: false, lastSync: now.toISOString() };
-  const due = (status, previous) => Boolean(backupReminder({ lastDownload: new Date(+now - 10 * 86400000).toISOString(), now, syncStatus: settledSyncStatus(status, previous, now) }));
+  const due = (status, previous) => Boolean(backupReminder({ lastDownload: new Date(+now - 10 * 86400000).toISOString(), now, syncStatus: settledSyncStatus(status, previous) }));
   assert.equal(due(ok), false);
   for (const passing of [{ ...ok, state: "syncing" }, { ...ok, pending: true }, { state: "off" }]) {
     assert.equal(due(passing, ok), false, "sigue escondido mientras sube");
     assert.equal(due(passing, { ...ok, state: "error" }), true, "sigue visible si la nube venía fallando");
-    assert.equal(due(passing), false, "al abrir no aparece para irse enseguida");
+    const desconocido = settledSyncStatus(passing, null);
+    assert.equal(desconocido, null, "la primera consulta no demuestra nube al día");
+    assert.equal(due(passing), true, "el diagnóstico no prolonga 7 días a 30 sin evidencia");
+    const aviso = backupReminder({lastDownload:new Date(+now-10*86400000).toISOString(),now,syncStatus:desconocido});
+    assert.equal(aviso.cloudCurrent,false);
+    assert.equal(backupReminderForDisplay(aviso,{initialChecking:true}),null,"solo se aplaza la presentación durante la primera consulta");
+    assert.equal(backupReminderForDisplay(aviso,{initialChecking:true,graceElapsed:true}),aviso,"la consulta colgada no oculta el riesgo");
+    const nunca=backupReminder({now,syncStatus:desconocido});
+    assert.equal(backupReminderForDisplay(nunca,{initialChecking:true}),nunca,"nunca ocultar falta de respaldo");
+    assert.equal(backupReminderForDisplay(aviso,{initialChecking:false}),aviso,"error asentado visible");
   }
   for (const state of ["error", "offline", "signed-out", "needs-config", "choose"]) assert.equal(due({ ...ok, state }, ok), true, state);
 });

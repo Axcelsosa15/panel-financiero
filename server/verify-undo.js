@@ -296,6 +296,25 @@ await check("sin sitio o con una foto ilegible, Deshacer no rompe nada", async (
   }
 });
 
+await check("AUD-046: Deshacer reutiliza exactamente el JSON confirmado, sin segunda serialización del hogar",async()=>{
+  const mes=(await clientApi.state()).activeMonth.id;
+  const made=await clientApi.createTxn({monthId:mes,week:1,section:"variable",name:"QA serialización",amount:10.01});
+  const target=made.ledger.flatMap(row=>row.transactions).find(row=>row.name==="QA serialización");
+  const orig=JSON.stringify;let afterWrites=0;
+  JSON.stringify=function(value,...args){
+    if(value?.household&&Array.isArray(value.txns)&&!value.txns.some(row=>row.id===target.id))afterWrites++;
+    return orig.call(JSON,value,...args);
+  };
+  try{
+    clientApi.beginUndoGroup("qa-serialization");
+    await clientApi.deleteTxn(target.id);
+  }finally{JSON.stringify=orig;}
+  assert.equal(afterWrites,1,"el hogar post-baja sólo se serializa al confirmar su escritura");
+  const entry=JSON.parse(session.values().next().value);
+  assert.equal(entry.expectedRaw,localStorage.getItem("panel-financiero-model-v1"),"foto ligada al JSON leído de vuelta");
+  const restored=await clientApi.undo();assert.ok(restored.ledger.flatMap(row=>row.transactions).some(row=>row.id===target.id&&row.amount===10.01));
+});
+
 for (const line of checks) console.log(line);
 if (process.exitCode) console.error("\nFalló el deshacer.");
 else console.log("\nPASS undo: agrupación por acción, bajas múltiples, transferencias y alcance");

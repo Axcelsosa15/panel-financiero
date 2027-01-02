@@ -3,7 +3,7 @@
  * se frena cuando perdería algo.
  */
 import assert from "node:assert/strict";
-import { changedLabel, describeVersions, restoreBlocker } from "../src/sync/versions.js";
+import { changedLabel, describeVersions, restoreBlocker, protectedCloudRestoreError, ProtectedCloudRestoreError } from "../src/sync/versions.js";
 import fs from "node:fs";
 
 const rows = describeVersions(
@@ -32,3 +32,18 @@ const migration = fs.readFileSync(new URL("../supabase/migrations/20261219030000
 assert.match(migration, /offset 19/);
 assert.match(migration, /30 days/);
 console.log("ok  retención: 20 recientes + la última de cada día");
+
+for(const [message,reason] of [
+ ["panel_subscription_book_update_required","subscription-book"],
+ ["panel_plan_evidence_update_required","plan-evidence"]
+]){
+ const failure=protectedCloudRestoreError({code:"23514",message},4);
+ assert.ok(failure instanceof ProtectedCloudRestoreError);
+ assert.equal(failure.revision,4);assert.equal(failure.reason,reason);
+ assert.doesNotMatch(failure.message,/actualiza|panel_/i);
+ for(const unrelated of [{code:"42501",message},{code:"23514",message:message+" extra"},{message}]){
+   assert.equal(protectedCloudRestoreError(unrelated,4),null);
+ }
+ assert.equal(protectedCloudRestoreError({code:"23514",message},0),null);
+}
+console.log("ok AUD-057 exact protected restore classification, not a generic sync/push error");

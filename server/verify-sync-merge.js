@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { mergeModels, modelCounts, sameValue } from "../src/sync/merge.js";
 import { guardarChoques, leerChoques } from "../src/sync/choques.js";
+import {withDeletedDebtPayments,deletedDebtPaymentLookup} from "./deletedDebtPayments.js";
 
 const txn = (id, name, amount = 10) => ({ id, date: "2026-12-17", section: "gastos", name, amount, accountId: null });
 const base = {
@@ -284,3 +285,71 @@ console.log("\nPASS sincronización");
   assert.ok(!conflicts.some(c=>c.ruta[0]==="balanceConfirmedAt"));
   console.log("PASS debt balance snapshot remains intact across sync or requires reconfirmation");
 }
+
+// AUD-119: when the generic three-way merge keeps an edited debt, a deletion
+// in the other device must not silently turn its already recorded payments
+// into history. With no immutable debt identity / atomic conflict policy, the
+// safe result is to preserve both versions without applying either.
+for(const modern of [true,false]){
+ const qa=clone(base);qa.debts=[{id:10,name:"Carro QA",currentBalance:5000,apr:.18}];
+ qa.txns=[{id:71,date:"2026-12-17",section:"deuda",name:"Carro QA",amount:300,accountId:null,...(modern?{creationId:"c".repeat(32)}:{})}];
+ qa.manualPayments=[];
+ const deleted=clone(qa);deleted.debts=[];
+ deleted.settings.pagosDeudasBorradas=withDeletedDebtPayments(null,"Carro QA",{txns:qa.txns});
+ const edited=clone(qa);edited.debts[0].apr=.24;
+ const before=JSON.stringify([qa,deleted,edited]);
+ for(const [l,r] of [[deleted,edited],[edited,deleted]]){
+  assert.throws(()=>mergeModels(qa,l,r,[]),e=>e.code==="PANEL_SYNC_DEBT_DELETION_PAYMENT_CONFLICT","no unir una deuda resucitada sin sus pagos");
+  assert.equal(JSON.stringify([qa,deleted,edited]),before,"el rechazo conserva ambas versiones");
+ }
+ const clean=mergeModels(qa,deleted,qa,[]);
+ assert.equal(clean.debts.length,0,"borrado sin edición sigue igual");
+ assert.equal(deletedDebtPaymentLookup(clean.settings)(qa.txns[0],"txn"),true,"el historial se conserva");
+ assert.equal(mergeModels(qa,deleted,{...qa,debts:[...qa.debts,{id:11,name:"Moto QA",currentBalance:2000}]},[]).debts.map(d=>d.id).join(","),"11","un alta ajena no causa el choque");
+}
+// Manual payments also count; older historical marks must not create a new
+// conflict if the losing deletion did not add any mark for a live payment.
+{
+ const qa=clone(base);qa.debts=[{id:10,name:"Carro QA",currentBalance:5000,apr:.18}];qa.txns=[];
+ qa.manualPayments=[{id:50,debtName:"Carro QA",date:"2026-12-17",amount:300,creationId:"e".repeat(32)}];
+ const deleted=clone(qa);deleted.debts=[];
+ deleted.settings.pagosDeudasBorradas=withDeletedDebtPayments(null,"Carro QA",{manualPayments:qa.manualPayments});
+ const edited=clone(qa);edited.debts[0].apr=.24;
+ assert.throws(()=>mergeModels(qa,deleted,edited,[]),e=>e.code==="PANEL_SYNC_DEBT_DELETION_PAYMENT_CONFLICT");
+ const withHistory=clone(qa);withHistory.settings.pagosDeudasBorradas=deleted.settings.pagosDeudasBorradas;
+ const redeemed=clone(withHistory);redeemed.debts=[];
+ const changed=clone(withHistory);changed.debts[0].apr=.24;
+ assert.equal(mergeModels(withHistory,redeemed,changed,[]).debts.length,1,"una marca ya histórica no es un conflicto nuevo");
+}
+// A debt freshly created with the same name after a deletion is legitimate.
+const old={...clone(base),debts:[],txns:[]};
+const nuevo={...clone(old),debts:[{id:10,name:"Carro QA",currentBalance:2000}]};
+assert.equal(mergeModels(old,old,nuevo,[]).debts.length,1);
+console.log("PASS AUD-119: conflicto de borrado y pago no se aplica; borrado limpio sigue funcionando");
+
+
+// AUD-105 residual: same civil month concurrently created as two different
+// kinds. A plan and history are not interchangeable financial books.
+{
+ const b=clone(base);b.months=[];b.txns=[];
+ const l=clone(b),r=clone(b),mark=(name,id)=>({id,monthId:1,week:1,date:"2027-01-02",section:"variable",name,amount:10,sortOrder:id});
+ l.months=[{id:1,year:2027,month:1,kind:"plan",label:"Ene-2027",sortOrder:202701}];
+ r.months=[{id:1,year:2027,month:1,kind:"history",label:"Hist Ene-2027",sortOrder:302701}];
+ l.txns=[mark("Plan QA",1)];r.txns=[mark("Hist QA",2)];
+ const before=JSON.stringify([b,l,r]);
+ for(const [left,right] of [[l,r],[r,l]]){
+   assert.throws(()=>mergeModels(b,left,right,[]),e=>e.code==="PANEL_SYNC_CIVIL_MONTH_CONFLICT");
+   assert.equal(JSON.stringify([b,l,r]),before,"sin cambios ni reasignación de movimientos");
+ }
+ const clean=mergeModels(b,l,b,[]);assert.equal(clean.months.length,1);assert.equal(clean.txns[0].name,"Plan QA");
+ const same=clone(r);same.months=[{...l.months[0]}];const united=mergeModels(b,l,same,[]);
+ assert.equal(united.months.length,1);assert.equal(united.txns.length,2);
+ // A legacy duplicate already present on a side is not an auto-resolution.
+ const legacy=clone(l);legacy.months.push({...r.months[0],id:2});legacy.txns.push({...r.txns[0],monthId:2});
+ assert.equal(mergeModels(legacy,legacy,legacy,[]).months.length,2);
+ assert.equal(mergeModels(b,legacy,b,[]).months.length,2);
+ // Same month number in another year is independent.
+ const different=clone(r);different.months[0]={...different.months[0],year:2028,label:"Hist Ene-2028"};
+ assert.equal(mergeModels(b,l,different,[]).months.length,2);
+}
+console.log("PASS AUD-105: colisión civil plan/historial no reemplaza libros; legado intacto");

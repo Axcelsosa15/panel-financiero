@@ -583,6 +583,7 @@ let pedidos = [];
 let alRestaurar = noop;
 let rechazarSync = false;
 let rechazarCommit = false;
+let restoreFailure = null;
 const responder = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(typeof input === "string" ? input : input.url);
@@ -605,6 +606,11 @@ globalThis.fetch = async (input, init = {}) => {
   }
   if (url.pathname.endsWith("/rpc/panel_restore_revision")) {
     pedidos.push("restaurar");
+    if(restoreFailure&&restoreFailure.revision===cuerpo.p_source_rev){
+      await alRestaurar();
+      if(restoreFailure.network)throw new TypeError("Failed to fetch");
+      return responder({code:restoreFailure.code,message:restoreFailure.message},400);
+    }
     const respuesta = subir(versiones.get(cuerpo.p_source_rev));
     await alRestaurar();
     return respuesta;
@@ -942,6 +948,112 @@ await check("volver a una versión sin tocar nada deja exactamente esa versión"
   assert.equal(cloud.getStatus().pending,false);
 });
 
+
+for(const [message,label] of [
+  ["panel_subscription_book_update_required","Suscripciones"],
+  ["panel_plan_evidence_update_required","pagos vinculados"],
+])await check("AUD-057 restore guard: "+label,async()=>{
+  const guarded=cambiar(base,m=>{m.txns[0].amount=1;});
+  const current=clone(base);
+  if(label==="Suscripciones"){
+    const {addSubscription,readSubscriptionBook}=await import("./subscriptionBook.js");
+    current.settings.subscriptionsV1=addSubscription(readSubscriptionBook({}).book,{
+      creationId:"a".repeat(32),currency:"USD",name:"QA protegido",provider:"QA",anchorDate:"2027-01-31",
+      intervalUnit:"month",intervalCount:1,calendarPolicy:"last-day",cancelAt:null,trialUntil:null,pauses:[],
+      terms:[{effectiveFrom:"2027-01-31",amountMinor:1234}],priority:"esencial",accountCreationId:null});
+  }else{
+    const {applyPartialLink}=await import("./partialPlanLinks.js");
+    const day=base.txns[0].date,txn={...base.txns[0],id:9,creationId:"b".repeat(32),name:"Pago QA",amount:40.01,accountId:1};
+    current.txns.push(txn);
+    current.plans=[{id:1,creationId:"a".repeat(32),name:txn.name,amount:100.01,section:"variable",dueDate:day,accountId:1,saved:0,paidTxnId:null,sortOrder:1}];
+    current.plans=applyPartialLink(current,{planId:1,txnId:9,reviewedRemaining:10001,reviewedActual:4001,
+      reviewedDate:day,reviewedDueDate:day,acceptExcess:false},day,()=>"c".repeat(32));
+  }
+  await entrar(current);
+  const allowed=cambiar(current,m=>{m.txns[0].amount=2;});
+  versiones.set(3,guarded);versiones.set(4,allowed);
+  alRestaurar=noop;
+  const local=store.get(STORAGE_KEY),meta=store.get(STORAGE_KEY+".sync"),stamp=store.get(STORAGE_KEY+".sync-status");
+  const before=clone(fila),versionsBefore=clone([...versiones]);
+  const previousStatus=clone(cloud.getStatus());
+  restoreFailure={revision:3,code:"23514",message};
+  pedidos=[];
+  try{
+    await assert.rejects(()=>cloud.restoreCloudVersion(3),failure=>{
+      assert.equal(failure.code,"PANEL_RESTORE_PROTECTED");
+      assert.equal(failure.revision,3);
+      assert.match(failure.message,new RegExp(label));
+      assert.match(failure.message,/No se restauró.*protegido|No se restauró.*protegida/);
+      assert.doesNotMatch(failure.message,/actualiza|panel_/i);
+      return true;
+    });
+    assert.equal(store.get(STORAGE_KEY),local);
+    assert.equal(store.get(STORAGE_KEY+".sync"),meta);
+    assert.equal(store.get(STORAGE_KEY+".sync-status"),stamp);
+    assert.deepEqual(fila,before);
+    assert.deepEqual([...versiones],versionsBefore);
+    assert.deepEqual(pedidos,["rev","restaurar"],"no extra read, fallback, or commit");
+    assert.equal(cloud.getStatus().state,previousStatus.state);
+    assert.equal(cloud.getStatus().lastSync,previousStatus.lastSync);
+    assert.equal(cloud.getStatus().pending,false);
+    assert.deepEqual(JSON.parse(store.get(BACKUP_KEY)).model,JSON.parse(local),"mandatory current backup remains recoverable");
+    assert.equal(await cloud.restoreCloudVersion(4),6,"another saved version still restores");
+    assert.equal(fila.model.txns[0].amount,2);
+    assert.equal(clientApi.exportModel().txns[0].amount,2);
+    if(label==="Suscripciones")assert.deepEqual(clientApi.exportModel().settings.subscriptionsV1,current.settings.subscriptionsV1);
+    else assert.deepEqual(clientApi.exportModel().plans[0].partialLinks,current.plans[0].partialLinks);
+    assert.deepEqual(versiones.get(3),guarded);
+    assert.equal(versiones.get(5).txns[0].amount,10);
+  }finally{restoreFailure=null;}
+});
+
+
+await check("AUD-057 rejected restore cannot claim a newer remote revision is synchronized",async()=>{
+  await entrar(base);versiones.set(3,cambiar(base,m=>{m.txns[0].amount=1;}));
+  fila={...fila,rev:6,model:cambiar(base,m=>{m.txns[0].amount=22;})};
+  versiones.set(6,clone(fila.model));
+  const before=store.get(STORAGE_KEY),remote=clone(fila),last=cloud.getStatus().lastSync;
+  restoreFailure={revision:3,code:"23514",message:"panel_subscription_book_update_required"};
+  try{
+    await assert.rejects(()=>cloud.restoreCloudVersion(3),e=>e.code==="PANEL_RESTORE_PROTECTED");
+    assert.equal(cloud.getStatus().state,"error");
+    assert.match(cloud.getStatus().message,/La nube cambió/);
+    assert.equal(cloud.getStatus().lastSync,last);
+    assert.equal(store.get(STORAGE_KEY),before);
+    assert.deepEqual(fila,remote);
+  }finally{restoreFailure=null;}
+});
+
+await check("AUD-057 rejected restore preserves a concurrent local edit and its pending status",async()=>{
+  await entrar(base);versiones.set(3,cambiar(base,m=>{m.txns[0].amount=1;}));
+  const remote=clone(fila),last=cloud.getStatus().lastSync;
+  restoreFailure={revision:3,code:"23514",message:"panel_plan_evidence_update_required"};
+  alRestaurar=()=>clientApi.patchTxn(1,{amount:33});
+  try{
+    await assert.rejects(()=>cloud.restoreCloudVersion(3),e=>e.code==="PANEL_RESTORE_PROTECTED");
+    assert.equal(cloud.getStatus().pending,true);
+    assert.equal(cloud.getStatus().lastSync,last);
+    assert.equal(clientApi.exportModel().txns[0].amount,33);
+    assert.deepEqual(fila,remote);
+  }finally{restoreFailure=null;alRestaurar=noop;}
+  await cloud.syncNow();
+  assert.equal(fila.model.txns[0].amount,33,"normal sync uploads the later edit, not the refused revision");
+});
+
+await check("AUD-057 restore network failure remains distinct and preserves state",async()=>{
+  await entrar(base);versiones.set(3,cambiar(base,m=>{m.txns[0].amount=1;}));
+  const before=store.get(STORAGE_KEY),remote=clone(fila),last=cloud.getStatus().lastSync;
+  restoreFailure={revision:3,network:true};
+  try{
+    await assert.rejects(()=>cloud.restoreCloudVersion(3),failure=>{
+      assert.notEqual(failure.code,"PANEL_RESTORE_PROTECTED");
+      assert.match(String(failure.message),/fetch|network/i);return true;
+    });
+    assert.equal(store.get(STORAGE_KEY),before);assert.deepEqual(fila,remote);
+    assert.equal(cloud.getStatus().lastSync,last);
+    assert.match(cloud.getStatus().message,/Sin conexión|red|internet/i);
+  }finally{restoreFailure=null;}
+});
 await check("volver a una versión exige respaldo local antes de modificar la nube", async () => {
   await entrar(base);
   versiones.set(3, cambiar(base, (m) => { m.txns[0].amount = 1; }));

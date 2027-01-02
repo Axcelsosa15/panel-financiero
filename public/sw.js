@@ -14,6 +14,7 @@
 const CACHE = "panel-precache-__PANEL_CACHE__";
 const PRECACHE = __PANEL_PRECACHE__;
 const SKIP_WAITING = "PANEL_SKIP_WAITING";
+const WORKER_SHELL = "PANEL_WORKER_SHELL";
 // Guarda el nombre de la caché anterior: otra pestaña puede seguir con el
 // build viejo y todavía pedir un trozo que esa versión ya tenía precargado.
 const META = "panel-shell-meta";
@@ -28,6 +29,20 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === SKIP_WAITING) self.skipWaiting();
+  // A visible page may already run the published build while its offline
+  // worker is catching up. Reply with ONLY this worker's public cached
+  // entry shell, so it can refuse a different intervening publication.
+  if (event.data?.type === WORKER_SHELL && event.ports?.[0]) {
+    const port = event.ports[0];
+    event.waitUntil((async () => {
+      let html = null;
+      try {
+        const response = await (await caches.open(CACHE)).match("./index.html");
+        if (response?.ok) html = await response.text();
+      } catch { /* No verified offline shell. */ }
+      port.postMessage(html);
+    })());
+  }
 });
 
 self.addEventListener("fetch", (event) => {

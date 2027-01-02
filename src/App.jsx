@@ -73,6 +73,7 @@ import { tomarScrollRecarga } from "./scrollRecarga.js";
 import SimpleApp from "./simple/SimpleApp";
 import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
 import { sessionTrail } from "./simple/navMemory.js";
+import { settleDetailReturnFocus } from "./simple/detailHistory.js";
 
 import { parseHashRoute } from "./hashRoute";
 import { canonicalClassicRoute } from "./routeAliases";
@@ -606,7 +607,7 @@ export default function App() {
       // A late frame must not steal focus from a person who has already
       // started editing. Blur would commit their unfinished cell.
       // Un menú abierto al llegar vive fuera de .app-main: quitarle el foco lo cierra.
-      if (isTypingTarget(focusedNow) || focusedNow?.closest?.('[role="dialog"]') ||
+      if (settleDetailReturnFocus(focusedNow) || isTypingTarget(focusedNow) || focusedNow?.closest?.('[role="dialog"]') ||
           (focusedNow !== focusedBeforeFrame && focusedNow?.closest?.('.app-main, [role="menu"]'))) return;
       const root = document.querySelector(".app-main");
       if (!root) return;

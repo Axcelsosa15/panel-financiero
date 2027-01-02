@@ -60,7 +60,25 @@ try {
     await abrir.waitFor();
     assert.equal(await p.locator(".s-cat-detalle").count(), 0, "cerrado al entrar");
     assert.ok((await abrir.boundingBox()).height >= 44, "se toca con el dedo (44px)");
-    await abrir.click();
+    assert.ok((await abrir.boundingBox()).width >= 44);
+    assert.doesNotMatch(await abrir.innerText(), /Ver detalle|Ocultar detalle/, "la cifra y el nombre son el acceso");
+    assert.equal(await abrir.locator(".pf-detail-chevron").count(),1);
+    assert.match(await abrir.getAttribute("aria-description"), /Gastaste/);
+    // A single contextual control must remain readable/tappable at enlarged text.
+    await p.evaluate(()=>{document.documentElement.style.fontSize="200%";});
+    for(const width of [320,390,430]){
+      await p.setViewportSize({width,height:844});
+      await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const box=await abrir.boundingBox();
+      assert.ok(box.width>=44&&box.height>=44, "target at 200%, "+width);
+      assert.ok(box.x>=0&&box.x+box.width<=width+1,"category header fits "+width);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"root stays narrow at 200%, "+width);
+    }
+    await p.evaluate(()=>{document.documentElement.style.fontSize="100%";});
+    await p.setViewportSize({width:390,height:844});
+    if(daily==="actual"&&process.env.CAPTURAS)await p.locator(".s-bars > li").filter({has:abrir}).screenshot({path:process.env.CAPTURAS+"/category-collapsed-390.png"});
+    await abrir.focus();
+    await abrir.press("Enter");
     const detalle = p.getByRole("region", { name: "Detalle de Comida" });
     await detalle.waitFor();
     let texto = await detalle.innerText();

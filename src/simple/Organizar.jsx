@@ -9,7 +9,8 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { suavizarBaja } from "./movimientoFilas.js";
 import { hrefOf } from "./routes.js";
-import { ExpandableCard } from "./PressableCard.jsx";
+import { DetailChevron, ExpandableCard } from "./PressableCard.jsx";
+import { PagedRows } from "./CardDetails.jsx";
 import { trazaPresupuesto } from "../trazaCuentas.js";
 import RevisionSemanal from "./RevisionSemanal.jsx";
 import Senales from "./Senales";
@@ -53,9 +54,8 @@ function BudgetStatsDetail({state,kind}) {
   const rows=trace.filas || [];
   if(kind==="limites"){
     const limits=rows.find(row=>row.clave==="limites")?.hijos || [];
-    return <div className="pf-inline-trace"><dl>{limits.slice(0,12).map((row,i)=><div key={i}><dt>{row.label}</dt><dd>{row.monto==null?"Sin confirmar":money(row.monto)}</dd></div>)}</dl>
-      {limits.length>12?<p className="s-muted">Mostrando 12 de {limits.length} partidas; el total las incluye todas.</p>:null}
-      {!limits.length?<p className="s-muted">Aún no hay límites registrados en este mes.</p>:null}
+    return <div className="pf-inline-trace">
+      {limits.length?<PagedRows rows={limits.map(row=>[row.label,row.monto==null?"Sin confirmar":money(row.monto),row.href])} linked/>:<p className="s-muted">Aún no hay límites registrados en este mes.</p>}
       {trace.provisional?.length?<p className="s-muted">Presupuesto por confirmar: {trace.provisional.join(" ")}</p>:null}
       <a className="s-link" href={hrefOf("/plan/presupuesto/completo")}>Ver límites completos →</a>
     </div>;
@@ -63,9 +63,7 @@ function BudgetStatsDetail({state,kind}) {
   const filtered=kind==="gasto"?rows.filter(row=>row.clave.includes("|")):rows;
   return <div className="pf-inline-trace">
     {kind==="gasto"?<p className="s-muted">Salidas registradas (restan el margen del plan).</p>:null}
-    <dl>{filtered.slice(0,12).map(row=><div key={row.clave}><dt>{row.label}</dt><dd>{row.monto==null?"Sin confirmar":money(row.monto)}</dd></div>)}</dl>
-    {filtered.length>12?<p className="s-muted">Mostrando 12 de {filtered.length} partidas; el total las incluye todas.</p>:null}
-    {!filtered.length?<p className="s-muted">No hay movimientos registrados de gasto en este mes.</p>:null}
+    {filtered.length?<PagedRows rows={filtered.map(row=>[row.label,row.monto==null?"Sin confirmar":money(row.monto),row.href])} linked/>:<p className="s-muted">No hay movimientos registrados de gasto en este mes.</p>}
     {trace.provisional?.length?<p className="s-muted">Importes registrados por confirmar: {trace.provisional.join(" ")}</p>:null}
     <a className="s-link" href={hrefOf(kind==="gasto"?"/plan/movimientos":"/plan/presupuesto/completo")}>{kind==="gasto"?"Ver movimientos →":"Ver presupuesto completo →"}</a>
   </div>;
@@ -76,16 +74,16 @@ function Stats({ state }) {
   // Margen de los límites, no dinero disponible en las cuentas.
   return (
     <div className="s-stats s-stats-main">
-      <ExpandableCard as="div" label="margen del plan" className={!tieneLimites ? "s-stat is-main" : summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"} summary={<>
+      <ExpandableCard as="div" historyKey="organizar-margen" label="margen del plan" className={!tieneLimites ? "s-stat is-main" : summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"} summary={<>
         <span>Margen del plan</span>
         <strong>{tieneLimites ? money(summary.left) : summary.hasMonth ? "Sin límites" : "Sin mes"}</strong>
         <small>No es saldo bancario. <a className="s-link s-budget-cheque-link" href={hrefOf("/plan/cheque")}>Ver dinero disponible hasta el cobro</a></small>
       </>} details={<BudgetStatsDetail state={state} kind="margen"/>}/>
-      <ExpandableCard as="div" label="presupuesto del mes" className="s-stat" summary={<>
+      <ExpandableCard as="div" historyKey="organizar-presupuesto" label="presupuesto del mes" className="s-stat" summary={<>
         <span>Presupuesto de {summary.monthLabel || "este mes"}</span>
         <strong>{money(summary.budget)}</strong>
       </>} details={<BudgetStatsDetail state={state} kind="limites"/>}/>
-      <ExpandableCard as="div" label="gasto registrado" className="s-stat" summary={<>
+      <ExpandableCard as="div" historyKey="organizar-gasto" label="gasto registrado" className="s-stat" summary={<>
         <span>Ya gastaste</span>
         <strong>{tieneLimites ? `${summary.usedPct}%` : money(summary.spent)}</strong>
         <small>{tieneLimites ? money(summary.spent) : "Sin porcentaje de uso"}</small>
@@ -567,9 +565,20 @@ function Presupuesto({ state, save }) {
                 cap?.semana != null ? `Semana ${money(cap.semana)}` : null,
                 cuentaNombre(bar) ? `Sale de ${cuentaNombre(bar)}` : null,
               ].filter(Boolean).join(" · ");
+              const canOpen = !editing && !blocked(bar);
+              const isOpen = detalleId === bar.id;
+              const Header = canOpen ? "button" : "div";
+              const toggle = () => setDetalleId((current) => (current === bar.id ? null : bar.id));
               return (
               <li key={blocked(bar) ? `incierto:${index}:${bar.id}` : bar.id} className={bar.over ? "is-over" : ""} data-budget-category-identity={bar.identityProvisional ? "" : undefined} data-budget-category-name={bar.nameProvisional ? "" : undefined}>
-                <div className="s-bars-head">
+                <Header className={canOpen ? "s-bars-head s-cat-toggle" : "s-bars-head"}
+                  {...(canOpen ? {
+                    type: "button", "aria-expanded": isOpen,
+                    "aria-controls": isOpen ? `s-cat-detalle-${bar.id}` : undefined,
+                    "aria-label": `${isOpen ? "Ocultar" : "Ver"} detalle de ${bar.name}`,
+                    "aria-description": bar.limit > 0 ? `${textoQueda(bar.left, money)} de ${money(bar.limit)}. ${detalle}` : `${detalle}. Sin límite confirmado.`,
+                    onClick: toggle,
+                  } : {})}>
                   <strong>
                     <span className="s-cat-dot" style={{ background: colorCategoria(bar.name) }} aria-hidden="true" />
                     {bar.name}{bar.group === "fijo" ? <small> · fijo</small> : null}
@@ -605,7 +614,8 @@ function Presupuesto({ state, save }) {
                   ) : (
                     <span>{money(bar.spent)} <span className="s-muted">{bar.limitProvisional ? "límite por confirmar" : "sin límite"}</span></span>
                   )}
-                </div>
+                  {canOpen ? <DetailChevron /> : null}
+                </Header>
                 {!blocked(bar) && invalid(bar.id,"mes") ? <p className="s-problem" id={errorId} role="alert">{amountProblem.message}</p> : null}
                 {!blocked(bar) ? <div
                   className={`s-bar is-thin${nivel ? ` is-${nivel}` : ""}`}
@@ -640,19 +650,6 @@ function Presupuesto({ state, save }) {
                     {bar.group === "fijo" && bar.limit > 0 && bar.left === 0 ? "Completo · " : null}
                     {detalle}
                   </small>
-                )}
-                {editing || blocked(bar) ? null : (
-                  <button
-                    type="button"
-                    className="s-link-btn s-cat-toggle"
-                    aria-expanded={detalleId === bar.id}
-                    aria-controls={detalleId === bar.id ? `s-cat-detalle-${bar.id}` : undefined}
-                    aria-label={`${detalleId === bar.id ? "Ocultar" : "Ver"} detalle de ${bar.name}`}
-                    onClick={() => setDetalleId((current) => (current === bar.id ? null : bar.id))}
-                  >
-                    {detalleId === bar.id ? "Ocultar detalle" : "Ver detalle"}
-                    <span aria-hidden="true">{detalleId === bar.id ? "▴" : "▾"}</span>
-                  </button>
                 )}
                 {!blocked(bar) && (invalid(bar.id,"dia")||invalid(bar.id,"semana")) ? <p className="s-problem" id={errorId} role="alert">{amountProblem.message}</p> : null}
                 {!editing && !blocked(bar) && detalleId === bar.id ? (

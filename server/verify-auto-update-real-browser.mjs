@@ -125,6 +125,33 @@ try{
  const enCamino=new Set();const llego=req=>{enCamino.delete(req);};
  p.on("request",req=>{if(req.url().includes("/assets/"))enCamino.add(req);});p.on("requestfinished",llego);
  p.on("requestfailed",req=>{llego(req);if(req.url().includes("/assets/"))assetFailures.push(`${req.url()} · ${req.failure()?.errorText} · navegación ${navigations}${sinRed?" · sin red":""}`);});
+ // Observe (do not drive or replace) the actual background preload queue.
+ // paginasDiferidas schedules one async callback at a time, either idle
+ // callback with timeout 2000 or the browser's native 60ms timer fallback.
+ // A quiet network gap is not positive evidence that no callback is queued.
+ await p.addInitScript(()=>{
+  const monitor={queued:0,running:0,completed:0,rejected:0};
+  Object.defineProperty(window,"__qaDeferredPreload",{value:monitor});
+  const observe=callback=>{
+   monitor.queued++;
+   return function(...args){
+    monitor.queued--;monitor.running++;
+    const finish=error=>{monitor.running--;monitor.completed++;if(error)monitor.rejected++;};
+    let result;
+    try{result=callback.apply(this,args);}catch(error){finish(true);throw error;}
+    if(result&&typeof result.then==="function")result.then(()=>finish(false),()=>finish(true));
+    else finish(false);
+    return result;
+   };
+  };
+  if(typeof window.requestIdleCallback==="function"){
+   const native=window.requestIdleCallback.bind(window);
+   window.requestIdleCallback=(callback,options)=>native(options?.timeout===2000?observe(callback):callback,options);
+  }else{
+   const native=window.setTimeout.bind(window);
+   window.setTimeout=(callback,delay,...args)=>native(typeof callback==="function"&&delay===60?observe(callback):callback,delay,...args);
+  }
+ });
  await p.addInitScript(({key,model,fake})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem(key+".supabase",JSON.stringify({url:fake,key:"clave-anon-de-prueba-0123456789"}));},{key,model,fake});
  await p.goto(root+"#/mas");assert.equal(await p.evaluate(()=>isSecureContext),true,"real SW requires secure test origin");
  const form=p.getByRole("form",{name:"Entrar"});await form.getByLabel("Correo").fill(user.email);await form.getByLabel("Contraseña").fill("clave-de-prueba");await form.getByRole("button",{name:"Entrar"}).click();
@@ -132,6 +159,19 @@ try{
  await until(async()=>remote?.rev>=1&&(await pending(p)).dirty===false,"initial sync not confirmed");
  await until(()=>p.evaluate(async cache=>!!navigator.serviceWorker.controller&&(await caches.keys()).includes(cache),caches[0]),"worker A never controlled");
  assert.equal(await fingerprintPage(p),fingerprints[0]);
+ // Establish that the actual old build's lazy preload has completed before
+ // deliberately cutting the network. Otherwise the test itself can abort
+ // an A-only lazy import, incorrectly attributing that failure to B.
+ // Keep the strict zero failed asset assertion for the complete journey.
+ let quietA=Date.now(),preloadA;
+ await until(async()=>{
+   preloadA=await p.evaluate(()=>({...window.__qaDeferredPreload}));
+   const settled=preloadA.completed>0&&preloadA.queued===0&&preloadA.running===0;
+   if(enCamino.size||!settled)quietA=Date.now();
+   return settled&&Date.now()-quietA>=500;
+ },"old tab preload never settled");
+ assert.equal(preloadA.rejected,0,"old build deferred callback did not reject");
+ console.log("PASS A deferred queue settled before offline",width,preloadA);
  // Leave a genuinely unsynced $7.25 expense while offline with A active.
  await sinInternet(cx,true);await p.goto(root+"#/hoy");await p.getByRole("button",{name:/Gasto rápido/}).first().click();
  const sheet=p.getByRole("dialog",{name:"Gasto rápido"});await sheet.getByLabel(/Monto/).fill("7.25");await sheet.getByLabel("Cuenta",{exact:true}).selectOption("1");await sheet.getByRole("button",{name:"Guardar gasto"}).click();await sheet.waitFor({state:"detached"});
@@ -151,12 +191,31 @@ try{
  // Prove that B's new hashed assets really work from the upgraded worker cache,
  // not merely in one online navigation after its installation.
  // Recargar a mitad de esa precarga la corta, y el corte contaría como un archivo roto.
- let quieta=Date.now();await until(async()=>{if(enCamino.size)quieta=Date.now();return Date.now()-quieta>=500;},"tab preload never settled");
+ // Wait for the actual scheduled/running callbacks to complete or stop
+ // naturally, not for all possible lazy routes. Keep the original quiet
+ // network window and fail if there is an abnormal callback rejection.
+ let quieta=Date.now();let preloadState;
+ try{await until(async()=>{
+  preloadState=await p.evaluate(()=>({...window.__qaDeferredPreload}));
+  const settled=preloadState.completed>0&&preloadState.queued===0&&preloadState.running===0;
+  if(enCamino.size||!settled)quieta=Date.now();
+  return settled&&Date.now()-quieta>=500;
+ },"tab preload never settled");}
+ catch(error){console.log("QA preload state",preloadState);throw error;}
+ assert.equal(preloadState.rejected,0,"deferred callback did not reject");
+ console.log("PASS B deferred queue settled",width,preloadState);
  await sinInternet(cx,true);await p.reload();
  try{await p.getByRole("button",{name:/Gasto rápido/}).first().waitFor();}catch(e){
  console.log("QA offline B state",{width,url:p.url(),errors,assetFailures,body:(await p.locator("body").innerText()).slice(0,2000),worker:await p.evaluate(async()=>({controller:navigator.serviceWorker.controller?.state,caches:await caches.keys(),secure:isSecureContext,online:navigator.onLine,auth:!!localStorage.getItem("panel-financiero-auth"),meta:JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync")||"{}")?.dirty}))});throw e;
  }
  assert.equal(await fingerprintPage(p),fingerprints[1]);checkExpense(await storage(p));assert.equal((await pending(p)).dirty,true);
+ // Render the exact deferred destinations seen in the cancelled-prefetch
+ // regression from B's offline cache, with the pending expense intact.
+ for(const [route,title] of [["/cheque","Cheque"],["/presupuesto","Presupuesto"],["/proximos","Próximos"]]){
+  await p.goto(root+"#"+route);await p.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
+  checkExpense(await storage(p));assert.equal((await pending(p)).dirty,true);
+ }
+ console.log("PASS offline B deferred destinations",width);
  allowCommit=true;await sinInternet(cx,false);await p.goto(root+"#/mas");const card=p.locator(".s-sync");await card.getByRole("button",{name:"Sincronizar ahora"}).click();
  await until(async()=>remote?.model?.txns?.length===1&&(await pending(p)).dirty===false,"pending expense never confirmed after reconnect");checkExpense(remote.model);checkExpense(await storage(p));assert.equal(remote.model.txns.length,1);assert.equal(errors.length,0,errors.join("\n"));
  if(reuseMode){

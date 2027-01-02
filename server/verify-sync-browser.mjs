@@ -19,6 +19,7 @@ import { puenteSupabase, usaWebKit } from "./webkitQA.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import {installmentHeads,conflictingInstallmentHeads,partsFor} from "./installments.js";
+import { withDeletedDebtPayments } from "./deletedDebtPayments.js";
 
 const base = "http://127.0.0.1:4173/panel-financiero/#";
 const key = "panel-financiero-model-v1";
@@ -1300,7 +1301,42 @@ async function verifySubscriptionSyncGuard(){
   }finally{await d.context.close();rows.clear();versiones.clear();}
 }
 
-if(process.env.QA_SYNC_SUBSCRIPTIONS_ONLY==="1"){
+async function verifyDebtDeletionGuard(localDeletes) {
+  rows.clear();versiones.clear();
+  const fixture=structuredClone(model), md=fixture.months.find(x=>x.kind==="plan");
+  fixture.debts=[{id:10,name:"Carro QA",currentBalance:5000,apr:.18,minPayment:150,dueDay:20,sortOrder:1}];
+  fixture.txns=[{id:71,creationId:"c".repeat(32),monthId:md.id,date:today,week:3,section:"deuda",name:"Carro QA",amount:300,accountId:null,sortOrder:1}];
+  fixture.manualPayments=[];
+  const d=await device(localDeletes?320:390,844,fixture), p=d.page;
+  try{
+    await signIn(p);const card=p.locator(".s-sync"),button=card.getByRole("button",{name:"Sincronizar ahora"});
+    await card.getByText("Sincronizado",{exact:true}).first().waitFor();
+    const baseRow=structuredClone(rows.get(userId)), baseline=baseRow.model;
+    const deleted=structuredClone(baseline);deleted.debts=[];
+    deleted.settings.pagosDeudasBorradas=withDeletedDebtPayments(deleted.settings.pagosDeudasBorradas,"Carro QA",{txns:deleted.txns});
+    const edited=structuredClone(baseline);edited.debts[0].apr=.24;
+    const local=localDeletes?deleted:edited,remote=localDeletes?edited:deleted;
+    await p.evaluate(({key,local})=>{
+      localStorage.setItem(key,JSON.stringify(local));
+      const meta=JSON.parse(localStorage.getItem(key+".sync"));localStorage.setItem(key+".sync",JSON.stringify({...meta,dirty:true}));
+    },{key,local});
+    const remoteRow={...baseRow,model:remote,rev:baseRow.rev+1,updated_at:new Date().toISOString()};
+    rows.set(userId,remoteRow);versiones.set(`${userId}:${remoteRow.rev}`,structuredClone(remote));
+    await button.click();
+    await card.getByText(/Una deuda fue borrada y editada en dos aparatos/).waitFor({timeout:15000});
+    assert.equal(rows.get(userId).rev,remoteRow.rev,"sin commit del resultado contradictorio");
+    assert.deepEqual(rows.get(userId).model,remote);
+    assert.deepEqual(JSON.parse(await localModel(p)),local);
+    await button.click();await card.getByText(/Sus pagos no se pueden unir con seguridad/).waitFor();
+    assert.equal(rows.get(userId).rev,remoteRow.rev);assert.deepEqual(rows.get(userId).model,remote);
+    assert.deepEqual(JSON.parse(await localModel(p)),local);assert.deepEqual(d.errors,[]);
+    console.log("PASS AUD119 nube simulada",localDeletes?"borrado local":"edición local","ambos historiales y pago exacto $300 preservados; ningún commit");
+  }finally{await d.context.close();}
+}
+
+if(process.env.QA_SYNC_DEBT_GUARD_ONLY==="1"){
+  try{await verifyDebtDeletionGuard(true);await verifyDebtDeletionGuard(false);}finally{await browser.close();}
+}else if(process.env.QA_SYNC_SUBSCRIPTIONS_ONLY==="1"){
   try{await verifySubscriptionSyncGuard();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
   try{await verifyManualPaymentCollision();}finally{await browser.close();}
@@ -1352,6 +1388,8 @@ try {
   await verifyMetadataQuotaLoss();
   for(const mode of ["normal","compact","advanced","all","missing-history","rejected"])await verifyPendingProof(mode);
   await verifyInFlightTabLoss();
+  await verifyDebtDeletionGuard(true);
+  await verifyDebtDeletionGuard(false);
   rows.clear();versiones.clear();fallosSubidos.length=0;
   await verifySinBase();
   // 1. Computadora: entra y sube su hogar.
